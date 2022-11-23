@@ -1,0 +1,22 @@
+# VS and JetBrains files and folder
+.vs/
+.idea/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+
+# Directories
+Almond/vendor/VulkanSDK
+AlmondEditor/assets/cache
+scripts/__pycache__
+
+# Binaries
+bin/
+intermediate/
+
+# Almond files
+*.log
+
+# Profile Files
+AlmondProfile-*.json
