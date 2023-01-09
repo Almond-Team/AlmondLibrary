@@ -28,6 +28,13 @@ OpenGLTexture2D::OpenGLTexture2D(const std::string& path)
 {
 	AL_PROFILE_FUNCTION();
 
+	if (std::filesystem::path(path).extension() == ".jpg")
+	{
+		// TODO: 
+		AL_CORE_ERROR("Unsupported image extension: .jpg. Use .jpeg, .png or .tga");
+		return;
+	}
+
 	int width, height, channels;
 	stbi_set_flip_vertically_on_load(1);
 	stbi_uc* data;

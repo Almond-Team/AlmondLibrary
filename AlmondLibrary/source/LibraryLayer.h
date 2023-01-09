@@ -5,6 +5,10 @@
 #include "Almond/Renderer/EditorCamera.h"
 #include "Almond/Events/KeyEvent.h"
 
+#include "Panels/ContentBrowserPanel.h"
+#include "Panels/TreeContentBrowserPanel.h"
+#include "Panels/SettingsPanel.h"
+
 namespace Almond
 {
 	class LibraryLayer : public Layer
@@ -16,9 +20,9 @@ namespace Almond
 		virtual void OnAttach() override;
 		virtual void OnDetach() override;
 
-		void OnUpdate(Timestep ts) override;
+		virtual void OnUpdate(Timestep ts) override;
 		virtual void OnImGuiRender() override;
-		void OnEvent(Event& e) override;
+		virtual void OnEvent(Event& e) override;
 
 	private:
 		bool OnKeyPressed(KeyPressedEvent& e);
@@ -26,6 +30,7 @@ namespace Almond
 
 		void OpenScene();
 		void OpenScene(const std::filesystem::path& path);
+
 
 		void OnAnimPlayStart();
 		void OnAnimPlayPause();
@@ -53,7 +58,12 @@ namespace Almond
 
 		// Panels
 		// SceneHierarchyPanel m_SceneHierarchyPanel;
-		// ContentBrowserPanel m_ContentBrowserPanel;
+		ContentBrowserPanel m_ContentBrowserPanel;
+		TreeContentBrowserPanel m_TreeContentBrowserPanel;
+		SettingsPanel m_SettingsPanel;
+
+		std::filesystem::path m_ViewingFilePath{};
+		Ref<Texture2D> m_ViewingImage;
 
 		// Editor resources
 		Ref<Texture2D> m_IconPlay, m_IconPause, m_IconStep, m_IconStop;

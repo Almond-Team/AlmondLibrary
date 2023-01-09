@@ -1,7 +1,6 @@
 #include "LibraryLayer.h"
 
 #include "Almond/Utils/PlatformUtils.h"
-#include "Almond/Math/Math.h"
 
 #include "Almond/Utils/CastUtils.h"
 
@@ -9,11 +8,19 @@
 
 #include <glm/gtc/type_ptr.hpp>
 
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/gtx/quaternion.hpp>
+
+#include "Almond/Renderer/Image/ImageInfo.h"
+
 namespace Almond {
 
 	LibraryLayer::LibraryLayer()
 		: Layer("LibraryLayer"), m_EditorCamera(30.0f, 1.778f, 0.1f, 1000.0f)
 	{
+		m_SettingsPanel.AddExternalPrograms({ {"Blender", ""}, {"Photoshop", ""} });
 	}
 
 	void LibraryLayer::OnAttach()
@@ -72,6 +79,8 @@ namespace Almond {
 		// Clear our entity ID attachment to -1
 		m_Framebuffer->ClearAttachment(1, -1);
 
+		m_EditorCamera.OnUpdate(ts);
+
 		/*
 		switch (m_SceneState)
 		{
@@ -100,6 +109,22 @@ namespace Almond {
 		}
 		*/
 
+		if (!m_TreeContentBrowserPanel.GetSelectedFilePath().empty())
+		{
+			if (m_ViewingFilePath != m_TreeContentBrowserPanel.GetSelectedFilePath())
+			{
+				m_ViewingFilePath = m_TreeContentBrowserPanel.GetSelectedFilePath();
+				m_ViewingImage = Texture2D::Create(m_ViewingFilePath.string());
+			}
+
+			Renderer2D::BeginScene(m_EditorCamera);
+			const float aspectRatio = float(m_ViewingImage->GetWidth()) / float(m_ViewingImage->GetHeight());
+			const glm::mat4 scale = glm::scale(glm::mat4(1.0f), { m_ViewingImage->GetWidth() / 500.0f, m_ViewingImage->GetHeight() / 500.0f, 1.0f});
+			Renderer2D::DrawQuad(scale, m_ViewingImage);
+			Renderer2D::EndScene();
+		}
+
+
 		auto [mx, my] = ImGui::GetMousePos();
 		mx -= m_ViewportBounds[0].x;
 		my -= m_ViewportBounds[0].y;
@@ -120,6 +145,8 @@ namespace Almond {
 	void LibraryLayer::OnImGuiRender()
 	{
 		AL_PROFILE_FUNCTION();
+
+		ImGui::ShowDemoWindow();
 
 		// Note: Switch this to true to enable dockspace
 		static bool dockspaceOpen = true;
@@ -144,7 +171,9 @@ namespace Almond {
 
 		// When using ImGuiDockNodeFlags_PassthruCentralNode, DockSpace() will render our background and handle the pass-thru hole, so we ask Begin() to not render a background.
 		if (dockspace_flags & ImGuiDockNodeFlags_PassthruCentralNode)
+		{
 			window_flags |= ImGuiWindowFlags_NoBackground;
+		}
 
 		// Important: note that we proceed even if Begin() returns false (aka window is collapsed).
 		// This is because we want to keep our DockSpace() active. If a DockSpace() is inactive, 
@@ -180,19 +209,39 @@ namespace Almond {
 				//ImGui::MenuItem("Fullscreen", NULL, &opt_fullscreen_persistant);1
 
 				if (ImGui::MenuItem("Open...", "Ctrl+O"))
+				{
 					OpenScene();
+				}
 
 				if (ImGui::MenuItem("Exit"))
+				{
 					Application::Get().Close();
+				}
+
+				ImGui::EndMenu();
+			}
+
+			if (ImGui::BeginMenu("Edit"))
+			{
+				// Disabling fullscreen would allow the window to be moved to the front of other windows, 
+				// which we can't undo at the moment without finer window depth/z control.
+				//ImGui::MenuItem("Fullscreen", NULL, &opt_fullscreen_persistant);1
+
+				if (ImGui::MenuItem("Preferences", "Ctrl+P"))
+				{
+					m_SettingsPanel.ToggleSettingsOpen();
+				}
 
 				ImGui::EndMenu();
 			}
 
 			ImGui::EndMenuBar();
 		}
-
+		
 		//m_SceneHierarchyPanel.OnImGuiRender();
-		//m_ContentBrowserPanel.OnImGuiRender();
+		m_ContentBrowserPanel.OnImGuiRender();
+		m_TreeContentBrowserPanel.OnImGuiRender(m_EditorCamera);
+		m_SettingsPanel.OnImGuiRender();
 
 		ImGui::Begin("Stats");
 
@@ -204,6 +253,28 @@ namespace Almond {
 		ImGui::Text("Indices: %d", stats.GetTotalIndexCount());
 
 		ImGui::End();
+
+		// ImGui::Begin("Images");
+		//
+		// if(ImGui::Button("Image"))
+		// {
+		// 	const auto path = FileDialogs::OpenFile(FileDialogs::GetImageFilter());
+		// 	m_IconPlay = Texture2D::Create(path);
+		// 	ImGui::Image((ImTextureID)(uint64_t)m_IconPlay->GetRendererID(), { 50.0f, 50.0f }, { 0,0 }, { 1,1 }, { 1,1,1,1 });
+		// }
+		//
+		// ImVec4 tintColor = ImVec4(1, 1, 1, 1);
+		// const float size = 128.0f;
+		// const auto icon = (m_SceneState == SceneState::Show) ? m_IconPlay : m_IconStop;
+		// if (ImGui::ImageButton((ImTextureID)(uint64_t)icon->GetRendererID(), ImVec2(size, size), ImVec2(0, 0), ImVec2(1, 1), 0, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), tintColor))
+		// {
+		// 	if (m_SceneState == SceneState::Show)
+		// 		OnAnimPlayStart();
+		// 	else if (m_SceneState == SceneState::PlayAnim)
+		// 		OnAnimPlayStop();
+		// }
+		//
+		// ImGui::End();
 
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{ 0, 0 });
 		ImGui::Begin("Viewport");
@@ -220,18 +291,18 @@ namespace Almond {
 		ImVec2 viewportPanelSize = ImGui::GetContentRegionAvail();
 		m_ViewportSize = { viewportPanelSize.x, viewportPanelSize.y };
 
-		const uint64_t textureID = m_Framebuffer->GetColorAttachmentRendererID();
-		ImGui::Image(Utils::ToVoidPointerCast(textureID), ImVec2{ m_ViewportSize.x, m_ViewportSize.y }, ImVec2{ 0, 1 }, ImVec2{ 1, 0 });
+		const uint64_t attachmentRendererID = m_Framebuffer->GetColorAttachmentRendererID();
+		ImGui::Image(Utils::ToVoidPointerCast(attachmentRendererID), ImVec2{ m_ViewportSize.x, m_ViewportSize.y }, ImVec2{ 0, 1 }, ImVec2{ 1, 0 });
 
-		// if (ImGui::BeginDragDropTarget())
-		// {
-		// 	if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
-		// 	{
-		// 		const auto path = static_cast<const wchar_t*>(payload->Data);
-		// 		OpenScene(std::filesystem::path(g_AssetPath) / path);
-		// 	}
-		// 	ImGui::EndDragDropTarget();
-		// }
+		/*if (ImGui::BeginDragDropTarget())
+		{
+			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
+			{
+				const auto path = static_cast<const wchar_t*>(payload->Data);
+				OpenScene(ContentBrowserPanel::GetAssetsPath() / path);
+			}
+			ImGui::EndDragDropTarget();
+		}*/
 
 		ImGui::End();
 		ImGui::PopStyleVar();
@@ -258,41 +329,28 @@ namespace Almond {
 
 		ImVec4 tintColor = ImVec4(1, 1, 1, 1);
 		if (!toolbarEnabled)
+		{
 			tintColor.w = 0.5f;
+		}
 
 		const float size = ImGui::GetWindowHeight() - 4.0f;
 		ImGui::SetCursorPosX((ImGui::GetWindowContentRegionMax().x * 0.5f) - (size * 0.5f));
 
-		//const bool hasPlayButton = m_SceneState == SceneState::Edit || m_SceneState == SceneState::Play;
-		//const bool hasSimulateButton = m_SceneState == SceneState::Edit || m_SceneState == SceneState::Simulate;
-		//const bool hasPauseButton = m_SceneState != SceneState::Edit;
-		/*
+		const bool hasPlayButton = m_SceneState == SceneState::Show;
+		const bool hasPauseButton = m_SceneState != SceneState::Show;
+		
 		if (hasPlayButton)
 		{
-			Ref<Texture2D> icon = (m_SceneState == SceneState::Edit || m_SceneState == SceneState::Simulate) ? m_IconPlay : m_IconStop;
+			const auto icon = (m_SceneState == SceneState::Show) ? m_IconPlay : m_IconStop;
 			if (ImGui::ImageButton((ImTextureID)(uint64_t)icon->GetRendererID(), ImVec2(size, size), ImVec2(0, 0), ImVec2(1, 1), 0, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), tintColor) && toolbarEnabled)
 			{
-				if (m_SceneState == SceneState::Edit || m_SceneState == SceneState::Simulate)
-					OnScenePlay();
-				else if (m_SceneState == SceneState::Play)
-					OnSceneStop();
+				if (m_SceneState == SceneState::Show)
+					OnAnimPlayStart();
+				else if (m_SceneState == SceneState::PlayAnim)
+					OnAnimPlayStop();
 			}
 		}
 
-		if (hasSimulateButton)
-		{
-			if (hasPlayButton)
-				ImGui::SameLine();
-
-			Ref<Texture2D> icon = (m_SceneState == SceneState::Edit || m_SceneState == SceneState::Play) ? m_IconSimulate : m_IconStop;
-			if (ImGui::ImageButton((ImTextureID)(uint64_t)icon->GetRendererID(), ImVec2(size, size), ImVec2(0, 0), ImVec2(1, 1), 0, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), tintColor) && toolbarEnabled)
-			{
-				if (m_SceneState == SceneState::Edit || m_SceneState == SceneState::Play)
-					OnSceneSimulate();
-				else if (m_SceneState == SceneState::Simulate)
-					OnSceneStop();
-			}
-		}
 		if (hasPauseButton)
 		{
 			bool isPaused = m_ActiveScene->IsPaused();
@@ -314,12 +372,12 @@ namespace Almond {
 					bool isPaused = m_ActiveScene->IsPaused();
 					if (ImGui::ImageButton((ImTextureID)(uint64_t)icon->GetRendererID(), ImVec2(size, size), ImVec2(0, 0), ImVec2(1, 1), 0, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), tintColor) && toolbarEnabled)
 					{
-						m_ActiveScene->Step();
+						
 					}
 				}
 			}
 		}
-		*/
+		
 		ImGui::PopStyleVar(2);
 		ImGui::PopStyleColor(3);
 		ImGui::End();

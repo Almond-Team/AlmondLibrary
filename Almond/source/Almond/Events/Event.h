@@ -55,7 +55,7 @@ namespace Almond
 	class EventDispatcher
 	{
 	public:
-		explicit EventDispatcher(Event& event)
+		EventDispatcher(Event& event)
 			: m_Event(event)
 		{
 		}

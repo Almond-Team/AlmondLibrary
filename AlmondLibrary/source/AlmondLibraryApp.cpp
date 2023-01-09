@@ -18,7 +18,7 @@ namespace Almond {
 	Application* CreateApplication(ApplicationCommandLineArgs args)
 	{
 		ApplicationSpecification spec;
-		spec.Name = "Hazelnut";
+		spec.Name = "Almond Library";
 		spec.CommandLineArgs = args;
 
 		return new AlmondLibrary(spec);

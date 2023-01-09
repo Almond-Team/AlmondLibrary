@@ -17,7 +17,7 @@ project "Almond"
 		"vendor/stb_image/**.h",
 		"vendor/stb_image/**.cpp",
 		"vendor/glm/glm/**.hpp",
-		"vendor/glm/glm/**.inl"
+		"vendor/glm/glm/**.inl",
 	}
 
 	defines
@@ -35,6 +35,9 @@ project "Almond"
 		"%{IncludeDir.ImGui}",
 		"%{IncludeDir.glm}",
 		"%{IncludeDir.stb_image}",
+		"%{IncludeDir.yaml_cpp}",
+		"%{IncludeDir.boost}",
+		"%{IncludeDir.assimp}",
 		"%{IncludeDir.VulkanSDK}"
 	}
 
@@ -43,8 +46,13 @@ project "Almond"
 		"GLFW",
 		"Glad",
 		"ImGui",
-		"opengl32.lib"
+		"yaml-cpp",
+		"opengl32.lib",
+
+		"%{Library.Vulkan}",
 	}
+
+
 
 	filter "system:windows"
 		systemversion "latest"
@@ -60,6 +68,8 @@ project "Almond"
 
 		links
 		{
+			"%{Library.assimp_Debug}",
+
 			"%{Library.ShaderC_Debug}",
 			"%{Library.SPIRV_Cross_Debug}",
 			"%{Library.SPIRV_Cross_GLSL_Debug}"
@@ -72,6 +82,8 @@ project "Almond"
 
 		links
 		{
+			"%{Library.assimp_Release}",
+
 			"%{Library.ShaderC_Release}",
 			"%{Library.SPIRV_Cross_Release}",
 			"%{Library.SPIRV_Cross_GLSL_Release}"
