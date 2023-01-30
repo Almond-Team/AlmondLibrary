@@ -38,7 +38,7 @@ namespace Almond
 			template<typename T>
 			static Ref<Primitive> Create(const std::string& name, Meta::Type type, T value)
 			{
-				Ref<Primitive> p = CreateRef<Primitive>();
+				Ref<Primitive> p = Ref<Primitive>();
 				p->SetName(name);
 				p->m_Wrapper = static_cast<uint8_t>(Meta::Wrapper::PRIMITIVE);
 				p->m_Type = static_cast<uint8_t>(type);
@@ -69,7 +69,7 @@ namespace Almond
 			template<typename T>
 			static Ref<Array> CreateArray(const std::string& name, Meta::Type type, std::vector<T> value)
 			{
-				Ref<Array> arr = CreateRef<Array>();
+				Ref<Array> arr = Ref<Array>();
 				arr->SetName(name);
 				arr->m_Wrapper = static_cast<uint8_t>(Meta::Wrapper::ARRAY);
 				arr->m_Type = static_cast<uint8_t>(type);
@@ -84,7 +84,7 @@ namespace Almond
 
 			static Ref<Array> CreateString(const std::string& name, Meta::Type type, std::string value)
 			{
-				Ref<Array>str = CreateRef<Array>();
+				Ref<Array>str = Ref<Array>();
 				str->SetName(name);
 				str->m_Wrapper = static_cast<uint8_t>(Meta::Wrapper::STRING);
 				str->m_Type = static_cast<uint8_t>(type);

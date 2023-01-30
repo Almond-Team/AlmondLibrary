@@ -2,28 +2,20 @@
 
 #include "Almond/Core/Layers/Layer.h"
 
-#include "Almond/Events/ApplicationEvent.h"
-
 namespace Almond {
 
 	class ImGuiLayer : public Layer
 	{
 	public:
-		ImGuiLayer();
-		~ImGuiLayer() = default;
+		virtual void Begin() = 0;
+		virtual void End() = 0;
 
-		virtual void OnAttach() override;
-		virtual void OnDetach() override;
-		virtual void OnEvent(Event& e) override;
+		void SetDarkThemeColors();
+		void SetDarkThemeV2Colors();
 
-		void Begin();
-		void End();
+		void AllowInputEvents(bool allowEvents);
 
-		void BlockEvents(const bool block) { m_BlockEvents = block; }
-
-		static void SetDarkThemeColors();
-	private:
-		bool m_BlockEvents = true;
+		static ImGuiLayer* Create();
 	};
 
 }

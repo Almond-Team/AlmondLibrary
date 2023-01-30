@@ -1,6 +1,8 @@
 #pragma once
 #include "Event.h"
 
+#include <sstream>
+
 namespace Almond
 {
 	class WindowResizeEvent final : public Event
@@ -21,9 +23,25 @@ namespace Almond
 
 		EVENT_CLASS_TYPE(WindowResize)
 		EVENT_CLASS_CATEGORY(EventCategoryApplication)
+
 	private:
 		uint32_t m_Width;
 		uint32_t m_Height;
+	};
+
+	class WindowMinimizeEvent final : public Event
+	{
+	public:
+		WindowMinimizeEvent(const bool minimized)
+		: m_Minimized(minimized) {}
+
+		bool IsMinimized() const { return m_Minimized; }
+
+		EVENT_CLASS_TYPE(WindowMinimize)
+		EVENT_CLASS_CATEGORY(EventCategoryApplication)
+		
+	private:
+		bool m_Minimized = false;
 	};
 
 	class WindowCloseEvent final : public Event
@@ -33,6 +51,25 @@ namespace Almond
 
 		EVENT_CLASS_TYPE(WindowClose)
 		EVENT_CLASS_CATEGORY(EventCategoryApplication)
+	};
+
+	class WindowTitleBarHitTestEvent final : public Event
+	{
+	public:
+		WindowTitleBarHitTestEvent(const int x, const int y, int& hit)
+		: m_X(x), m_Y(y), m_Hit(hit) {}
+
+		int GetX() const { return m_X; }
+		int GetY() const { return m_Y; }
+		void SetHit(const bool hit) const { m_Hit = static_cast<int>(hit); }
+
+		EVENT_CLASS_TYPE(WindowTitleBarHitTest)
+		EVENT_CLASS_CATEGORY(EventCategoryApplication)
+		
+	private:
+		int m_X;
+		int m_Y;
+		int& m_Hit;
 	};
 
 	class AppTickEvent final : public Event

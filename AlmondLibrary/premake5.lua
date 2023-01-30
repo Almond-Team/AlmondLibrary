@@ -9,16 +9,10 @@ project "AlmondLibrary"
 
 	files
 	{
-		"source/**.h",
-		"source/**.cpp"
-	}
-
-	includedirs
-	{
-		"%{wks.location}/Almond/vendor/spdlog/include",
-		"%{wks.location}/Almond/source",
-		"%{wks.location}/Almond/vendor",
-		"%{IncludeDir.glm}",
+		"source/**.h", 
+		"source/**.c", 
+		"source/**.hpp", 
+		"srsourcec/**.cpp", 
 	}
 
 	links
@@ -26,20 +20,108 @@ project "AlmondLibrary"
 		"Almond"
 	}
 
+	defines 
+	{
+		"GLM_FORCE_DEPTH_ZERO_TO_ONE"
+	}
+
+	includedirs
+	{
+		"source",
+		"%{wks.location}/Almond/vendor/spdlog/include",
+		"%{wks.location}/Almond/source",
+		"%{wks.location}/Almond/vendor",
+		"%{IncludeDir.yaml_cpp}",
+		"%{IncludeDir.glm}",
+		"%{IncludeDir.entt}",
+		"%{IncludeDir.ImGui}",
+		"%{IncludeDir.ImGuiNodeEditor}",
+		"%{IncludeDir.PhysX}",
+		"%{IncludeDir.PhysX}/PhysX",
+		"%{IncludeDir.Vulkan}",
+		"%{IncludeDir.miniaudio}",
+		"%{IncludeDir.farbot}",
+		"%{IncludeDir.choc}",
+	}
+
+	postbuildcommands 
+	{
+		'{COPY} "../Almond/vendor/NvidiaAftermath/lib/x64/GFSDK_Aftermath_Lib.x64.dll" "%{cfg.targetdir}"'
+	}
+
 	filter "system:windows"
 		systemversion "latest"
 
+		defines 
+		{ 
+			"AL_PLATFORM_WINDOWS"
+		}
+
 	filter "configurations:Debug"
-		defines "AL_DEBUG"
-		runtime "Debug"
 		symbols "on"
 
+		includedirs
+		{
+			"%{IncludeDir.Optick}",
+		}
+
+		defines
+		{
+			"AL_DEBUG",
+			"AL_TRACK_MEMORY"
+		}
+
+		links
+		{
+			"%{Library.Assimp_Debug}"
+		}
+
+		postbuildcommands 
+		{
+			'{COPY} "%{Binaries.Assimp_Debug}" "%{cfg.targetdir}"',
+		}
+
 	filter "configurations:Release"
-		defines "AL_RELEASE"
-		runtime "Release"
 		optimize "on"
 
+		includedirs
+		{
+			"%{IncludeDir.Optick}",
+		}
+
+		defines
+		{
+			"AL_RELEASE",
+			"AL_TRACK_MEMORY",
+			"NDEBUG" -- PhysX Requires This
+		}
+
+		links
+		{
+			"%{Library.Assimp_Release}"
+		}
+
+		postbuildcommands 
+		{
+			'{COPY} "%{Binaries.Assimp_Release}" "%{cfg.targetdir}"',
+		}
+
 	filter "configurations:Dist"
-		defines "AL_DIST"
-		runtime "Release"
 		optimize "on"
+
+		defines
+		{
+			"AL_DIST",
+			"NDEBUG" -- PhysX Requires This
+		}
+
+		links
+		{
+			"%{Library.Assimp_Release}"
+		}
+
+		postbuildcommands 
+		{
+			'{COPY} "%{Binaries.Assimp_Release}" "%{cfg.targetdir}"',
+		}
+		

@@ -19,8 +19,7 @@ bool DecomposeTransform(const glm::mat4& transform, glm::vec3& translation, glm:
 	mat4 LocalMatrix(transform);
 
 	// Normalize the matrix.
-	if (epsilonEqual(LocalMatrix[3][3], O, e))
-		return false;
+	if (epsilonEqual(LocalMatrix[3][3], O, e)) return false;
 
 	// First, isolate perspective.  This is the messiest.
 	if (

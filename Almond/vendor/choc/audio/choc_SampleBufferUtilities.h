@@ -1,11 +1,11 @@
 //
 //    ██████ ██   ██  ██████   ██████
-//   ██      ██   ██ ██    ██ ██            ** Clean Header-Only Classes **
+//   ██      ██   ██ ██    ██ ██            ** Classy Header-Only Classes **
 //   ██      ███████ ██    ██ ██
 //   ██      ██   ██ ██    ██ ██           https://github.com/Tracktion/choc
 //    ██████ ██   ██  ██████   ██████
 //
-//   CHOC is (C)2021 Tracktion Corporation, and is offered under the terms of the ISC license:
+//   CHOC is (C)2022 Tracktion Corporation, and is offered under the terms of the ISC license:
 //
 //   Permission to use, copy, modify, and/or distribute this software for any purpose with or
 //   without fee is hereby granted, provided that the above copyright notice and this permission
@@ -33,23 +33,22 @@ struct InterleavingScratchBuffer
 {
     InterleavedBuffer<SampleType> buffer;
 
+    InterleavedView<SampleType> getInterleavedBuffer (choc::buffer::Size size)
+    {
+        if (buffer.getNumChannels() < size.numChannels || buffer.getNumFrames() < size.numFrames)
+        {
+            buffer.resize (size);
+            return buffer.getView();
+        }
+
+        return buffer.getSection ({ 0, size.numChannels },
+                                  { 0, size.numFrames });
+    }
+
     template <typename SourceBufferType>
     InterleavedView<SampleType> interleave (const SourceBufferType& source)
     {
-        InterleavedView<SampleType> dest;
-        auto sourceSize = source.getSize();
-
-        if (buffer.getNumChannels() < sourceSize.numChannels || buffer.getNumFrames() < sourceSize.numFrames)
-        {
-            buffer.resize (source.getSize());
-            dest = buffer.getView();
-        }
-        else
-        {
-            dest = buffer.getSection ({ 0, sourceSize.numChannels },
-                                      { 0, sourceSize.numFrames });
-        }
-
+        auto dest = getInterleavedBuffer (source.getSize());
         copy (dest, source);
         return dest;
     }
@@ -62,23 +61,22 @@ struct DeinterleavingScratchBuffer
 {
     ChannelArrayBuffer<SampleType> buffer;
 
+    ChannelArrayView<SampleType> getDeinterleavedBuffer (choc::buffer::Size size)
+    {
+        if (buffer.getNumChannels() < size.numChannels || buffer.getNumFrames() < size.numFrames)
+        {
+            buffer.resize (size);
+            return buffer.getView();
+        }
+
+        return buffer.getSection ({ 0, size.numChannels },
+                                  { 0, size.numFrames });
+    }
+
     template <typename SourceBufferType>
     ChannelArrayView<SampleType> deinterleave (const SourceBufferType& source)
     {
-        ChannelArrayView<SampleType> dest;
-        auto sourceSize = source.getSize();
-
-        if (buffer.getNumChannels() < sourceSize.numChannels || buffer.getNumFrames() < sourceSize.numFrames)
-        {
-            buffer.resize (source.getSize());
-            dest = buffer.getView();
-        }
-        else
-        {
-            dest = buffer.getSection ({ 0, sourceSize.numChannels },
-                                      { 0, sourceSize.numFrames });
-        }
-
+        auto dest = getDeinterleavedBuffer (source.getSize());
         copy (dest, source);
         return dest;
     }
@@ -98,13 +96,13 @@ inline InterleavedView<SampleType> createInterleavedViewFromValue (const choc::v
     auto sourceData = const_cast<SampleType*> (reinterpret_cast<const SampleType*> (value.getRawData()));
     auto frameType = arrayType.getElementType();
 
-    if (frameType.isVector())
+    if (frameType.isVector() || frameType.isUniformArray())
     {
         CHOC_ASSERT (frameType.getElementType().isPrimitiveType<SampleType>());
         return createInterleavedView (sourceData, frameType.getNumElements(), numFrames);
     }
 
-    //CHOC_ASSERT (frameType.isPrimitiveType<SampleType>());
+    CHOC_ASSERT (frameType.isPrimitiveType<SampleType>());
     return createInterleavedView (sourceData, 1, numFrames);
 }
 

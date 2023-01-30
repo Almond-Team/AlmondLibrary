@@ -1,476 +1,2751 @@
 #include "LibraryLayer.h"
 
-#include "Almond/Utils/PlatformUtils.h"
+#include "Almond/Renderer/Renderer2D.h"
+#include "Almond/Renderer/ShaderPack.h"
+#include "Almond/Editor/AssetEditorPanel.h"
+#include "Almond/Editor/SelectionManager.h"
+#include "Almond/Audio/Editor/AudioEventsEditor.h"
 
-#include "Almond/Utils/CastUtils.h"
+#include "Almond/Events/EditorEvents.h"
 
-#include <imgui/imgui.h>
+#include "Almond/Library/Library.h"
+#include "Almond/Library/LibrarySerializer.h"
 
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/gtx/matrix_decompose.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtx/quaternion.hpp>
+#include "Almond/Physics/3D/PhysicsSystem.h"
+#include "Almond/Physics/3D/Debug/PhysXDebugger.h"
+#include "Almond/Physics/3D/PhysicsLayer.h"
+#include "Almond/Utils/FileSystem.h"
+#include "Almond/Audio/AudioEngine.h"
 
-#include "Almond/Renderer/Image/ImageInfo.h"
+#include "Almond/Editor/EditorConsolePanel.h"
+#include "Panels/SettingsPanel.h"
+#include "Panels/PhysicsStatsPanel.h"
+#include "Panels/AssetManagerPanel.h"
+#include "Panels/MaterialsPanel.h"
 
-namespace Almond {
+#include "Almond/Renderer/RendererAPI.h"
 
-	LibraryLayer::LibraryLayer()
-		: Layer("LibraryLayer"), m_EditorCamera(30.0f, 1.778f, 0.1f, 1000.0f)
+#include "Almond/Audio/AudioEvents/AudioCommandRegistry.h"
+
+#include "imgui_internal.h"
+#include "Almond/ImGui/ImGui.h"
+
+#include "Almond/Serialization/AssetPack.h"
+
+#include "GLFW/include/GLFW/glfw3.h"
+
+#include <filesystem>
+
+namespace Almond
+{
+	#define MAX_PROJECT_NAME_LENGTH 255
+	#define MAX_PROJECT_FILEPATH_LENGTH 512
+
+	static char* s_LibraryNameBuffer = new char[MAX_PROJECT_NAME_LENGTH];
+	static char* s_LibraryFilePathBuffer = new char[MAX_PROJECT_FILEPATH_LENGTH];
+	
+	#define SCENE_HIERARCHY_PANEL_ID "SceneHierarchyPanel"
+	#define ECS_DEBUG_PANEL_ID "ECSDebugPanel"
+	#define CONSOLE_PANEL_ID "EditorConsolePanel"
+	#define CONTENT_BROWSER_PANEL_ID "ContentBrowserPanel"
+	#define LIBRARY_SETTINGS_PANEL_ID "LibrarySettingsPanel"
+	#define PHYSICS_DEBUG_PANEL_ID "PhysicsDebugPanel"
+	#define ASSET_MANAGER_PANEL_ID "AssetManagerPanel"
+	#define MATERIALS_PANEL_ID "MaterialsPanel"
+	#define AUDIO_EVENTS_EDITOR_PANEL_ID "AudioEventsEditor"
+	#define APPLICATION_SETTINGS_PANEL_ID "ApplicationSettingsPanel"
+
+	LibraryLayer::LibraryLayer(const Ref<UserPreferences>& userPreferences)
+		: Layer("LibraryLayer"), m_EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f), m_SecondEditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f), m_UserPreferences(userPreferences)
 	{
 		m_SettingsPanel.AddExternalPrograms({ {"Blender", ""}, {"Photoshop", ""} });
 	}
 
 	void LibraryLayer::OnAttach()
 	{
-		AL_PROFILE_FUNCTION();
+		// Should we ever want to actually show editor layer panels in Hazel::Runtime
+		// then these lines need to be added to RuntimeLayer::Attach()
+		EditorResources::Init();
 
-		m_IconPlay = Texture2D::Create("Resources/Icons/PlayButton.png");
-		m_IconPause = Texture2D::Create("Resources/Icons/PauseButton.png");
-		m_IconStep = Texture2D::Create("Resources/Icons/StepButton.png");
-		m_IconStop = Texture2D::Create("Resources/Icons/StopButton.png");
+		/////////// Configure Panels ///////////
+		m_PanelManager = CreateScope<PanelManager>();
 
-		FramebufferSpecification fbSpec;
-		fbSpec.Attachments = { FramebufferTextureFormat::RGBA8, FramebufferTextureFormat::RED_INTEGER, FramebufferTextureFormat::Depth };
-		fbSpec.Width = 1280;
-		fbSpec.Height = 720;
-		m_Framebuffer = Framebuffer::Create(fbSpec);
+		Ref<SceneHierarchyPanel> sceneHierarchyPanel = m_PanelManager->AddPanel<SceneHierarchyPanel>(PanelCategory::View, SCENE_HIERARCHY_PANEL_ID, "Scene Hierarchy", true, m_EditorScene, SelectionContext::Scene);
+		sceneHierarchyPanel->SetEntityDeletedCallback([this](Entity entity) { OnEntityDeleted(entity); });
+		sceneHierarchyPanel->SetMeshAssetConvertCallback([this](Entity entity, Ref<MeshSource> meshSource) { OnCreateMeshFromMeshSource(entity, meshSource); });
+		sceneHierarchyPanel->SetInvalidMetadataCallback([this](Entity entity, AssetHandle handle) { SceneHierarchyInvalidMetadataCallback(entity, handle); });
 
-		m_ActiveScene = CreateRef<Scene>();
+		m_PanelManager->AddPanel<LibrarySettingsWindow>(PanelCategory::Edit, LIBRARY_SETTINGS_PANEL_ID, "Library Settings", false);
+		m_PanelManager->AddPanel<AudioEventsEditor>(PanelCategory::Edit, AUDIO_EVENTS_EDITOR_PANEL_ID, "Audio Events", false);
+		m_PanelManager->AddPanel<SettingsPanel>(PanelCategory::Edit, APPLICATION_SETTINGS_PANEL_ID, "Application Settings", false);
+		m_PanelManager->AddPanel<ECSDebugPanel>(PanelCategory::View, ECS_DEBUG_PANEL_ID, "ECS Debug", false, m_EditorScene);
+		m_PanelManager->AddPanel<EditorConsolePanel>(PanelCategory::View, CONSOLE_PANEL_ID, "Log", true);
+		m_PanelManager->AddPanel<ContentBrowserPanel>(PanelCategory::View, CONTENT_BROWSER_PANEL_ID, "Content Browser", true);
+		m_PanelManager->AddPanel<MaterialsPanel>(PanelCategory::View, MATERIALS_PANEL_ID, "Materials", true);
+		m_PanelManager->AddPanel<PhysicsStatsPanel>(PanelCategory::View, PHYSICS_DEBUG_PANEL_ID, "Physics Stats", false);
+		m_PanelManager->AddPanel<AssetManagerPanel>(PanelCategory::View, ASSET_MANAGER_PANEL_ID, "Asset Manager", false);
 
-		const auto commandLineArgs = Application::Get().GetSpecification().CommandLineArgs;
-		if (commandLineArgs.Count > 1)
+		////////////////////////////////////////////////////////
+
+		m_Renderer2D = Ref<Renderer2D>::Create();
+
+		if (!m_UserPreferences->StartupLibrary.empty())
 		{
-			const auto sceneFilePath = commandLineArgs[1];
-			OpenScene(sceneFilePath);
+			OpenLibrary(m_UserPreferences->StartupLibrary);
+		}
+		else
+		{
+			AL_CORE_VERIFY(false, "No library provided!");
+		}
+		
+		m_ViewportRenderer = Ref<SceneRenderer>::Create(m_CurrentScene);
+		m_SecondViewportRenderer = Ref<SceneRenderer>::Create(m_CurrentScene);
+		m_FocusedRenderer = m_ViewportRenderer;
+
+		AssetEditorPanel::RegisterDefaultEditors();
+
+		m_Renderer2D->SetLineWidth(m_LineWidth);
+		m_ViewportRenderer->SetLineWidth(m_LineWidth);
+		UpdateSceneRendererSettings();
+
+		if (m_UserPreferences->ShowWelcomeScreen)
+		{
+			UI_ShowWelcomePopup();
 		}
 
-		Renderer2D::SetLineWidth(4.0f);
+#if 0
+		AssetPack assetPack(Library::GetAssetDirectory() / "AssetPack.hap");
+
+		const auto& reg = AssetManager::GetAssetRegistry();
+		for (const auto& [file, metadata] : reg.GetMap())
+		{
+			if (AssetManager::IsAssetHandleValid(metadata.Handle))
+			{
+				assetPack.AddAsset(AssetManager::GetAsset<Asset>(metadata.Handle));
+			}
+		}
+
+		assetPack.Serialize();
+#endif
 	}
 
 	void LibraryLayer::OnDetach()
 	{
-		AL_PROFILE_FUNCTION();
+		EditorResources::Shutdown();
+		CloseLibrary(false);
+		FileSystem::StopWatching();
+		AssetEditorPanel::UnregisterAllEditors();
+	}
+
+	void LibraryLayer::OnScenePlay()
+	{
+		SelectionManager::DeselectAll();
+
+		m_SceneState = SceneState::Play;
+
+		m_RuntimeScene = Ref<Scene>::Create();
+		m_EditorScene->CopyTo(m_RuntimeScene);
+		m_RuntimeScene->SetSceneTransitionCallback([this](const std::string& scene) { QueueSceneTransition(scene); });
+		AssetEditorPanel::SetSceneContext(m_RuntimeScene);
+		m_RuntimeScene->OnRuntimeStart();
+		m_PanelManager->SetSceneContext(m_RuntimeScene);
+		m_CurrentScene = m_RuntimeScene;
+	}
+
+	void LibraryLayer::OnSceneStop()
+	{
+		SelectionManager::DeselectAll();
+
+		m_RuntimeScene->OnRuntimeStop();
+		m_SceneState = SceneState::Edit;
+		m_ViewportRenderer->SetOpacity(1.0f);
+		Input::SetCursorMode(CursorMode::Normal);
+
+		// Unload runtime scene
+		m_RuntimeScene = nullptr;
+
+		AssetEditorPanel::SetSceneContext(m_EditorScene);
+		MiniAudioEngine::SetSceneContext(m_EditorScene);
+		m_PanelManager->SetSceneContext(m_EditorScene);
+		m_CurrentScene = m_EditorScene;
+	}
+
+	void LibraryLayer::OnSceneStartSimulation()
+	{
+		SelectionManager::DeselectAll();
+
+		m_SceneState = SceneState::Simulate;
+
+		m_SimulationScene = Ref<Scene>::Create();
+		m_EditorScene->CopyTo(m_SimulationScene);
+
+		AssetEditorPanel::SetSceneContext(m_SimulationScene);
+		m_SimulationScene->OnSimulationStart();
+		m_PanelManager->SetSceneContext(m_SimulationScene);
+		m_CurrentScene = m_SimulationScene;
+	}
+
+	void LibraryLayer::OnSceneStopSimulation()
+	{
+		SelectionManager::DeselectAll();
+		
+		m_SimulationScene->OnSimulationStop();
+		m_SceneState = SceneState::Edit;
+		m_SimulationScene = nullptr;
+		AssetEditorPanel::SetSceneContext(m_EditorScene);
+
+		m_PanelManager->SetSceneContext(m_EditorScene);
+		m_CurrentScene = m_EditorScene;
+	}
+
+	void LibraryLayer::QueueSceneTransition(const std::string& scene)
+	{
+		m_PostSceneUpdateQueue.emplace_back([this, scene]() { OnSceneTransition(scene); });
+	}
+
+	void LibraryLayer::BuildShaderPack()
+	{
+		ShaderPack::CreateFromLibrary(Renderer::GetShaderLibrary(), "Resources/ShaderPack.hsp");
+		UI::ShowSimpleMessageBox<AL_MESSAGE_BOX_OK_BUTTON>(
+			"Created ShaderPack!",
+			"Successfully create shader pack. File Path: {0}", std::filesystem::absolute("Resources/ShaderPack.hsp").string()
+		);
+	}
+
+	void LibraryLayer::OnSceneTransition(const std::string& scene)
+	{
+		Ref<Scene> newScene = Ref<Scene>::Create();
+		SceneSerializer serializer(newScene);
+		if (serializer.Deserialize((Library::GetAssetDirectory() / scene).string()))
+		{
+			newScene->SetViewportSize(m_ViewportRenderer->GetViewportWidth(), m_ViewportRenderer->GetViewportHeight());
+
+			m_RuntimeScene->OnRuntimeStop();
+
+			SelectionManager::DeselectAll();
+
+			m_RuntimeScene = newScene;
+			m_RuntimeScene->SetSceneTransitionCallback([this](const std::string& scene) { QueueSceneTransition(scene); });
+			AssetEditorPanel::SetSceneContext(m_RuntimeScene);
+			m_RuntimeScene->OnRuntimeStart();
+			m_PanelManager->SetSceneContext(m_RuntimeScene);
+			m_CurrentScene = m_RuntimeScene;
+		}
+		else
+		{
+			AL_CORE_ERROR("Could not deserialize scene {0}", scene);
+		}
+	}
+
+	void LibraryLayer::UpdateWindowTitle(const std::string& sceneName)
+	{
+		AL_CORE_VERIFY(RendererAPI::Current() == RendererAPIType::Vulkan, "Only Vulkan is supported!");
+		const std::string rendererAPI = "Vulkan";
+		const std::string title = fmt::format("{0} ({1}) - Almond Library - {2} ({3}) Renderer: {4}", sceneName, Library::GetActive()->GetConfig().Name, Application::GetPlatformName(), Application::GetConfigurationName(), rendererAPI);
+		Application::Get().GetWindow().SetTitle(title);
+	}
+
+	void LibraryLayer::UI_DrawMenubar()
+	{
+		const ImRect menuBarRect = { ImGui::GetCursorPos(), {ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing()} };
+
+		ImGui::BeginGroup();
+
+		if (UI::BeginMenuBar(menuBarRect))
+		{
+			bool menuOpen = ImGui::IsPopupOpen("##menubar", ImGuiPopupFlags_AnyPopupId);
+
+			if (menuOpen)
+			{
+				const ImU32 colActive = UI::ColorWithSaturation(Colors::Theme::accent, 0.5f);
+				ImGui::PushStyleColor(ImGuiCol_Header, colActive);
+				ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colActive);
+			}
+
+			auto popItemHighlight = [&menuOpen]
+			{
+				if (menuOpen)
+				{
+					ImGui::PopStyleColor(3);
+					menuOpen = false;
+				}
+			};
+
+			auto pushDarkTextIfActive = [](const char* menuName)
+			{
+				if (ImGui::IsPopupOpen(menuName))
+				{
+					ImGui::PushStyleColor(ImGuiCol_Text, Colors::Theme::backgroundDark);
+					return true;
+				}
+				return false;
+			};
+
+			constexpr ImU32 colHovered = IM_COL32(0, 0, 0, 80);
+
+			{
+				bool colourPushed = pushDarkTextIfActive("File");
+
+				if (ImGui::BeginMenu("File"))
+				{
+					popItemHighlight();
+					colourPushed = false;
+
+					ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colHovered);
+
+					if (ImGui::MenuItem("Create Library..."))
+					{
+						UI_ShowNewLibraryPopup();
+					}
+
+					if (ImGui::MenuItem("Open Library...", "Ctrl+O"))
+					{
+						OpenLibrary();
+					}
+
+					if (ImGui::BeginMenu("Open Recent"))
+					{
+						size_t i = 0;
+						for (auto it = m_UserPreferences->RecentLibraries.begin(); it != m_UserPreferences->RecentLibraries.end(); ++it)
+						{
+							if (i > 10) break;
+
+							if (ImGui::MenuItem(it->second.Name.c_str()))
+							{
+								// stash filepath away and defer actual opening of project until it is "safe" to do so
+								strcpy_s(s_LibraryFilePathBuffer, sizeof(s_LibraryFilePathBuffer), it->second.FilePath.data());
+
+								RecentLibrary libraryEntry;
+								libraryEntry.Name = it->second.Name;
+								libraryEntry.FilePath = it->second.FilePath;
+								libraryEntry.LastOpened = time(nullptr);
+
+								it = m_UserPreferences->RecentLibraries.erase(it);
+
+								m_UserPreferences->RecentLibraries[libraryEntry.LastOpened] = libraryEntry;
+
+								UserPreferencesSerializer preferencesSerializer(m_UserPreferences);
+								preferencesSerializer.Serialize(m_UserPreferences->FilePath);
+
+								break;
+							}
+							i++;
+						}
+						ImGui::EndMenu();
+					}
+					if (ImGui::MenuItem("Save Library"))
+					{
+						SaveLibrary();
+					}
+					ImGui::Separator();
+					if (ImGui::MenuItem("New Scene", "Ctrl+N"))
+					{
+						UI_ShowNewScenePopup();
+					}
+					if (ImGui::MenuItem("Save Scene", "Ctrl+S"))
+					{
+						SaveScene();
+					}
+					if (ImGui::MenuItem("Save Scene As...", "Ctrl+Shift+S"))
+					{
+						SaveSceneAs();
+					}
+					ImGui::Separator();
+					if (ImGui::MenuItem("Build shader pack"))
+					{
+						BuildShaderPack();
+					}
+					ImGui::Separator();
+					if (ImGui::MenuItem("Exit", "Alt + F4"))
+					{
+						Application::Get().Close();
+					}
+
+					ImGui::PopStyleColor();
+					ImGui::EndMenu();
+				}
+
+				if (colourPushed)
+				{
+					ImGui::PopStyleColor();
+				}
+			}
+
+			{
+				bool colourPushed = pushDarkTextIfActive("Edit");
+
+				if (ImGui::BeginMenu("Edit"))
+				{
+					popItemHighlight();
+					colourPushed = false;
+
+					ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colHovered);
+
+					for (auto& panelData : m_PanelManager->GetPanels(PanelCategory::Edit) | std::views::values)
+					{
+						ImGui::MenuItem(panelData.Name, nullptr, &panelData.IsOpen);
+					}
+
+					ImGui::Separator();
+
+					ImGui::MenuItem("Second Viewport", nullptr, &m_ShowSecondViewport);
+
+					ImGui::PopStyleColor();
+					ImGui::EndMenu();
+				}
+
+				if (colourPushed)
+				{
+					ImGui::PopStyleColor();
+				}
+			}
+
+			{
+				bool colourPushed = pushDarkTextIfActive("View");
+
+				if (ImGui::BeginMenu("View"))
+				{
+					popItemHighlight();
+					colourPushed = false;
+
+					ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colHovered);
+
+					for (auto& panelData : m_PanelManager->GetPanels(PanelCategory::View) | std::views::values)
+					{
+						ImGui::MenuItem(panelData.Name, nullptr, &panelData.IsOpen);
+					}
+
+					ImGui::MenuItem("Statistics", nullptr, &m_ShowStatisticsPanel);
+
+					ImGui::PopStyleColor();
+					ImGui::EndMenu();
+				}
+
+				if (colourPushed)
+				{
+					ImGui::PopStyleColor();
+				}
+			}
+
+#ifdef AL_DEBUG
+			{
+				bool colourPushed = pushDarkTextIfActive("Debug");
+
+				if (ImGui::BeginMenu("Debug"))
+				{
+					popItemHighlight();
+					colourPushed = false;
+
+					ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colHovered);
+
+					if (PhysXDebugger::IsDebugging())
+					{
+						if (ImGui::MenuItem("Stop PhysX Debugging"))
+						{
+							PhysXDebugger::StopDebugging();
+						}
+					}
+					else
+					{
+						if (ImGui::MenuItem("Start PhysX Debugging"))
+						{
+							PhysXDebugger::StartDebugging((Library::GetActive()->GetLibraryDirectory() / "PhysXDebugInfo").string(), PhysicsSystem::GetSettings().DebugType == PhysicsDebugType::LiveDebug);
+						}
+					}
+
+					ImGui::PopStyleColor();
+					ImGui::EndMenu();
+				}
+
+				if (colourPushed)
+				{
+					ImGui::PopStyleColor();
+				}
+			}
+#endif
+
+			{
+				bool colourPushed = pushDarkTextIfActive("Tools");
+
+				if (ImGui::BeginMenu("Tools"))
+				{
+					popItemHighlight();
+					colourPushed = false;
+
+					ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colHovered);
+
+					ImGui::MenuItem("ImGui Metrics Tool", nullptr, &m_ShowMetricsTool);
+					ImGui::MenuItem("ImGui Stack Tool", nullptr, &m_ShowStackTool);
+					ImGui::MenuItem("ImGui Style Editor", nullptr, &m_ShowStyleEditor);
+
+					ImGui::PopStyleColor();
+					ImGui::EndMenu();
+				}
+
+				if (colourPushed)
+				{
+					ImGui::PopStyleColor();
+				}
+			}
+
+			{
+				bool colourPushed = pushDarkTextIfActive("Help");
+
+				if (ImGui::BeginMenu("Help"))
+				{
+					popItemHighlight();
+					colourPushed = false;
+
+					ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colHovered);
+
+					if (ImGui::MenuItem("About"))
+					{
+						UI_ShowAboutPopup();
+					}
+
+					ImGui::PopStyleColor();
+					ImGui::EndMenu();
+				}
+
+				if (colourPushed)
+				{
+					ImGui::PopStyleColor();
+				}
+			}
+
+			if (menuOpen)
+			{
+				ImGui::PopStyleColor(2);
+			}
+		}
+		UI::EndMenuBar();
+
+		ImGui::EndGroup();
+	}
+
+	float LibraryLayer::UI_DrawTitlebar()
+	{
+		constexpr float titlebarHeight = 57.0f;
+		const ImVec2 windowPadding = ImGui::GetCurrentWindow()->WindowPadding;
+
+		ImGui::SetCursorPos(ImVec2(windowPadding.x, windowPadding.y));
+		const ImVec2 titlebarMin = ImGui::GetCursorScreenPos();
+		const ImVec2 titlebarMax = { ImGui::GetCursorScreenPos().x + ImGui::GetWindowWidth() - windowPadding.y * 2.0f,
+									 ImGui::GetCursorScreenPos().y + titlebarHeight };
+		auto* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(titlebarMin, titlebarMax, Colors::Theme::titlebar);
+
+		// Logo
+		{
+			const int logoWidth = EditorResources::HazelLogoTexture->GetWidth();
+			const int logoHeight = EditorResources::HazelLogoTexture->GetHeight();
+			const ImVec2 logoOffset(16.0f + windowPadding.x, 8.0f + windowPadding.y);
+			const ImVec2 logoRectStart = { ImGui::GetItemRectMin().x + logoOffset.x, ImGui::GetItemRectMin().y + logoOffset.y };
+			const ImVec2 logoRectMax = { logoRectStart.x + logoWidth, logoRectStart.y + logoHeight };
+			drawList->AddImage(UI::GetTextureID(EditorResources::HazelLogoTexture), logoRectStart, logoRectMax);
+		}
+
+		ImGui::BeginHorizontal("Titlebar", { ImGui::GetWindowWidth() - windowPadding.y * 2.0f, ImGui::GetFrameHeightWithSpacing() });
+
+		static float moveOffsetX;
+		static float moveOffsetY;
+		const float w = ImGui::GetContentRegionAvail().x;
+		constexpr float buttonsAreaWidth = 94;
+
+		// Title bar drag area
+
+		// On Windows we hook into the GLFW win32 window internals
+#ifdef AL_PLATFORM_WINDOWS
+
+		ImGui::InvisibleButton("##titleBarDragZone", ImVec2(w - buttonsAreaWidth, titlebarHeight));
+		m_TitleBarHovered = ImGui::IsItemHovered() && (Input::GetCursorMode() != CursorMode::Locked);
+
+#else
+		auto* rootWindow = ImGui::GetCurrentWindow()->RootWindow;
+		const float windowWidth = static_cast<int>(rootWindow->RootWindow->Size.x);
+
+		if (ImGui::InvisibleButton("##titleBarDragZone", ImVec2(w - buttonsAreaWidth, titlebarHeight), ImGuiButtonFlags_PressedOnClick))
+		{
+			ImVec2 point = ImGui::GetMousePos();
+			ImRect rect = rootWindow->Rect();
+			// Calculate the difference between the cursor pos and window pos
+			moveOffsetX = point.x - rect.Min.x;
+			moveOffsetY = point.y - rect.Min.y;
+
+		}
+		
+		if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && ImGui::IsItemHovered())
+		{
+			auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+			if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED))
+			{
+				glfwRestoreWindow(window);
+			}
+			else
+			{
+				Application::Get().GetWindow().Maximize();
+			}
+		}
+		else if (ImGui::IsItemActive())
+		{
+			// TODO: move this stuff to a better place, like Window class
+			if (ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+			{
+				auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+				if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED))
+				{
+					glfwRestoreWindow(window);
+
+					int newWidth, newHeight;
+					glfwGetWindowSize(window, &newWidth, &newHeight);
+
+					// Offset position proportionally to mouse position on titlebar
+					// This ensures we dragging window relatively to cursor position on titlebar
+					// correctly when window size changes
+					if (windowWidth - static_cast<float>(newWidth) > 0.0f)
+					{
+						moveOffsetX *= static_cast<float>(newWidth) / windowWidth;
+					}
+				}
+
+				ImVec2 point = ImGui::GetMousePos();
+				glfwSetWindowPos(window, point.x - moveOffsetX, point.y - moveOffsetY);
+
+			}
+		}
+#endif
+
+		// Draw Menubar
+
+		ImGui::SuspendLayout();
+		{
+			ImGui::SetItemAllowOverlap();
+			const float logoOffset = 16.0f * 2.0f + 41.0f + windowPadding.x;
+			ImGui::SetCursorPos(ImVec2(logoOffset, 4.0f));
+			UI_DrawMenubar();
+
+			if (ImGui::IsItemHovered())
+			{
+				m_TitleBarHovered = false;
+			}
+		}
+
+		const float menuBarRight = ImGui::GetItemRectMax().x - ImGui::GetCurrentWindow()->Pos.x;
+
+		// Library name
+		{
+			UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::textDarker);
+			UI::ScopedColor border(ImGuiCol_Border, IM_COL32(40, 40, 40, 255));
+
+			const std::string title = Library::GetActive()->GetConfig().Name;
+			const ImVec2 textSize = ImGui::CalcTextSize(title.c_str());
+			const float rightOffset = ImGui::GetWindowWidth() / 5.0f;
+			ImGui::SameLine();
+			ImGui::SetCursorPosX(ImGui::GetWindowWidth() - rightOffset - textSize.x);
+			UI::ShiftCursorY(1.0f + windowPadding.y);
+			{
+				UI::ScopedFont boldFont(ImGui::GetIO().Fonts->Fonts[0]);
+				ImGui::Text(title.c_str());
+			}
+			UI::SetTooltip("Current library (" + Library::GetActive()->GetConfig().LibraryName + ")");
+
+			UI::DrawBorder(UI::RectExpanded(UI::GetItemRect(), 24.0f, 68.0f), 1.0f, 3.0f, 0.0f, -60.0f);
+		}
+
+		// Current Scene name
+		{
+			UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::text);
+			const std::string sceneName = m_CurrentScene->GetName();
+
+			ImGui::SetCursorPosX(menuBarRight);
+			UI::ShiftCursorX(50.0f);
+
+			{
+				UI::ScopedFont boldFont(ImGui::GetIO().Fonts->Fonts[0]);
+				ImGui::Text(sceneName.c_str());
+			}
+			UI::SetTooltip("Current scene (" + m_SceneFilePath + ")");
+
+			constexpr float underlineThickness = 2.0f;
+			constexpr float underlineExpandWidth = 4.0f;
+			ImRect itemRect = UI::RectExpanded(UI::GetItemRect(), underlineExpandWidth, 0.0f);
+
+			// Horizontal line
+			//itemRect.Min.y = itemRect.Max.y - underlineThickness;
+			//itemRect = UI::RectOffset(itemRect, 0.0f, underlineThickness * 2.0f);
+
+			// Vertical line
+			itemRect.Max.x = itemRect.Min.x + underlineThickness;
+			itemRect = UI::RectOffset(itemRect, -underlineThickness * 2.0f, 0.0f);
+
+			drawList->AddRectFilled(itemRect.Min, itemRect.Max, Colors::Theme::muted, 2.0f);
+		}
+		ImGui::ResumeLayout();
+
+		// Window buttons
+		const ImU32 buttonColN = UI::ColorWithMultipliedValue(Colors::Theme::text, 0.9f);
+		const ImU32 buttonColH = UI::ColorWithMultipliedValue(Colors::Theme::text, 1.2f);
+		constexpr ImU32 buttonColP = Colors::Theme::textDarker;
+		constexpr float buttonWidth = 14.0f;
+		constexpr float buttonHeight = 14.0f;
+
+		// Minimize Button
+
+		ImGui::Spring();
+		UI::ShiftCursorY(8.0f);
+		{
+			const int iconWidth = EditorResources::MinimizeIcon->GetWidth();
+			const int iconHeight = EditorResources::MinimizeIcon->GetHeight();
+			const float padY = (buttonHeight - static_cast<float>(iconHeight)) / 2.0f;
+			if (ImGui::InvisibleButton("Minimize", ImVec2(buttonWidth, buttonHeight)))
+			{
+				// TODO: move this stuff to a better place, like Window class
+				if (auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()))
+				{
+					Application::Get().QueueEvent([window]() { glfwIconifyWindow(window); });
+				}
+			}
+
+			UI::DrawButtonImage(EditorResources::MinimizeIcon, buttonColN, buttonColH, buttonColP, UI::RectExpanded(UI::GetItemRect(), 0.0f, -padY));
+		}
+
+
+		// Maximize Button
+
+		ImGui::Spring(-1.0f, 17.0f);
+		UI::ShiftCursorY(8.0f);
+		{
+			const int iconWidth = EditorResources::MaximizeIcon->GetWidth();
+			const int iconHeight = EditorResources::MaximizeIcon->GetHeight();
+
+			auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+			const bool isMaximized = static_cast<bool>(glfwGetWindowAttrib(window, GLFW_MAXIMIZED));
+
+			if (ImGui::InvisibleButton("Maximize", ImVec2(buttonWidth, buttonHeight)))
+			{
+				// TODO: move this stuff to a better place, like Window class
+				if (isMaximized)
+				{
+					Application::Get().QueueEvent([window]() { glfwRestoreWindow(window); });
+				}
+				else
+				{
+					Application::Get().QueueEvent([]() { Application::Get().GetWindow().Maximize(); });
+				}
+			}
+
+			UI::DrawButtonImage(isMaximized ? EditorResources::RestoreIcon : EditorResources::MaximizeIcon, buttonColN, buttonColH, buttonColP);
+		}
+
+
+		// Close Button
+
+		ImGui::Spring(-1.0f, 15.0f);
+		UI::ShiftCursorY(8.0f);
+		{
+			const int iconWidth = EditorResources::CloseIcon->GetWidth();
+			const int iconHeight = EditorResources::CloseIcon->GetHeight();
+			if (ImGui::InvisibleButton("Close", ImVec2(buttonWidth, buttonHeight)))
+			{
+				Application::Get().DispatchEvent<WindowCloseEvent>();
+			}
+
+			UI::DrawButtonImage(EditorResources::CloseIcon, Colors::Theme::text, UI::ColorWithMultipliedValue(Colors::Theme::text, 1.4f), buttonColP);
+		}
+
+		ImGui::Spring(-1.0f, 18.0f);
+		ImGui::EndHorizontal();
+
+		return titlebarHeight;
+	}
+
+	void LibraryLayer::UI_HandleManualWindowResize()
+	{
+		auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+		const bool maximized = static_cast<bool>(glfwGetWindowAttrib(window, GLFW_MAXIMIZED));
+
+		ImVec2 newSize, newPosition;
+		if (!maximized && UI::UpdateWindowManualResize(ImGui::GetCurrentWindow(), newSize, newPosition))
+		{
+			// On Windows we hook into the GLFW win32 window internals
+#ifndef AL_PLATFORM_WINDOWS
+			glfwSetWindowPos(window, newPosition.x, newPosition.y);
+			glfwSetWindowSize(window, newSize.x, newSize.y);
+#endif
+		}
+	}
+
+	bool LibraryLayer::UI_TitleBarHitTest(int /*x*/, int /*y*/) const
+	{
+		return m_TitleBarHovered;
+	}
+
+	void LibraryLayer::UI_CentralToolbar()
+	{
+		UI::PushID();
+
+		UI::ScopedStyle disableSpacing(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+		UI::ScopedStyle disableWindowBorder(ImGuiStyleVar_WindowBorderSize, 0.0f);
+		UI::ScopedStyle windowRounding(ImGuiStyleVar_WindowRounding, 4.0f);
+		UI::ScopedStyle disablePadding(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+
+		constexpr float buttonSize = 18.0f + 5.0f;
+		constexpr float edgeOffset = 4.0f;
+		constexpr float windowHeight = 32.0f; // annoying limitation of ImGui, window can't be smaller than 32 pixels
+		constexpr float numberOfButtons = 3.0f;
+		constexpr float backgroundWidth = edgeOffset * 6.0f + buttonSize * numberOfButtons + edgeOffset * (numberOfButtons - 1.0f) * 2.0f;
+
+		const float toolbarX = (m_ViewportBounds[0].x + m_ViewportBounds[1].x) / 2.0f;
+		ImGui::SetNextWindowPos(ImVec2(toolbarX - (backgroundWidth / 2.0f), m_ViewportBounds[0].y + edgeOffset));
+		ImGui::SetNextWindowSize(ImVec2(backgroundWidth, windowHeight));
+		ImGui::SetNextWindowBgAlpha(0.0f);
+		ImGui::Begin("##viewport_central_toolbar", 0, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking);
+
+		// A hack to make icon panel appear smaller than minimum allowed by ImGui size
+		// Filling the background for the desired 26px height
+		constexpr float desiredHeight = 26.0f + 5.0f;
+		const ImRect background = UI::RectExpanded(ImGui::GetCurrentWindow()->Rect(), 0.0f, -(windowHeight - desiredHeight) / 2.0f);
+		ImGui::GetWindowDrawList()->AddRectFilled(background.Min, background.Max, IM_COL32(15, 15, 15, 127), 4.0f);
+
+		ImGui::BeginVertical("##viewport_central_toolbarV", { backgroundWidth, ImGui::GetContentRegionAvail().y });
+		ImGui::Spring();
+		ImGui::BeginHorizontal("##viewport_central_toolbarH", { backgroundWidth, ImGui::GetContentRegionAvail().y });
+		ImGui::Spring();
+		{
+			UI::ScopedStyle enableSpacing(ImGuiStyleVar_ItemSpacing, ImVec2(edgeOffset * 2.0f, 0));
+
+			const ImColor c_ButtonTint = Colors::Theme::text;
+			const ImColor c_SimulateButtonTint = m_SceneState == SceneState::Simulate ? ImColor(1.0f, 0.75f, 0.75f, 1.0f) : c_ButtonTint;
+
+			auto toolbarButton = [buttonSize](const Ref<Texture2D>& icon, const ImColor& tint, float paddingY = 0.0f)
+			{
+				const float height = std::min(static_cast<float>(icon->GetHeight()), buttonSize) - paddingY * 2.0f;
+				const float width = static_cast<float>(icon->GetWidth()) / static_cast<float>(icon->GetHeight()) * height;
+				const bool clicked = ImGui::InvisibleButton(UI::GenerateID(), ImVec2(width, height));
+				UI::DrawButtonImage(icon, tint, tint, tint, UI::RectOffset(UI::GetItemRect(), 0.0f, paddingY));
+
+				return clicked;
+			};
+
+			const Ref<Texture2D> buttonTex = m_SceneState == SceneState::Play ? EditorResources::StopIcon : EditorResources::PlayIcon;
+			if (toolbarButton(buttonTex, c_ButtonTint))
+			{
+				if (m_SceneState == SceneState::Edit)
+				{
+					OnScenePlay();
+				}
+				else if (m_SceneState != SceneState::Simulate)
+				{
+					OnSceneStop();
+				}
+			}
+			UI::SetTooltip(m_SceneState == SceneState::Edit ? "Play" : "Stop");
+
+			if (toolbarButton(EditorResources::SimulateIcon, c_SimulateButtonTint))
+			{
+				if (m_SceneState == SceneState::Edit)
+				{
+					OnSceneStartSimulation();
+				}
+				else if (m_SceneState == SceneState::Simulate)
+				{
+					OnSceneStopSimulation();
+				}
+			}
+			UI::SetTooltip(m_SceneState == SceneState::Simulate ? "Stop" : "Simulate Physics");
+
+			if (toolbarButton(EditorResources::PauseIcon, c_ButtonTint))
+			{
+				if (m_SceneState == SceneState::Play)
+				{
+					m_SceneState = SceneState::Pause;
+				}
+				else if (m_SceneState == SceneState::Pause)
+				{
+					m_SceneState = SceneState::Play;
+				}
+			}
+			UI::SetTooltip(m_SceneState == SceneState::Pause ? "Resume" : "Pause");
+		}
+		ImGui::Spring();
+		ImGui::EndHorizontal();
+		ImGui::Spring();
+		ImGui::EndVertical();
+
+		ImGui::End();
+
+		UI::PopID();
+	}
+
+	void LibraryLayer::UI_ViewportSettings()
+	{
+		UI::PushID();
+
+		UI::ScopedStyle disableSpacing(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+		UI::ScopedStyle disableWindowBorder(ImGuiStyleVar_WindowBorderSize, 0.0f);
+		UI::ScopedStyle windowRounding(ImGuiStyleVar_WindowRounding, 4.0f);
+		UI::ScopedStyle disablePadding(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+
+		constexpr float buttonSize = 18.0f;
+		constexpr float edgeOffset = 2.0f;
+		constexpr float windowHeight = 32.0f; // annoying limitation of ImGui, window can't be smaller than 32 pixels
+		constexpr float numberOfButtons = 1.0f;
+		constexpr float backgroundWidth = edgeOffset * 6.0f + buttonSize * numberOfButtons + edgeOffset * (numberOfButtons - 1.0f) * 2.0f;
+
+		ImGui::SetNextWindowPos(ImVec2(m_ViewportBounds[1].x - backgroundWidth - 14, m_ViewportBounds[0].y + edgeOffset));
+		ImGui::SetNextWindowSize(ImVec2(backgroundWidth, windowHeight));
+		ImGui::SetNextWindowBgAlpha(0.0f);
+		ImGui::Begin("##viewport_settings", 0, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking);
+
+		// A hack to make icon panel appear smaller than minimum allowed by ImGui size
+		// Filling the background for the desired 26px height
+		constexpr float desiredHeight = 26.0f;
+		const ImRect background = UI::RectExpanded(ImGui::GetCurrentWindow()->Rect(), 0.0f, -(windowHeight - desiredHeight) / 2.0f);
+		ImGui::GetWindowDrawList()->AddRectFilled(background.Min, background.Max, IM_COL32(15, 15, 15, 127), 4.0f);
+
+		bool openSettingsPopup = false;
+
+		ImGui::BeginVertical("##viewportSettingsV", { backgroundWidth, ImGui::GetContentRegionAvail().y });
+		ImGui::Spring();
+		ImGui::BeginHorizontal("##viewportSettingsH", { backgroundWidth, ImGui::GetContentRegionAvail().y });
+		ImGui::Spring();
+		{
+			UI::ScopedStyle enableSpacing(ImGuiStyleVar_ItemSpacing, ImVec2(edgeOffset * 2.0f, 0));
+
+			const ImColor c_SelectedGizmoButtonColor = Colors::Theme::accent;
+			const ImColor c_UnselectedGizmoButtonColor = Colors::Theme::textBrighter;
+
+			auto imageButton = [&c_SelectedGizmoButtonColor, buttonSize](const Ref<Texture2D>& icon, const ImColor& tint, float paddingY = 0.0f)
+			{
+				const float height = std::min(static_cast<float>(icon->GetHeight()), buttonSize) - paddingY * 2.0f;
+				const float width = static_cast<float>(icon->GetWidth()) / static_cast<float>(icon->GetHeight()) * height;
+				const bool clicked = ImGui::InvisibleButton(UI::GenerateID(), ImVec2(width, height));
+				UI::DrawButtonImage(icon, tint, tint, tint, UI::RectOffset(UI::GetItemRect(), 0.0f, paddingY));
+
+				return clicked;
+			};
+
+			if (imageButton(EditorResources::GearIcon, c_UnselectedGizmoButtonColor))
+			{
+				openSettingsPopup = true;
+			}
+			UI::SetTooltip("Viewport Settings");
+		}
+		ImGui::Spring();
+		ImGui::EndHorizontal();
+		ImGui::Spring();
+		ImGui::EndVertical();
+
+		// Draw the settings popup
+		{
+			int32_t sectionIdx = 0;
+
+			static float popupWidth = 300.0f;
+
+			auto beginSection = [&sectionIdx](const char* name)
+			{
+				if (sectionIdx > 0)
+				{
+					UI::ShiftCursorY(5.5f);
+				}
+
+				ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[0]);
+				ImGui::TextUnformatted(name);
+				ImGui::PopFont();
+				UI::Draw::Underline(true);
+				UI::ShiftCursorY(3.5f);
+
+				const bool result = ImGui::BeginTable("##section_table", 2, ImGuiTableFlags_SizingStretchSame);
+				if (result)
+				{
+					ImGui::TableSetupColumn("Labels", ImGuiTableColumnFlags_WidthFixed, popupWidth * 0.5f);
+					ImGui::TableSetupColumn("Widgets", ImGuiTableColumnFlags_WidthFixed, popupWidth * 0.5f);
+				}
+
+				sectionIdx++;
+				return result;
+			};
+
+			auto endSection = []()
+			{
+				ImGui::EndTable();
+			};
+
+			auto slider = [](const char* label, float& value, float min = 0.0f, float max = 0.0f)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				ImGui::TextUnformatted(label);
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1);
+				return ImGui::SliderFloat(UI::GenerateID(), &value, min, max);
+			};
+
+			auto drag = [](const char* label, float& value, float delta = 1.0f, float min = 0.0f, float max = 0.0f)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				ImGui::TextUnformatted(label);
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1);
+				return ImGui::DragFloat(UI::GenerateID(), &value, delta, min, max);
+			};
+
+			auto checkbox = [](const char* label, bool& value)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				ImGui::TextUnformatted(label);
+				ImGui::TableSetColumnIndex(1);
+				const auto table = ImGui::GetCurrentTable();
+				const float columnWidth = ImGui::TableGetMaxColumnWidth(table, 1);
+				UI::ShiftCursorX(columnWidth - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemInnerSpacing.x);
+				return ImGui::Checkbox(UI::GenerateID(), &value);
+			};
+
+			auto dropdown = [](const char* label, const char** options, int32_t optionCount, int32_t* selected)
+			{
+				const char* current = options[*selected];
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				ImGui::TextUnformatted(label);
+				ImGui::TableSetColumnIndex(1);
+				ImGui::PushItemWidth(-1);
+
+				bool result = false;
+				if (ImGui::BeginCombo(UI::GenerateID(), current))
+				{
+					for (int i = 0; i < optionCount; i++)
+					{
+						const bool is_selected = (current == options[i]);
+						if (ImGui::Selectable(options[i], is_selected))
+						{
+							current = options[i];
+							*selected = i;
+							result = true;
+						}
+
+						if (is_selected)
+						{
+							ImGui::SetItemDefaultFocus();
+						}
+					}
+					ImGui::EndCombo();
+				}
+
+				ImGui::PopItemWidth();
+
+				return result;
+			};
+
+			UI::ScopedStyle itemSpacing(ImGuiStyleVar_ItemSpacing, ImVec2(0, 5.5f));
+			UI::ScopedStyle windowPadding(ImGuiStyleVar_WindowPadding, ImVec2(10, 10));
+			UI::ScopedStyle windowRounding(ImGuiStyleVar_PopupRounding, 4.0f);
+			UI::ScopedStyle cellPadding(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 5.5f));
+
+			if (openSettingsPopup)
+			{
+				ImGui::OpenPopup("ViewportSettingsPanel");
+			}
+
+			ImGui::SetNextWindowPos({ (m_ViewportBounds[1].x - popupWidth) - 34, m_ViewportBounds[0].y + edgeOffset + windowHeight });
+			if (ImGui::BeginPopup("ViewportSettingsPanel", ImGuiWindowFlags_NoMove))
+			{
+				// NOTE(Peter): This method is currently only called for the main viewport because the second viewport is currently a bit broken
+				//				We may want to render these settings for both viewports at some point, and tbh that would be really easy to do
+				auto& viewportRenderOptions = m_ViewportRenderer->GetOptions();
+
+				if (beginSection("General"))
+				{
+					static const char* selectionModes[] = { "Entity", "Submesh" };
+					dropdown("Selection Mode", selectionModes, 2, reinterpret_cast<int32_t*>(&m_SelectionMode));
+
+					endSection();
+				}
+
+				if (beginSection("Display"))
+				{
+					checkbox("Show Icons", m_ShowIcons);
+					checkbox("Show Bounding Boxes", m_ShowBoundingBoxes);
+					if (m_ShowBoundingBoxes)
+					{
+						checkbox("Selected Entity", m_ShowBoundingBoxSelectedMeshOnly);
+
+						if (m_ShowBoundingBoxSelectedMeshOnly)
+						{
+							checkbox("Submeshes", m_ShowBoundingBoxSubmeshes);
+						}
+					}
+
+					checkbox("Show Grid", viewportRenderOptions.ShowGrid);
+					checkbox("Show Selected Wireframe", viewportRenderOptions.ShowSelectedInWireframe);
+
+					static const char* physicsColliderViewOptions[] = { "Selected Entity", "All" };
+					checkbox("Show Physics Colliders", viewportRenderOptions.ShowPhysicsColliders);
+					dropdown("Physics Collider Mode", physicsColliderViewOptions, 2, reinterpret_cast<int32_t*>(&viewportRenderOptions.PhysicsColliderMode));
+					checkbox("Show Colliders On Top", viewportRenderOptions.ShowPhysicsCollidersOnTop);
+
+					if (drag("Line Width", m_LineWidth, 0.5f, 1.0f, 10.0f))
+					{
+						m_Renderer2D->SetLineWidth(m_LineWidth);
+						m_ViewportRenderer->SetLineWidth(m_LineWidth);
+					}
+
+					endSection();
+				}
+
+				if (beginSection("Scene Camera"))
+				{
+					slider("Exposure", m_EditorCamera.GetExposure(), 0.0f, 5.0f);
+					drag("Speed", m_EditorCamera.GetNormalSpeed(), 0.001f, 0.0002f, 0.5f);
+
+					endSection();
+				}
+
+				ImGui::EndPopup();
+			}
+		}
+
+		ImGui::End();
+
+		UI::PopID();
+	}
+
+	void LibraryLayer::UI_HandleAssetDrop()
+	{
+		if (!ImGui::BeginDragDropTarget()) return;
+
+		if (const auto data = ImGui::AcceptDragDropPayload("asset_payload"))
+		{
+			const uint64_t count = data->DataSize / sizeof(AssetHandle);
+
+			for (uint64_t i = 0; i < count; i++)
+			{
+				const AssetHandle assetHandle = *(static_cast<AssetHandle*>(data->Data) + i);
+				const AssetMetadata& assetData = AssetManager::GetMetadata(assetHandle);
+
+				// We can't really support dragging and dropping scenes when we're dropping multiple assets
+				if (count == 1 && assetData.Type == AssetType::Scene)
+				{
+					OpenScene(assetData);
+					break;
+				}
+
+				if (Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle))
+				{
+					if (asset->GetAssetType() == AssetType::MeshSource)
+					{
+						m_CreateNewMeshPopupData.MeshToCreate = asset.As<MeshSource>();
+						m_CreateNewMeshPopupData.TargetEntity = {};
+						UI_ShowCreateNewMeshPopup();
+					}
+					else if (asset->GetAssetType() == AssetType::Mesh)
+					{
+						Ref<Mesh> mesh = asset.As<Mesh>();
+						const auto& submeshIndices = mesh->GetSubmeshes();
+						const auto& submeshes = mesh->GetMeshSource()->GetSubmeshes();
+						Entity rootEntity = m_EditorScene->InstantiateMesh(mesh, true);
+						SelectionManager::Select(SelectionContext::Scene, rootEntity.GetUUID());
+					}
+					else if (asset->GetAssetType() == AssetType::StaticMesh)
+					{
+						Ref<StaticMesh> staticMesh = asset.As<StaticMesh>();
+						auto& assetData = AssetManager::GetMetadata(staticMesh->Handle);
+						Entity entity = m_EditorScene->CreateEntity(assetData.FilePath.stem().string());
+						entity.AddComponent<StaticMeshComponent>(staticMesh->Handle);
+						SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
+					}
+				}
+				else
+				{
+					m_InvalidAssetMetadataPopupData.Metadata = assetData;
+					UI_ShowInvalidAssetMetadataPopup();
+				}
+			}
+		}
+
+		ImGui::EndDragDropTarget();
+	}
+
+	void LibraryLayer::UI_ShowNewLibraryPopup()
+	{
+		UI::ShowMessageBox("New Library", [this]
+		{
+			UI::ScopedStyle(ImGuiStyleVar_FramePadding, ImVec2(10, 7));
+
+			UI::PushFontBold();
+			const std::string fullLibraryPath = strlen(s_LibraryFilePathBuffer) > 0 ? std::string(s_LibraryFilePathBuffer) + "/" + std::string(s_LibraryNameBuffer) : "";
+			ImGui::Text("Full Project Path: %s", fullLibraryPath.c_str());
+			ImGui::PopFont();
+
+			ImGui::SetNextItemWidth(-1);
+			ImGui::InputTextWithHint("##new_library_name", "Library Name", s_LibraryNameBuffer, MAX_PROJECT_NAME_LENGTH);
+
+			const ImVec2 label_size = ImGui::CalcTextSize("...", nullptr, true);
+			const auto& style = ImGui::GetStyle();
+			const ImVec2 button_size = ImGui::CalcItemSize(ImVec2(0, 0), label_size.x + style.FramePadding.x * 2.0f, label_size.y + style.FramePadding.y * 2.0f);
+
+			ImGui::SetNextItemWidth(590 - button_size.x - style.FramePadding.x * 2.0f - style.ItemInnerSpacing.x - 1);
+			ImGui::InputTextWithHint("##new_library_location", "Library Location", s_LibraryFilePathBuffer, MAX_PROJECT_FILEPATH_LENGTH);
+
+			ImGui::SameLine();
+
+			if (ImGui::Button("..."))
+			{
+				const std::string result = FileSystem::OpenFolderDialog().string();
+				memcpy(s_LibraryFilePathBuffer, result.data(), result.length());
+			}
+
+			ImGui::Separator();
+
+			UI::PushFontBold();
+			if (ImGui::Button("Create"))
+			{
+				CreateLibrary(fullLibraryPath);
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::SameLine();
+
+			if (ImGui::Button("Cancel"))
+			{
+				memset(s_LibraryFilePathBuffer, 0, MAX_PROJECT_FILEPATH_LENGTH);
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::PopFont();
+		}, 600);
+	}
+
+	void LibraryLayer::DeleteEntity(Entity entity)
+	{
+		SelectionManager::Deselect(SelectionContext::Scene, entity.GetUUID());
+		m_EditorScene->DestroyEntity(entity);
 	}
 
 	void LibraryLayer::OnUpdate(Timestep ts)
 	{
-		AL_PROFILE_FUNCTION();
+		AL_PROFILE_FUNC();
 
-		m_ActiveScene->OnViewportResize(static_cast<uint32_t>(m_ViewportSize.x), static_cast<uint32_t>(m_ViewportSize.y));
-
-		// Resize
-		if (const auto spec = m_Framebuffer->GetSpecification();
-			m_ViewportSize.x > 0.0f && m_ViewportSize.y > 0.0f && // zero sized framebuffer is invalid
-			(spec.Width != static_cast<uint32_t>(m_ViewportSize.x) || spec.Height != static_cast<uint32_t>(m_ViewportSize.y)))
-		{
-			m_Framebuffer->Resize(static_cast<uint32_t>(m_ViewportSize.x), static_cast<uint32_t>(m_ViewportSize.y));
-			m_EditorCamera.SetViewportSize(m_ViewportSize.x, m_ViewportSize.y);
-		}
-
-		// Render
-		Renderer2D::ResetStats();
-		m_Framebuffer->Bind();
-		RenderCommand::SetClearColor({ 0.1f, 0.1f, 0.1f, 1 });
-		RenderCommand::Clear();
-
-		// Clear our entity ID attachment to -1
-		m_Framebuffer->ClearAttachment(1, -1);
-
-		m_EditorCamera.OnUpdate(ts);
-
-		/*
 		switch (m_SceneState)
 		{
-			case SceneState::Show:
+			case SceneState::Edit:
 			{
-				if (m_ViewportFocused)
-					m_CameraController.OnUpdate(ts);
-
+				m_EditorCamera.SetActive(m_AllowViewportCameraEvents);
 				m_EditorCamera.OnUpdate(ts);
+				m_EditorScene->OnRenderEditor(m_ViewportRenderer, ts, m_EditorCamera);
 
-				m_ActiveScene->OnUpdateEditor(ts, m_EditorCamera);
-				break;
-			}
-			case SceneState::PlayAnim:
-			{
-				m_EditorCamera.OnUpdate(ts);
+				if (m_ShowSecondViewport)
+				{
+					m_SecondEditorCamera.SetActive(m_ViewportPanel2Focused);
+					m_SecondEditorCamera.OnUpdate(ts);
+					m_EditorScene->OnRenderEditor(m_SecondViewportRenderer, ts, m_SecondEditorCamera);
+				}
 
-				m_ActiveScene->OnUpdateSimulation(ts, m_EditorCamera);
+				OnRender2D();
+
+				if (const auto& library = Library::GetActive(); library && library->GetConfig().EnableAutoSave)
+				{
+					m_TimeSinceLastSave += ts;
+					if (m_TimeSinceLastSave > library->GetConfig().AutoSaveIntervalSeconds)
+					{
+						SaveSceneAuto();
+					}
+				}
+
 				break;
 			}
 			case SceneState::Play:
 			{
-				m_ActiveScene->OnUpdateRuntime(ts);
+				m_RuntimeScene->OnUpdate(ts);
+				m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer, ts);
+
+				for (auto& fn : m_PostSceneUpdateQueue)
+				{
+					fn();
+				}
+				m_PostSceneUpdateQueue.clear();
+				break;
+			}
+			case SceneState::Simulate:
+			{
+				m_EditorCamera.SetActive(m_AllowViewportCameraEvents);
+				m_EditorCamera.OnUpdate(ts);
+				m_SimulationScene->OnUpdate(ts);
+				m_SimulationScene->OnRenderSimulation(m_ViewportRenderer, ts, m_EditorCamera);
+				break;
+			}
+			case SceneState::Pause:
+			{
+				m_EditorCamera.SetActive(m_ViewportPanelMouseOver);
+				m_EditorCamera.OnUpdate(ts);
+
+				m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer, ts);
 				break;
 			}
 		}
-		*/
 
-		if (!m_TreeContentBrowserPanel.GetSelectedFilePath().empty())
+		if (Input::IsMouseButtonPressed(MouseButton::Right) && !m_StartedRightClickInViewport && m_ViewportPanelFocused && m_ViewportPanelMouseOver)
 		{
-			if (m_ViewingFilePath != m_TreeContentBrowserPanel.GetSelectedFilePath())
-			{
-				m_ViewingFilePath = m_TreeContentBrowserPanel.GetSelectedFilePath();
-				m_ViewingImage = Texture2D::Create(m_ViewingFilePath.string());
-			}
-
-			Renderer2D::BeginScene(m_EditorCamera);
-			const float aspectRatio = float(m_ViewingImage->GetWidth()) / float(m_ViewingImage->GetHeight());
-			const glm::mat4 scale = glm::scale(glm::mat4(1.0f), { m_ViewingImage->GetWidth() / 500.0f, m_ViewingImage->GetHeight() / 500.0f, 1.0f});
-			Renderer2D::DrawQuad(scale, m_ViewingImage);
-			Renderer2D::EndScene();
+			m_StartedRightClickInViewport = true;
 		}
 
-
-		auto [mx, my] = ImGui::GetMousePos();
-		mx -= m_ViewportBounds[0].x;
-		my -= m_ViewportBounds[0].y;
-		const glm::vec2 viewportSize = m_ViewportBounds[1] - m_ViewportBounds[0];
-		my = viewportSize.y - my;
-		const int mouseX = static_cast<int>(mx);
-		const int mouseY = static_cast<int>(my);
-
-		if (mouseX >= 0 && mouseY >= 0 && mouseX < static_cast<int>(viewportSize.x) && mouseY < static_cast<int>(viewportSize.y))
+		if (!Input::IsMouseButtonPressed(MouseButton::Right))
 		{
-			int pixelData = m_Framebuffer->ReadPixel(1, mouseX, mouseY);
-			// m_HoveredEntity = pixelData == -1 ? Entity() : Entity((entt::entity)pixelData, m_ActiveScene.get());
+			m_StartedRightClickInViewport = false;
 		}
 
-		m_Framebuffer->Unbind();
+		AssetEditorPanel::OnUpdate(ts);
+
+		SceneRenderer::WaitForThreads();
+
+		// if (!m_TreeContentBrowserPanel.GetSelectedFilePath().empty())
+		// {
+		// 	if (m_ViewingFilePath != m_TreeContentBrowserPanel.GetSelectedFilePath())
+		// 	{
+		// 		m_ViewingFilePath = m_TreeContentBrowserPanel.GetSelectedFilePath();
+		// 		m_ViewingImage = Texture2D::Create(m_ViewingFilePath.string());
+		// 	}
+		//
+		// 	Renderer2D::BeginScene(m_EditorCamera);
+		// 	const float aspectRatio = float(m_ViewingImage->GetWidth()) / float(m_ViewingImage->GetHeight());
+		// 	const glm::mat4 scale = glm::scale(glm::mat4(1.0f), { m_ViewingImage->GetWidth() / 500.0f, m_ViewingImage->GetHeight() / 500.0f, 1.0f});
+		// 	Renderer2D::DrawQuad(scale, m_ViewingImage);
+		// 	Renderer2D::EndScene();
+		// }
 	}
 
-	void LibraryLayer::OnImGuiRender()
+	void LibraryLayer::OnEntityDeleted(Entity e)
 	{
-		AL_PROFILE_FUNCTION();
-
-		ImGui::ShowDemoWindow();
-
-		// Note: Switch this to true to enable dockspace
-		static bool dockspaceOpen = true;
-		static bool opt_fullscreen_persistant = true;
-		const bool opt_fullscreen = opt_fullscreen_persistant;
-		static ImGuiDockNodeFlags dockspace_flags = ImGuiDockNodeFlags_None;
-
-		// We are using the ImGuiWindowFlags_NoDocking flag to make the parent window not dockable into,
-		// because it would be confusing to have two docking targets within each others.
-		ImGuiWindowFlags window_flags = ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking;
-		if (opt_fullscreen)
-		{
-			const auto* viewport = ImGui::GetMainViewport();
-			ImGui::SetNextWindowPos(viewport->Pos);
-			ImGui::SetNextWindowSize(viewport->Size);
-			ImGui::SetNextWindowViewport(viewport->ID);
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-			window_flags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove;
-			window_flags |= ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
-		}
-
-		// When using ImGuiDockNodeFlags_PassthruCentralNode, DockSpace() will render our background and handle the pass-thru hole, so we ask Begin() to not render a background.
-		if (dockspace_flags & ImGuiDockNodeFlags_PassthruCentralNode)
-		{
-			window_flags |= ImGuiWindowFlags_NoBackground;
-		}
-
-		// Important: note that we proceed even if Begin() returns false (aka window is collapsed).
-		// This is because we want to keep our DockSpace() active. If a DockSpace() is inactive, 
-		// all active windows docked into it will lose their parent and become undocked.
-		// We cannot preserve the docking relationship between an active window and an inactive docking, otherwise 
-		// any change of dockspace/settings would lead to windows being stuck in limbo and never being visible.
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-		ImGui::Begin("DockSpace", &dockspaceOpen, window_flags);
-		ImGui::PopStyleVar();
-
-		if (opt_fullscreen)
-			ImGui::PopStyleVar(2);
-
-		// DockSpace
-		const ImGuiIO& io = ImGui::GetIO();
-		ImGuiStyle& style = ImGui::GetStyle();
-		const float minWinSizeX = style.WindowMinSize.x;
-		style.WindowMinSize.x = 370.0f;
-		if (io.ConfigFlags & ImGuiConfigFlags_DockingEnable)
-		{
-			const auto dockspace_id = ImGui::GetID("DockSpace");
-			ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), dockspace_flags);
-		}
-
-		style.WindowMinSize.x = minWinSizeX;
-
-		if (ImGui::BeginMenuBar())
-		{
-			if (ImGui::BeginMenu("File"))
-			{
-				// Disabling fullscreen would allow the window to be moved to the front of other windows, 
-				// which we can't undo at the moment without finer window depth/z control.
-				//ImGui::MenuItem("Fullscreen", NULL, &opt_fullscreen_persistant);1
-
-				if (ImGui::MenuItem("Open...", "Ctrl+O"))
-				{
-					OpenScene();
-				}
-
-				if (ImGui::MenuItem("Exit"))
-				{
-					Application::Get().Close();
-				}
-
-				ImGui::EndMenu();
-			}
-
-			if (ImGui::BeginMenu("Edit"))
-			{
-				// Disabling fullscreen would allow the window to be moved to the front of other windows, 
-				// which we can't undo at the moment without finer window depth/z control.
-				//ImGui::MenuItem("Fullscreen", NULL, &opt_fullscreen_persistant);1
-
-				if (ImGui::MenuItem("Preferences", "Ctrl+P"))
-				{
-					m_SettingsPanel.ToggleSettingsOpen();
-				}
-
-				ImGui::EndMenu();
-			}
-
-			ImGui::EndMenuBar();
-		}
-		
-		//m_SceneHierarchyPanel.OnImGuiRender();
-		m_ContentBrowserPanel.OnImGuiRender();
-		m_TreeContentBrowserPanel.OnImGuiRender(m_EditorCamera);
-		m_SettingsPanel.OnImGuiRender();
-
-		ImGui::Begin("Stats");
-
-		const auto stats = Renderer2D::GetStats();
-		ImGui::Text("Renderer2D Stats:");
-		ImGui::Text("Draw Calls: %d", stats.DrawCalls);
-		ImGui::Text("Quads: %d", stats.QuadCount);
-		ImGui::Text("Vertices: %d", stats.GetTotalVertexCount());
-		ImGui::Text("Indices: %d", stats.GetTotalIndexCount());
-
-		ImGui::End();
-
-		// ImGui::Begin("Images");
-		//
-		// if(ImGui::Button("Image"))
-		// {
-		// 	const auto path = FileDialogs::OpenFile(FileDialogs::GetImageFilter());
-		// 	m_IconPlay = Texture2D::Create(path);
-		// 	ImGui::Image((ImTextureID)(uint64_t)m_IconPlay->GetRendererID(), { 50.0f, 50.0f }, { 0,0 }, { 1,1 }, { 1,1,1,1 });
-		// }
-		//
-		// ImVec4 tintColor = ImVec4(1, 1, 1, 1);
-		// const float size = 128.0f;
-		// const auto icon = (m_SceneState == SceneState::Show) ? m_IconPlay : m_IconStop;
-		// if (ImGui::ImageButton((ImTextureID)(uint64_t)icon->GetRendererID(), ImVec2(size, size), ImVec2(0, 0), ImVec2(1, 1), 0, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), tintColor))
-		// {
-		// 	if (m_SceneState == SceneState::Show)
-		// 		OnAnimPlayStart();
-		// 	else if (m_SceneState == SceneState::PlayAnim)
-		// 		OnAnimPlayStop();
-		// }
-		//
-		// ImGui::End();
-
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{ 0, 0 });
-		ImGui::Begin("Viewport");
-		const auto viewportMinRegion = ImGui::GetWindowContentRegionMin();
-		const auto viewportMaxRegion = ImGui::GetWindowContentRegionMax();
-		const auto viewportOffset = ImGui::GetWindowPos();
-		m_ViewportBounds[0] = { viewportMinRegion.x + viewportOffset.x, viewportMinRegion.y + viewportOffset.y };
-		m_ViewportBounds[1] = { viewportMaxRegion.x + viewportOffset.x, viewportMaxRegion.y + viewportOffset.y };
-
-		m_ViewportFocused = ImGui::IsWindowFocused();
-		m_ViewportHovered = ImGui::IsWindowHovered();
-		Application::Get().GetImGuiLayer()->BlockEvents(!m_ViewportHovered);
-
-		ImVec2 viewportPanelSize = ImGui::GetContentRegionAvail();
-		m_ViewportSize = { viewportPanelSize.x, viewportPanelSize.y };
-
-		const uint64_t attachmentRendererID = m_Framebuffer->GetColorAttachmentRendererID();
-		ImGui::Image(Utils::ToVoidPointerCast(attachmentRendererID), ImVec2{ m_ViewportSize.x, m_ViewportSize.y }, ImVec2{ 0, 1 }, ImVec2{ 1, 0 });
-
-		/*if (ImGui::BeginDragDropTarget())
-		{
-			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
-			{
-				const auto path = static_cast<const wchar_t*>(payload->Data);
-				OpenScene(ContentBrowserPanel::GetAssetsPath() / path);
-			}
-			ImGui::EndDragDropTarget();
-		}*/
-
-		ImGui::End();
-		ImGui::PopStyleVar();
-
-		UI_Toolbar();
-
-		ImGui::End();
+		SelectionManager::Deselect(SelectionContext::Scene, e.GetUUID());
 	}
 
-	void LibraryLayer::UI_Toolbar()
+	void LibraryLayer::OnRender2D()
 	{
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 2));
-		ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(0, 0));
-		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-		const auto& colors = ImGui::GetStyle().Colors;
-		const auto& buttonHovered = colors[ImGuiCol_ButtonHovered];
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(buttonHovered.x, buttonHovered.y, buttonHovered.z, 0.5f));
-		const auto& buttonActive = colors[ImGuiCol_ButtonActive];
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(buttonActive.x, buttonActive.y, buttonActive.z, 0.5f));
+		if (!m_ViewportRenderer->GetFinalPassImage()) return;
 
-		ImGui::Begin("##toolbar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+		m_Renderer2D->BeginScene(m_EditorCamera.GetViewProjection(), m_EditorCamera.GetViewMatrix());
+		m_Renderer2D->SetTargetRenderPass(m_ViewportRenderer->GetExternalCompositeRenderPass());
 
-		const bool toolbarEnabled = static_cast<bool>(m_ActiveScene);
-
-		ImVec4 tintColor = ImVec4(1, 1, 1, 1);
-		if (!toolbarEnabled)
+		if (m_DrawOnTopBoundingBoxes && m_ShowBoundingBoxes)
 		{
-			tintColor.w = 0.5f;
-		}
-
-		const float size = ImGui::GetWindowHeight() - 4.0f;
-		ImGui::SetCursorPosX((ImGui::GetWindowContentRegionMax().x * 0.5f) - (size * 0.5f));
-
-		const bool hasPlayButton = m_SceneState == SceneState::Show;
-		const bool hasPauseButton = m_SceneState != SceneState::Show;
-		
-		if (hasPlayButton)
-		{
-			const auto icon = (m_SceneState == SceneState::Show) ? m_IconPlay : m_IconStop;
-			if (ImGui::ImageButton((ImTextureID)(uint64_t)icon->GetRendererID(), ImVec2(size, size), ImVec2(0, 0), ImVec2(1, 1), 0, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), tintColor) && toolbarEnabled)
+			if (m_ShowBoundingBoxSelectedMeshOnly)
 			{
-				if (m_SceneState == SceneState::Show)
-					OnAnimPlayStart();
-				else if (m_SceneState == SceneState::PlayAnim)
-					OnAnimPlayStop();
-			}
-		}
-
-		if (hasPauseButton)
-		{
-			bool isPaused = m_ActiveScene->IsPaused();
-			ImGui::SameLine();
-			{
-				Ref<Texture2D> icon = m_IconPause;
-				if (ImGui::ImageButton((ImTextureID)(uint64_t)icon->GetRendererID(), ImVec2(size, size), ImVec2(0, 0), ImVec2(1, 1), 0, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), tintColor) && toolbarEnabled)
+				const auto& selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
+				for (const auto& entityID : selectedEntities)
 				{
-					m_ActiveScene->SetPaused(!isPaused);
-				}
-			}
+					Entity entity = m_CurrentScene->GetEntityWithUUID(entityID);
 
-			// Step button
-			if (isPaused)
-			{
-				ImGui::SameLine();
-				{
-					Ref<Texture2D> icon = m_IconStep;
-					bool isPaused = m_ActiveScene->IsPaused();
-					if (ImGui::ImageButton((ImTextureID)(uint64_t)icon->GetRendererID(), ImVec2(size, size), ImVec2(0, 0), ImVec2(1, 1), 0, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), tintColor) && toolbarEnabled)
+					if (entity.HasComponent<MeshComponent>())
 					{
-						
+						auto mesh = AssetManager::GetAsset<Mesh>(entity.GetComponent<MeshComponent>().Mesh);
+						if (m_ShowBoundingBoxSubmeshes)
+						{
+							const auto& submeshIndices = mesh->GetSubmeshes();
+							const auto& meshAsset = mesh->GetMeshSource();
+							const auto& submeshes = meshAsset->GetSubmeshes();
+
+							for (const uint32_t submeshIndex : submeshIndices)
+							{
+								glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
+								const AABB& aabb = submeshes[submeshIndex].BoundingBox;
+								m_Renderer2D->DrawAABB(aabb, transform * submeshes[submeshIndex].Transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+							}
+						}
+						else
+						{
+							glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
+							const AABB& aabb = mesh->GetMeshSource()->GetBoundingBox();
+							m_Renderer2D->DrawAABB(aabb, transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+						}
+					}
+					else if (entity.HasComponent<StaticMeshComponent>())
+					{
+						auto mesh = AssetManager::GetAsset<StaticMesh>(entity.GetComponent<StaticMeshComponent>().StaticMesh);
+
+						if (m_ShowBoundingBoxSubmeshes)
+						{
+							const auto& submeshIndices = mesh->GetSubmeshes();
+							const auto& meshAsset = mesh->GetMeshSource();
+							const auto& submeshes = meshAsset->GetSubmeshes();
+
+							for (const uint32_t submeshIndex : submeshIndices)
+							{
+								glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
+								const AABB& aabb = submeshes[submeshIndex].BoundingBox;
+								m_Renderer2D->DrawAABB(aabb, transform * submeshes[submeshIndex].Transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+							}
+						}
+						else
+						{
+							glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
+							const AABB& aabb = mesh->GetMeshSource()->GetBoundingBox();
+							m_Renderer2D->DrawAABB(aabb, transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+						}
+					}
+				}
+			}
+			else
+			{
+				const auto dynamicMeshEntities = m_CurrentScene->GetAllEntitiesWith<MeshComponent>();
+				for (const auto e : dynamicMeshEntities)
+				{
+					Entity entity = { e, m_CurrentScene.Raw() };
+					glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
+					if (auto mesh = AssetManager::GetAsset<Mesh>(entity.GetComponent<MeshComponent>().Mesh))
+					{
+						const AABB& aabb = mesh->GetMeshSource()->GetBoundingBox();
+						m_Renderer2D->DrawAABB(aabb, transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+					}
+				}
+
+				const auto staticMeshEntities = m_CurrentScene->GetAllEntitiesWith<StaticMeshComponent>();
+				for (const auto e : staticMeshEntities)
+				{
+					Entity entity = { e, m_CurrentScene.Raw() };
+					glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
+					if (auto mesh = AssetManager::GetAsset<StaticMesh>(entity.GetComponent<StaticMeshComponent>().StaticMesh))
+					{
+						const AABB& aabb = mesh->GetMeshSource()->GetBoundingBox();
+						m_Renderer2D->DrawAABB(aabb, transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
 					}
 				}
 			}
 		}
-		
-		ImGui::PopStyleVar(2);
-		ImGui::PopStyleColor(3);
+
+		if (m_ShowIcons)
+		{
+			{
+				const auto entities = m_CurrentScene->GetAllEntitiesWith<PointLightComponent>();
+				for (const auto e : entities)
+				{
+					Entity entity = { e, m_CurrentScene.Raw() };
+					auto& tc = entity.GetComponent<TransformComponent>();
+					auto& plc = entity.GetComponent<PointLightComponent>();
+					m_Renderer2D->DrawQuadBillboard(m_CurrentScene->GetWorldSpaceTransform(entity).Translation, { 1.0f, 1.0f }, EditorResources::PointLightIcon);
+				}
+			}
+		}
+
+		if (m_ViewportRenderer->GetOptions().ShowPhysicsColliders)
+		{
+			// TODO: Show 3D Physics Colliders in 2D
+			// {
+			// 	auto entities = m_CurrentScene->GetAllEntitiesWith<BoxCollider2DComponent>();
+			// 	for (auto e : entities)
+			// 	{
+			// 		Entity entity = { e, m_CurrentScene.Raw() };
+			// 		auto& tc = entity.GetComponent<TransformComponent>();
+			// 		auto& bc2d = entity.GetComponent<BoxCollider2DComponent>();
+			// 		m_Renderer2D->DrawRotatedRect({ tc.Translation.x, tc.Translation.y }, (2.0f * bc2d.Size) * glm::vec2(tc.Scale), tc.Rotation.z, { 0.25f, 0.6f, 1.0f, 1.0f });
+			// 	}
+			// }
+			// {
+			// 	auto entities = m_CurrentScene->GetAllEntitiesWith<CircleCollider2DComponent>();
+			// 	for (auto e : entities)
+			// 	{
+			// 		Entity entity = { e, m_CurrentScene.Raw() };
+			// 		auto& tc = entity.GetComponent<TransformComponent>();
+			// 		auto& cc2d = entity.GetComponent<CircleCollider2DComponent>();
+			// 		m_Renderer2D->DrawCircle({ tc.Translation.x, tc.Translation.y, 0.0f }, glm::vec3(0.0f), cc2d.Radius * tc.Scale.x, { 0.25f, 0.6f, 1.0f, 1.0f });
+			// 	}
+			// }
+		}
+
+		const auto& selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
+		for (const auto& entityID : selectedEntities)
+		{
+			Entity entity = m_CurrentScene->GetEntityWithUUID(entityID);
+
+			if (!entity.HasComponent<PointLightComponent>()) continue;
+
+			const auto& plc = entity.GetComponent<PointLightComponent>();
+			glm::vec3 translation = m_CurrentScene->GetWorldSpaceTransform(entity).Translation;
+			m_Renderer2D->DrawCircle(translation, { 0.0f, 0.0f, 0.0f }, plc.Radius, glm::vec4(plc.Radiance, 1.0f));
+			m_Renderer2D->DrawCircle(translation, { glm::radians(90.0f), 0.0f, 0.0f }, plc.Radius, glm::vec4(plc.Radiance, 1.0f));
+			m_Renderer2D->DrawCircle(translation, { 0.0f, glm::radians(90.0f), 0.0f }, plc.Radius, glm::vec4(plc.Radiance, 1.0f));
+		}
+
+		m_Renderer2D->EndScene();
+	}
+
+	static void ReplaceToken(std::string& str, const char* token, const std::string& value)
+	{
+		size_t pos = 0;
+		while ((pos = str.find(token, pos)) != std::string::npos)
+		{
+			str.replace(pos, strlen(token), value);
+			pos += strlen(token);
+		}
+	}
+
+	// TODO: change for libraries
+	void LibraryLayer::CreateLibrary(std::filesystem::path projectPath)
+	{
+		if (!std::filesystem::exists(projectPath))
+		{
+			std::filesystem::create_directories(projectPath);
+		}
+
+		std::filesystem::copy("Resources/NewProjectTemplate", projectPath, std::filesystem::copy_options::recursive);
+		std::filesystem::path almondRootDirectory = std::filesystem::absolute("./Resources").parent_path().string();
+		std::string almondRootDirectoryString = almondRootDirectory.string();
+
+		if (almondRootDirectory.stem().string() == "Almond Library")
+		{
+			almondRootDirectoryString = almondRootDirectory.parent_path().string();
+		}
+
+		std::ranges::replace(almondRootDirectoryString, '\\', '/');
+
+		{
+			// premake5.lua
+			std::ifstream stream(projectPath / "premake5.lua");
+			AL_CORE_VERIFY(stream.is_open());
+			std::stringstream ss;
+			ss << stream.rdbuf();
+			stream.close();
+
+			std::string str = ss.str();
+			ReplaceToken(str, "$PROJECT_NAME$", s_LibraryNameBuffer);
+
+			std::ofstream ostream(projectPath / "premake5.lua");
+			ostream << str;
+			ostream.close();
+		}
+
+		{
+			// Project File
+			std::ifstream stream(projectPath / "Project.hproj");
+			AL_CORE_VERIFY(stream.is_open());
+			std::stringstream ss;
+			ss << stream.rdbuf();
+			stream.close();
+
+			std::string str = ss.str();
+			ReplaceToken(str, "$PROJECT_NAME$", s_LibraryNameBuffer);
+
+			std::ofstream ostream(projectPath / "Project.hproj");
+			ostream << str;
+			ostream.close();
+
+			std::string newProjectFileName = std::string(s_LibraryNameBuffer) + ".hproj";
+			std::filesystem::rename(projectPath / "Project.hproj", projectPath / newProjectFileName);
+		}
+
+		{
+			// VS Project Gen File
+			std::ifstream stream(projectPath / "Win-CreateScriptProjects.bat");
+			AL_CORE_VERIFY(stream.is_open());
+			std::stringstream ss;
+			ss << stream.rdbuf();
+			stream.close();
+
+			std::string str = ss.str();
+			ReplaceToken(str, "$PROJECT_NAME$", s_LibraryNameBuffer);
+
+			std::ofstream ostream(projectPath / "Win-CreateScriptProjects.bat");
+			ostream << str;
+			ostream.close();
+		}
+
+		std::filesystem::create_directories(projectPath / "Assets" / "Audio");
+		std::filesystem::create_directories(projectPath / "Assets" / "Materials");
+		std::filesystem::create_directories(projectPath / "Assets" / "Meshes" / "Source");
+		std::filesystem::create_directories(projectPath / "Assets" / "Scenes");
+		std::filesystem::create_directories(projectPath / "Assets" / "Scripts" / "Source");
+		std::filesystem::create_directories(projectPath / "Assets" / "Textures");
+
+		std::string batchFilePath = projectPath.string();
+		std::ranges::replace(batchFilePath, '/', '\\'); // Only windows
+		batchFilePath += "\\Win-CreateScriptProjects.bat";
+		system(batchFilePath.c_str());
+
+		OpenLibrary(projectPath.string() + "/" + std::string(s_LibraryNameBuffer) + ".hproj");
+	}
+
+	void LibraryLayer::OpenLibrary()
+	{
+		const std::filesystem::path filepath = FileSystem::OpenFileDialog("Almond Project (*.hproj)\0*.hproj\0");
+
+		if (filepath.empty()) return;
+
+		// stash the filepath away.  Actual opening of project is deferred until it is "safe" to do so.
+		strcpy_s(s_LibraryFilePathBuffer, sizeof(s_LibraryFilePathBuffer), filepath.string().data());
+
+		RecentLibrary projectEntry;
+		projectEntry.Name = Utils::RemoveExtension(filepath.filename().string());
+		projectEntry.FilePath = filepath.string();
+		projectEntry.LastOpened = time(nullptr);
+
+		for (auto it = m_UserPreferences->RecentLibraries.begin(); it != m_UserPreferences->RecentLibraries.end(); ++it)
+		{
+			if (it->second.Name == projectEntry.Name)
+			{
+				m_UserPreferences->RecentLibraries.erase(it);
+				break;
+			}
+		}
+
+		m_UserPreferences->RecentLibraries[projectEntry.LastOpened] = projectEntry;
+
+		UserPreferencesSerializer serializer(m_UserPreferences);
+		serializer.Serialize(m_UserPreferences->FilePath);
+	}
+
+	void LibraryLayer::OpenLibrary(const std::filesystem::path& filepath)
+	{
+		if (!FileSystem::Exists(filepath))
+		{
+			AL_CORE_ERROR("Tried to open a project that doesn't exist. Project path: {0}", filepath);
+			memset(s_LibraryFilePathBuffer, 0, MAX_PROJECT_FILEPATH_LENGTH);
+			return;
+		}
+
+		if (Library::GetActive())
+		{
+			CloseLibrary();
+		}
+
+		Ref<Library> library = Ref<Library>::Create();
+		LibrarySerializer serializer(library);
+		serializer.Deserialize(filepath);
+		Library::SetActive(library);
+
+		m_PanelManager->OnLibraryChanged(library);
+
+		if (!library->GetConfig().StartScene.empty())
+		{
+			OpenScene((Library::GetAssetDirectory() / library->GetConfig().StartScene).string());
+		}
+		else
+		{
+			NewScene();
+		}
+
+		SelectionManager::DeselectAll();
+
+		FileSystem::StartWatching();
+
+		// Reset cameras
+		m_EditorCamera = EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f);
+		m_SecondEditorCamera = EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f);
+
+		memset(s_LibraryNameBuffer, 0, MAX_PROJECT_NAME_LENGTH);
+		memset(s_LibraryFilePathBuffer, 0, MAX_PROJECT_FILEPATH_LENGTH);
+	}
+
+	void LibraryLayer::SaveLibrary()
+	{
+		if (!Library::GetActive())
+		{
+			AL_CORE_ASSERT(false); // TODO
+		}
+
+		auto library = Library::GetActive();
+		LibrarySerializer serializer(library);
+		serializer.Serialize(library->GetConfig().LibraryDirectory + "/" + library->GetConfig().LibraryName);
+	}
+
+	void LibraryLayer::CloseLibrary(bool unloadLibrary)
+	{
+		FileSystem::StopWatching();
+
+		SaveLibrary();
+
+		// There are several things holding references to the scene.
+		// These all need to be set back to nullptr so that you end up with a zero reference count and the scene is destroyed.
+		// If you do not do this, then after opening the new project (and possibly loading script assemblies that are un-related to the old scene)
+		// you still have the old scene kicking around => Not ideal.
+		// Of course you could just wait until all of these things (eventually) get pointed to the new scene, and then when the old scene is
+		// finally decref'd to zero it will be destroyed.  However, that will be after the project has been closed, and the new project has
+		// been opened, which is out of order.  Seems safter to make sure the old scene is cleaned up before closing project.
+		m_PanelManager->SetSceneContext(nullptr);
+		MiniAudioEngine::SetSceneContext(nullptr);
+		AssetEditorPanel::SetSceneContext(nullptr);
+		m_ViewportRenderer->SetScene(nullptr);
+		m_SecondViewportRenderer->SetScene(nullptr);
+		m_RuntimeScene = nullptr;
+		m_CurrentScene = nullptr;
+
+		// Check that m_EditorScene is the last one (so setting it null here will destroy the scene)
+		AL_CORE_ASSERT(m_EditorScene->GetRefCount() == 1, "Scene will not be destroyed after project is closed - something is still holding scene refs!");
+		m_EditorScene = nullptr;
+
+		PhysicsLayerManager::ClearLayers();
+
+		if (unloadLibrary)
+		{
+			Library::SetActive(nullptr);
+		}
+	}
+
+	void LibraryLayer::NewScene(const std::string& name)
+	{
+		SelectionManager::DeselectAll();
+
+		m_EditorScene = Ref<Scene>::Create(name, true);
+		m_PanelManager->SetSceneContext(m_EditorScene);
+		MiniAudioEngine::SetSceneContext(m_EditorScene);
+		AssetEditorPanel::SetSceneContext(m_EditorScene);
+		UpdateWindowTitle(name);
+		m_SceneFilePath = std::string();
+
+		m_EditorCamera = EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f);
+		m_CurrentScene = m_EditorScene;
+
+		if (m_ViewportRenderer)
+		{
+			m_ViewportRenderer->SetScene(m_CurrentScene);
+		}
+		if (m_SecondViewportRenderer)
+		{
+			m_SecondViewportRenderer->SetScene(m_CurrentScene);
+		}
+	}
+
+	void LibraryLayer::OpenScene()
+	{
+		const std::filesystem::path filepath = FileSystem::OpenFileDialog(SceneSerializer::FileFilter.data());
+		if (!filepath.empty())
+		{
+			OpenScene(filepath);
+		}
+	}
+
+	void LibraryLayer::OpenScene(const std::filesystem::path& filepath)
+	{
+		if (!FileSystem::Exists(filepath))
+		{
+			AL_CORE_ERROR("Tried loading a non-existing scene: {0}", filepath);
+			return;
+		}
+
+		if (m_SceneState == SceneState::Play)
+		{
+			OnSceneStop();
+		}
+		else if (m_SceneState == SceneState::Simulate)
+		{
+			OnSceneStopSimulation();
+		}
+
+		const Ref<Scene> newScene = Ref<Scene>::Create("New Scene", true);
+		SceneSerializer serializer(newScene);
+		serializer.Deserialize(filepath);
+		m_EditorScene = newScene;
+		m_SceneFilePath = filepath.string();
+		std::ranges::replace(m_SceneFilePath, '\\', '/');
+
+		UpdateWindowTitle(filepath.filename().string());
+		m_PanelManager->SetSceneContext(m_EditorScene);
+		MiniAudioEngine::SetSceneContext(m_EditorScene);
+		AssetEditorPanel::SetSceneContext(m_EditorScene);
+
+		SelectionManager::DeselectAll();
+
+		m_CurrentScene = m_EditorScene;
+
+		if (m_ViewportRenderer)
+		{
+			m_ViewportRenderer->SetScene(m_CurrentScene);
+		}
+		if (m_SecondViewportRenderer)
+		{
+			m_SecondViewportRenderer->SetScene(m_CurrentScene);
+		}
+	}
+
+	void LibraryLayer::OpenScene(const AssetMetadata& assetMetadata)
+	{
+		const std::filesystem::path workingDirPath = Library::GetAssetDirectory() / assetMetadata.FilePath;
+		OpenScene(workingDirPath.string());
+	}
+
+	void LibraryLayer::SaveScene()
+	{
+		if (!m_SceneFilePath.empty())
+		{
+			SceneSerializer serializer(m_EditorScene);
+			serializer.Serialize(m_SceneFilePath);
+
+			AudioCommandRegistry::WriteRegistryToFile(Library::GetAudioCommandsRegistryPath().string());
+
+			m_TimeSinceLastSave = 0.0f;
+		}
+		else
+		{
+			SaveSceneAs();
+		}
+	}
+
+	// Auto save the scene.
+	// We save to different files so as not to overwrite the manually saved scene.
+	// (the manually saved scene is the authoritative source, auto saved scene is just a backup)
+	// If scene has never been saved, then do nothing (there is no nice option for where to save the scene to in this situation)
+	void LibraryLayer::SaveSceneAuto()
+	{
+		if (!m_SceneFilePath.empty())
+		{
+			SceneSerializer serializer(m_EditorScene);
+			serializer.Serialize(m_SceneFilePath + ".auto"); // this isn't perfect as there is a non-zero chance (admittedly small) of overwriting some existing .auto file that the user actually wanted)
+
+			AudioCommandRegistry::WriteRegistryToFile(Library::GetAudioCommandsRegistryPath().string() + ".auto");
+
+			m_TimeSinceLastSave = 0.0f;
+		}
+	}
+
+	void LibraryLayer::SaveSceneAs()
+	{
+		std::lock_guard guard(ContentBrowserPanel::s_LockMutex);
+
+		std::filesystem::path filepath = FileSystem::SaveFileDialog(SceneSerializer::FileFilter.data());
+
+		if (filepath.empty()) return;
+
+		if (!filepath.has_extension())
+		{
+			filepath += SceneSerializer::DefaultExtension;
+		}
+
+		SceneSerializer serializer(m_EditorScene);
+		serializer.Serialize(filepath.string());
+
+		const std::filesystem::path path = filepath;
+		UpdateWindowTitle(path.filename().string());
+		m_SceneFilePath = filepath.string();
+		std::ranges::replace(m_SceneFilePath, '\\', '/');
+	}
+
+	void LibraryLayer::UI_ShowWelcomePopup()
+	{
+		UI::ShowMessageBox("Welcome", [this]()
+		{
+			ImGui::Text("Welcome to Hazel!");
+			ImGui::Separator();
+			ImGui::TextWrapped("Hazel is an early-stage interactive application and rendering engine for Windows.");
+			ImGui::TextWrapped("Please report bugs to hazelengine.com/bugs");
+
+			if (ImGui::Button("OK"))
+				ImGui::CloseCurrentPopup();
+			ImGui::SameLine(250.0f);
+			ImGui::TextUnformatted("Don't Show Again");
+			ImGui::SameLine(365.0f);
+			bool dontShowAgain = !m_UserPreferences->ShowWelcomeScreen;
+			if (ImGui::Checkbox("##dont_show_again", &dontShowAgain))
+			{
+				m_UserPreferences->ShowWelcomeScreen = !dontShowAgain;
+				UserPreferencesSerializer serializer(m_UserPreferences);
+				serializer.Serialize(m_UserPreferences->FilePath);
+			}
+		}, 400);
+	}
+
+	void LibraryLayer::UI_ShowAboutPopup()
+	{
+		UI::ShowMessageBox("About Almond Library", []()
+		{
+			UI::PushFontLarge();
+			ImGui::Text("Almond Library");
+			ImGui::PopFont();
+
+			ImGui::Separator();
+			ImGui::TextWrapped("Almond Library is an early-stage interactive application and rendering engine for Windows.");
+			ImGui::Separator();
+
+			UI::PushFontBold();
+			ImGui::Text("Almond Library Team");
+			ImGui::PopFont();
+			ImGui::Text("Vladislav Khitrov aka Vlayd Detect");
+			ImGui::Separator();
+
+			ImGui::TextUnformatted("For more info, visit: https://hazelengine.com/");
+
+			ImGui::Separator();
+
+			UI::PushFontBold();
+			ImGui::TextUnformatted("Third-Party Info");
+			ImGui::PopFont();
+
+			ImGui::Text("ImGui Version: %s (%d)", IMGUI_VERSION, IMGUI_VERSION_NUM);
+			ImGui::TextColored(ImVec4{ 0.7f, 0.7f, 0.7f, 1.0f }, "This software contains source code provided by NVIDIA Corporation.");
+
+			if (ImGui::Button("OK"))
+			{
+				ImGui::CloseCurrentPopup();
+			}
+		});
+	}
+
+	void LibraryLayer::UI_ShowCreateNewMeshPopup()
+	{
+		UI::ShowMessageBox("Create New Mesh", [&]()
+		{
+			ImGui::TextWrapped("A Mesh asset must be created from this Mesh Source file (eg. FBX) before it can be added to your scene. More options can be accessed by double-clicking a Mesh Source file in the Content Browser panel.");
+			const std::string& meshAssetPath = Library::GetActive()->GetConfig().MeshPath;
+			ImGui::AlignTextToFramePadding();
+
+			// Import settings
+			static bool isStatic = false;
+			UI::BeginPropertyGrid();
+			if (UI::Property("Static", isStatic))
+			{
+				m_CreateNewMeshPopupData.CreateMeshFilenameBuffer[0] = 0; // Recreate filepath
+			}
+
+			static bool generateColliders = true;
+			UI::Property("Generate Colliders", generateColliders);
+
+			UI::EndPropertyGrid();
+
+			ImGui::Text("Path: %s/", meshAssetPath.c_str());
+			ImGui::SameLine();
+
+			AL_CORE_ASSERT(m_CreateNewMeshPopupData.MeshToCreate);
+
+			const AssetMetadata& assetData = AssetManager::GetMetadata(m_CreateNewMeshPopupData.MeshToCreate->Handle);
+
+			const std::string filepath = fmt::format("{0}/{1}.{2}", m_CurrentScene->GetName(), assetData.FilePath.stem().string(), isStatic ? "alsmesh" : "almesh");
+
+			if (!m_CreateNewMeshPopupData.CreateMeshFilenameBuffer[0])
+			{
+				strcpy_s(m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.data(), m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.size(), filepath.c_str());
+			}
+
+			ImGui::InputText("##meshPath", m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.data(), 256);
+
+			if (ImGui::Button("Create"))
+			{
+				SelectionManager::DeselectAll(SelectionContext::Scene);
+
+				const std::string serializePath = m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.data();
+				const std::filesystem::path path = Library::GetActive()->GetMeshPath() / serializePath;
+				if (!FileSystem::Exists(path.parent_path()))
+				{
+					FileSystem::CreateDirectory(path.parent_path());
+				}
+
+				if (isStatic)
+				{
+					Ref<StaticMesh> mesh = AssetManager::CreateNewAsset<StaticMesh>(path.filename().string(), path.parent_path().string(), m_CreateNewMeshPopupData.MeshToCreate);
+
+					Entity entity = m_CreateNewMeshPopupData.TargetEntity;
+					if (entity)
+					{
+						if (!entity.HasComponent<StaticMeshComponent>())
+						{
+							entity.AddComponent<StaticMeshComponent>();
+						}
+
+						StaticMeshComponent& mc = entity.GetComponent<StaticMeshComponent>();
+						mc.StaticMesh = mesh->Handle;
+						mc.MaterialTable = Ref<MaterialTable>::Create(mesh->GetMaterials());
+					}
+					else
+					{
+						const auto& meshMetadata = AssetManager::GetMetadata(mesh->Handle);
+						entity = m_EditorScene->CreateEntity(meshMetadata.FilePath.stem().string());
+						entity.AddComponent<StaticMeshComponent>(mesh->Handle);
+						SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
+					}
+
+					if (generateColliders && !entity.HasComponent<MeshColliderComponent>())
+					{
+						auto& colliderComponent = entity.AddComponent<MeshColliderComponent>();
+						Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(entity, colliderComponent);
+						colliderComponent.ColliderAsset = colliderAsset->Handle;
+						colliderComponent.SubmeshIndex = 0;
+						colliderComponent.UseSharedShape = colliderAsset->AlwaysShareShape;
+						entity.AddComponent<RigidBodyComponent>();
+					}
+				}
+				else
+				{
+					Ref<Mesh> mesh = AssetManager::CreateNewAsset<Mesh>(path.filename().string(), path.parent_path().string(), m_CreateNewMeshPopupData.MeshToCreate);
+
+					if (Entity entity = m_CreateNewMeshPopupData.TargetEntity)
+					{
+						if (!entity.HasComponent<MeshComponent>())
+						{
+							entity.AddComponent<MeshComponent>();
+						}
+
+						MeshComponent& mc = entity.GetComponent<MeshComponent>();
+						mc.Mesh = mesh->Handle;
+						mc.MaterialTable = Ref<MaterialTable>::Create(mesh->GetMaterials());
+					}
+					else
+					{
+						const auto& submeshIndices = mesh->GetSubmeshes();
+						const auto& submeshes = mesh->GetMeshSource()->GetSubmeshes();
+						const Entity rootEntity = m_EditorScene->InstantiateMesh(mesh, generateColliders);
+						SelectionManager::Select(SelectionContext::Scene, rootEntity.GetUUID());
+					}
+				}
+
+
+				m_CreateNewMeshPopupData = {};
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::SameLine();
+			
+			if (ImGui::Button("Cancel"))
+			{
+				m_CreateNewMeshPopupData = {};
+				ImGui::CloseCurrentPopup();
+			}
+		}, 400);
+	}
+
+	void LibraryLayer::UI_ShowInvalidAssetMetadataPopup()
+	{
+		UI::ShowMessageBox("Invalid Asset Metadata", [&]()
+		{
+			ImGui::TextWrapped("You tried to use an asset with invalid metadata. This can happen when an asset has a reference to another non-existent asset, or when as asset is empty.");
+			ImGui::Separator();
+
+			auto& metadata = m_InvalidAssetMetadataPopupData.Metadata;
+			UI::BeginPropertyGrid();
+			const auto& filepath = metadata.FilePath.string();
+			UI::Property("Asset Filepath", filepath);
+			UI::Property("Asset ID", fmt::format("{0}", static_cast<uint64_t>(metadata.Handle)));
+			UI::EndPropertyGrid();
+
+			if (ImGui::Button("OK"))
+			{
+				ImGui::CloseCurrentPopup();
+			}
+		}, 400);
+	}
+
+	void LibraryLayer::UI_ShowNewScenePopup()
+	{
+		static char s_NewSceneName[128];
+
+		UI::ShowMessageBox("New Scene", [this]()
+		{
+			ImGui::BeginVertical("NewSceneVertical");
+			ImGui::InputTextWithHint("##scene_name_input", "Name", s_NewSceneName, 128);
+
+			ImGui::BeginHorizontal("NewSceneHorizontal");
+			if (ImGui::Button("Create"))
+			{
+				NewScene(s_NewSceneName);
+				ImGui::CloseCurrentPopup();
+			}
+
+			if (ImGui::Button("Cancel"))
+			{
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::EndHorizontal();
+			ImGui::EndVertical();
+		}, 400);
+	}
+
+	void LibraryLayer::UI_StatisticsPanel()
+	{
+		if (!m_ShowStatisticsPanel) return;
+
+		if (ImGui::Begin("Statistics"))
+		{
+			ImGui::PushStyleColor(ImGuiCol_WindowBg, Colors::Theme::backgroundDark);
+			ImGui::PushStyleColor(ImGuiCol_ChildBg, Colors::Theme::backgroundDark);
+
+			constexpr ImGuiTabBarFlags tab_bar_flags = ImGuiTabBarFlags_None;
+			if (ImGui::BeginTabBar("StatisticsTabs", tab_bar_flags))
+			{
+				const Application& app = Application::Get();
+
+				if (ImGui::BeginTabItem("Renderer"))
+				{
+					const auto& caps = Renderer::GetCapabilities();
+					ImGui::Text("Vendor: %s", caps.Vendor.c_str());
+					ImGui::Text("Renderer: %s", caps.Device.c_str());
+					ImGui::Text("Version: %s", caps.Version.c_str());
+					ImGui::Separator();
+					ImGui::Text("Frame Time: %.2fms\n", app.GetTimestep().GetMilliseconds());
+
+#if 0
+					if (RendererAPI::Current() == RendererAPIType::Vulkan)
+					{
+						GPUMemoryStats memoryStats = VulkanAllocator::GetStats();
+						std::string used = Utils::BytesToString(memoryStats.Used);
+						std::string free = Utils::BytesToString(memoryStats.Free);
+						ImGui::Text("Used VRAM: %s", used.c_str());
+						ImGui::Text("Free VRAM: %s", free.c_str());
+						ImGui::Text("Descriptor Allocs: %d", VulkanRenderer::GetDescriptorAllocationCount(Renderer::GetCurrentFrameIndex()));
+					}
+#endif
+					bool vsync = app.GetWindow().IsVSync();
+					if (ImGui::Checkbox("Vsync", &vsync))
+					{
+						app.GetWindow().SetVSync(vsync);
+					}
+					ImGui::EndTabItem();
+				}
+				if (ImGui::BeginTabItem("Audio"))
+				{
+					ImGui::Separator();
+					const Audio::Stats audioStats = MiniAudioEngine::GetStats();
+					const std::string objects = std::to_string(audioStats.AudioObjects);
+					const std::string events = std::to_string(audioStats.ActiveEvents);
+					const std::string active = std::to_string(audioStats.NumActiveSounds);
+					const std::string max = std::to_string(audioStats.TotalSources);
+					const std::string numAC = std::to_string(audioStats.NumAudioComps);
+					const std::string ramEn = Utils::BytesToString(audioStats.MemEngine);
+					const std::string ramRM = Utils::BytesToString(audioStats.MemResManager);
+					ImGui::Text("Audio Objects: %s", objects.c_str());
+					ImGui::Text("Active Events: %s", events.c_str());
+					ImGui::Text("Active Sounds: %s", active.c_str());
+					ImGui::Text("Max Sources: %s", max.c_str());
+					ImGui::Text("Audio Components: %s", numAC.c_str());
+					ImGui::Separator();
+					ImGui::Text("Frame Time: %.3fms\n", audioStats.FrameTime);
+					ImGui::Text("Used RAM (Engine - backend): %s", ramEn.c_str());
+					ImGui::Text("Used RAM (Resource Manager): %s", ramRM.c_str());
+					ImGui::EndTabItem();
+				}
+				if (ImGui::BeginTabItem("Performance"))
+				{
+					ImGui::Text("Frame Time: %.2fms\n", app.GetTimestep().GetMilliseconds());
+					const auto& perFrameData = app.GetPerformanceProfiler()->GetPerFrameData();
+					for (auto&& [name, time] : perFrameData)
+					{
+						ImGui::Text("%s: %.3fms\n", name, time);
+					}
+					ImGui::EndTabItem();
+				}
+				if (ImGui::BeginTabItem("Memory"))
+				{
+#if AL_TRACK_MEMORY
+					const auto& allocStats = Memory::GetAllocationStats();
+					const auto& allocStatsMap = Allocator::GetAllocationStats();
+
+					{
+						std::string totalAllocatedStr = Utils::BytesToString(allocStats.TotalAllocated);
+						std::string totalFreedStr = Utils::BytesToString(allocStats.TotalFreed);
+						std::string totalUsedStr = Utils::BytesToString(allocStats.TotalAllocated - allocStats.TotalFreed);
+
+						ImGui::Text("Total allocated %s", totalAllocatedStr.c_str());
+						ImGui::Text("Total freed %s", totalFreedStr.c_str());
+						ImGui::Text("Current usage: %s", totalUsedStr.c_str());
+					}
+					
+					ImGui::Separator();
+
+					static std::string searchedString;
+					UI::Widgets::SearchWidget(searchedString);
+
+
+					struct MemoryRefEntry
+					{
+						const char* Category;
+						size_t Size;
+					};
+					std::vector<MemoryRefEntry> sortedEntries;
+					sortedEntries.reserve(allocStatsMap.size());
+					for (auto& [category, stats] : allocStatsMap)
+					{
+						if (!UI::IsMatchingSearch(category, searchedString)) continue;
+
+						sortedEntries.push_back({ category, stats.TotalAllocated - stats.TotalFreed });
+					}
+
+					std::ranges::sort(sortedEntries, [](auto& a, auto& b) { return a.Size > b.Size; });
+
+					for (const auto& entry : sortedEntries)
+					{
+						std::string usageStr = Utils::BytesToString(entry.Size);
+
+						if (const char* slash = strstr(entry.Category, "\\"))
+						{
+							std::string tag = slash;
+							auto lastSlash = tag.find_last_of("\\");
+							if (lastSlash != std::string::npos)
+							{
+								tag = tag.substr(lastSlash + 1, tag.size() - lastSlash);
+							}
+
+							ImGui::TextColored(ImVec4(0.3f, 0.4f, 0.9f, 1.0f), "%s: %s", tag.c_str(), usageStr.c_str());
+						}
+						else
+						{
+							const char* category = entry.Category;
+							if (category = strstr(entry.Category, "class"))
+							{
+								category += 6;
+							}
+							ImGui::Text("%s: %s", category, usageStr.c_str());
+
+						}
+					}
+#else
+					ImGui::TextColored(ImVec4(0.9f, 0.35f, 0.3f, 1.0f), "Memory is not being tracked because AL_TRACK_MEMORY is not defined!");
+#endif
+					
+					ImGui::EndTabItem();
+				}
+				ImGui::EndTabBar();
+			}
+
+			ImGui::PopStyleColor(2);
+		}
+
 		ImGui::End();
+	}
+
+	void LibraryLayer::OnCreateMeshFromMeshSource(Entity entity, Ref<MeshSource> meshSource)
+	{
+		m_CreateNewMeshPopupData.MeshToCreate = meshSource;
+		m_CreateNewMeshPopupData.TargetEntity = entity;
+		UI_ShowCreateNewMeshPopup();
+	}
+	
+	void LibraryLayer::SceneHierarchyInvalidMetadataCallback(Entity entity, AssetHandle handle)
+	{
+		m_InvalidAssetMetadataPopupData.Metadata = AssetManager::GetMetadata(handle);
+		UI_ShowInvalidAssetMetadataPopup();
+	}
+
+	void LibraryLayer::OnImGuiRender()
+	{
+		AL_PROFILE_FUNC();
+
+		ImGui::ShowDemoWindow();
+
+		// ImGui + Dockspace Setup ------------------------------------------------------------------------------
+		ImGuiIO& io = ImGui::GetIO();
+		ImGuiStyle& style = ImGui::GetStyle();
+		auto boldFont = io.Fonts->Fonts[0];
+		auto largeFont = io.Fonts->Fonts[1];
+
+		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !m_StartedRightClickInViewport))
+		{
+			if (m_SceneState != SceneState::Play)
+			{
+				ImGui::FocusWindow(GImGui->HoveredWindow);
+				Input::SetCursorMode(CursorMode::Normal);
+			}
+		}
+
+		io.ConfigWindowsResizeFromEdges = io.BackendFlags & ImGuiBackendFlags_HasMouseCursors;
+
+		ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDocking;
+
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(viewport->Pos);
+		ImGui::SetNextWindowSize(viewport->Size);
+		ImGui::SetNextWindowViewport(viewport->ID);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+		window_flags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove;
+		window_flags |= ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
+
+		auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+		const bool isMaximized = static_cast<bool>(glfwGetWindowAttrib(window, GLFW_MAXIMIZED));
+
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, isMaximized ? ImVec2(6.0f, 6.0f) : ImVec2(1.0f, 1.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 3.0f);
+		ImGui::PushStyleColor(ImGuiCol_MenuBarBg, ImVec4{ 0.0f, 0.0f, 0.0f, 0.0f });
+		ImGui::Begin("DockSpace Demo", nullptr, window_flags);
+		ImGui::PopStyleColor(); // MenuBarBg
+		ImGui::PopStyleVar(2);
+
+		ImGui::PopStyleVar(2);
+		
+		{
+			UI::ScopedColor windowBorder(ImGuiCol_Border, IM_COL32(50, 50, 50, 255));
+			// Draw window border if the window is not maximized
+			if (!isMaximized)
+			{
+				UI::RenderWindowOuterBorders(ImGui::GetCurrentWindow());
+			}
+		}
+		UI_HandleManualWindowResize();
+
+		const float titlebarHeight = UI_DrawTitlebar();
+		ImGui::SetCursorPosY(titlebarHeight + ImGui::GetCurrentWindow()->WindowPadding.y);
+
+		// Dockspace
+		const float minWinSizeX = style.WindowMinSize.x;
+		style.WindowMinSize.x = 370.0f;
+		ImGui::DockSpace(ImGui::GetID("MyDockspace"));
+		style.WindowMinSize.x = minWinSizeX;
+		
+		// Editor Panel ------------------------------------------------------------------------------
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+		ImGui::Begin("Viewport");
+		{
+			m_ViewportPanelMouseOver = ImGui::IsWindowHovered();
+			m_ViewportPanelFocused = ImGui::IsWindowFocused();
+
+			Application::Get().GetImGuiLayer()->AllowInputEvents(!(m_ViewportPanelMouseOver && Input::IsMouseButtonPressed(MouseButton::Right)));
+
+			const auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
+			const auto viewportSize = ImGui::GetContentRegionAvail();
+			m_ViewportRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+			m_EditorScene->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+			if (m_RuntimeScene)
+			{
+				m_RuntimeScene->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+			}
+			m_EditorCamera.SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+
+			// Render viewport image
+			UI::Image(m_ViewportRenderer->GetFinalPassImage(), viewportSize, { 0, 1 }, { 1, 0 });
+
+			const auto windowSize = ImGui::GetWindowSize();
+			ImVec2 minBound = ImGui::GetWindowPos();
+
+			// NOTE(Peter): This currently just subtracts 0 because I removed the toolbar window, but I'll keep it in just in case
+			minBound.x -= viewportOffset.x;
+			minBound.y -= viewportOffset.y;
+
+			ImVec2 maxBound = { minBound.x + windowSize.x, minBound.y + windowSize.y };
+			m_ViewportBounds[0] = { minBound.x, minBound.y };
+			m_ViewportBounds[1] = { maxBound.x, maxBound.y };
+			
+			m_AllowViewportCameraEvents = (ImGui::IsMouseHoveringRect(minBound, maxBound) && m_ViewportPanelFocused) || m_StartedRightClickInViewport;
+	
+			UI_CentralToolbar();
+			UI_ViewportSettings();
+
+			UI_HandleAssetDrop();
+		}
+		ImGui::End();
+		ImGui::PopStyleVar();
+
+#if CameraDebug
+		ImGui::Begin("Camera Debug");
+		ImGui::Text(fmt::format("Distance: {}", m_EditorCamera.m_Distance).c_str());
+		ImGui::Text(fmt::format("Focal Point: {}, {}, {}", m_EditorCamera.m_FocalPoint.x, m_EditorCamera.m_FocalPoint.y, m_EditorCamera.m_FocalPoint.z).c_str());
+		ImGui::Text(fmt::format("Rotation: {}, {}, {}", m_EditorCamera.m_WorldRotation.x, m_EditorCamera.m_WorldRotation.y, m_EditorCamera.m_WorldRotation.z).c_str());
+		ImGui::Text(fmt::format("Up Dir: {}, {}, {}", m_EditorCamera.GetUpDirection().x, m_EditorCamera.GetUpDirection().y, m_EditorCamera.GetUpDirection().z).c_str());
+		ImGui::Text(fmt::format("Strafe Dir: {}, {}, {}", m_EditorCamera.GetRightDirection().x, m_EditorCamera.GetRightDirection().y, m_EditorCamera.GetRightDirection().z).c_str());
+		ImGui::Text(fmt::format("Yaw: {}", m_EditorCamera.m_Yaw).c_str());
+		ImGui::Text(fmt::format("Yaw Delta: {}", m_EditorCamera.m_YawDelta).c_str());
+		ImGui::Text(fmt::format("Pitch: {}", m_EditorCamera.m_Pitch).c_str());
+		ImGui::Text(fmt::format("Pitch Delta: {}", m_EditorCamera.m_PitchDelta).c_str());
+		ImGui::Text(fmt::format("Position: ({}, {}, {})", m_EditorCamera.m_Position.x, m_EditorCamera.m_Position.y, m_EditorCamera.m_Position.z).c_str());
+		ImGui::Text(fmt::format("Position Delta: ({}, {}, {})", m_EditorCamera.m_PositionDelta.x, m_EditorCamera.m_PositionDelta.y, m_EditorCamera.m_PositionDelta.z).c_str());
+		ImGui::Text(fmt::format("View matrix: [{}, {}, {}, {}]", m_EditorCamera.m_ViewMatrix[0].x, m_EditorCamera.m_ViewMatrix[0].y, m_EditorCamera.m_ViewMatrix[0].z, m_EditorCamera.m_ViewMatrix[0].w).c_str());
+		ImGui::Text(fmt::format("		      [{}, {}, {}, {}]", m_EditorCamera.m_ViewMatrix[1].x, m_EditorCamera.m_ViewMatrix[1].y, m_EditorCamera.m_ViewMatrix[1].z, m_EditorCamera.m_ViewMatrix[1].w).c_str());
+		ImGui::Text(fmt::format("		      [{}, {}, {}, {}]", m_EditorCamera.m_ViewMatrix[2].x, m_EditorCamera.m_ViewMatrix[2].y, m_EditorCamera.m_ViewMatrix[2].z, m_EditorCamera.m_ViewMatrix[2].w).c_str());
+		ImGui::Text(fmt::format("		      [{}, {}, {}, {}]", m_EditorCamera.m_ViewMatrix[3].x, m_EditorCamera.m_ViewMatrix[3].y, m_EditorCamera.m_ViewMatrix[3].z, m_EditorCamera.m_ViewMatrix[3].w).c_str());
+		ImGui::End();
+#endif
+
+		if (m_ShowSecondViewport)
+		{
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+			ImGui::Begin("Second Viewport");
+
+			m_ViewportPanel2MouseOver = ImGui::IsWindowHovered();
+			m_ViewportPanel2Focused = ImGui::IsWindowFocused();
+
+			const auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
+			const auto viewportSize = ImGui::GetContentRegionAvail();
+			if (viewportSize.x > 1 && viewportSize.y > 1)
+			{
+				m_SecondViewportRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+				m_SecondEditorCamera.SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+
+				// Render viewport image
+				UI::Image(m_SecondViewportRenderer->GetFinalPassImage(), viewportSize, { 0, 1 }, { 1, 0 });
+
+				const auto windowSize = ImGui::GetWindowSize();
+				ImVec2 minBound = ImGui::GetWindowPos();
+				minBound.x += viewportOffset.x;
+				minBound.y += viewportOffset.y;
+
+				ImVec2 maxBound = { minBound.x + windowSize.x, minBound.y + windowSize.y };
+				m_SecondViewportBounds[0] = { minBound.x, minBound.y };
+				m_SecondViewportBounds[1] = { maxBound.x, maxBound.y };
+
+				UI_HandleAssetDrop();
+			}
+			ImGui::End();
+			ImGui::PopStyleVar();
+		}
+		else
+		{
+			m_ViewportPanel2MouseOver = false;
+		}
+
+		m_PanelManager->OnImGuiRender();
+
+		if (m_ViewportPanelFocused)
+		{
+			m_FocusedRenderer = m_ViewportRenderer;
+		}
+		else if (m_ViewportPanel2Focused)
+		{
+			m_FocusedRenderer = m_SecondViewportRenderer;
+		}
+
+		m_FocusedRenderer->OnImGuiRender();
+
+		if (m_ShowMetricsTool)
+		{
+			ImGui::ShowMetricsWindow(&m_ShowMetricsTool);
+		}
+
+		if (m_ShowStackTool)
+		{
+			ImGui::ShowStackToolWindow(&m_ShowStackTool);
+		}
+
+		if (m_ShowStyleEditor)
+		{
+			ImGui::Begin("ImGui Style Editor", &m_ShowStyleEditor);
+			ImGui::ShowStyleEditor();
+			ImGui::End();
+		}
+
+		ImGui::End();
+
+		UI_StatisticsPanel();
+
+		UI::RenderMessageBoxes();
+
+		AssetEditorPanel::OnImGuiRender();
+
+		if (strlen(s_LibraryFilePathBuffer) > 0)
+		{
+			OpenLibrary(s_LibraryFilePathBuffer);
+		}
+
+		m_TreeContentBrowserPanel.OnImGuiRender(m_EditorCamera);
 	}
 
 	void LibraryLayer::OnEvent(Event& e)
 	{
-		if (m_SceneState == SceneState::Show)
+		AssetEditorPanel::OnEvent(e);
+		m_PanelManager->OnEvent(e);
+		
+		if (m_SceneState == SceneState::Edit)
 		{
-			m_EditorCamera.OnEvent(e);
+			if (m_AllowViewportCameraEvents)
+			{
+				m_EditorCamera.OnEvent(e);
+			}
+
+			if (m_ViewportPanel2MouseOver)
+			{
+				m_SecondEditorCamera.OnEvent(e);
+			}
+		}
+		else if (m_SceneState == SceneState::Simulate)
+		{
+			if (m_AllowViewportCameraEvents)
+			{
+				m_EditorCamera.OnEvent(e);
+			}
 		}
 
+		m_CurrentScene->OnEvent(e);
+
 		EventDispatcher dispatcher(e);
-		dispatcher.Dispatch<KeyPressedEvent>(AL_BIND_EVENT_FN(LibraryLayer::OnKeyPressed));
-		dispatcher.Dispatch<MouseButtonPressedEvent>(AL_BIND_EVENT_FN(LibraryLayer::OnMouseButtonPressed));
+		dispatcher.Dispatch<KeyPressedEvent>([this](const KeyPressedEvent& event) { return OnKeyPressed(event); });
+		dispatcher.Dispatch<MouseButtonPressedEvent>([this](MouseButtonPressedEvent& event) { return OnMouseButtonPressed(event); });
+		dispatcher.Dispatch<WindowTitleBarHitTestEvent>([this](const WindowTitleBarHitTestEvent& event)
+		{
+			event.SetHit(UI_TitleBarHitTest(event.GetX(), event.GetY()));
+			return true;
+		});
+		dispatcher.Dispatch<WindowCloseEvent>([this](WindowCloseEvent& event)
+		{
+			if ((m_SceneState == SceneState::Play) || (m_SceneState == SceneState::Pause))
+			{
+				OnSceneStop();
+			}
+			else if (m_SceneState == SceneState::Simulate)
+			{
+				OnSceneStopSimulation();
+			}
+
+			return false; // give other things a chance to react to window close
+		});
+		dispatcher.Dispatch<EditorExitPlayModeEvent>([this](EditorExitPlayModeEvent& event)
+		{
+			if ((m_SceneState == SceneState::Play) || (m_SceneState == SceneState::Pause))
+			{
+				OnSceneStop();
+			}
+			return true;
+		});
 	}
 
-	bool LibraryLayer::OnKeyPressed(KeyPressedEvent& e)
+	bool LibraryLayer::OnKeyPressed(const KeyPressedEvent& e)
 	{
-		// Shortcuts
-		if (e.IsRepeat())
-			return false;
-
-		const bool control = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
-		const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
-
-		switch (e.GetKeyCode())
+		if (GImGui->ActiveId == 0)
 		{
-			case Key::O:
+			if ((m_ViewportPanelMouseOver || m_ViewportPanel2MouseOver) && !Input::IsMouseButtonPressed(MouseButton::Right) && m_CurrentScene != m_RuntimeScene)
 			{
-				if (control)
-					OpenScene();
+				switch (e.GetKeyCode())
+				{
+					case KeyCode::F:
+					{
+						if (SelectionManager::GetSelectionCount(SelectionContext::Scene) == 0) break;
 
-				break;
+						// TODO(Peter): Maybe compute average location to focus on? Or maybe cycle through all the selected entities?
+						const UUID selectedEntityID = SelectionManager::GetSelections(SelectionContext::Scene).front();
+						Entity selectedEntity = m_CurrentScene->GetEntityWithUUID(selectedEntityID);
+						m_EditorCamera.Focus(selectedEntity.Transform().Translation);
+						break;
+					}
+				}
+			}
+
+			switch (e.GetKeyCode())
+			{
+				case KeyCode::Escape:
+				{
+					SelectionManager::DeselectAll();
+					break;
+				}
+				case KeyCode::P:
+				{
+					if (Input::IsKeyPressed(KeyCode::LeftAlt))
+					{
+						if (m_SceneState == SceneState::Play)
+						{
+							OnSceneStop();
+						}
+						else
+						{
+							OnScenePlay();
+						}
+					}
+					break;
+				}
+				case KeyCode::Delete:
+				{
+					// NOTE(Peter): Intentional copy since DeleteEntity modifies the selection map
+					const auto selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
+					for (const auto entityID : selectedEntities)
+					{
+						DeleteEntity(m_CurrentScene->GetEntityWithUUID(entityID));
+					}
+					break;
+				}
+			}
+		}
+
+		if (Input::IsKeyPressed(AL_KEY_LEFT_CONTROL) && !Input::IsMouseButtonPressed(MouseButton::Right))
+		{
+			switch (e.GetKeyCode())
+			{
+				case KeyCode::B:
+				{
+					// Toggle bounding boxes 
+					m_ShowBoundingBoxes = !m_ShowBoundingBoxes;
+					break;
+				}
+				case KeyCode::D:
+				{
+					const auto selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
+					for (const auto& entityID : selectedEntities)
+					{
+						Entity entity = m_CurrentScene->GetEntityWithUUID(entityID);
+						Entity duplicate = m_CurrentScene->DuplicateEntity(entity);
+						SelectionManager::Deselect(SelectionContext::Scene, entity.GetUUID());
+						SelectionManager::Select(SelectionContext::Scene, duplicate.GetUUID());
+					}
+					break;
+				}
+				case KeyCode::G:
+				{
+					// Toggle grid
+					m_ViewportRenderer->GetOptions().ShowGrid = !m_ViewportRenderer->GetOptions().ShowGrid;
+					break;
+				}
+				case KeyCode::P:
+				{
+					auto& viewportRendererOptions = m_ViewportRenderer->GetOptions();
+					viewportRendererOptions.ShowPhysicsColliders = !viewportRendererOptions.ShowPhysicsColliders;
+					break;
+				}
+				case KeyCode::N:
+				{
+					NewScene();
+					break;
+				}
+				case KeyCode::O:
+				{
+					OpenScene();
+					break;
+				}
+				case KeyCode::S:
+				{
+					SaveScene();
+					break;
+				}
+			}
+
+			if (Input::IsKeyPressed(AL_KEY_LEFT_SHIFT))
+			{
+				switch (e.GetKeyCode())
+				{
+					case KeyCode::S:
+					{
+						SaveSceneAs();
+						break;
+					}
+				}
+			}
+		}
+
+		if (m_SceneState == SceneState::Play && e.GetKeyCode() == KeyCode::Escape)
+		{
+			Input::SetCursorMode(CursorMode::Normal);
+		}
+
+		return false;
+	}
+
+	bool LibraryLayer::OnMouseButtonPressed(const MouseButtonPressedEvent& e)
+	{
+		auto [mx, my] = Input::GetMousePosition();
+
+		if (m_CurrentScene == m_RuntimeScene) return false;
+
+		if (e.GetMouseButton() != MouseButton::Left) return false;
+
+		if (!m_ViewportPanelMouseOver && !m_ViewportPanel2MouseOver) return false;
+
+		if (Input::IsKeyPressed(KeyCode::LeftAlt) || Input::IsMouseButtonPressed(MouseButton::Right)) return false;
+
+		ImGui::ClearActiveID();
+
+		auto [mouseX, mouseY] = GetMouseViewportSpace(m_ViewportPanelMouseOver);
+		if (mouseX > -1.0f && mouseX < 1.0f && mouseY > -1.0f && mouseY < 1.0f)
+		{
+			std::vector<SelectionData> selectionData;
+			const auto& camera = m_ViewportPanelMouseOver ? m_EditorCamera : m_SecondEditorCamera;
+			auto [origin, direction] = CastRay(camera, mouseX, mouseY);
+
+			auto meshEntities = m_CurrentScene->GetAllEntitiesWith<MeshComponent>();
+			for (auto e : meshEntities)
+			{
+				Entity entity = { e, m_CurrentScene.Raw() };
+				auto& mc = entity.GetComponent<MeshComponent>();
+				auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh);
+				if (!mesh || mesh->IsFlagSet(AssetFlag::Missing)) continue;
+
+				auto& submeshes = mesh->GetMeshSource()->GetSubmeshes();
+				float lastT = std::numeric_limits<float>::max();
+				auto& submesh = submeshes[mc.SubmeshIndex];
+				glm::mat4 transform = m_CurrentScene->GetWorldSpaceTransformMatrix(entity);
+				Ray ray = {
+					glm::inverse(transform) * glm::vec4(origin, 1.0f),
+					glm::inverse(glm::mat3(transform)) * direction
+				};
+
+				float t;
+				if (ray.IntersectsAABB(submesh.BoundingBox, t))
+				{
+					const auto& triangleCache = mesh->GetMeshSource()->GetTriangleCache(mc.SubmeshIndex);
+					for (const auto& triangle : triangleCache)
+					{
+						if (ray.IntersectsTriangle(triangle.V0.Position, triangle.V1.Position, triangle.V2.Position, t))
+						{
+							selectionData.push_back({ entity, &submesh, t });
+							break;
+						}
+					}
+				}
+			}
+
+			auto staticMeshEntities = m_CurrentScene->GetAllEntitiesWith<StaticMeshComponent>();
+			for (auto e : staticMeshEntities)
+			{
+				Entity entity = { e, m_CurrentScene.Raw() };
+				auto& smc = entity.GetComponent<StaticMeshComponent>();
+				auto staticMesh = AssetManager::GetAsset<StaticMesh>(smc.StaticMesh);
+				if (!staticMesh || staticMesh->IsFlagSet(AssetFlag::Missing)) continue;
+
+				auto& submeshes = staticMesh->GetMeshSource()->GetSubmeshes();
+				float lastT = std::numeric_limits<float>::max();
+				for (uint32_t i = 0; i < submeshes.size(); i++)
+				{
+					auto& submesh = submeshes[i];
+					glm::mat4 transform = m_CurrentScene->GetWorldSpaceTransformMatrix(entity);
+					Ray ray = {
+						glm::inverse(transform * submesh.Transform) * glm::vec4(origin, 1.0f),
+						glm::inverse(glm::mat3(transform * submesh.Transform)) * direction
+					};
+
+					float t;
+					if (ray.IntersectsAABB(submesh.BoundingBox, t))
+					{
+						const auto& triangleCache = staticMesh->GetMeshSource()->GetTriangleCache(i);
+						for (const auto& triangle : triangleCache)
+						{
+							if (ray.IntersectsTriangle(triangle.V0.Position, triangle.V1.Position, triangle.V2.Position, t))
+							{
+								selectionData.push_back({ entity, &submesh, t });
+								break;
+							}
+						}
+					}
+				}
+			}
+
+			std::ranges::sort(selectionData, [](auto& a, auto& b) { return a.Distance < b.Distance; });
+
+			if (!Input::IsKeyPressed(KeyCode::LeftControl))
+			{
+				SelectionManager::DeselectAll();
+			}
+
+			if (selectionData.size())
+			{
+				if (SelectionManager::IsSelected(SelectionContext::Scene, selectionData[0].Entity.GetUUID()) && Input::IsKeyPressed(KeyCode::LeftControl))
+				{
+					SelectionManager::Deselect(SelectionContext::Scene, selectionData[0].Entity.GetUUID());
+				}
+				else
+				{
+					SelectionManager::Select(SelectionContext::Scene, selectionData[0].Entity.GetUUID());
+				}
 			}
 		}
 
 		return false;
 	}
 
-	bool LibraryLayer::OnMouseButtonPressed(MouseButtonPressedEvent& e)
+	std::pair<float, float> LibraryLayer::GetMouseViewportSpace(bool primaryViewport)
 	{
-		if (e.GetMouseButton() == Mouse::ButtonLeft)
-		{
-			if (m_ViewportHovered && !Input::IsKeyPressed(Key::LeftAlt))
-				return true;
-				// m_SceneHierarchyPanel.SetSelectedEntity(m_HoveredEntity);
-		}
-		return false;
+		auto [mx, my] = ImGui::GetMousePos();
+		const auto& viewportBounds = primaryViewport ? m_ViewportBounds : m_SecondViewportBounds;
+		mx -= viewportBounds[0].x;
+		my -= viewportBounds[0].y;
+		const auto viewportWidth = viewportBounds[1].x - viewportBounds[0].x;
+		const auto viewportHeight = viewportBounds[1].y - viewportBounds[0].y;
+
+		return { (mx / viewportWidth) * 2.0f - 1.0f, ((my / viewportHeight) * 2.0f - 1.0f) * -1.0f };
 	}
 
-	void LibraryLayer::OpenScene()
+	std::pair<glm::vec3, glm::vec3> LibraryLayer::CastRay(const EditorCamera& camera, const float mx, const float my)
 	{
-		const std::string filepath = FileDialogs::OpenFile("Almond Scene (*.almond)\0*.almond\0");
-		if (!filepath.empty())
-			OpenScene(filepath);
-	}
+		const glm::vec4 mouseClipPos = { mx, my, -1.0f, 1.0f };
 
-	void LibraryLayer::OpenScene(const std::filesystem::path& path)
-	{
-		if (m_SceneState != SceneState::Show)
-			OnAnimPlayStop();
-	}
+		const auto inverseProj = glm::inverse(camera.GetProjectionMatrix());
+		const auto inverseView = glm::inverse(glm::mat3(camera.GetViewMatrix()));
 
-	void LibraryLayer::OnAnimPlayStart()
-	{
-		m_SceneState = SceneState::PlayAnim;
+		const glm::vec4 ray = inverseProj * mouseClipPos;
+		glm::vec3 rayPos = camera.GetPosition();
+		glm::vec3 rayDir = inverseView * glm::vec3(ray);
 
-		m_ActiveScene = Scene::Copy(m_AnimScene);
-		m_ActiveScene->OnRuntimeStart();
-
-		// m_SceneHierarchyPanel.SetContext(m_ActiveScene);
-	}
-
-	void LibraryLayer::OnAnimPlayStop()
-	{
-		AL_CORE_ASSERT(m_SceneState == SceneState::Show)
-
-		if (m_SceneState == SceneState::Show)
-			m_ActiveScene->OnRuntimeStop();
-
-		m_SceneState = SceneState::Show;
-
-		m_ActiveScene = m_AnimScene;
-
-		// m_SceneHierarchyPanel.SetContext(m_ActiveScene);
-	}
-
-	void LibraryLayer::OnAnimPlayPause()
-	{
-		if (m_SceneState == SceneState::Show)
-			return;
-
-		m_ActiveScene->SetPaused(true);
+		return { rayPos, rayDir };
 	}
 }

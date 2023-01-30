@@ -1,0 +1,187 @@
+﻿#pragma once
+
+#include "Almond/Core/Buffer.h"
+#include "Almond/Asset/Asset.h"
+
+#include "miniaudio.h"
+#include "miniaudio_engine.h"
+#include <unordered_map>
+#include <filesystem>
+#include <ranges>
+
+namespace Almond::Audio
+{
+	static constexpr auto s_ConversionBufferSize = 4096; // TODO: get this value from somewhere more sensible
+
+	struct DataSourceContext
+	{
+		struct Reader
+		{
+			ma_resource_manager_data_source Source;
+			int64_t TotalFrames;
+			uint32_t NumChannels;
+			ma_channel_converter Converter;
+			BufferSafe Buffer;
+
+			// Returns number of frames read
+			uint64_t Read(float* destination, uint64_t numFramesToRead, uint64_t readPositionInSource, uint64_t startFrameInSource)
+			{
+				AL_CORE_ASSERT(destination != nullptr);
+
+				if (numFramesToRead == 0) return 0;
+
+				uint64_t framesRead = 0;
+
+				ma_result result = ma_resource_manager_data_source_seek_to_pcm_frame(&Source, readPositionInSource);
+				AL_CORE_ASSERT(result == MA_SUCCESS);
+
+				result = ma_resource_manager_data_source_read_pcm_frames(&Source, destination, numFramesToRead, &framesRead);
+				AL_CORE_ASSERT(result == MA_SUCCESS || result == MA_AT_END && (Source.flags & MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_DECODE));
+
+				//! If data source set to DECODE, miniaudio doesn't handle looping, it just stopps at the end,
+				//! assuming the operation was successful. In which case we try again to read the rest.
+				const uint32_t leftToRead = numFramesToRead - framesRead;
+				if (leftToRead > 0 && (Source.flags & MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_DECODE))
+				{
+					// Wrapp around start position
+					result = ma_resource_manager_data_source_seek_to_pcm_frame(&Source, startFrameInSource);
+					AL_CORE_ASSERT(result == MA_SUCCESS);
+
+					uint64_t secondRead = 0;
+					result = ma_resource_manager_data_source_read_pcm_frames(&Source, destination + framesRead * NumChannels, leftToRead, &secondRead);
+					AL_CORE_ASSERT(result == MA_SUCCESS);
+
+					framesRead += secondRead;
+
+					AL_CORE_ASSERT(framesRead == numFramesToRead);
+				}
+
+				// Up-convert mono input source to stereo output
+				if (NumChannels == 1)
+				{
+					Buffer.Write(destination, numFramesToRead * sizeof(float));
+					result = ma_channel_converter_process_pcm_frames(&Converter, destination, Buffer.Data, numFramesToRead);
+					AL_CORE_ASSERT(result == MA_SUCCESS);
+				}
+
+				return framesRead;
+			}
+
+			bool IsAtEnd()
+			{
+				ma_uint64 cursor, length;
+				ma_result r = ma_resource_manager_data_source_get_cursor_in_pcm_frames(&Source, &cursor);
+				AL_CORE_ASSERT(r == MA_SUCCESS);
+				r = ma_resource_manager_data_source_get_length_in_pcm_frames(&Source, &length);
+				AL_CORE_ASSERT(r == MA_SUCCESS);
+
+				return cursor == length;
+			}
+		};
+
+		std::unordered_map<AssetHandle, Reader> Readers;
+		std::unordered_map<std::string, AssetHandle> AssetHandles;
+
+		bool InitializeReader(ma_resource_manager* resourceManager, AssetHandle waveAssetHandle)
+		{
+			if (!AssetManager::IsAssetHandleValid(waveAssetHandle))
+			{
+				// TODO: remove "empty" wave refs before this stage (?)
+				AL_CORE_ASSERT(false);
+				return false;
+			}
+
+			auto& assetMetadata = AssetManager::GetMetadata(waveAssetHandle);
+			AL_CORE_ASSERT(assetMetadata.Type == AssetType::Audio);
+
+			std::string filepath = AssetManager::GetFileSystemPathString(assetMetadata);
+
+			if (!std::filesystem::exists(filepath))
+			{
+				AL_CORE_ASSERT(false);
+				return false;
+			}
+
+			const std::string assetName = std::filesystem::path(filepath).filename().string();
+			const auto [handle, inserted] = AssetHandles.try_emplace(assetName, waveAssetHandle);
+
+			auto [it, is_inserted] = Readers.insert_or_assign(handle->second, Reader{});
+			if (!is_inserted)
+			{
+				// It can fail if the asset is already there
+				return false;
+			}
+
+			auto& reader = it->second;
+
+			// TODO: flags (streaming, decoding, etc.)
+			constexpr ma_uint32 flags = MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_DECODE;
+			ma_result result = ma_resource_manager_data_source_init(resourceManager, filepath.c_str(), flags, nullptr,
+			                                                        &reader.Source);
+			AL_CORE_ASSERT(result == MA_SUCCESS);
+
+			result = ma_resource_manager_data_source_set_looping(&reader.Source, true);
+			AL_CORE_ASSERT(result == MA_SUCCESS);
+
+			ma_uint64 length;
+			result = ma_resource_manager_data_source_get_length_in_pcm_frames(&reader.Source, &length);
+			AL_CORE_ASSERT(result == MA_SUCCESS);
+
+			reader.TotalFrames = static_cast<int64_t>(length);
+			ma_format sourceFormat;
+			ma_uint32 sampleRate;	 //? not used for now
+			ma_channel channelMap;	 //? not used for now
+			ma_resource_manager_data_source_get_data_format(&reader.Source, &sourceFormat, &reader.NumChannels, &sampleRate, &channelMap, 0);
+
+			// For now we only support f32 sample format
+			AL_CORE_ASSERT(sourceFormat == ma_format_f32);
+			// For now we only support mono and stereo files
+			AL_CORE_ASSERT(reader.NumChannels > 0 && reader.NumChannels <= 2);
+
+			// We up-convert mono file sources to stereo for now.
+			// This may change in the future.
+			if (reader.NumChannels == 1)
+			{
+				const ma_channel_converter_config config = ma_channel_converter_config_init(ma_format_f32,				  // Sample format
+				                                                                            1,							  // Input channels
+				                                                                            nullptr,					  // Input channel map
+				                                                                            2,							  // Output channels
+				                                                                            nullptr,					  // Output channel map
+				                                                                            ma_channel_mix_mode_default); // The mixing algorithm to use when combining channels.
+
+				result = ma_channel_converter_init(&config, /*nullptr, */&reader.Converter);
+				AL_CORE_ASSERT(result == MA_SUCCESS);
+
+				// Allocate buffer for channel convertion
+				reader.Buffer.Allocate(s_ConversionBufferSize * sizeof(float));
+			}
+
+			return true;
+		}
+
+		void Uninitialize()
+		{
+			if (Readers.empty()) return;
+
+			for (auto& val : Readers | std::views::values)
+			{
+				ma_resource_manager_data_source_uninit(&val.Source);
+			}
+
+			Readers.clear();
+		}
+
+		/** Technically this is never going to return true, because all data sources are set to loop by default.*/
+		bool AreAllDataSourcesAtEnd()
+		{
+			if (Readers.empty()) return true;
+
+			for (auto& val : Readers | std::views::values)
+			{
+				if (!val.IsAtEnd()) return false;
+			}
+
+			return true;
+		}
+	};
+}

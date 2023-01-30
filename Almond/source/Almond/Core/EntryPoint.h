@@ -1,25 +1,43 @@
 ﻿#pragma once
-
-#include "Almond/Core/Base.h"
-#include "Almond/Core/Application.h"
+#include "Application.h"
 
 #ifdef AL_PLATFORM_WINDOWS
 
-int main(int argc, char** argv)
+inline bool g_ApplicationRunning = true;
+
+namespace Almond
 {
-	Almond::Log::Init();
+	inline int Main(int argc, char** argv)
+	{
+		while (g_ApplicationRunning)
+		{
+			Almond::InitializeCore();
+			Almond::Application* app = Almond::CreateApplication(argc, argv);
+			AL_CORE_ASSERT(app, "Client Application is null!");
+			app->Run();
+			delete app;
+			Almond::ShutdownCore();
+		}
 
-	AL_PROFILE_BEGIN_SESSION("Startup", "HazelProfile-Startup.json");
-	const auto app = Almond::CreateApplication({ argc, argv });
-	AL_PROFILE_END_SESSION();
+		return 0;
+	}
 
-	AL_PROFILE_BEGIN_SESSION("Runtime", "HazelProfile-Runtime.json");
-	app->Run();
-	AL_PROFILE_END_SESSION();
-
-	AL_PROFILE_BEGIN_SESSION("Shutdown", "HazelProfile-Shutdown.json");
-	delete app;
-	AL_PROFILE_END_SESSION();
 }
 
-#endif
+#ifdef AL_DIST
+
+int APIENTRY WinMain(HINSTANCE hInst, HINSTANCE hInstPrev, PSTR cmdline, int cmdshow)
+{
+	return Almond::Main(__argc, __argv);
+}
+
+#else
+
+int main(int argc, char** argv)
+{
+	return Almond::Main(argc, argv);
+}
+
+#endif // AL_DIST
+
+#endif // AL_PLATFORM_WINDOWS

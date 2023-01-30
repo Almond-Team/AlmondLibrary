@@ -1,11 +1,11 @@
 //
 //    ██████ ██   ██  ██████   ██████
-//   ██      ██   ██ ██    ██ ██            ** Clean Header-Only Classes **
+//   ██      ██   ██ ██    ██ ██            ** Classy Header-Only Classes **
 //   ██      ███████ ██    ██ ██
 //   ██      ██   ██ ██    ██ ██           https://github.com/Tracktion/choc
 //    ██████ ██   ██  ██████   ██████
 //
-//   CHOC is (C)2021 Tracktion Corporation, and is offered under the terms of the ISC license:
+//   CHOC is (C)2022 Tracktion Corporation, and is offered under the terms of the ISC license:
 //
 //   Permission to use, copy, modify, and/or distribute this software for any purpose with or
 //   without fee is hereby granted, provided that the above copyright notice and this permission
@@ -19,7 +19,8 @@
 #ifndef CHOC_SMALLVECTOR_HEADER_INCLUDED
 #define CHOC_SMALLVECTOR_HEADER_INCLUDED
 
-#include "choc_SingleReaderMultipleWriterFIFO.h"
+#include <algorithm>
+#include "choc_Span.h"
 
 namespace choc
 {
@@ -83,6 +84,8 @@ struct SmallVector
     size_type size() const noexcept;
     size_type length() const noexcept;
     size_type capacity() const noexcept;
+
+    bool contains (const ElementType&) const;
 
     void clear() noexcept;
     void resize (size_type newSize);
@@ -344,6 +347,16 @@ typename SmallVector<ElementType, preSize>::size_type SmallVector<ElementType, p
 
 template <typename ElementType, size_t preSize>
 bool SmallVector<ElementType, preSize>::empty() const noexcept      { return numElements == 0; }
+
+template <typename ElementType, size_t preSize>
+bool SmallVector<ElementType, preSize>::contains (const ElementType& target) const
+{
+    for (size_t i = 0; i < numElements; ++i)
+        if (elements[i] == target)
+            return true;
+
+    return false;
+}
 
 template <typename ElementType, size_t preSize>
 bool SmallVector<ElementType, preSize>::operator== (span<value_type> other) const   { return span<value_type> (*this) == other; }
