@@ -1,118 +1,114 @@
 #include "alpch.h"
 #include "Shader.h"
 
+#include <utility>
+
 #include "Almond/Renderer/Renderer.h"
-#include "Platform/OpenGL/OpenGLShader.h"
+#include "Platform/Vulkan/VulkanShader.h"
 
-using namespace Almond;
+#if AL_HAS_SHADER_COMPILER
+#include "Platform/Vulkan/ShaderCompiler/VulkanShaderCompiler.h"
+#endif
 
-Ref<Shader> Shader::Create(const std::string& filepath)
+#include "Almond/Renderer/RendererAPI.h"
+#include "Almond/Renderer/ShaderPack.h"
+
+namespace Almond
 {
-	switch (Renderer::GetAPI())
+    Ref<Shader> Shader::Create(const std::string& filepath, bool forceCompile, bool disableOptimization)
 	{
-		case RendererAPI::API::None:    AL_CORE_ASSERT(false, "RendererAPI::None is currently not supported!"); return nullptr;
-		case RendererAPI::API::OpenGL:  return CreateRef<OpenGLShader>(filepath);
+		switch (RendererAPI::Current())
+		{
+			case RendererAPIType::None: return nullptr;
+			case RendererAPIType::Vulkan: return Ref<VulkanShader>::Create(filepath, forceCompile, disableOptimization);
+		}
+    	AL_CORE_ASSERT(false, "Unknown RendererAPI");
+    	return nullptr;
 	}
 
-	AL_CORE_ASSERT(false, "Unknown RendererAPI!");
-	return nullptr;
-}
-
-Ref<Shader> Shader::Create(const std::string& name, const std::string& vertexSrc, const std::string& fragmentSrc)
-{
-	switch (Renderer::GetAPI())
+	Ref<Shader> Shader::CreateFromString(const std::string& source)
 	{
-		case RendererAPI::API::None:    AL_CORE_ASSERT(false, "RendererAPI::None is currently not supported!"); return nullptr;
-		case RendererAPI::API::OpenGL:  return CreateRef<OpenGLShader>(name, vertexSrc, fragmentSrc);
+		Ref<Shader> result = nullptr;
+
+		switch (RendererAPI::Current())
+		{
+			case RendererAPIType::None: return nullptr;
+		}
+		return result;
 	}
 
-	AL_CORE_ASSERT(false, "Unknown RendererAPI!");
-	return nullptr;
-}
+	ShaderLibrary::ShaderLibrary()
+	{
+	}
 
-void ShaderLibrary::Add(const std::string& name, const Ref<Shader>& shader)
-{
-	AL_CORE_ASSERT(!Exists(name), "Shader already exists!");
-	m_Shaders[name] = shader;
-}
+	ShaderLibrary::~ShaderLibrary()
+	{
+	}
 
-void ShaderLibrary::Add(const Ref<Shader>& shader)
-{
-	auto& name = shader->GetName();
-	Add(name, shader);
-}
+	void ShaderLibrary::Add(const Ref<Shader>& shader)
+	{
+		auto& name = shader->GetName();
+		AL_CORE_ASSERT(!m_Shaders.contains(name));
+		m_Shaders[name] = shader;
+	}
 
-Ref<Shader> ShaderLibrary::Load(const std::string& filepath)
-{
-	auto shader = Shader::Create(filepath);
-	Add(shader);
-	return shader;
-}
+	void ShaderLibrary::Load(std::string_view path, bool forceCompile, bool disableOptimization)
+	{
+		Ref<Shader> shader;
+		if (!forceCompile && m_ShaderPack)
+		{
+			if (m_ShaderPack->Contains(path))
+			{
+				shader = m_ShaderPack->LoadShader(path);
+			}
+		}
+		else
+		{
+			// Try compile from source
+			// Unavailable at runtime
+#if AL_HAS_SHADER_COMPILER
+			shader = VulkanShaderCompiler::Compile(path, forceCompile, disableOptimization);
+#endif
+		}
 
-Ref<Shader> ShaderLibrary::Load(const std::string& name, const std::string& filepath)
-{
-	auto shader = Shader::Create(filepath);
-	Add(name, shader);
-	return shader;
-}
+		auto& name = shader->GetName();
+		AL_CORE_ASSERT(!m_Shaders.contains(name));
+		m_Shaders[name] = shader;
+	}
 
-Ref<Shader> ShaderLibrary::Get(const std::string& name)
-{
-	AL_CORE_ASSERT(Exists(name), "Shader not found!");
-	return m_Shaders[name];
-}
+	void ShaderLibrary::Load(std::string_view name, const std::string& path)
+	{
+		AL_CORE_ASSERT(m_Shaders.contains(std::string(name)));
+		m_Shaders[std::string(name)] = Shader::Create(path);
+	}
 
-bool ShaderLibrary::Exists(const std::string& name) const
-{
-	return m_Shaders.contains(name);
-}
+	void ShaderLibrary::LoadShaderPack(const std::filesystem::path& path)
+	{
+		m_ShaderPack = Ref<ShaderPack>::Create(path);
+		if (!m_ShaderPack->IsLoaded())
+		{
+			m_ShaderPack = nullptr;
+			AL_CORE_ERROR("Could not load shader pack: {}", path.string());
+		}
+	}
 
+	const Ref<Shader>& ShaderLibrary::Get(const std::string& name) const
+	{
+		AL_CORE_ASSERT(m_Shaders.contains(name));
+		return m_Shaders.at(name);
+	}
 
-// Set value methods
-template<typename T>
-void Shader::SetValue(const std::string& name, T value)
-{
-	AL_CORE_ASSERT(false, "Unknown value type to set into shader");
-}
+	ShaderUniform::ShaderUniform(std::string name, const ShaderUniformType type, const uint32_t size, const uint32_t offset)
+		: m_Name(std::move(name)), m_Type(type), m_Size(size), m_Offset(offset)
+	{
+	}
 
-template<>
-void Shader::SetValue<Int>(const std::string& name, Int value)
-{
-	SetInt(name, value);
-}
+	constexpr std::string_view ShaderUniform::UniformTypeToString(const ShaderUniformType type)
+	{
+		if (type == ShaderUniformType::Bool) return { "Boolean" };
+		if (type == ShaderUniformType::Int) return { "Int" };
+		if (type == ShaderUniformType::Float) return { "Float" };
 
-template<>
-void Shader::SetValue<Float>(const std::string& name, float value)
-{
-	SetFloat(name, value);
-}
-
-template<>
-void Shader::SetValue<Float3>(const std::string& name, const glm::vec3& value)
-{
-	SetFloat3(name, value);
-}
-
-template<>
-void Shader::SetValue<Float4>(const std::string& name, const glm::vec4& value)
-{
-	SetFloat4(name, value);
-}
-
-template<>
-void Shader::SetValue<Mat4>(const std::string& name, const glm::mat4& value)
-{
-	SetMat4(name, value);
-}
-
-template<typename T>
-void Shader::SetValuesArray(const std::string& name, T value, uint32_t count)
-{
-	AL_CORE_ASSERT(false, "Unknown values type to set into shader");
-}
-
-template<>
-void Shader::SetValuesArray<IntArray>(const std::string& name, int* values, uint32_t count)
-{
-	SetIntArray(name, values, count);
+		return { "None" };
+	}
 }

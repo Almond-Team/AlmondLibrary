@@ -1,5 +1,5 @@
 #pragma once
-#include "Almond/Renderer/EditorCamera.h"
+#include "Almond/Editor/EditorCamera.h"
 #include "Almond/Renderer/Texture.h"
 
 namespace Almond

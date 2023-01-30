@@ -1,0 +1,482 @@
+﻿#include "MaterialsPanel.h"
+
+#include "Almond/ImGui/ImGui.h"
+
+#include "Almond/Renderer/Renderer.h"
+#include "Almond/Asset/AssetManager.h"
+#include "Almond/Editor/SelectionManager.h"
+
+namespace Almond
+{
+	MaterialsPanel::MaterialsPanel()
+	{
+		m_CheckerBoardTexture = Texture2D::Create("Resources/Editor/Checkerboard.tga");
+	}
+	
+	void MaterialsPanel::SetSceneContext(const Ref<Scene>& context)
+	{
+		m_Context = context;
+	}
+
+	void MaterialsPanel::OnImGuiRender(bool& isOpen)
+	{
+		if (SelectionManager::GetSelectionCount(SelectionContext::Scene) > 0)
+		{
+			m_SelectedEntity = m_Context->GetEntityWithUUID(SelectionManager::GetSelections(SelectionContext::Scene).front());
+		}
+		else
+		{
+			m_SelectedEntity = {};
+		}
+
+		const bool hasValidEntity = m_SelectedEntity && m_SelectedEntity.HasAny<MeshComponent, StaticMeshComponent>();
+
+		ImGui::SetNextWindowSize(ImVec2(200.0f, 300.0f), ImGuiCond_Appearing);
+		if (ImGui::Begin("Materials", &isOpen) && hasValidEntity)
+		{
+			const bool hasDynamicMesh = m_SelectedEntity.HasComponent<MeshComponent>() && AssetManager::IsAssetHandleValid(m_SelectedEntity.GetComponent<MeshComponent>().Mesh);
+			const bool hasStaticMesh = m_SelectedEntity.HasComponent<StaticMeshComponent>() && AssetManager::IsAssetHandleValid(m_SelectedEntity.GetComponent<StaticMeshComponent>().StaticMesh);
+
+			if (hasDynamicMesh || hasStaticMesh)
+			{
+				Ref<MaterialTable> meshMaterialTable, componentMaterialTable;
+
+				if (m_SelectedEntity.HasComponent<MeshComponent>())
+				{
+					const auto& meshComponent = m_SelectedEntity.GetComponent<MeshComponent>();
+					componentMaterialTable = meshComponent.MaterialTable;
+					if(auto mesh = AssetManager::GetAsset<Mesh>(meshComponent.Mesh))
+					{
+						meshMaterialTable = mesh->GetMaterials();
+					}
+				}
+				else if (m_SelectedEntity.HasComponent<StaticMeshComponent>())
+				{
+					const auto& staticMeshComponent = m_SelectedEntity.GetComponent<StaticMeshComponent>();
+					componentMaterialTable = staticMeshComponent.MaterialTable;
+					if (auto mesh = AssetManager::GetAsset<StaticMesh>(staticMeshComponent.StaticMesh))
+					{
+						meshMaterialTable = mesh->GetMaterials();
+					}
+				}
+
+				//HZ_CORE_VERIFY(meshMaterialTable != nullptr && componentMaterialTable != nullptr);
+				if (componentMaterialTable)
+				{
+					if (meshMaterialTable)
+					{
+						if (componentMaterialTable->GetMaterialCount() < meshMaterialTable->GetMaterialCount())
+							componentMaterialTable->SetMaterialCount(meshMaterialTable->GetMaterialCount());
+					}
+
+					for (size_t i = 0; i < componentMaterialTable->GetMaterialCount(); i++)
+					{
+						const bool hasComponentMaterial = componentMaterialTable->HasMaterial(i);
+						const bool hasMeshMaterial = meshMaterialTable && meshMaterialTable->HasMaterial(i);
+
+						if (hasMeshMaterial && !hasComponentMaterial)
+						{
+							RenderMaterial(i, meshMaterialTable->GetMaterial(i));
+						}
+						else if (hasComponentMaterial)
+						{
+							RenderMaterial(i, componentMaterialTable->GetMaterial(i));
+						}
+					}
+				}
+			}
+		}
+		ImGui::End();
+	}
+
+	void MaterialsPanel::RenderMaterial(size_t materialIndex, Ref<MaterialAsset> materialAsset)
+	{
+		auto material = materialAsset->GetMaterial();
+		auto shader = material->GetShader();
+
+		Ref<Shader> transparentShader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent");
+		bool transparent = shader == transparentShader;
+
+		std::string name = material->GetName();
+		if (name.empty())
+		{
+			name = "Unnamed Material";
+		}
+
+		name = fmt::format("{0} ({1}", name, material->GetShader()->GetName());
+
+		if (!UI::PropertyGridHeader(name, materialIndex == 0)) return;
+
+		// Textures ------------------------------------------------------------------------------
+		{
+			// Albedo
+			if (ImGui::CollapsingHeader("Albedo", nullptr, ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
+
+				auto& albedoColor = material->GetVector3("u_MaterialUniforms.AlbedoColor");
+				Ref<Texture2D> albedoMap = material->TryGetTexture2D("u_AlbedoTexture");
+				bool hasAlbedoMap = albedoMap && !albedoMap.EqualsObject(Renderer::GetWhiteTexture()) && albedoMap->GetImage();
+				Ref<Texture2D> albedoUITexture = hasAlbedoMap ? albedoMap : m_CheckerBoardTexture;
+
+				ImVec2 textureCursorPos = ImGui::GetCursorPos();
+				
+				UI::Image(albedoUITexture, ImVec2(64, 64));
+
+				if (ImGui::BeginDragDropTarget())
+				{
+					if (auto data = ImGui::AcceptDragDropPayload("asset_payload"))
+					{
+						int count = data->DataSize / sizeof(AssetHandle);
+
+						for (int i = 0; i < count; i++)
+						{
+							if (count > 1) break;
+
+							AssetHandle assetHandle = *(static_cast<AssetHandle*>(data->Data) + i);
+							Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
+							if (!asset || asset->GetAssetType() != AssetType::Texture) break;
+
+							albedoMap = asset.As<Texture2D>();
+							material->Set("u_AlbedoTexture", albedoMap);
+							//needsSerialize = true;
+						}
+					}
+
+					ImGui::EndDragDropTarget();
+				}
+
+				ImGui::PopStyleVar();
+
+				if (ImGui::IsItemHovered())
+				{
+					if (hasAlbedoMap)
+					{
+						ImGui::BeginTooltip();
+						ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+						ImGui::TextUnformatted(albedoMap->GetPath().c_str());
+						ImGui::PopTextWrapPos();
+						UI::Image(albedoUITexture, ImVec2(384, 384));
+						ImGui::EndTooltip();
+					}
+
+					if (ImGui::IsItemClicked())
+					{
+						std::string filepath = FileSystem::OpenFileDialog("").string();
+
+						if (!filepath.empty())
+						{
+							TextureProperties props;
+							props.SRGB = true;
+							albedoMap = Texture2D::Create(filepath, props);
+							material->Set("u_AlbedoTexture", albedoMap);
+						}
+					}
+				}
+
+				ImVec2 nextRowCursorPos = ImGui::GetCursorPos();
+				ImGui::SameLine();
+				ImVec2 properCursorPos = ImGui::GetCursorPos();
+				ImGui::SetCursorPos(textureCursorPos);
+				ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+				if (hasAlbedoMap && ImGui::Button("X", ImVec2(18, 18)))
+				{
+					materialAsset->ClearAlbedoMap();
+					//needsSerialize = true;
+				}
+				ImGui::PopStyleVar();
+				ImGui::SetCursorPos(properCursorPos);
+
+				if (ImGui::ColorEdit3("Color##Albedo", glm::value_ptr(albedoColor), ImGuiColorEditFlags_NoInputs))
+				{
+					material->Set("u_MaterialUniforms.AlbedoColor", albedoColor);
+				}
+
+				//if (ImGui::IsItemDeactivated())
+				//	needsSerialize = true;
+
+				float& emissive = material->GetFloat("u_MaterialUniforms.Emission");
+				ImGui::SameLine();
+				ImGui::SetNextItemWidth(100.0f);
+				if (ImGui::DragFloat("Emission", &emissive, 0.1f, 0.0f, 20.0f))
+				{
+					material->Set("u_MaterialUniforms.Emission", emissive);
+				}
+				//if (ImGui::IsItemDeactivated())
+				//	needsSerialize = true;
+
+				ImGui::SetCursorPos(nextRowCursorPos);
+			}
+		}
+		if (!transparent)
+		{
+			{
+				// Normals
+				if (ImGui::CollapsingHeader("Normals", nullptr, ImGuiTreeNodeFlags_DefaultOpen))
+				{
+					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
+
+					bool useNormalMap = material->GetFloat("u_MaterialUniforms.UseNormalMap");
+					Ref<Texture2D> normalMap = material->TryGetTexture2D("u_NormalTexture");
+
+					bool hasNormalMap = normalMap && !normalMap.EqualsObject(Renderer::GetWhiteTexture()) && normalMap->GetImage();
+					Ref<Texture2D> normalUITexture = hasNormalMap ? normalMap : m_CheckerBoardTexture;
+
+					ImVec2 textureCursorPos = ImGui::GetCursorPos();
+
+					UI::Image(normalUITexture, ImVec2(64, 64));
+
+					if (ImGui::BeginDragDropTarget())
+					{
+						if (auto data = ImGui::AcceptDragDropPayload("asset_payload"))
+						{
+							int count = data->DataSize / sizeof(AssetHandle);
+
+							for (int i = 0; i < count; i++)
+							{
+								if (count > 1) break;
+
+								AssetHandle assetHandle = *(static_cast<AssetHandle*>(data->Data) + i);
+								Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
+								if (!asset || asset->GetAssetType() != AssetType::Texture) break;
+
+								normalMap = asset.As<Texture2D>();
+								material->Set("u_NormalTexture", normalMap);
+								material->Set("u_MaterialUniforms.UseNormalMap", true);
+								//needsSerialize = true;
+							}
+						}
+
+						ImGui::EndDragDropTarget();
+					}
+
+					ImGui::PopStyleVar();
+
+					if (ImGui::IsItemHovered())
+					{
+						if (hasNormalMap)
+						{
+							ImGui::BeginTooltip();
+							ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+							ImGui::TextUnformatted(normalMap->GetPath().c_str());
+							ImGui::PopTextWrapPos();
+							UI::Image(normalUITexture, ImVec2(384, 384));
+							ImGui::EndTooltip();
+						}
+
+						if (ImGui::IsItemClicked())
+						{
+							std::string filepath = FileSystem::OpenFileDialog("").string();
+
+							if (!filepath.empty())
+							{
+								normalMap = Texture2D::Create(filepath);
+								material->Set("u_NormalTexture", normalMap);
+								material->Set("u_MaterialUniforms.UseNormalMap", true);
+							}
+						}
+					}
+
+					ImVec2 nextRowCursorPos = ImGui::GetCursorPos();
+					ImGui::SameLine();
+					ImVec2 properCursorPos = ImGui::GetCursorPos();
+					ImGui::SetCursorPos(textureCursorPos);
+					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+					if (hasNormalMap && ImGui::Button("X", ImVec2(18, 18)))
+					{
+						materialAsset->ClearNormalMap();
+						//needsSerialize = true;
+					}
+					ImGui::PopStyleVar();
+					ImGui::SetCursorPos(properCursorPos);
+
+					if (ImGui::Checkbox("Use##NormalMap", &useNormalMap))
+					{
+						material->Set("u_MaterialUniforms.UseNormalMap", useNormalMap);
+					}
+					//if (ImGui::IsItemDeactivated())
+					//	needsSerialize = true;
+
+					ImGui::SetCursorPos(nextRowCursorPos);
+				}
+			}
+			{
+				// Metalness
+				if (ImGui::CollapsingHeader("Metalness", nullptr, ImGuiTreeNodeFlags_DefaultOpen))
+				{
+					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
+
+					float& metalnessValue = material->GetFloat("u_MaterialUniforms.Metalness");
+					Ref<Texture2D> metalnessMap = material->TryGetTexture2D("u_MetalnessTexture");
+
+					bool hasMetalnessMap = metalnessMap && !metalnessMap.EqualsObject(Renderer::GetWhiteTexture()) && metalnessMap->GetImage();
+					Ref<Texture2D> metalnessUITexture = hasMetalnessMap ? metalnessMap : m_CheckerBoardTexture;
+
+					ImVec2 textureCursorPos = ImGui::GetCursorPos();
+
+					UI::Image(metalnessUITexture, ImVec2(64, 64));
+
+					if (ImGui::BeginDragDropTarget())
+					{
+						if (auto data = ImGui::AcceptDragDropPayload("asset_payload"))
+						{
+							int count = data->DataSize / sizeof(AssetHandle);
+
+							for (int i = 0; i < count; i++)
+							{
+								if (count > 1) break;
+
+								AssetHandle assetHandle = *(static_cast<AssetHandle*>(data->Data) + i);
+								Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
+								if (!asset || asset->GetAssetType() != AssetType::Texture) break;
+
+								metalnessMap = asset.As<Texture2D>();
+								material->Set("u_MetalnessTexture", metalnessMap);
+								//needsSerialize = true;
+							}
+						}
+
+						ImGui::EndDragDropTarget();
+					}
+
+					ImGui::PopStyleVar();
+
+					if (ImGui::IsItemHovered())
+					{
+						if (hasMetalnessMap)
+						{
+							ImGui::BeginTooltip();
+							ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+							ImGui::TextUnformatted(metalnessMap->GetPath().c_str());
+							ImGui::PopTextWrapPos();
+							UI::Image(metalnessUITexture, ImVec2(384, 384));
+							ImGui::EndTooltip();
+						}
+
+						if (ImGui::IsItemClicked())
+						{
+							std::string filepath = FileSystem::OpenFileDialog("").string();
+
+							if (!filepath.empty())
+							{
+								metalnessMap = Texture2D::Create(filepath);
+								material->Set("u_MetalnessTexture", metalnessMap);
+							}
+						}
+					}
+
+					ImVec2 nextRowCursorPos = ImGui::GetCursorPos();
+					ImGui::SameLine();
+					ImVec2 properCursorPos = ImGui::GetCursorPos();
+					ImGui::SetCursorPos(textureCursorPos);
+					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+					if (hasMetalnessMap && ImGui::Button("X", ImVec2(18, 18)))
+					{
+						materialAsset->ClearMetalnessMap();
+						//needsSerialize = true;
+					}
+					ImGui::PopStyleVar();
+					ImGui::SetCursorPos(properCursorPos);
+					ImGui::SetNextItemWidth(200.0f);
+					if (ImGui::SliderFloat("Metalness Value##MetalnessInput", &metalnessValue, 0.0f, 1.0f))
+					{
+						material->Set("u_MaterialUniforms.Metalness", metalnessValue);
+					}
+					//if (ImGui::IsItemDeactivated())
+					//	needsSerialize = true;
+					ImGui::SetCursorPos(nextRowCursorPos);
+				}
+			}
+			{
+				// Roughness
+				if (ImGui::CollapsingHeader("Roughness", nullptr, ImGuiTreeNodeFlags_DefaultOpen))
+				{
+					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
+
+					float& metalnessValue = material->GetFloat("u_MaterialUniforms.Roughness");
+					Ref<Texture2D> metalnessMap = material->TryGetTexture2D("u_RoughnessTexture");
+
+					bool hasRoughnessMap = metalnessMap && !metalnessMap.EqualsObject(Renderer::GetWhiteTexture()) && metalnessMap->GetImage();
+					Ref<Texture2D> metalnessUITexture = hasRoughnessMap ? metalnessMap : m_CheckerBoardTexture;
+
+					ImVec2 textureCursorPos = ImGui::GetCursorPos();
+
+					UI::Image(metalnessUITexture, ImVec2(64, 64));
+
+					if (ImGui::BeginDragDropTarget())
+					{
+						if (auto data = ImGui::AcceptDragDropPayload("asset_payload"))
+						{
+							int count = data->DataSize / sizeof(AssetHandle);
+
+							for (int i = 0; i < count; i++)
+							{
+								if (count > 1) break;
+
+								AssetHandle assetHandle = *(static_cast<AssetHandle*>(data->Data) + i);
+								Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
+								if (!asset || asset->GetAssetType() != AssetType::Texture) break;
+
+								metalnessMap = asset.As<Texture2D>();
+								material->Set("u_RoughnessTexture", metalnessMap);
+								//needsSerialize = true;
+							}
+						}
+
+						ImGui::EndDragDropTarget();
+					}
+
+					ImGui::PopStyleVar();
+
+					if (ImGui::IsItemHovered())
+					{
+						if (hasRoughnessMap)
+						{
+							ImGui::BeginTooltip();
+							ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+							ImGui::TextUnformatted(metalnessMap->GetPath().c_str());
+							ImGui::PopTextWrapPos();
+							UI::Image(metalnessUITexture, ImVec2(384, 384));
+							ImGui::EndTooltip();
+						}
+
+						if (ImGui::IsItemClicked())
+						{
+							std::string filepath = FileSystem::OpenFileDialog("").string();
+
+							if (!filepath.empty())
+							{
+								metalnessMap = Texture2D::Create(filepath);
+								material->Set("u_RoughnessTexture", metalnessMap);
+							}
+						}
+					}
+
+					ImVec2 nextRowCursorPos = ImGui::GetCursorPos();
+					ImGui::SameLine();
+					ImVec2 properCursorPos = ImGui::GetCursorPos();
+					ImGui::SetCursorPos(textureCursorPos);
+					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+					if (hasRoughnessMap && ImGui::Button("X", ImVec2(18, 18)))
+					{
+						materialAsset->ClearRoughnessMap();
+						//needsSerialize = true;
+					}
+					ImGui::PopStyleVar();
+					ImGui::SetCursorPos(properCursorPos);
+					ImGui::SetNextItemWidth(200.0f);
+					if (ImGui::SliderFloat("Roughness Value##RoughnessInput", &metalnessValue, 0.0f, 1.0f))
+					{
+						material->Set("u_MaterialUniforms.Roughness", metalnessValue);
+					}
+					//if (ImGui::IsItemDeactivated())
+					//	needsSerialize = true;
+					ImGui::SetCursorPos(nextRowCursorPos);
+				}
+			}
+		}
+
+		UI::EndTreeNode();
+	}
+}
+

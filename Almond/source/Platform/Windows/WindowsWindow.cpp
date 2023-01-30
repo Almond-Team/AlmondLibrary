@@ -1,140 +1,179 @@
 #include "alpch.h"
 #include "WindowsWindow.h"
 
+#include "Almond/Events/ApplicationEvent.h"
+#include "Almond/Events/KeyEvent.h"
+#include "Almond/Events/MouseEvent.h"
 #include "Almond/Core/Input.h"
 
-#include "Almond/Events/ApplicationEvent.h"
-#include "Almond/Events/MouseEvent.h"
-#include "Almond/Events/KeyEvent.h"
+#include "Almond/Renderer/RendererAPI.h"
 
-#include "Almond/Renderer/Renderer.h"
+#include "Platform/Vulkan/VulkanContext.h"
 
-#include "Platform/OpenGL/OpenGLContext.h"
+#include <imgui.h>
+#include "stb_image.h"
 
 using namespace Almond;
 
-static uint8_t s_GLFWWindowCount = 0;
+static bool s_GLFWInitialized = false;
 
 static void GLFWErrorCallback(int error, const char* description)
 {
 	AL_CORE_ERROR("GLFW Error ({0}): {1}", error, description);
 }
 
-WindowsWindow::WindowsWindow(const WindowProps& props)
+Window* Window::Create(const WindowSpecification& specification)
 {
-	AL_PROFILE_FUNCTION();
-
-	WindowsWindow::Init(props);
+	return new WindowsWindow(specification);
 }
+
+WindowsWindow::WindowsWindow(const WindowSpecification& props) : m_Specification(props) {}
 
 WindowsWindow::~WindowsWindow()
 {
-	AL_PROFILE_FUNCTION();
-
 	WindowsWindow::Shutdown();
 }
 
-void WindowsWindow::Init(const WindowProps& props)
+void WindowsWindow::Init()
 {
-	AL_PROFILE_FUNCTION();
+	m_Data.Title = m_Specification.Title;
+	m_Data.Width = m_Specification.Width;
+	m_Data.Height = m_Specification.Height;
 
-	m_Data.Title = props.Title;
-	m_Data.Width = props.Width;
-	m_Data.Height = props.Height;
+	AL_CORE_INFO("Creating window {0} ({1}, {2})", m_Specification.Title, m_Specification.Width, m_Specification.Height);
 
-	AL_CORE_INFO("Creating window {0} ({1}, {2})", props.Title, props.Width, props.Height);
-
-	if (s_GLFWWindowCount == 0)
+	if (!s_GLFWInitialized)
 	{
-		AL_PROFILE_SCOPE("glfwInit");
-		AL_CORE_ASSERT(glfwInit(), "Could not initialize GLFW!")
+		// TODO: glfwTerminate on system shutdown
+		const int success = glfwInit();
+		AL_CORE_ASSERT(success, "Could not intialize GLFW!");
 		glfwSetErrorCallback(GLFWErrorCallback);
+
+		s_GLFWInitialized = true;
 	}
 
+	if (RendererAPI::Current() == RendererAPIType::Vulkan)
 	{
-		AL_PROFILE_SCOPE("glfwCreateWindow");
-#if defined(AL_DEBUG)
-		if (Renderer::GetAPI() == RendererAPI::API::OpenGL)
-			glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
-#endif
-		m_Window = glfwCreateWindow(static_cast<int>(props.Width), static_cast<int>(props.Height), m_Data.Title.c_str(), nullptr, nullptr);
-		++s_GLFWWindowCount;
+		glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 	}
 
-	m_Context = GraphicsContext::Create(m_Window);
-	m_Context->Init();
+	if (!m_Specification.Decorated)
+	{
+		// This removes titlebar on all platforms
+		// and all of the native window effects on non-Windows platforms
+#ifdef AL_PLATFORM_WINDOWS
+		glfwWindowHint(GLFW_TITLEBAR, false);
+#else
+		glfwWindowHint(GLFW_DECORATED, false);
+#endif
+	}
 
+	if (m_Specification.Fullscreen)
+	{
+		GLFWmonitor* primaryMonitor = glfwGetPrimaryMonitor();
+		const GLFWvidmode* mode = glfwGetVideoMode(primaryMonitor);
+
+		glfwWindowHint(GLFW_DECORATED, false);
+		glfwWindowHint(GLFW_RED_BITS, mode->redBits);
+		glfwWindowHint(GLFW_GREEN_BITS, mode->greenBits);
+		glfwWindowHint(GLFW_BLUE_BITS, mode->blueBits);
+		glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
+
+		m_Window = glfwCreateWindow(mode->width, mode->height, m_Data.Title.c_str(), primaryMonitor, nullptr);
+	}
+	else
+	{
+		m_Window = glfwCreateWindow(static_cast<int>(m_Specification.Width), static_cast<int>(m_Specification.Height), m_Data.Title.c_str(), nullptr, nullptr);
+	}
+
+	// Create Renderer Context
+	m_RendererContext = RendererContext::Create();
+	m_RendererContext->Init();
+
+	Ref<VulkanContext> context = m_RendererContext.As<VulkanContext>();
+
+	m_SwapChain.Init(VulkanContext::GetInstance(), context->GetDevice());
+	m_SwapChain.InitSurface(m_Window);
+
+	m_SwapChain.Create(&m_Data.Width, &m_Data.Height, m_Specification.VSync);
 	glfwSetWindowUserPointer(m_Window, &m_Data);
-	SetVSync(true);
+
+	if (glfwRawMouseMotionSupported())
+	{
+		glfwSetInputMode(m_Window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+	}
+	else
+	{
+		AL_CORE_WARN_TAG("Platform", "Raw mouse motion not supported.");
+	}
 
 	// Set GLFW callbacks
 	glfwSetWindowSizeCallback(m_Window, [](GLFWwindow* window, int width, int height)
 	{
-		WindowData& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
-		data.Width = width;
-		data.Height = height;
-
+		auto& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
 		WindowResizeEvent event(width, height);
 		data.EventCallback(event);
+		data.Width = width;
+		data.Height = height;
 	});
 
 	glfwSetWindowCloseCallback(m_Window, [](GLFWwindow* window)
 	{
-		const WindowData& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
+		const auto& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
 		WindowCloseEvent event;
 		data.EventCallback(event);
 	});
 
 	glfwSetKeyCallback(m_Window, [](GLFWwindow* window, int key, int scancode, int action, int mods)
 	{
-			const WindowData& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
+		const auto& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
 
 		switch (action)
 		{
 			case GLFW_PRESS:
 			{
-				KeyPressedEvent event(key, 0);
+				KeyPressedEvent event(static_cast<KeyCode>(key), 0);
 				data.EventCallback(event);
 				break;
 			}
 			case GLFW_RELEASE:
 			{
-				KeyReleasedEvent event(key);
+				KeyReleasedEvent event(static_cast<KeyCode>(key));
 				data.EventCallback(event);
 				break;
 			}
 			case GLFW_REPEAT:
 			{
-				KeyPressedEvent event(key, true);
+				KeyPressedEvent event(static_cast<KeyCode>(key), 1);
 				data.EventCallback(event);
 				break;
 			}
 		}
 	});
 
-	glfwSetCharCallback(m_Window, [](GLFWwindow* window, unsigned int keycode)
+	glfwSetCharCallback(m_Window, [](GLFWwindow* window, uint32_t codepoint)
 	{
-		const WindowData& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
+		const auto& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
 
-		KeyTypedEvent event(keycode);
+		KeyTypedEvent event(static_cast<KeyCode>(codepoint));
 		data.EventCallback(event);
 	});
 
 	glfwSetMouseButtonCallback(m_Window, [](GLFWwindow* window, int button, int action, int mods)
 	{
-			const WindowData& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
+		const auto& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
 
 		switch (action)
 		{
 			case GLFW_PRESS:
 			{
-				MouseButtonPressedEvent event(button);
+				MouseButtonPressedEvent event(static_cast<MouseButton>(button));
 				data.EventCallback(event);
 				break;
 			}
 			case GLFW_RELEASE:
 			{
-				MouseButtonReleasedEvent event(button);
+				MouseButtonReleasedEvent event(static_cast<MouseButton>(button));
 				data.EventCallback(event);
 				break;
 			}
@@ -145,7 +184,7 @@ void WindowsWindow::Init(const WindowProps& props)
 	{
 		const WindowData& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
 
-		MouseScrolledEvent event((float)xOffset, (float)yOffset);
+		MouseScrolledEvent event(xOffset, yOffset);
 		data.EventCallback(event);
 	});
 
@@ -153,45 +192,118 @@ void WindowsWindow::Init(const WindowProps& props)
 	{
 		const WindowData& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
 
-		MouseMovedEvent event((float)xPos, (float)yPos);
+		MouseMovedEvent event(xPos, yPos);
 		data.EventCallback(event);
 	});
+
+	glfwSetTitlebarHitTestCallback(m_Window, [](GLFWwindow* window, int x, int y, int* hit)
+	{
+		const auto& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
+		WindowTitleBarHitTestEvent event(x, y, *hit);
+		data.EventCallback(event);
+	});
+
+	glfwSetWindowIconifyCallback(m_Window, [](GLFWwindow* window, int iconified)
+	{
+		const auto& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
+		WindowMinimizeEvent event(static_cast<bool>(iconified));
+		data.EventCallback(event);
+	});
+
+	m_ImGuiMouseCursors[ImGuiMouseCursor_Arrow] = glfwCreateStandardCursor(GLFW_ARROW_CURSOR);
+	m_ImGuiMouseCursors[ImGuiMouseCursor_TextInput] = glfwCreateStandardCursor(GLFW_IBEAM_CURSOR);
+	m_ImGuiMouseCursors[ImGuiMouseCursor_ResizeAll] = glfwCreateStandardCursor(GLFW_ARROW_CURSOR);   // FIXME: GLFW doesn't have this.
+	m_ImGuiMouseCursors[ImGuiMouseCursor_ResizeNS] = glfwCreateStandardCursor(GLFW_VRESIZE_CURSOR);
+	m_ImGuiMouseCursors[ImGuiMouseCursor_ResizeEW] = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
+	m_ImGuiMouseCursors[ImGuiMouseCursor_ResizeNESW] = glfwCreateStandardCursor(GLFW_ARROW_CURSOR);  // FIXME: GLFW doesn't have this.
+	m_ImGuiMouseCursors[ImGuiMouseCursor_ResizeNWSE] = glfwCreateStandardCursor(GLFW_ARROW_CURSOR);  // FIXME: GLFW doesn't have this.
+	m_ImGuiMouseCursors[ImGuiMouseCursor_Hand] = glfwCreateStandardCursor(GLFW_HAND_CURSOR);
+
+	// Update window size to actual size
+	{
+		int width, height;
+		glfwGetWindowSize(m_Window, &width, &height);
+		m_Data.Width = width;
+		m_Data.Height = height;
+	}
+
+	// Set icon
+	{
+		GLFWimage icon;
+		int channels;
+		icon.pixels = stbi_load("Resources/Editor/A_logo_square.png", &icon.width, &icon.height, &channels, 4);
+		glfwSetWindowIcon(m_Window, 1, &icon);
+		stbi_image_free(icon.pixels);
+	}
 }
 
 void WindowsWindow::Shutdown()
 {
-	AL_PROFILE_FUNCTION();
+	m_SwapChain.Destroy();
 
-	glfwDestroyWindow(m_Window);
-	--s_GLFWWindowCount;
-
-	if (s_GLFWWindowCount == 0)
-	{
-		glfwTerminate();
-	}
+	glfwTerminate();
+	s_GLFWInitialized = false;
 }
 
-void WindowsWindow::OnUpdate()
+inline std::pair<float, float> WindowsWindow::GetWindowPos() const
 {
-	AL_PROFILE_FUNCTION();
+	int x, y;
+	glfwGetWindowPos(m_Window, &x, &y);
+	return { static_cast<float>(x), static_cast<float>(y) };
+}
 
+void WindowsWindow::ProcessEvents()
+{
 	glfwPollEvents();
-	m_Context->SwapBuffers();
+	Input::Update();
+}
+
+void WindowsWindow::SwapBuffers()
+{
+	m_SwapChain.Present();
 }
 
 void WindowsWindow::SetVSync(bool enabled)
 {
-	AL_PROFILE_FUNCTION();
+	m_Specification.VSync = enabled;
 
-	if (enabled)
-		glfwSwapInterval(1);
-	else
-		glfwSwapInterval(0);
-
-	m_Data.VSync = enabled;
+	Application::Get().QueueEvent([&]()
+	{
+		m_SwapChain.SetVSync(m_Specification.VSync);
+		m_SwapChain.OnResize(m_Specification.Width, m_Specification.Height);
+	});
 }
 
 bool WindowsWindow::IsVSync() const
 {
-	return m_Data.VSync;
+	return m_Specification.VSync;
+}
+
+void WindowsWindow::SetResizable(bool resizable) const
+{
+	glfwSetWindowAttrib(m_Window, GLFW_RESIZABLE, resizable ? GLFW_TRUE : GLFW_FALSE);
+}
+
+void WindowsWindow::Maximize()
+{
+	glfwMaximizeWindow(m_Window);
+}
+
+void WindowsWindow::CenterWindow()
+{
+	const GLFWvidmode* videoMode = glfwGetVideoMode(glfwGetPrimaryMonitor());
+	const int x = (videoMode->width / 2) - (m_Data.Width / 2);
+	const int y = (videoMode->height / 2) - (m_Data.Height / 2);
+	glfwSetWindowPos(m_Window, x, y);
+}
+
+void WindowsWindow::SetTitle(const std::string& title)
+{
+	m_Data.Title = title;
+	glfwSetWindowTitle(m_Window, m_Data.Title.c_str());
+}
+
+VulkanSwapChain& WindowsWindow::GetSwapChain()
+{
+	return m_SwapChain;
 }

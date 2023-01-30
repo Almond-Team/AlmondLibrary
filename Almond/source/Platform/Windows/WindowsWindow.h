@@ -1,7 +1,8 @@
 #pragma once
 
-#include "Almond//Core/Window.h"
-#include "Almond/Renderer/GraphicsContext.h"
+#include "Almond/Core/Window.h"
+#include "Almond/Renderer/RendererContext.h"
+#include "Platform/Vulkan/VulkanSwapChain.h"
 
 #include <GLFW/glfw3.h>
 
@@ -10,38 +11,54 @@ namespace Almond
 	class WindowsWindow : public Window
 	{
 	public:
-		WindowsWindow(const WindowProps& props);
+		WindowsWindow(const WindowSpecification& specification);
 		virtual ~WindowsWindow();
 
-		void OnUpdate() override;
+		virtual void Init() override;
+		virtual void ProcessEvents() override;
+		virtual void SwapBuffers() override;
 
-		[[nodiscard]] uint32_t GetWidth() const override { return m_Data.Width; }
-		[[nodiscard]] uint32_t GetHeight() const override { return m_Data.Height; }
+		inline uint32_t GetWidth() const override { return m_Data.Width; }
+		inline uint32_t GetHeight() const override { return m_Data.Height; }
+
+		virtual std::pair<uint32_t, uint32_t> GetSize() const override { return { m_Data.Width, m_Data.Height }; }
+		virtual std::pair<float, float> GetWindowPos() const override;
 
 		// Window attributes
-		void SetEventCallback(const EventCallbackFn& callback) override { m_Data.EventCallback = callback; }
-		void SetVSync(bool enabled) override;
-		[[nodiscard]] bool IsVSync() const override;
+		virtual void SetEventCallback(const EventCallbackFn& callback) override { m_Data.EventCallback = callback; }
+		virtual void SetVSync(bool enabled) override;
+		virtual bool IsVSync() const override;
+		virtual void SetResizable(bool resizable) const override;
 
-		virtual void* GetNativeWindow() const override { return m_Window; }
+		virtual void Maximize() override;
+		virtual void CenterWindow() override;
 
+		virtual const std::string& GetTitle() const override { return m_Data.Title; }
+		virtual void SetTitle(const std::string& title) override;
+
+		inline void* GetNativeWindow() const override { return m_Window; }
+
+		virtual Ref<RendererContext> GetRenderContext() override { return m_RendererContext; }
+		virtual VulkanSwapChain& GetSwapChain() override;
 	private:
-		virtual void Init(const WindowProps& props);
 		virtual void Shutdown();
 	private:
 		GLFWwindow* m_Window;
-		Scope<GraphicsContext> m_Context;
-
+		GLFWcursor* m_ImGuiMouseCursors[9] = { nullptr };
+		WindowSpecification m_Specification;
 		struct WindowData
 		{
 			std::string Title;
-			unsigned int Width, Height;
-			bool VSync;
+			uint32_t Width, Height;
 
 			EventCallbackFn EventCallback;
 		};
 
 		WindowData m_Data;
+		float m_LastFrameTime = 0.0f;
+
+		Ref<RendererContext> m_RendererContext;
+		VulkanSwapChain m_SwapChain;
 	};
 }
 

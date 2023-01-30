@@ -1,0 +1,26 @@
+Library:
+  Name: NewLibrary
+  AssetDirectory: Assets
+  AssetRegistry: Assets/AssetRegistry.alr
+  AudioCommandsRegistryPath: Assets/AudioCommandsRegistry.alr
+  MeshPath: Assets/Meshes
+  MeshSourcePath: Assets/Meshes/Source
+  StartScene: ""
+  AutoSave: false
+  AutoSaveInterval: 300
+  Physics:
+    FixedTimestep: 0.00999999978
+    Gravity: [0, -9.81000042, 0]
+    BroadphaseAlgorithm: 2
+    FrictionModel: 0
+    SolverPositionIterations: 8
+    SolverVelocityIterations: 2
+    DebugOnPlay: true
+    DebugType: 1
+  Log:
+    Renderer:
+      Enabled: true
+      LevelFilter: Trace
+    miniaudio:
+      Enabled: true
+      LevelFilter: Trace

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Almond/Core/Base.h"
-#include "Almond/Core/Timestep.h"
+#include "Almond/Core/TimeStep.h"
 #include "Almond/Events/Event.h"
 
 namespace Almond {

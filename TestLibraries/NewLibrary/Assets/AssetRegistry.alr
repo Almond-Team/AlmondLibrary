@@ -1,0 +1,43 @@
+Assets:
+  - Handle: 5343112505882649126
+    FilePath: Meshes/Default/Plane.fbx
+    Type: MeshSource
+  - Handle: 5736455725983013373
+    FilePath: Meshes/Default/Cone.fbx
+    Type: MeshSource
+  - Handle: 5806658765079403801
+    FilePath: Textures/ba3a5f2960f2a894bbf472f6c16e689e18c5797e_full.png
+    Type: Texture
+  - Handle: 6502192023141393181
+    FilePath: Meshes/Default/Sphere.fbx
+    Type: MeshSource
+  - Handle: 7197126100361487948
+    FilePath: Meshes/Default/Torus.fbx
+    Type: MeshSource
+  - Handle: 8747899130509701238
+    FilePath: Meshes/Default/Capsule.fbx
+    Type: MeshSource
+  - Handle: 9426075085667876533
+    FilePath: Textures/Checkerboard.png
+    Type: Texture
+  - Handle: 10858533373163226261
+    FilePath: Textures/5b98baa07c061.png
+    Type: Texture
+  - Handle: 15340096587354076913
+    FilePath: Meshes/Default/Cube.fbx
+    Type: MeshSource
+  - Handle: 15379753309578268402
+    FilePath: Textures/ChernoLogo.png
+    Type: Texture
+  - Handle: 15941948897752207584
+    FilePath: Meshes/Default/Cylinder.fbx
+    Type: MeshSource
+  - Handle: 16032150341569803499
+    FilePath: Textures/Screenshot_1.png
+    Type: Texture
+  - Handle: 16526303129632480878
+    FilePath: Textures/1567584582.jpeg
+    Type: Texture
+  - Handle: 17690042439957675420
+    FilePath: Textures/1.jpg
+    Type: Texture
