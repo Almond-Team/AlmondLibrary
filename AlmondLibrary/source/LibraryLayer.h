@@ -43,7 +43,11 @@ namespace Almond
 
 		void OpenLibrary();
 		void OpenLibrary(const std::filesystem::path& filepath);
+<<<<<<< HEAD
 		void CreateLibrary(const std::filesystem::path& libraryPath);
+=======
+		void CreateLibrary(std::filesystem::path projectPath);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		void SaveLibrary();
 		void CloseLibrary(bool unloadLibrary = true);
 		void NewScene(const std::string& name = "UntitledScene");
@@ -84,6 +88,12 @@ namespace Almond
 		// Editor resources
 		Ref<Texture2D> m_IconPlay, m_IconPause, m_IconStep, m_IconStop;
 
+<<<<<<< HEAD
+=======
+
+
+		
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	private:
 		std::pair<float, float> GetMouseViewportSpace(bool primaryViewport);
 		std::pair<glm::vec3, glm::vec3> CastRay(const EditorCamera& camera, float mx, float my);

@@ -13,12 +13,22 @@
 
 #include "Almond/Asset/AssetManager.h"
 #include "Almond/Core/Input.h"
+<<<<<<< HEAD
 #include "Almond/Editor/EditorResources.h"
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #include "yaml-cpp/yaml.h"
 
 #include "Almond/Utils/SerializationMacros.h"
 
+<<<<<<< HEAD
+=======
+#include <ranges>
+
+#include "Almond/Editor/EditorResources.h"
+
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 namespace Almond
 {

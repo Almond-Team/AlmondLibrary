@@ -16,7 +16,11 @@ namespace Almond
 
         void SetAsset(const Ref<Asset>& asset) override;
 
+<<<<<<< HEAD
         static ImColor GetTypeColor(const choc::value::Value& v);
+=======
+        static ImColor GetTypeColour(const choc::value::Value& v);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
         static std::pair<PinType, StorageKind> GetPinTypeAndStorageKindForValue(const choc::value::Value& v);
 
     private:
@@ -38,5 +42,9 @@ namespace Almond
         std::string m_SelectedInputOutput;
     };
 
+<<<<<<< HEAD
 }
+=======
+} // namespace Hazel
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 

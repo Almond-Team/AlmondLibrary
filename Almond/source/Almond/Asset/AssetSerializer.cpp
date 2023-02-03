@@ -69,7 +69,11 @@ namespace Almond
 
 			// TODO(Yan): this should have shader UUID when that's a thing
 			//            right now only supports PBR or Transparent shaders
+<<<<<<< HEAD
 			const Ref<Shader> transparentShader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent");
+=======
+			const Ref<Shader> transparentShader = Renderer::GetShaderLibrary()->Get("HazelPBR_Transparent");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			const bool transparent = material->GetMaterial()->GetShader() == transparentShader;
 			AL_SERIALIZE_PROPERTY(Transparent, transparent, out);
 

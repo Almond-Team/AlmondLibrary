@@ -1401,7 +1401,11 @@ namespace Almond
 
 			UI::PropertyAssetReferenceError error;
 			if (UI::PropertyAssetReferenceWithConversion<Mesh, MeshSource>("Mesh", meshHandle,
+<<<<<<< HEAD
 				[=](const Ref<MeshSource>& meshAsset)
+=======
+				[=](Ref<MeshSource> meshAsset)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			{
 				if (m_MeshAssetConvertCallback && !isMultiEdit)
 				{

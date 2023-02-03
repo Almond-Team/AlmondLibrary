@@ -53,14 +53,24 @@ namespace Almond
 	// That would couple Audio.h to Comopnents.h though, which is why I haven't done it that way.
 	Audio::Transform GetAudioTransform(const TransformComponent& transformComponent) {
 		const auto rotationQuat = glm::quat(transformComponent.Rotation);
+<<<<<<< HEAD
 		return {transformComponent.Translation,
+=======
+		return {
+			transformComponent.Translation,
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			rotationQuat * glm::vec3(0.0f, 0.0f, -1.0f) /* orientation */,
 			rotationQuat * glm::vec3(0.0f, 1.0f, 0.0f)  /* up */
 		};
 	}
 
+<<<<<<< HEAD
 	Scene::Scene(std::string name, bool isEditorScene, const bool initialize)
 		: m_Name(std::move(name)), m_IsEditorScene(isEditorScene)
+=======
+	Scene::Scene(const std::string& name, bool isEditorScene, const bool initialize)
+		: m_Name(name), m_IsEditorScene(isEditorScene)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		m_SceneEntity = m_Registry.create();
 		m_Registry.emplace<SceneComponent>(m_SceneEntity, m_SceneID);
@@ -100,6 +110,7 @@ namespace Almond
 	{
 	}
 
+<<<<<<< HEAD
 	// Merge OnUpdate/Render into one function?
 	void Scene::OnUpdate(Timestep ts)
 	{
@@ -111,6 +122,32 @@ namespace Almond
 		{
 			physicsScene->Simulate(ts);
 
+=======
+	Entity Scene::GetEditorCameraEntity()
+	{
+		AL_PROFILE_FUNC();
+
+		// TODO: add settings for play sounds in the second viewport
+		const auto view = m_Registry.view<CameraComponent>();
+		for (auto entity : view)
+		{
+			if (m_Registry.get<CameraComponent>(entity).Type == CameraComponent::CameraType::EditorCamera) return { entity, this };
+		}
+		return {};
+	}
+
+	// Merge OnUpdate/Render into one function?
+	void Scene::OnUpdate(Timestep ts)
+	{
+		AL_PROFILE_FUNC();
+
+		auto physicsScene = GetPhysicsScene();
+
+		if (m_ShouldSimulate)
+		{
+			physicsScene->Simulate(ts);
+
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			if (m_IsPlaying)
 			{
 				AL_PROFILE_FUNC("Scene::OnUpdate - C# OnUpdate");
@@ -156,6 +193,7 @@ namespace Almond
 				}
 			}
 
+<<<<<<< HEAD
 			// TODO: Add editor camera listener
 			//// If listener wasn't found, fallback to using main camera as an active listener
 			//if (listener.m_EntityHandle == entt::null)
@@ -187,6 +225,38 @@ namespace Almond
 			//	}
 			//}
 
+=======
+			// If listener wasn't found, fallback to using main camera as an active listener
+			if (listener.m_EntityHandle == entt::null)
+			{
+				
+				listener = GetEditorCameraEntity();
+				if (listener.m_EntityHandle != entt::null)
+				{
+					// If camera was changed or destroyed during Runtime, it might not have Listener Component (?)
+					if (!listener.HasComponent<AudioListenerComponent>())
+					{
+						listener.AddComponent<AudioListenerComponent>();
+					}
+
+					auto transform = GetAudioTransform(GetWorldSpaceTransform(listener));
+					MiniAudioEngine::Get().UpdateListenerPosition(transform);
+
+					auto& listenerComponent = listener.GetComponent<AudioListenerComponent>();
+					MiniAudioEngine::Get().UpdateListenerConeAttenuation(listenerComponent.ConeInnerAngleInRadians,
+																		 listenerComponent.ConeOuterAngleInRadians,
+																		 listenerComponent.ConeOuterGain);
+
+					if (auto physicsActor = physicsScene->GetActor(listener))
+					{
+						if (physicsActor->IsDynamic())
+						{
+							MiniAudioEngine::Get().UpdateListenerVelocity(physicsActor->GetLinearVelocity());
+						}
+					}
+				}
+			}
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			//! If we don't have Main Camera in the scene, nor any user created Listeners,
 			//! we won't be able to hear any sound!
 			//! Unless there's a way to retrieve the editor's camera,
@@ -255,6 +325,7 @@ namespace Almond
 	}
 
 	// TODO: Is this deprecated???
+<<<<<<< HEAD
 	 void Scene::OnRenderRuntime(Ref<SceneRenderer> renderer, Timestep ts, EditorCamera& editorCamera)
 	 {
 	 	AL_PROFILE_FUNC();
@@ -414,6 +485,171 @@ namespace Almond
 	 		renderer2D->EndScene();
 	 	}
 	 }
+=======
+	// void Scene::OnRenderRuntime(Ref<SceneRenderer> renderer, Timestep ts)
+	// {
+	// 	AL_PROFILE_FUNC();
+	//
+	// 	/////////////////////////////////////////////////////////////////////
+	// 	// RENDER 3D SCENE
+	// 	/////////////////////////////////////////////////////////////////////
+	// 	Entity cameraEntity = GetEditorCameraEntity();
+	// 	if (!cameraEntity) return;
+	//
+	// 	glm::mat4 cameraViewMatrix = glm::inverse(GetWorldSpaceTransformMatrix(cameraEntity));
+	// 	AL_CORE_ASSERT(cameraEntity, "Scene does not contain any cameras!");
+	// 	SceneCamera& camera = cameraEntity.GetComponent<CameraComponent>();
+	// 	camera.SetViewportSize(m_ViewportWidth, m_ViewportHeight);
+	//
+	// 	// Process lights
+	// 	{
+	// 		m_LightEnvironment = LightEnvironment();
+	// 		// Directional Lights	
+	// 		{
+	// 			auto lights = m_Registry.group<DirectionalLightComponent>(entt::get<TransformComponent>);
+	// 			uint32_t directionalLightIndex = 0;
+	// 			for (auto entity : lights)
+	// 			{
+	// 				auto [transformComponent, lightComponent] = lights.get<TransformComponent, DirectionalLightComponent>(entity);
+	// 				glm::vec3 direction = -glm::normalize(glm::mat3(transformComponent.GetTransform()) * glm::vec3(1.0f));
+	// 				m_LightEnvironment.DirectionalLights[directionalLightIndex++] =
+	// 				{
+	// 					direction,
+	// 					lightComponent.Radiance,
+	// 					lightComponent.Intensity,
+	// 					lightComponent.ShadowAmount,
+	// 					lightComponent.CastShadows,
+	// 				};
+	// 			}
+	// 			//Point Lights
+	// 			{
+	// 				auto pointLights = m_Registry.group<PointLightComponent>(entt::get<TransformComponent>);
+	// 				m_LightEnvironment.PointLights.resize(pointLights.size());
+	// 				uint32_t pointLightIndex = 0;
+	// 				for (auto e : pointLights)
+	// 				{
+	// 					Entity entity(e, this);
+	// 					auto [transformComponent, lightComponent] = pointLights.get<TransformComponent, PointLightComponent>(e);
+	// 					auto transform = entity.HasComponent<RigidBodyComponent>() ? entity.Transform() : GetWorldSpaceTransform(entity);
+	// 					m_LightEnvironment.PointLights[pointLightIndex++] = {
+	// 						transform.Translation,
+	// 						lightComponent.Intensity,
+	// 						lightComponent.Radiance,
+	// 						lightComponent.MinRadius,
+	// 						lightComponent.Radius,
+	// 						lightComponent.Falloff,
+	// 						lightComponent.LightSize,
+	// 						lightComponent.CastsShadows,
+	// 					};
+	// 				}
+	// 			}
+	//
+	// 		}
+	// 	}
+	//
+	// 	// TODO: only one sky light at the moment!
+	// 	{
+	// 		auto lights = m_Registry.group<SkyLightComponent>(entt::get<TransformComponent>);
+	// 		if (lights.empty())
+	// 		{
+	// 			m_Environment = Ref<Environment>::Create(Renderer::GetBlackCubeTexture(), Renderer::GetBlackCubeTexture());
+	// 		}
+	//
+	// 		for (auto entity : lights)
+	// 		{
+	// 			auto [transformComponent, skyLightComponent] = lights.get<TransformComponent, SkyLightComponent>(entity);
+	// 			if (!AssetManager::IsAssetHandleValid(skyLightComponent.SceneEnvironment) && skyLightComponent.DynamicSky)
+	// 			{
+	// 				Ref<TextureCube> preethamEnv = Renderer::CreatePreethamSky(skyLightComponent.TurbidityAzimuthInclination.x, skyLightComponent.TurbidityAzimuthInclination.y, skyLightComponent.TurbidityAzimuthInclination.z);
+	// 				skyLightComponent.SceneEnvironment = AssetManager::CreateMemoryOnlyAsset<Environment>(preethamEnv, preethamEnv);
+	// 			}
+	// 			m_Environment = AssetManager::GetAsset<Environment>(skyLightComponent.SceneEnvironment);
+	// 			m_EnvironmentIntensity = skyLightComponent.Intensity;
+	// 			m_SkyboxLod = skyLightComponent.Lod;
+	// 		}
+	// 	}
+	//
+	// 	renderer->SetScene(this);
+	// 	renderer->BeginScene({ camera, cameraViewMatrix, camera.GetPerspectiveNearClip(), camera.GetPerspectiveFarClip(), camera.GetRadPerspectiveVerticalFOV() });
+	//
+	// 	// Render Static Meshes
+	// 	{
+	// 		auto group = m_Registry.group<StaticMeshComponent>(entt::get<TransformComponent>);
+	// 		for (auto entity : group)
+	// 		{
+	// 			AL_PROFILE_FUNC("Scene-SubmitStaticMesh");
+	// 			auto [transformComponent, staticMeshComponent] = group.get<TransformComponent, StaticMeshComponent>(entity);
+	// 			if (AssetManager::IsAssetHandleValid(staticMeshComponent.StaticMesh))
+	// 			{
+	// 				auto staticMesh = AssetManager::GetAsset<StaticMesh>(staticMeshComponent.StaticMesh);
+	// 				if (!staticMesh->IsFlagSet(AssetFlag::Missing))
+	// 				{
+	// 					Entity e = Entity(entity, this);
+	// 					glm::mat4 transform = GetWorldSpaceTransformMatrix(e, true);
+	// 					renderer->SubmitStaticMesh(staticMesh, staticMeshComponent.MaterialTable, transform);
+	// 				}
+	// 			}
+	// 		}
+	// 	}
+	//
+	// 	// Render Dynamic Meshes
+	// 	{
+	// 		auto view = m_Registry.view<MeshComponent, TransformComponent>();
+	// 		for (auto entity : view)
+	// 		{
+	// 			AL_PROFILE_FUNC("Scene-SubmitDynamicMesh");
+	// 			auto [transformComponent, meshComponent] = view.get<TransformComponent, MeshComponent>(entity);
+	// 			if (AssetManager::IsAssetHandleValid(meshComponent.Mesh))
+	// 			{
+	// 				auto mesh = AssetManager::GetAsset<Mesh>(meshComponent.Mesh);
+	// 				if (!mesh->IsFlagSet(AssetFlag::Missing))
+	// 				{
+	// 					mesh->OnUpdate(ts);
+	// 					Entity e = Entity(entity, this);
+	// 					glm::mat4 transform = GetWorldSpaceTransformMatrix(e, true);
+	// 					renderer->SubmitMesh(mesh, meshComponent.SubmeshIndex, meshComponent.MaterialTable, transform);
+	// 				}
+	// 			}
+	// 		}
+	// 	}
+	//
+	// 	RenderPhysicsDebug(renderer, true);
+	//
+	// 	renderer->EndScene();
+	// 	/////////////////////////////////////////////////////////////////////
+	// 	// Render 2D
+	// 	if (renderer->GetFinalPassImage())
+	// 	{
+	// 		Ref<Renderer2D> renderer2D = renderer->GetRenderer2D();
+	//
+	// 		renderer2D->BeginScene(camera.GetProjectionMatrix() * cameraViewMatrix, cameraViewMatrix);
+	// 		renderer2D->SetTargetRenderPass(renderer->GetExternalCompositeRenderPass());
+	// 		{
+	// 			#if TODO_SPRITES
+	// 			auto group = m_Registry.group<TransformComponent>(entt::get<SpriteRenderer>);
+	// 			for (auto entity : group)
+	// 			{
+	// 				auto [transformComponent, spriteRendererComponent] = group.get<TransformComponent, SpriteRenderer>(entity);
+	// 				if (spriteRendererComponent.Texture)
+	// 					Renderer2D::DrawQuad(transformComponent.Transform, spriteRendererComponent.Texture, spriteRendererComponent.TilingFactor);
+	// 				else
+	// 					Renderer2D::DrawQuad(transformComponent.Transform, spriteRendererComponent.Color);
+	// 			}
+	// 			#endif
+	// 			auto group = m_Registry.group<TransformComponent>(entt::get<TextComponent>);
+	// 			for (auto entity : group)
+	// 			{
+	// 				auto [transformComponent, textComponent] = group.get<TransformComponent, TextComponent>(entity);
+	// 				Entity e = Entity(entity, this);
+	// 				auto font = Font::GetFontAssetForTextComponent(textComponent);
+	// 				renderer2D->DrawString(textComponent.TextString, font, GetWorldSpaceTransformMatrix(e), textComponent.MaxWidth, textComponent.Color, textComponent.LineSpacing, textComponent.Kerning);
+	// 			}
+	// 		}
+	//
+	// 		renderer2D->EndScene();
+	// 	}
+	// }
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 	void Scene::OnRenderEditor(Ref<SceneRenderer> renderer, Timestep ts, const EditorCamera& editorCamera)
 	{
@@ -934,6 +1170,7 @@ namespace Almond
 	}
 
 	// TODO: Is this deprecated???
+<<<<<<< HEAD
 	void Scene::OnRuntimeStart()
 	{
 		//AL_PROFILE_FUNC();
@@ -1042,6 +1279,116 @@ namespace Almond
 		//// or the sounds that were deserialized in playing state (in the future).
 		//MiniAudioEngine::OnRuntimePlaying(m_SceneID);
 	}
+=======
+	// void Scene::OnRuntimeStart()
+	// {
+	// 	AL_PROFILE_FUNC();
+	//
+	// 	m_IsPlaying = true;
+	// 	m_ShouldSimulate = true;
+	//
+	// 	MiniAudioEngine::SetSceneContext(this);
+	//
+	// 	Ref<Scene> _this = this;
+	// 	Application::Get().DispatchEvent<ScenePreStartEvent, true>(_this);
+	// 	
+	// 	GetPhysicsScene()->InitializeScene(this);
+	// 	
+	// 	{	//--- Make sure we have an audio listener ---
+	// 		//===========================================
+	//
+	// 		// If no audio listeners were added by the user, create one on the main camera
+	//
+	// 		// TODO: make a user option to automatically set active listener to the main camera vs override
+	//
+	// 		// Main Camera should have listener component in case of fallback
+	// 		Entity mainCam = GetMainCameraEntity();
+	// 		Entity listener;
+	//
+	// 		auto view = m_Registry.view<AudioListenerComponent>();
+	// 		bool listenerFound = !view.empty();
+	//
+	// 		if (mainCam.m_EntityHandle != entt::null)
+	// 		{
+	// 			if (!mainCam.HasComponent<AudioListenerComponent>())
+	// 			{
+	// 				mainCam.AddComponent<AudioListenerComponent>();
+	// 			}
+	// 		}
+	//
+	// 		if (listenerFound)
+	// 		{
+	// 			for (auto entity : view)
+	// 			{
+	// 				listener = { entity, this };
+	// 				if (listener.GetComponent<AudioListenerComponent>().Active)
+	// 				{
+	// 					listenerFound = true;
+	// 					break;
+	// 				}
+	// 				listenerFound = false;
+	// 			}
+	// 		}
+	//
+	// 		// If found listener has not been set Active, fallback to using Main Camera
+	// 		if (!listenerFound)
+	// 		{
+	// 			listener = mainCam;
+	// 		}
+	//
+	// 		// Don't update position if we failed to get active listener and Main Camera
+	// 		if (listener.m_EntityHandle != entt::null)
+	// 		{
+	// 			// Initialize listener's position
+	// 			auto transform = GetAudioTransform(GetWorldSpaceTransform(listener));
+	// 			MiniAudioEngine::Get().UpdateListenerPosition(transform);
+	//
+	// 			auto& listenerComponent = listener.GetComponent<AudioListenerComponent>();
+	// 			MiniAudioEngine::Get().UpdateListenerConeAttenuation(listenerComponent.ConeInnerAngleInRadians,
+	// 				listenerComponent.ConeOuterAngleInRadians,
+	// 				listenerComponent.ConeOuterGain);
+	// 		}
+	// 	}
+	//
+	// 	{	//--- Initialize audio component sound positions ---
+	// 		//==================================================
+	//
+	// 		auto view = m_Registry.view<AudioComponent>();
+	//
+	// 		std::vector<SoundSourceUpdateData> updateData;
+	// 		updateData.reserve(view.size());
+	//
+	// 		for (auto entity : view)
+	// 		{
+	// 			auto& audioComponent = view.get(entity);
+	//
+	// 			Entity e = { entity, this };
+	// 			auto transform = GetAudioTransform(GetWorldSpaceTransform(e));
+	//
+	// 			glm::vec3 velocity { 0.0f, 0.0f, 0.0f };
+	// 			updateData.emplace_back(SoundSourceUpdateData { e.GetUUID(),
+	// 			transform,
+	// 			velocity,
+	// 			audioComponent.VolumeMultiplier,
+	// 			audioComponent.PitchMultiplier });
+	// 		}
+	//
+	// 		//--- Submit values to AudioEngine to update associated sound sources ---
+	// 		//-----------------------------------------------------------------------
+	// 		MiniAudioEngine::Get().SubmitSourceUpdateData(updateData);
+	// 	}
+	//
+	//
+	// 	m_IsPlaying = true;
+	// 	m_ShouldSimulate = true;
+	//
+	// 	Application::Get().DispatchEvent<ScenePostStartEvent, true>(_this);
+	//
+	// 	// Now that the scene has initialized, we can start sounds marked to "play on awake"
+	// 	// or the sounds that were deserialized in playing state (in the future).
+	// 	MiniAudioEngine::OnRuntimePlaying(m_SceneID);
+	// }
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 	void Scene::OnRuntimeStop()
 	{
@@ -1647,5 +1994,14 @@ namespace Almond
 	Ref<Scene> Scene::CreateEmpty()
 	{
 		return Ref<Scene>::Create("Empty", false, false);
+<<<<<<< HEAD
+=======
+	}
+
+	template <typename TComponent>
+	void Scene::CopyComponentFromScene(Entity dst, Ref<Scene> dstScene, Entity src, Ref<Scene> srcScene)
+	{
+		srcScene->CopyComponentIfExists<TComponent>(static_cast<entt::entity>(dst), dstScene->m_Registry, static_cast<entt::entity>(src));
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	}
 }

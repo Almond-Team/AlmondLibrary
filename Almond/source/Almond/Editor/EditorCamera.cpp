@@ -22,6 +22,10 @@ namespace Almond
 			glm::perspectiveFov(glm::radians(degFov), width, height, nearP, farP)),
 				m_FocalPoint(0.0f), m_VerticalFOV(glm::radians(degFov)), m_NearClip(nearP), m_FarClip(farP)
 	{
+<<<<<<< HEAD
+=======
+		GetComponent<CameraComponent>().Type = CameraComponent::CameraType::EditorCamera;
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		Init();
 	}
 
@@ -301,6 +305,10 @@ namespace Almond
 
 	glm::quat EditorCamera::GetOrientation() const
 	{
+<<<<<<< HEAD
 		return { glm::vec3(-m_Pitch - m_PitchDelta, -m_Yaw - m_YawDelta, 0.0f) };
+=======
+		return glm::quat(glm::vec3(-m_Pitch - m_PitchDelta, -m_Yaw - m_YawDelta, 0.0f));
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	}
 }

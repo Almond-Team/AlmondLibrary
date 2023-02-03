@@ -44,12 +44,21 @@ namespace Almond {
 
 		VertexBufferElement() = default;
 
+<<<<<<< HEAD
 		VertexBufferElement(ShaderDataType type, std::string name, bool normalized = false)
 			: Name(std::move(name)), Type(type), Size(ShaderDataTypeSize(type)), Offset(0), Normalized(normalized)
 		{
 		}
 
 		[[nodiscard]] uint32_t GetComponentCount() const
+=======
+		VertexBufferElement(ShaderDataType type, const std::string& name, bool normalized = false)
+			: Name(name), Type(type), Size(ShaderDataTypeSize(type)), Offset(0), Normalized(normalized)
+		{
+		}
+
+		uint32_t GetComponentCount() const
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		{
 			switch (Type)
 			{
@@ -127,4 +136,10 @@ namespace Almond {
 		static Ref<VertexBuffer> Create(void* data, uint32_t size, VertexBufferUsage usage = VertexBufferUsage::Static);
 		static Ref<VertexBuffer> Create(uint32_t size, VertexBufferUsage usage = VertexBufferUsage::Dynamic);
 	};
+<<<<<<< HEAD
+=======
+
+
+
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 }

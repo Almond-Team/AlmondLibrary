@@ -8,7 +8,11 @@ namespace Almond
 {
 	inline static std::unordered_map<std::string, AssetType> s_AssetExtensionMap =
 	{
+<<<<<<< HEAD
 		// Almond types
+=======
+		// Hazel types
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		{ ".alscene", AssetType::Scene },
 		{ ".almesh", AssetType::Mesh },
 		{ ".almesh", AssetType::StaticMesh },

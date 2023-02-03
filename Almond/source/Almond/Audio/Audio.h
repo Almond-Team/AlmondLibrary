@@ -55,7 +55,11 @@ namespace Almond::Audio
     };
 
     //==============================================================================
+<<<<<<< HEAD
     class AudioThread // TODO: inherit from Almond::Thread
+=======
+    class AudioThread // TODO: inherit from Hazel::Thread
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
     {
     public:
         static bool Start();

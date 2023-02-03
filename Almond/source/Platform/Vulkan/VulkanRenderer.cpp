@@ -1037,7 +1037,11 @@ namespace Almond
 			{
 				AL_PROFILE_FUNC("VulkanRenderer::SetSceneEnvironment");
 
+<<<<<<< HEAD
 				const auto shader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Static");
+=======
+				const auto shader = Renderer::GetShaderLibrary()->Get("HazelPBR_Static");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 				Ref<VulkanShader> pbrShader = shader.As<VulkanShader>();
 				const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
 

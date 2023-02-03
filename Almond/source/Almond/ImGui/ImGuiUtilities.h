@@ -7,7 +7,10 @@
 
 #include "Almond/Renderer/Texture.h"
 #include "Almond/ImGui/Colors.h"
+<<<<<<< HEAD
 #include "Almond/Utils/StringUtils.h"
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #include <vector>
 #include <string>
@@ -16,7 +19,11 @@ namespace Almond::UI
 {
 	//=========================================================================================
 	/// Utilities
+<<<<<<< HEAD
 	ImTextureID GetTextureID(const Ref<Texture2D>& texture);
+=======
+	ImTextureID GetTextureID(Ref<Texture2D> texture);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 	class ScopedStyle
 	{
@@ -64,6 +71,7 @@ namespace Almond::UI
 		ScopedColorStack& operator=(const ScopedColorStack&) = delete;
 
 		template <typename ColorType, typename... OtherColors>
+<<<<<<< HEAD
 		ScopedColorStack(ImGuiCol firstColorID, ColorType firstColor, OtherColors&& ... otherColorPairs)
 			: m_Count((sizeof... (otherColorPairs) / 2) + 1)
 		{
@@ -72,6 +80,9 @@ namespace Almond::UI
 
 			PushColor(firstColorID, firstColor, std::forward<OtherColors>(otherColorPairs)...);
 		}
+=======
+		ScopedColorStack(ImGuiCol firstColorID, ColorType firstColor, OtherColors&& ... otherColorPairs);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		~ScopedColorStack() { ImGui::PopStyleColor(m_Count); }
 

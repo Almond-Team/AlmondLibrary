@@ -10,7 +10,11 @@
 namespace Almond
 {
 
+<<<<<<< HEAD
 	Ref<VertexBuffer> VertexBuffer::Create(void* data, uint32_t size, VertexBufferUsage usage)
+=======
+	Ref<VertexBuffer> Create(void* data, uint32_t size, VertexBufferUsage usage)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		switch (RendererAPI::Current())
 		{

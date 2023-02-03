@@ -108,4 +108,8 @@ private:
     int m_DelayInt = 0, m_TotalSize = 4;
 };
 
+<<<<<<< HEAD
 }
+=======
+} // namespace Hazel::Audio::DSP
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5

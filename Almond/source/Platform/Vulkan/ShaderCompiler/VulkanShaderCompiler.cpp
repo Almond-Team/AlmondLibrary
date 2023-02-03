@@ -158,13 +158,20 @@ namespace Almond {
 	{
 		std::map<VkShaderStageFlagBits, std::string> shaderSources = ShaderPreprocessor::PreprocessShader<ShaderUtils::SourceLang::GLSL>(source, m_AcknowledgedMacros);
 
+<<<<<<< HEAD
 		static shaderc::Compiler compiler;
 
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		shaderc_util::FileFinder fileFinder;
 		fileFinder.search_path().emplace_back("Resources/Shaders/Include/GLSL/"); //Main include directory
 		fileFinder.search_path().emplace_back("Resources/Shaders/Include/Common/"); //Shared include directory
 		for (auto& [stage, shaderSource] : shaderSources)
 		{
+<<<<<<< HEAD
+=======
+			static shaderc::Compiler compiler;
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			shaderc::CompileOptions options;
 			options.AddMacroDefinition("__GLSL__");
 			options.AddMacroDefinition(std::string(ShaderUtils::VKStageToShaderMacro(stage)));
@@ -211,7 +218,11 @@ namespace Almond {
 			arguments.emplace_back(L"-D");
 			arguments.push_back(nullptr);
 			std::string def;
+<<<<<<< HEAD
 			if (!value.empty())
+=======
+			if (value.size())
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			{
 				def = fmt::format("{}={}", name, value);
 			}
@@ -524,7 +535,11 @@ namespace Almond {
 	{
 		struct ReflectionFileHeader
 		{
+<<<<<<< HEAD
 			char Header[4] = { 'A','L','S','R' };
+=======
+			char Header[4] = { 'H','Z','S','R' };
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		} header;
 
 		const std::filesystem::path cacheDirectory = Utils::GetCacheDirectory();
@@ -566,7 +581,11 @@ namespace Almond {
 	{
 		constexpr struct ReflectionFileHeader
 		{
+<<<<<<< HEAD
 			char Header[4] = { 'A','L','S','R' };
+=======
+			char Header[4] = { 'H','Z','S','R' };
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		} header;
 
 		const std::filesystem::path cacheDirectory = Utils::GetCacheDirectory();
@@ -607,8 +626,11 @@ namespace Almond {
 
 	void VulkanShaderCompiler::Reflect(VkShaderStageFlagBits shaderStage, const std::vector<uint32_t>& shaderData)
 	{
+<<<<<<< HEAD
 		VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
 
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		AL_CORE_TRACE_TAG("Renderer", "===========================");
 		AL_CORE_TRACE_TAG("Renderer", " Vulkan Shader Reflection");
 		AL_CORE_TRACE_TAG("Renderer", "===========================");
@@ -621,7 +643,11 @@ namespace Almond {
 		{
 			auto activeBuffers = compiler.get_active_buffer_ranges(resource.id);
 			// Discard unused buffers from headers
+<<<<<<< HEAD
 			if (!activeBuffers.empty())
+=======
+			if (activeBuffers.size())
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			{
 				const auto& name = resource.name;
 				auto& bufferType = compiler.get_type(resource.base_type_id);
@@ -631,9 +657,13 @@ namespace Almond {
 				uint32_t size = static_cast<uint32_t>(compiler.get_declared_struct_size(bufferType));
 
 				if (descriptorSet >= m_ReflectionData.ShaderDescriptorSets.size())
+<<<<<<< HEAD
 				{
 					m_ReflectionData.ShaderDescriptorSets.resize(descriptorSet + 1);
 				}
+=======
+					m_ReflectionData.ShaderDescriptorSets.resize(descriptorSet + 1);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 				ShaderResource::ShaderDescriptorSet& shaderDescriptorSet = m_ReflectionData.ShaderDescriptorSets[descriptorSet];
 				if (!s_UniformBuffers[descriptorSet].contains(binding))
@@ -667,7 +697,11 @@ namespace Almond {
 		{
 			auto activeBuffers = compiler.get_active_buffer_ranges(resource.id);
 			// Discard unused buffers from headers
+<<<<<<< HEAD
 			if (!activeBuffers.empty())
+=======
+			if (activeBuffers.size())
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			{
 				const auto& name = resource.name;
 				auto& bufferType = compiler.get_type(resource.base_type_id);
@@ -677,9 +711,13 @@ namespace Almond {
 				uint32_t size = static_cast<uint32_t>(compiler.get_declared_struct_size(bufferType));
 
 				if (descriptorSet >= m_ReflectionData.ShaderDescriptorSets.size())
+<<<<<<< HEAD
 				{
 					m_ReflectionData.ShaderDescriptorSets.resize(descriptorSet + 1);
 				}
+=======
+					m_ReflectionData.ShaderDescriptorSets.resize(descriptorSet + 1);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 				ShaderResource::ShaderDescriptorSet& shaderDescriptorSet = m_ReflectionData.ShaderDescriptorSets[descriptorSet];
 				if (!s_StorageBuffers[descriptorSet].contains(binding))
@@ -717,7 +755,11 @@ namespace Almond {
 			auto bufferSize = static_cast<uint32_t>(compiler.get_declared_struct_size(bufferType));
 			uint32_t memberCount = static_cast<uint32_t>(bufferType.member_types.size());
 			uint32_t bufferOffset = 0;
+<<<<<<< HEAD
 			if (!m_ReflectionData.PushConstantRanges.empty())
+=======
+			if (m_ReflectionData.PushConstantRanges.size())
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			{
 				bufferOffset = m_ReflectionData.PushConstantRanges.back().Offset + m_ReflectionData.PushConstantRanges.back().Size;
 			}
@@ -754,11 +796,17 @@ namespace Almond {
 		for (const auto& resource : resources.sampled_images)
 		{
 			const auto& name = resource.name;
+<<<<<<< HEAD
 			auto& baseType = compiler.get_type(resource.base_type_id);
 			auto& type = compiler.get_type(resource.type_id);
 			uint32_t binding = compiler.get_decoration(resource.id, spv::DecorationBinding);
 			uint32_t descriptorSet = compiler.get_decoration(resource.id, spv::DecorationDescriptorSet);
 			uint32_t dimension = baseType.image.dim;
+=======
+			auto& type = compiler.get_type(resource.type_id);
+			uint32_t binding = compiler.get_decoration(resource.id, spv::DecorationBinding);
+			uint32_t descriptorSet = compiler.get_decoration(resource.id, spv::DecorationDescriptorSet);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			uint32_t arraySize = type.array[0];
 			if (arraySize == 0)
 			{
@@ -786,11 +834,17 @@ namespace Almond {
 		for (const auto& resource : resources.separate_images)
 		{
 			const auto& name = resource.name;
+<<<<<<< HEAD
 			auto& baseType = compiler.get_type(resource.base_type_id);
 			auto& type = compiler.get_type(resource.type_id);
 			uint32_t binding = compiler.get_decoration(resource.id, spv::DecorationBinding);
 			uint32_t descriptorSet = compiler.get_decoration(resource.id, spv::DecorationDescriptorSet);
 			uint32_t dimension = baseType.image.dim;
+=======
+			auto& type = compiler.get_type(resource.type_id);
+			uint32_t binding = compiler.get_decoration(resource.id, spv::DecorationBinding);
+			uint32_t descriptorSet = compiler.get_decoration(resource.id, spv::DecorationDescriptorSet);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			uint32_t arraySize = type.array[0];
 			if (arraySize == 0)
 			{
@@ -818,7 +872,10 @@ namespace Almond {
 		for (const auto& resource : resources.separate_samplers)
 		{
 			const auto& name = resource.name;
+<<<<<<< HEAD
 			auto& baseType = compiler.get_type(resource.base_type_id);
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			auto& type = compiler.get_type(resource.type_id);
 			uint32_t binding = compiler.get_decoration(resource.id, spv::DecorationBinding);
 			uint32_t descriptorSet = compiler.get_decoration(resource.id, spv::DecorationDescriptorSet);
@@ -852,7 +909,10 @@ namespace Almond {
 			auto& type = compiler.get_type(resource.type_id);
 			uint32_t binding = compiler.get_decoration(resource.id, spv::DecorationBinding);
 			uint32_t descriptorSet = compiler.get_decoration(resource.id, spv::DecorationDescriptorSet);
+<<<<<<< HEAD
 			uint32_t dimension = type.image.dim;
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			uint32_t arraySize = type.array[0];
 			if (arraySize == 0)
 			{

@@ -1,10 +1,18 @@
 #pragma once
 #include "Common.slh"
 
+<<<<<<< HEAD
 #define AL_AO_METHOD_GTAO BIT(1)
 #define AL_AO_METHOD_HBAO BIT(2)
 
 #define AL_REFLECTION_OCCLUSION_METHOD_GTAO BIT(1)
 #define AL_REFLECTION_OCCLUSION_METHOD_HBAO BIT(2)
+=======
+#define HZ_AO_METHOD_GTAO BIT(1)
+#define HZ_AO_METHOD_HBAO BIT(2)
+
+#define HZ_REFLECTION_OCCLUSION_METHOD_GTAO BIT(1)
+#define HZ_REFLECTION_OCCLUSION_METHOD_HBAO BIT(2)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #define XE_GTAO_OCCLUSION_TERM_SCALE (1.5f) // for packing in UNORM (because raw, pre-denoised occlusion term can overshoot 1 but will later average out to 1)

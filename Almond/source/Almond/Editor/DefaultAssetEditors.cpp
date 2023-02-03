@@ -55,7 +55,11 @@ namespace Almond
 		Ref<Shader> shader = material->GetShader();
 		bool needsSerialize = false;
 
+<<<<<<< HEAD
 		const Ref<Shader> transparentShader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent");
+=======
+		const Ref<Shader> transparentShader = Renderer::GetShaderLibrary()->Get("HazelPBR_Transparent");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		bool transparent = shader == transparentShader;
 		UI::BeginPropertyGrid();
 		UI::PushID();
@@ -67,7 +71,11 @@ namespace Almond
 			}
 			else
 			{
+<<<<<<< HEAD
 				m_MaterialAsset->SetMaterial(Material::Create(Renderer::GetShaderLibrary()->Get("AlmondPBR_Static")));
+=======
+				m_MaterialAsset->SetMaterial(Material::Create(Renderer::GetShaderLibrary()->Get("HazelPBR_Static")));
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			}
 
 			m_MaterialAsset->m_Transparent = transparent;
@@ -434,15 +442,23 @@ namespace Almond
 			SetOpen(false);
 		}
 
+<<<<<<< HEAD
 		auto textureWidth = static_cast<float>(m_Asset->GetWidth());
 		auto textureHeight = static_cast<float>(m_Asset->GetHeight());
+=======
+		float textureWidth = static_cast<float>(m_Asset->GetWidth());
+		float textureHeight = static_cast<float>(m_Asset->GetHeight());
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		//float bitsPerPixel = Texture::GetBPP(m_Asset->GetFormat());
 		float imageSize = ImGui::GetWindowWidth() - 40;
 
 		ImGui::SetCursorPosX(20);
 		//ImGui::Image((ImTextureID)m_Asset->GetRendererID(), { imageSize, imageSize });
 
+<<<<<<< HEAD
 		UI::Image(static_cast<Ref<Texture2D>>(m_Asset), ImVec2(100.0f, 100.0f));
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		UI::BeginPropertyGrid();
 		UI::BeginDisabled();
 		UI::Property("Width", textureWidth);
@@ -483,7 +499,11 @@ namespace Almond
 		const std::chrono::duration<double> seconds{ m_Asset->Duration };
 		const auto duration = Utils::DurationToString(seconds);
 
+<<<<<<< HEAD
 		const auto samplingRate = std::to_string(m_Asset->SamplingRate) + " Al";
+=======
+		const auto samplingRate = std::to_string(m_Asset->SamplingRate) + " Hz";
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		const auto bitDepth = std::to_string(m_Asset->BitDepth) + "-bit";
 		const auto channels = AudioFileUtils::ChannelsToLayoutString(m_Asset->NumChannels);
 		const auto fileSize = Utils::BytesToString(m_Asset->FileSize);

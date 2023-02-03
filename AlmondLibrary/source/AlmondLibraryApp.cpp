@@ -54,7 +54,11 @@ namespace Almond {
 				}
 			}
 
+<<<<<<< HEAD
 			auto* libraryLayer = new LibraryLayer(m_UserPreferences);
+=======
+			LibraryLayer* libraryLayer = new LibraryLayer(m_UserPreferences);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			PushLayer(libraryLayer);
 		}
 

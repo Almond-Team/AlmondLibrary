@@ -21,7 +21,11 @@
 
 #include "imgui/imgui.h"
 
+<<<<<<< HEAD
 // --- Almond Render API ------------------------------
+=======
+// --- Hazel Render API ------------------------------
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 #include "Almond/Renderer/Renderer.h"
 #include "Almond/Renderer/SceneRenderer.h"
 #include "Almond/Renderer/RenderPass.h"

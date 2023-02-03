@@ -1,5 +1,6 @@
 #include "LibraryLayer.h"
 
+<<<<<<< HEAD
 #include "imgui_internal.h"
 #include "Almond/ImGui/ImGui.h"
 
@@ -15,6 +16,20 @@
 #include "Almond/Library/Library.h"
 #include "Almond/Library/LibrarySerializer.h"
 
+=======
+#include "Almond/Renderer/Renderer2D.h"
+#include "Almond/Renderer/ShaderPack.h"
+#include "Almond/Editor/AssetEditorPanel.h"
+#include "Almond/Editor/SelectionManager.h"
+#include "Almond/Audio/Editor/AudioEventsEditor.h"
+
+#include "Almond/Events/EditorEvents.h"
+
+#include "Almond/Library/Library.h"
+#include "Almond/Library/LibrarySerializer.h"
+
+#define GLM_ENABLE_EXPERIMENTAL
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 #include <glm/gtx/matrix_decompose.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
@@ -26,8 +41,11 @@
 
 #include "Almond/Editor/EditorConsolePanel.h"
 #include "Panels/SettingsPanel.h"
+<<<<<<< HEAD
 #include "Panels/ContentBrowserPanel.h"
 #include "Panels/LibrarySettingsWindow.h"
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 #include "Panels/PhysicsStatsPanel.h"
 #include "Panels/AssetManagerPanel.h"
 #include "Panels/MaterialsPanel.h"
@@ -36,6 +54,12 @@
 
 #include "Almond/Audio/AudioEvents/AudioCommandRegistry.h"
 
+<<<<<<< HEAD
+=======
+#include "imgui_internal.h"
+#include "Almond/ImGui/ImGui.h"
+
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 #include "Almond/Serialization/AssetPack.h"
 
 #include "GLFW/include/GLFW/glfw3.h"
@@ -44,11 +68,19 @@
 
 namespace Almond
 {
+<<<<<<< HEAD
 	#define MAX_LIBRARY_NAME_LENGTH 255
 	#define MAX_LIBRARY_FILEPATH_LENGTH 512
 
 	static char* s_LibraryNameBuffer = new char[MAX_LIBRARY_NAME_LENGTH];
 	static char* s_LibraryFilePathBuffer = new char[MAX_LIBRARY_FILEPATH_LENGTH];
+=======
+	#define MAX_PROJECT_NAME_LENGTH 255
+	#define MAX_PROJECT_FILEPATH_LENGTH 512
+
+	static char* s_LibraryNameBuffer = new char[MAX_PROJECT_NAME_LENGTH];
+	static char* s_LibraryFilePathBuffer = new char[MAX_PROJECT_FILEPATH_LENGTH];
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	
 	#define SCENE_HIERARCHY_PANEL_ID "SceneHierarchyPanel"
 	#define ECS_DEBUG_PANEL_ID "ECSDebugPanel"
@@ -69,7 +101,11 @@ namespace Almond
 
 	void LibraryLayer::OnAttach()
 	{
+<<<<<<< HEAD
 		// Should we ever want to actually show editor layer panels in Almond::Runtime
+=======
+		// Should we ever want to actually show editor layer panels in Hazel::Runtime
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		// then these lines need to be added to RuntimeLayer::Attach()
 		EditorResources::Init();
 
@@ -78,8 +114,13 @@ namespace Almond
 
 		Ref<SceneHierarchyPanel> sceneHierarchyPanel = m_PanelManager->AddPanel<SceneHierarchyPanel>(PanelCategory::View, SCENE_HIERARCHY_PANEL_ID, "Scene Hierarchy", true, m_EditorScene, SelectionContext::Scene);
 		sceneHierarchyPanel->SetEntityDeletedCallback([this](Entity entity) { OnEntityDeleted(entity); });
+<<<<<<< HEAD
 		sceneHierarchyPanel->SetMeshAssetConvertCallback([this](Entity entity, const Ref<MeshSource>& meshSource) { OnCreateMeshFromMeshSource(entity, meshSource); });
 		sceneHierarchyPanel->SetInvalidMetadataCallback([this](Entity entity, const AssetHandle& handle) { SceneHierarchyInvalidMetadataCallback(entity, handle); });
+=======
+		sceneHierarchyPanel->SetMeshAssetConvertCallback([this](Entity entity, Ref<MeshSource> meshSource) { OnCreateMeshFromMeshSource(entity, meshSource); });
+		sceneHierarchyPanel->SetInvalidMetadataCallback([this](Entity entity, AssetHandle handle) { SceneHierarchyInvalidMetadataCallback(entity, handle); });
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		m_PanelManager->AddPanel<LibrarySettingsWindow>(PanelCategory::Edit, LIBRARY_SETTINGS_PANEL_ID, "Library Settings", false);
 		m_PanelManager->AddPanel<AudioEventsEditor>(PanelCategory::Edit, AUDIO_EVENTS_EDITOR_PANEL_ID, "Audio Events", false);
@@ -543,12 +584,21 @@ namespace Almond
 
 		// Logo
 		{
+<<<<<<< HEAD
 			const auto logoHeight = static_cast<float>(EditorResources::AlmondLogoTexture->GetHeight());
 			const auto logoWidth = static_cast<float>(EditorResources::AlmondLogoTexture->GetWidth());
 			const ImVec2 logoOffset(14.0f + windowPadding.x, 8.0f + windowPadding.y);
 			const ImVec2 logoRectStart = { ImGui::GetItemRectMin().x + logoOffset.x, ImGui::GetItemRectMin().y + logoOffset.y };
 			const ImVec2 logoRectMax = { logoRectStart.x + logoWidth, logoRectStart.y + logoHeight };
 			drawList->AddImage(UI::GetTextureID(EditorResources::AlmondLogoTexture), logoRectStart, logoRectMax);
+=======
+			const int logoWidth = EditorResources::HazelLogoTexture->GetWidth();
+			const int logoHeight = EditorResources::HazelLogoTexture->GetHeight();
+			const ImVec2 logoOffset(16.0f + windowPadding.x, 8.0f + windowPadding.y);
+			const ImVec2 logoRectStart = { ImGui::GetItemRectMin().x + logoOffset.x, ImGui::GetItemRectMin().y + logoOffset.y };
+			const ImVec2 logoRectMax = { logoRectStart.x + logoWidth, logoRectStart.y + logoHeight };
+			drawList->AddImage(UI::GetTextureID(EditorResources::HazelLogoTexture), logoRectStart, logoRectMax);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		}
 
 		ImGui::BeginHorizontal("Titlebar", { ImGui::GetWindowWidth() - windowPadding.y * 2.0f, ImGui::GetFrameHeightWithSpacing() });
@@ -640,7 +690,11 @@ namespace Almond
 
 		// Library name
 		{
+<<<<<<< HEAD
 			UI::ScopedColor textColor(ImGuiCol_Text, Colors::Theme::textDarker);
+=======
+			UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::textDarker);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			UI::ScopedColor border(ImGuiCol_Border, IM_COL32(40, 40, 40, 255));
 
 			const std::string title = Library::GetActive()->GetConfig().Name;
@@ -653,14 +707,22 @@ namespace Almond
 				UI::ScopedFont boldFont(ImGui::GetIO().Fonts->Fonts[0]);
 				ImGui::Text(title.c_str());
 			}
+<<<<<<< HEAD
 			UI::SetTooltip("Current library (" + Library::GetActive()->GetConfig().LibraryFileName + ")");
+=======
+			UI::SetTooltip("Current library (" + Library::GetActive()->GetConfig().LibraryName + ")");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 			UI::DrawBorder(UI::RectExpanded(UI::GetItemRect(), 24.0f, 68.0f), 1.0f, 3.0f, 0.0f, -60.0f);
 		}
 
 		// Current Scene name
 		{
+<<<<<<< HEAD
 			UI::ScopedColor textColor(ImGuiCol_Text, Colors::Theme::text);
+=======
+			UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::text);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			const std::string sceneName = m_CurrentScene->GetName();
 
 			ImGui::SetCursorPosX(menuBarRight);
@@ -1185,14 +1247,22 @@ namespace Almond
 			ImGui::PopFont();
 
 			ImGui::SetNextItemWidth(-1);
+<<<<<<< HEAD
 			ImGui::InputTextWithHint("##new_library_name", "Library Name", s_LibraryNameBuffer, MAX_LIBRARY_NAME_LENGTH);
+=======
+			ImGui::InputTextWithHint("##new_library_name", "Library Name", s_LibraryNameBuffer, MAX_PROJECT_NAME_LENGTH);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 			const ImVec2 label_size = ImGui::CalcTextSize("...", nullptr, true);
 			const auto& style = ImGui::GetStyle();
 			const ImVec2 button_size = ImGui::CalcItemSize(ImVec2(0, 0), label_size.x + style.FramePadding.x * 2.0f, label_size.y + style.FramePadding.y * 2.0f);
 
 			ImGui::SetNextItemWidth(590 - button_size.x - style.FramePadding.x * 2.0f - style.ItemInnerSpacing.x - 1);
+<<<<<<< HEAD
 			ImGui::InputTextWithHint("##new_library_location", "Library Location", s_LibraryFilePathBuffer, MAX_LIBRARY_FILEPATH_LENGTH);
+=======
+			ImGui::InputTextWithHint("##new_library_location", "Library Location", s_LibraryFilePathBuffer, MAX_PROJECT_FILEPATH_LENGTH);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 			ImGui::SameLine();
 
@@ -1215,7 +1285,11 @@ namespace Almond
 
 			if (ImGui::Button("Cancel"))
 			{
+<<<<<<< HEAD
 				memset(s_LibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+=======
+				memset(s_LibraryFilePathBuffer, 0, MAX_PROJECT_FILEPATH_LENGTH);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 				ImGui::CloseCurrentPopup();
 			}
 
@@ -1227,6 +1301,7 @@ namespace Almond
 	{
 		SelectionManager::Deselect(SelectionContext::Scene, entity.GetUUID());
 		m_EditorScene->DestroyEntity(entity);
+<<<<<<< HEAD
 	}
 
 	void LibraryLayer::UpdateSceneRendererSettings()
@@ -1243,6 +1318,8 @@ namespace Almond
 				colliderView = m_ShowPhysicsCollidersWireframeOnTop ? SceneRendererOptions::PhysicsColliderView::OnTop : SceneRendererOptions::PhysicsColliderView::Normal;
 			options.ShowPhysicsColliders = colliderView;*/
 		}
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	}
 
 	void LibraryLayer::OnUpdate(Timestep ts)
@@ -1253,8 +1330,11 @@ namespace Almond
 		{
 			case SceneState::Edit:
 			{
+<<<<<<< HEAD
 				if (!(m_EditorScene && m_CurrentScene)) break;
 
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 				m_EditorCamera.SetActive(m_AllowViewportCameraEvents);
 				m_EditorCamera.OnUpdate(ts);
 				m_EditorScene->OnRenderEditor(m_ViewportRenderer, ts, m_EditorCamera);
@@ -1281,10 +1361,15 @@ namespace Almond
 			}
 			case SceneState::Play:
 			{
+<<<<<<< HEAD
 				if (!(m_ActiveScene && m_CurrentScene)) break;
 
 				m_RuntimeScene->OnUpdate(ts);
 				m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer, ts, m_EditorCamera);
+=======
+				m_RuntimeScene->OnUpdate(ts);
+				m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer, ts);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 				for (auto& fn : m_PostSceneUpdateQueue)
 				{
@@ -1295,8 +1380,11 @@ namespace Almond
 			}
 			case SceneState::Simulate:
 			{
+<<<<<<< HEAD
 				if (!(m_ActiveScene && m_CurrentScene)) break;
 
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 				m_EditorCamera.SetActive(m_AllowViewportCameraEvents);
 				m_EditorCamera.OnUpdate(ts);
 				m_SimulationScene->OnUpdate(ts);
@@ -1305,12 +1393,19 @@ namespace Almond
 			}
 			case SceneState::Pause:
 			{
+<<<<<<< HEAD
 				if (!(m_ActiveScene && m_CurrentScene)) break;
 
 				m_EditorCamera.SetActive(m_ViewportPanelMouseOver);
 				m_EditorCamera.OnUpdate(ts);
 
 				m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer, ts, m_EditorCamera);
+=======
+				m_EditorCamera.SetActive(m_ViewportPanelMouseOver);
+				m_EditorCamera.OnUpdate(ts);
+
+				m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer, ts);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 				break;
 			}
 		}
@@ -1510,6 +1605,7 @@ namespace Almond
 	}
 
 	// TODO: change for libraries
+<<<<<<< HEAD
 	void LibraryLayer::CreateLibrary(const std::filesystem::path& libraryPath)
 	{
 		if (!std::filesystem::exists(libraryPath))
@@ -1522,6 +1618,20 @@ namespace Almond
 		std::string almondRootDirectoryString = almondRootDirectory.string();
 
 		if (almondRootDirectory.stem().string() == "AlmondLibrary")
+=======
+	void LibraryLayer::CreateLibrary(std::filesystem::path projectPath)
+	{
+		if (!std::filesystem::exists(projectPath))
+		{
+			std::filesystem::create_directories(projectPath);
+		}
+
+		std::filesystem::copy("Resources/NewProjectTemplate", projectPath, std::filesystem::copy_options::recursive);
+		std::filesystem::path almondRootDirectory = std::filesystem::absolute("./Resources").parent_path().string();
+		std::string almondRootDirectoryString = almondRootDirectory.string();
+
+		if (almondRootDirectory.stem().string() == "Almond Library")
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		{
 			almondRootDirectoryString = almondRootDirectory.parent_path().string();
 		}
@@ -1530,29 +1640,44 @@ namespace Almond
 
 		{
 			// premake5.lua
+<<<<<<< HEAD
 			std::ifstream stream(libraryPath / "premake5.lua");
+=======
+			std::ifstream stream(projectPath / "premake5.lua");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			AL_CORE_VERIFY(stream.is_open());
 			std::stringstream ss;
 			ss << stream.rdbuf();
 			stream.close();
 
 			std::string str = ss.str();
+<<<<<<< HEAD
 			ReplaceToken(str, "$LIBRARY_NAME$", s_LibraryNameBuffer);
 
 			std::ofstream ostream(libraryPath / "premake5.lua");
+=======
+			ReplaceToken(str, "$PROJECT_NAME$", s_LibraryNameBuffer);
+
+			std::ofstream ostream(projectPath / "premake5.lua");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			ostream << str;
 			ostream.close();
 		}
 
 		{
 			// Project File
+<<<<<<< HEAD
 			std::ifstream stream(libraryPath / "Library.allib");
+=======
+			std::ifstream stream(projectPath / "Project.hproj");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			AL_CORE_VERIFY(stream.is_open());
 			std::stringstream ss;
 			ss << stream.rdbuf();
 			stream.close();
 
 			std::string str = ss.str();
+<<<<<<< HEAD
 			ReplaceToken(str, "$LIBRARY_NAME$", s_LibraryNameBuffer);
 
 			std::ofstream ostream(libraryPath / "Library.allib");
@@ -1561,24 +1686,45 @@ namespace Almond
 
 			std::string newProjectFileName = std::string(s_LibraryNameBuffer) + ".allib";
 			std::filesystem::rename(libraryPath / "Library.allib", libraryPath / newProjectFileName);
+=======
+			ReplaceToken(str, "$PROJECT_NAME$", s_LibraryNameBuffer);
+
+			std::ofstream ostream(projectPath / "Project.hproj");
+			ostream << str;
+			ostream.close();
+
+			std::string newProjectFileName = std::string(s_LibraryNameBuffer) + ".hproj";
+			std::filesystem::rename(projectPath / "Project.hproj", projectPath / newProjectFileName);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		}
 
 		{
 			// VS Project Gen File
+<<<<<<< HEAD
 			std::ifstream stream(libraryPath / "Win-CreateScriptProjects.bat");
+=======
+			std::ifstream stream(projectPath / "Win-CreateScriptProjects.bat");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			AL_CORE_VERIFY(stream.is_open());
 			std::stringstream ss;
 			ss << stream.rdbuf();
 			stream.close();
 
 			std::string str = ss.str();
+<<<<<<< HEAD
 			ReplaceToken(str, "$LIBRARY_NAME$", s_LibraryNameBuffer);
 
 			std::ofstream ostream(libraryPath / "Win-CreateScriptProjects.bat");
+=======
+			ReplaceToken(str, "$PROJECT_NAME$", s_LibraryNameBuffer);
+
+			std::ofstream ostream(projectPath / "Win-CreateScriptProjects.bat");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			ostream << str;
 			ostream.close();
 		}
 
+<<<<<<< HEAD
 		std::filesystem::create_directories(libraryPath / "Assets" / "Audio");
 		std::filesystem::create_directories(libraryPath / "Assets" / "Materials");
 		std::filesystem::create_directories(libraryPath / "Assets" / "Meshes" / "Source");
@@ -1587,16 +1733,34 @@ namespace Almond
 		std::filesystem::create_directories(libraryPath / "Assets" / "Textures");
 
 		std::string batchFilePath = libraryPath.string();
+=======
+		std::filesystem::create_directories(projectPath / "Assets" / "Audio");
+		std::filesystem::create_directories(projectPath / "Assets" / "Materials");
+		std::filesystem::create_directories(projectPath / "Assets" / "Meshes" / "Source");
+		std::filesystem::create_directories(projectPath / "Assets" / "Scenes");
+		std::filesystem::create_directories(projectPath / "Assets" / "Scripts" / "Source");
+		std::filesystem::create_directories(projectPath / "Assets" / "Textures");
+
+		std::string batchFilePath = projectPath.string();
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		std::ranges::replace(batchFilePath, '/', '\\'); // Only windows
 		batchFilePath += "\\Win-CreateScriptProjects.bat";
 		system(batchFilePath.c_str());
 
+<<<<<<< HEAD
 		OpenLibrary(libraryPath.string() + "/" + std::string(s_LibraryNameBuffer) + ".allib");
+=======
+		OpenLibrary(projectPath.string() + "/" + std::string(s_LibraryNameBuffer) + ".hproj");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	}
 
 	void LibraryLayer::OpenLibrary()
 	{
+<<<<<<< HEAD
 		const std::filesystem::path filepath = FileSystem::OpenFileDialog("Almond Library (*.allib)\0*.allib\0");
+=======
+		const std::filesystem::path filepath = FileSystem::OpenFileDialog("Almond Project (*.hproj)\0*.hproj\0");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		if (filepath.empty()) return;
 
@@ -1627,8 +1791,13 @@ namespace Almond
 	{
 		if (!FileSystem::Exists(filepath))
 		{
+<<<<<<< HEAD
 			AL_CORE_ERROR("Tried to open a library that doesn't exist. Library path: {0}", filepath);
 			memset(s_LibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+=======
+			AL_CORE_ERROR("Tried to open a project that doesn't exist. Project path: {0}", filepath);
+			memset(s_LibraryFilePathBuffer, 0, MAX_PROJECT_FILEPATH_LENGTH);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			return;
 		}
 
@@ -1661,8 +1830,13 @@ namespace Almond
 		m_EditorCamera = EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f);
 		m_SecondEditorCamera = EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f);
 
+<<<<<<< HEAD
 		memset(s_LibraryNameBuffer, 0, MAX_LIBRARY_NAME_LENGTH);
 		memset(s_LibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+=======
+		memset(s_LibraryNameBuffer, 0, MAX_PROJECT_NAME_LENGTH);
+		memset(s_LibraryFilePathBuffer, 0, MAX_PROJECT_FILEPATH_LENGTH);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	}
 
 	void LibraryLayer::SaveLibrary()
@@ -1674,7 +1848,11 @@ namespace Almond
 
 		auto library = Library::GetActive();
 		LibrarySerializer serializer(library);
+<<<<<<< HEAD
 		serializer.Serialize(library->GetConfig().LibraryDirectory + "/" + library->GetConfig().LibraryFileName);
+=======
+		serializer.Serialize(library->GetConfig().LibraryDirectory + "/" + library->GetConfig().LibraryName);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	}
 
 	void LibraryLayer::CloseLibrary(bool unloadLibrary)
@@ -1852,9 +2030,15 @@ namespace Almond
 	{
 		UI::ShowMessageBox("Welcome", [this]()
 		{
+<<<<<<< HEAD
 			ImGui::Text("Welcome to Almond!");
 			ImGui::Separator();
 			ImGui::TextWrapped("Almond is an early-stage interactive application and rendering engine for Windows.");
+=======
+			ImGui::Text("Welcome to Hazel!");
+			ImGui::Separator();
+			ImGui::TextWrapped("Hazel is an early-stage interactive application and rendering engine for Windows.");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			ImGui::TextWrapped("Please report bugs to hazelengine.com/bugs");
 
 			if (ImGui::Button("OK"))
@@ -2245,7 +2429,11 @@ namespace Almond
 	{
 		AL_PROFILE_FUNC();
 
+<<<<<<< HEAD
 		// ImGui::ShowDemoWindow();
+=======
+		ImGui::ShowDemoWindow();
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		// ImGui + Dockspace Setup ------------------------------------------------------------------------------
 		ImGuiIO& io = ImGui::GetIO();

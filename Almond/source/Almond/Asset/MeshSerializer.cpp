@@ -57,7 +57,11 @@ namespace Almond {
 
 	bool MeshSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
 	{
+<<<<<<< HEAD
 		// TODO: this needs to open up a Almond Mesh file and make sure
+=======
+		// TODO: this needs to open up a Hazel Mesh file and make sure
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		//       the MeshAsset file is also loaded
 		auto filepath = Library::GetAssetDirectory() / metadata.FilePath;
 		std::ifstream stream(filepath);
@@ -158,7 +162,11 @@ namespace Almond {
 
 	bool StaticMeshSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
 	{
+<<<<<<< HEAD
 		// TODO: this needs to open up a Almond Mesh file and make sure
+=======
+		// TODO: this needs to open up a Hazel Mesh file and make sure
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		//       the MeshAsset file is also loaded
 		auto filepath = Library::GetAssetDirectory() / metadata.FilePath;
 		std::ifstream stream(filepath);

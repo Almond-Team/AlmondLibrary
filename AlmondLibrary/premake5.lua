@@ -7,6 +7,17 @@ project "AlmondLibrary"
 	targetdir ("%{wks.location}/bin/" .. outputdir .. "/%{prj.name}")
 	objdir ("%{wks.location}/intermediate/" .. outputdir .. "/%{prj.name}")
 
+<<<<<<< HEAD
+=======
+	files
+	{
+		"source/**.h", 
+		"source/**.c", 
+		"source/**.hpp", 
+		"srsourcec/**.cpp", 
+	}
+
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	links
 	{
 		"Almond"
@@ -17,6 +28,7 @@ project "AlmondLibrary"
 		"GLM_FORCE_DEPTH_ZERO_TO_ONE"
 	}
 
+<<<<<<< HEAD
 	files
 	{
 		"source/**.h", 
@@ -25,6 +37,8 @@ project "AlmondLibrary"
 		"source/**.cpp", 
 	}
 
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	includedirs
 	{
 		"source",

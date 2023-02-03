@@ -554,7 +554,11 @@ namespace Almond
                     output.Type = type.first;
                     output.Storage = type.second;
                     output.Value = newVariable; // TODO: should use one or the other
+<<<<<<< HEAD
                     node.Color = SoundGraphNodeGraphEditor::GetTypeColor(newVariable);
+=======
+                    node.Color = SoundGraphNodeGraphEditor::GetTypeColour(newVariable);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
                     if (IsPinLinked(output.ID))
                     {
@@ -617,7 +621,11 @@ namespace Almond
         //? Should GetValue() return it by reference?
         choc::value::Value input = m_GraphAsset->GraphInputs.GetValue(inputName);
 
+<<<<<<< HEAD
         const ImColor typeColour = SoundGraphNodeGraphEditor::GetTypeColor(input);
+=======
+        const ImColor typeColour = SoundGraphNodeGraphEditor::GetTypeColour(input);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
         std::pair<PinType, StorageKind> type = SoundGraphNodeGraphEditor::GetPinTypeAndStorageKindForValue(input);
 
         if (input.isVoid())

@@ -154,7 +154,11 @@ namespace Almond
 		config.AutoSaveIntervalSeconds = rootNode["AutoSaveInterval"].as<int>(300);
 
 		std::filesystem::path LibraryPath = filepath;
+<<<<<<< HEAD
 		config.LibraryFileName = LibraryPath.filename().string();
+=======
+		config.LibraryName = LibraryPath.filename().string();
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		config.LibraryDirectory = LibraryPath.parent_path().string();
 
 		// Physics

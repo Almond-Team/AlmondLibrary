@@ -178,6 +178,7 @@ namespace Almond
 		friend class Scene;
 		friend class SceneSerializer;
 	};
+<<<<<<< HEAD
 
 	// definitely here because the compiler doesn't see this function in Scene.cpp
 	template<typename TComponent>
@@ -185,4 +186,6 @@ namespace Almond
 	{
 		srcScene->CopyComponentIfExists<TComponent>(static_cast<entt::entity>(dst), dstScene->m_Registry, static_cast<entt::entity>(src));
 	}
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 }

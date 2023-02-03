@@ -15,8 +15,13 @@ void main()
 #pragma stage : frag
 #include <GTAO.slh>
 
+<<<<<<< HEAD
 #define ENABLED_GTAO (__AL_AO_METHOD & AL_AO_METHOD_GTAO)
 #define ENABLED_HBAO (__AL_AO_METHOD & AL_AO_METHOD_HBAO)
+=======
+#define ENABLED_GTAO (__HZ_AO_METHOD & HZ_AO_METHOD_GTAO)
+#define ENABLED_HBAO (__HZ_AO_METHOD & HZ_AO_METHOD_HBAO)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #if ENABLED_GTAO
 layout(binding = 0) uniform usampler2D u_GTAOTex;
@@ -35,7 +40,11 @@ void main()
 {
     float occlusion = 1.0f;
 #if ENABLED_GTAO
+<<<<<<< HEAD
     #if __AL_GTAO_COMPUTE_BENT_NORMALS
+=======
+    #if __HZ_GTAO_COMPUTE_BENT_NORMALS
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
         float ao = (texture(u_GTAOTex, vs_TexCoord).x >> 24) / 255.f;
     #else
         float ao = texture(u_GTAOTex, vs_TexCoord).x / 255.f;

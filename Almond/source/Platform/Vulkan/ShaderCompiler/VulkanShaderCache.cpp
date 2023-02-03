@@ -3,6 +3,10 @@
 
 #include <ranges>
 
+<<<<<<< HEAD
+=======
+#include "Almond/Core/Hash.h"
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 #include "Platform/Vulkan/VulkanShaderUtils.h"
 
 #include "yaml-cpp/yaml.h"
@@ -10,8 +14,13 @@
 
 #include "ShaderPreprocessing/ShaderPreprocessor.h"
 
+<<<<<<< HEAD
 namespace Almond
 {
+=======
+namespace Almond {
+
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	static const char* s_ShaderRegistryPath = "Resources/Cache/Shader/ShaderRegistry.cache";
 
 

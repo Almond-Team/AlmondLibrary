@@ -5,7 +5,28 @@
 
 namespace Almond::Math
 {
+<<<<<<< HEAD
 	bool DecomposeTransform(const glm::mat4& transform, glm::vec3& translation, glm::vec3& rotation, glm::vec3& scale)
+=======
+	// From glm::decompose in matrix_decompose.inl
+
+	using namespace glm;
+	using F = float;
+	constexpr F O = static_cast<F>(0);
+	constexpr F E = static_cast<F>(1);
+	constexpr F e = epsilon<F>();
+
+	mat4 LocalMatrix(transform);
+
+	// Normalize the matrix.
+	if (epsilonEqual(LocalMatrix[3][3], O, e)) return false;
+
+	// First, isolate perspective.  This is the messiest.
+	if (
+		epsilonNotEqual(LocalMatrix[0][3], O, e) ||
+		epsilonNotEqual(LocalMatrix[1][3], O, e) ||
+		epsilonNotEqual(LocalMatrix[2][3], O, e))
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		// From glm::decompose in matrix_decompose.inl
 

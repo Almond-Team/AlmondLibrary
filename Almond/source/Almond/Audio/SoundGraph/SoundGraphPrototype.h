@@ -101,7 +101,11 @@ namespace Almond::SoundGraph
 		static void Deserialize(StreamReader* reader, Prototype& prototype);
 	};
 
+<<<<<<< HEAD
 }
+=======
+} // namspace Hazel::SoundGraph
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 using Prototype = Almond::SoundGraph::Prototype;
 
@@ -137,9 +141,15 @@ namespace Almond::Serialization
 		//=============================================================================
 		// Serialization
 		template<>
+<<<<<<< HEAD
 		static bool SerializeImpl(StreamWriter* writer, const choc::value::Value& v)
 		{
 			ValueSerializer wrapper;
+=======
+		static inline bool SerializeImpl(StreamWriter* writer, const choc::value::Value& v)
+		{
+			struct ValueSerializer wrapper;
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			v.serialise(wrapper);
 
 			writer->WriteArray(wrapper.Data);

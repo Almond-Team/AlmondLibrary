@@ -58,7 +58,11 @@ namespace Almond
 			Directory, Asset
 		};
 	public:
+<<<<<<< HEAD
 		ContentBrowserItem(ItemType type, AssetHandle id, std::string name, const Ref<Texture2D>& icon);
+=======
+		ContentBrowserItem(ItemType type, AssetHandle id, const std::string& name, const Ref<Texture2D>& icon);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		virtual ~ContentBrowserItem() = default;
 
 		void OnRenderBegin();
@@ -160,8 +164,13 @@ namespace Almond
 		{
 			switch (type)
 			{
+<<<<<<< HEAD
 				case ContentBrowserItem::ItemType::Asset: return "Asset";
 				case ContentBrowserItem::ItemType::Directory: return "Directory";
+=======
+			case ContentBrowserItem::ItemType::Asset: return "Asset";
+			case ContentBrowserItem::ItemType::Directory: return "Directory";
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			}
 
 			return "Unknown";

@@ -1,6 +1,10 @@
 ﻿#pragma once
 
 #include "AssetEditorPanel.h"
+<<<<<<< HEAD
+=======
+#include "Almond/Renderer/Mesh.h"
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 namespace Audio
 {
@@ -9,6 +13,10 @@ namespace Audio
 
 namespace Almond
 {
+<<<<<<< HEAD
+=======
+
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	struct SoundConfig;
 
 	class PhysicsMaterialEditor : public AssetEditor

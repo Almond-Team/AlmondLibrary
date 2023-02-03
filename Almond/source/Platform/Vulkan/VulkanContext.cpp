@@ -12,6 +12,7 @@
 #error Wrong Vulkan SDK! Please run scripts/Setup.bat
 #endif
 
+<<<<<<< HEAD
 namespace Almond
 {
 #ifdef AL_DEBUG
@@ -250,3 +251,5 @@ namespace Almond
 		VK_CHECK_RESULT(vkCreatePipelineCache(m_Device->GetVulkanDevice(), &pipelineCacheCreateInfo, nullptr, &m_PipelineCache));
 	}
 }
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5

@@ -18,8 +18,13 @@ namespace Almond
 {
 	static char s_RenameBuffer[MAX_INPUT_BUFFER_LENGTH];
 
+<<<<<<< HEAD
 	ContentBrowserItem::ContentBrowserItem(ItemType type, const AssetHandle id, std::string name, const Ref<Texture2D>& icon)
 		: m_Type(type), m_ID(id), m_Name(std::move(name)), m_Icon(icon)
+=======
+	ContentBrowserItem::ContentBrowserItem(ItemType type, AssetHandle id, const std::string& name, const Ref<Texture2D>& icon)
+		: m_Type(type), m_ID(id), m_Name(name), m_Icon(icon)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 	}
 
@@ -171,7 +176,11 @@ namespace Almond
 				{
 					const AssetMetadata& metadata = AssetManager::GetMetadata(m_ID);
 					const std::string& assetType = Utils::ToUpper(Utils::AssetTypeToString(metadata.Type));
+<<<<<<< HEAD
 					UI::ScopedColor textColor(ImGuiCol_Text, Colors::Theme::textDarker);
+=======
+					UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::textDarker);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 					ImGui::TextUnformatted(assetType.c_str());
 				}
 				ImGui::EndHorizontal();
@@ -185,9 +194,13 @@ namespace Almond
 		if (!m_IsRenaming)
 		{
 			if (Input::IsKeyPressed(KeyCode::F2) && isSelected)
+<<<<<<< HEAD
 			{
 				StartRenaming();
 			}
+=======
+				StartRenaming();
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		}
 		
 		ImGui::PopStyleVar(); // ItemSpacing
@@ -207,10 +220,17 @@ namespace Almond
 			if (isSelected)
 			{
 				const bool mouseDown = ImGui::IsMouseDown(ImGuiMouseButton_Left) && ImGui::IsItemHovered();
+<<<<<<< HEAD
 				const ImColor colTransition = UI::ColorWithMultipliedValue(Colors::Theme::selection, 0.8f);
 
 				drawList->AddRect(itemRect.Min, itemRect.Max,
 								  mouseDown ? static_cast<ImU32>(colTransition) : Colors::Theme::selection, 6.0f,
+=======
+				ImColor colTransition = UI::ColorWithMultipliedValue(Colors::Theme::selection, 0.8f);
+
+				drawList->AddRect(itemRect.Min, itemRect.Max,
+								  mouseDown ? colTransition : Colors::Theme::selection, 6.0f,
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 								  m_Type == ItemType::Directory ? 0 : ImDrawFlags_RoundCornersBottom, 1.0f);
 			}
 			else // isHovered
@@ -237,6 +257,7 @@ namespace Almond
 
 			const auto& selectionStack = SelectionManager::GetSelections(SelectionContext::ContentBrowser);
 			if (!SelectionManager::IsSelected(SelectionContext::ContentBrowser, m_ID))
+<<<<<<< HEAD
 			{
 				result.Set(ContentBrowserAction::ClearSelections, true);
 			}
@@ -248,6 +269,17 @@ namespace Almond
 				for (const auto& selectedItemHandles : selectionStack)
 				{
 					const size_t index = currentItems.FindItem(selectedItemHandles);
+=======
+				result.Set(ContentBrowserAction::ClearSelections, true);
+
+			auto& currentItems = ContentBrowserPanel::Get().GetCurrentItems();
+
+			if (selectionStack.size() > 0)
+			{
+				for (const auto& selectedItemHandles : selectionStack)
+				{
+					size_t index = currentItems.FindItem(selectedItemHandles);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 					if (index == ContentBrowserItemList::InvalidItem) continue;
 
 					const auto& item = currentItems[index];
@@ -386,7 +418,11 @@ namespace Almond
 	}
 
 	ContentBrowserDirectory::ContentBrowserDirectory(const Ref<DirectoryInfo>& directoryInfo)
+<<<<<<< HEAD
 		: ContentBrowserItem(ItemType::Directory, directoryInfo->Handle, directoryInfo->FilePath.filename().string(), EditorResources::FolderIcon), m_DirectoryInfo(directoryInfo)
+=======
+		: ContentBrowserItem(ContentBrowserItem::ItemType::Directory, directoryInfo->Handle, directoryInfo->FilePath.filename().string(), EditorResources::FolderIcon), m_DirectoryInfo(directoryInfo)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 	}
 

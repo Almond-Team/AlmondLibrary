@@ -7,7 +7,11 @@
 
 #include "imgui-node-editor/imgui_node_editor.h"
 //#include "imgui-node-editor/builders.h"
+<<<<<<< HEAD
 //#include "Almond/Vendor/imgui-node-editor/widgets.h"
+=======
+//#include "Hazel/Vendor/imgui-node-editor/widgets.h"
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #include "Almond/Editor/EditorResources.h"
 #include "choc/text/choc_StringUtilities.h"
@@ -389,7 +393,11 @@ namespace Almond
 					int flags = selected ? leafFlags | ImGuiTreeNodeFlags_Selected : leafFlags;
 
 					// Colouring text, just because
+<<<<<<< HEAD
 					ImColor textColour = GetTypeColor(m_Model->GetInputs().GetValue(input));
+=======
+					ImColor textColour = GetTypeColour(m_Model->GetInputs().GetValue(input));
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 					ImGui::PushStyleColor(ImGuiCol_Text, textColour.Value);
 					ImGui::TreeNodeEx(input.c_str(), flags);
@@ -604,7 +612,11 @@ namespace Almond
 
 					auto getColourForType = [&](int optionNumber)
 					{
+<<<<<<< HEAD
 						return GetTypeColor(createValueFromSelectedIndex(optionNumber));
+=======
+						return GetTypeColour(createValueFromSelectedIndex(optionNumber));
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 					};
 
 					if (UI::PropertyDropdown("Type", types, static_cast<int32_t>(types.size()), &selected, getColourForType))
@@ -922,7 +934,11 @@ namespace Almond
 		ImGui::End();
 	}
 
+<<<<<<< HEAD
 	ImColor SoundGraphNodeGraphEditor::GetTypeColor(const choc::value::Value& v)
+=======
+	ImColor SoundGraphNodeGraphEditor::GetTypeColour(const choc::value::Value& v)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		const choc::value::Type type = v.isArray() ? v.getType().getElementType() : v.getType();
 

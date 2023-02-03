@@ -1,8 +1,11 @@
 ﻿#pragma once
 
 #include "Almond/Core/Ref.h"
+<<<<<<< HEAD
 #include "Almond/Core/Logger/Assert.h"
 #include "Almond/Core/Logger/Log.h"
+=======
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #include <filesystem>
 
@@ -28,7 +31,11 @@ namespace Almond
         int AutoSaveIntervalSeconds = 300;
 
         // Not serialized
+<<<<<<< HEAD
         std::string LibraryFileName;
+=======
+        std::string LibraryName;
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
         std::string LibraryDirectory;
     };
     

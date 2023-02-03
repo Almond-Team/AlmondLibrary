@@ -51,8 +51,13 @@ namespace Almond
 		sceneDesc.flags |= physx::PxSceneFlag::eENABLE_ACTIVE_ACTORS;
 
 		sceneDesc.gravity = PhysXUtils::ToPhysXVector(settings.Gravity);
+<<<<<<< HEAD
 		sceneDesc.broadPhaseType = PhysXUtils::AlmondToPhysXBroadphaseType(settings.BroadphaseAlgorithm);
 		sceneDesc.frictionType = PhysXUtils::AlmondToPhysXFrictionType(settings.FrictionModel);
+=======
+		sceneDesc.broadPhaseType = PhysXUtils::HazelToPhysXBroadphaseType(settings.BroadphaseAlgorithm);
+		sceneDesc.frictionType = PhysXUtils::HazelToPhysXFrictionType(settings.FrictionModel);
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		sceneDesc.filterShader = reinterpret_cast<physx::PxSimulationFilterShader>(PhysXInternal::FilterShader);
 		sceneDesc.cpuDispatcher = PhysXInternal::GetCPUDispatcher();
 		sceneDesc.simulationEventCallback = &m_ContactListener;

@@ -327,7 +327,11 @@ namespace Almond::SoundGraph
 		}
 	};
 
+<<<<<<< HEAD
 } 
+=======
+} // Hazel::SoundGraph
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #undef DECLARE_ID
 #undef LOG_DBG_MESSAGES

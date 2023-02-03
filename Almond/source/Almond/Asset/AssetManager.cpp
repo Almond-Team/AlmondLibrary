@@ -313,7 +313,11 @@ namespace Almond
 
 	void AssetManager::ProcessDirectory(const std::filesystem::path& directoryPath)
 	{
+<<<<<<< HEAD
 		for (const auto& entry : std::filesystem::directory_iterator(directoryPath))
+=======
+		for (auto entry : std::filesystem::directory_iterator(directoryPath))
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		{
 			if (entry.is_directory())
 			{

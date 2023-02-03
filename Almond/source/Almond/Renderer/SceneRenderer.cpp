@@ -275,7 +275,11 @@ namespace Almond
 				{ ShaderDataType::Float4, "a_MRow1" },
 				{ ShaderDataType::Float4, "a_MRow2" },
 			};
+<<<<<<< HEAD
 			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Static");
+=======
+			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("HazelPBR_Static");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			pipelineSpecification.DepthOperator = DepthCompareOperator::Equal;
 			pipelineSpecification.DepthWrite = false;
 
@@ -289,7 +293,11 @@ namespace Almond
 			//
 			// Transparent Geometry
 			//
+<<<<<<< HEAD
 			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent");
+=======
+			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("HazelPBR_Transparent");
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			pipelineSpecification.DebugName = "PBR-Transparent";
 			pipelineSpecification.DepthOperator = DepthCompareOperator::GreaterOrEqual;
 			m_TransparentGeometryPipeline = Pipeline::Create(pipelineSpecification);
@@ -913,7 +921,11 @@ namespace Almond
 
 		// Special macros are strictly starting with "__AL_"
 		Renderer::SetGlobalMacroInShaders("__AL_REFLECTION_OCCLUSION_METHOD", fmt::format("{}", static_cast<int>(m_Options.ReflectionOcclusionMethod)));
+<<<<<<< HEAD
 		Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", static_cast<int>(ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO))));
+=======
+		Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO)));
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		Renderer::SetGlobalMacroInShaders("__AL_GTAO_COMPUTE_BENT_NORMALS", fmt::format("{}", static_cast<int>(m_Options.GTAOBentNormals)));
 	}
 
@@ -1700,11 +1712,19 @@ namespace Almond
 				const VkDescriptorSet descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
 				struct HierarchicalZComputePushConstants
 				{
+<<<<<<< HEAD
 					glm::vec2 DispatchThreadIdToBufferUV{};
 					glm::vec2 InputViewportMaxBound{};
 					glm::vec2 InvSize{};
 					int FirstLod{};
 					bool IsFirstPass{};
+=======
+					glm::vec2 DispatchThreadIdToBufferUV;
+					glm::vec2 InputViewportMaxBound;
+					glm::vec2 InvSize;
+					int FirstLod;
+					bool IsFirstPass;
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 					char Padding[3]{ 0, 0, 0 };
 				} hierarchicalZComputePushConstants;
 
@@ -3161,7 +3181,11 @@ namespace Almond
 					{
 						*reinterpret_cast<int*>(&m_Options.ReflectionOcclusionMethod) &= ~static_cast<int>(ShaderDef::AOMethod::GTAO);
 					}
+<<<<<<< HEAD
 					Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", static_cast<int>(ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO))));
+=======
+					Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO)));
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 					Renderer::SetGlobalMacroInShaders("__AL_REFLECTION_OCCLUSION_METHOD", std::to_string(static_cast<int>(m_Options.ReflectionOcclusionMethod)));
 				}
 				if (UI::Property("Bent Normals", m_Options.GTAOBentNormals))
@@ -3195,7 +3219,11 @@ namespace Almond
 					{
 						*reinterpret_cast<int*>(&m_Options.ReflectionOcclusionMethod) &= ~static_cast<int>(ShaderDef::AOMethod::HBAO);
 					}
+<<<<<<< HEAD
 					Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", static_cast<int>(ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO))));
+=======
+					Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO)));
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 					Renderer::SetGlobalMacroInShaders("__AL_REFLECTION_OCCLUSION_METHOD", std::to_string(static_cast<int>(m_Options.ReflectionOcclusionMethod)));
 				}
 				UI::Property("Intensity", m_Options.HBAOIntensity, 0.05f, 0.1f, 6.0f);

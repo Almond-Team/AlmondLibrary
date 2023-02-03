@@ -234,5 +234,38 @@ namespace Almond
 			ApplicationSettingsSerializer::SaveSettings();
 		}
 	}
+<<<<<<< HEAD
+=======
+
+	// void SettingsPanel::OnImGuiRender()
+	// {
+	// 	if (m_IsSettingsOpen)
+	// 	{
+	// 		ImGui::Begin("Preferences");
+	//
+	// 		for (auto& [name, path] : m_ExternalPrograms)
+	// 		{
+	// 			const auto text = name + " " + "path";
+	// 			ImGui::TextWrapped(text.c_str());
+	//
+	// 			const auto label = "##" + name;
+	// 			static char buf1[64] = "";
+	// 			strcpy_s(buf1, path.string().c_str());
+	// 			if (ImGui::InputText(label.c_str(), buf1, 64, ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue))
+	// 			{
+	// 				path = buf1;
+	// 				SerializeSettings();
+	// 			}
+	// 		}
+	//
+	// 		if (ImGui::Button("Set assets folder"))
+	// 		{
+	// 			SetAssetsDirectory();
+	// 		}
+	//
+	// 		ImGui::End();
+	// 	}
+	// }
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 }
 	

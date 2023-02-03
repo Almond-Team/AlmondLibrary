@@ -172,5 +172,9 @@ namespace Almond
         Ref<SoundGraphAsset> m_GraphAsset = nullptr;
     };
 
+<<<<<<< HEAD
 } 
+=======
+} // namespace Hazel
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 

@@ -8,7 +8,11 @@ namespace Almond
     {
         std::string Name;
         std::string FilePath;
+<<<<<<< HEAD
         time_t LastOpened{};
+=======
+        time_t LastOpened;
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
     };
 
     struct UserPreferences : RefCounted

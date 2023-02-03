@@ -15,9 +15,15 @@ from colorama import Back
 from colorama import Style
 
 VULKAN_SDK = os.environ.get('VULKAN_SDK')
+<<<<<<< HEAD
 ALMOND_VULKAN_VERSION = '1.3.216.0'
 VULKAN_SDK_INSTALLER_URL = f'https://sdk.lunarg.com/sdk/download/{ALMOND_VULKAN_VERSION}/windows/VulkanSDK-{ALMOND_VULKAN_VERSION}-Installer.exe'
 VULKAN_SDK_LOCAL_PATH = 'vendor/VulkanSDK'
+=======
+VULKAN_SDK_INSTALLER_URL = 'https://sdk.lunarg.com/sdk/download/1.3.216.0/windows/VulkanSDK-1.3.216.0-Installer.exe'
+ALMOND_VULKAN_VERSION = '1.3.216.0'
+VULKAN_SDK_LOCAL_PATH = 'Almond/vendor/VulkanSDK'
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 VULKAN_SDK_EXE_PATH = f'{VULKAN_SDK_LOCAL_PATH}/VulkanSDK.exe'
 
 colorama.init()

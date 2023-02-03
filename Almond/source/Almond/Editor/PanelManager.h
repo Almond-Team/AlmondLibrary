@@ -21,7 +21,11 @@ namespace Almond
 		bool IsOpen = false;
 	};
 
+<<<<<<< HEAD
 	// NOTE(Peter): For now this just corresponds to what menu the panel will be listed in (in Almond Library)
+=======
+	// NOTE(Peter): For now this just corresponds to what menu the panel will be listed in (in Hazelnut)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	enum class PanelCategory
 	{
 		Edit, View, _COUNT

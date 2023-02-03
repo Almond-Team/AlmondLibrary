@@ -24,33 +24,59 @@ namespace Almond
 	/*
 	Audio::ActiveTriggersRegistry::ActiveTriggersRegistry() {}
 
+<<<<<<< HEAD
 	using TriggerScoped = Almond::Scope<TriggerCommand>;
 
 	uint64_t ActiveTriggersRegistry::Count(Almond::UUID sceneID)
+=======
+	using TriggerScoped = Hazel::Scope<TriggerCommand>;
+
+	uint64_t ActiveTriggersRegistry::Count(Hazel::UUID sceneID)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		return GetCommandCount(sceneID);
 	}
 
+<<<<<<< HEAD
 	std::optional<std::vector<TriggerScoped>*> ActiveTriggersRegistry::GetCommands(Almond::UUID sceneID, Almond::UUID objectID) const
+=======
+	std::optional<std::vector<TriggerScoped>*> ActiveTriggersRegistry::GetCommands(Hazel::UUID sceneID, Hazel::UUID objectID) const
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		return m_ActiveCommands.Get(sceneID, objectID);
 	}
 
+<<<<<<< HEAD
 	void ActiveTriggersRegistry::AddTrigger(Almond::UUID sceneID, Almond::UUID objectID, TriggerCommand* trigger)
 	{
 		if (auto* triggers = m_ActiveCommands.Get(sceneID, objectID).value_or(nullptr))
 		{
 			triggers->push_back(Almond::Scope<TriggerCommand>(trigger));
+=======
+	void ActiveTriggersRegistry::AddTrigger(Hazel::UUID sceneID, Hazel::UUID objectID, TriggerCommand* trigger)
+	{
+		if (auto* triggers = m_ActiveCommands.Get(sceneID, objectID).value_or(nullptr))
+		{
+			triggers->push_back(Hazel::Scope<TriggerCommand>(trigger));
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		}
 		else
 		{
 			auto newTriggerList = new std::vector<std::unique_ptr<TriggerCommand>>();
+<<<<<<< HEAD
 			newTriggerList->push_back(Almond::Scope<TriggerCommand>(trigger));
+=======
+			newTriggerList->push_back(Hazel::Scope<TriggerCommand>(trigger));
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			m_ActiveCommands.Add(sceneID, objectID, newTriggerList);
 		}
 	}
 
+<<<<<<< HEAD
 	bool ActiveTriggersRegistry::RemoveTrigger(Almond::UUID sceneID, Almond::UUID objectID, TriggerCommand* trigger)
+=======
+	bool ActiveTriggersRegistry::RemoveTrigger(Hazel::UUID sceneID, Hazel::UUID objectID, TriggerCommand* trigger)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		if (auto* triggers = m_ActiveCommands.Get(sceneID, objectID).value_or(nullptr))
 		{
@@ -67,7 +93,11 @@ namespace Almond
 		return false;
 	}
 
+<<<<<<< HEAD
 	bool ActiveTriggersRegistry::OnTriggerActionHandled(Almond::UUID sceneID, Almond::UUID objectID, TriggerCommand* trigger)
+=======
+	bool ActiveTriggersRegistry::OnTriggerActionHandled(Hazel::UUID sceneID, Hazel::UUID objectID, TriggerCommand* trigger)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		if (RefreshActions(trigger))
 			return RefreshTriggers(sceneID, objectID);
@@ -75,7 +105,11 @@ namespace Almond
 			return false;
 	}
 
+<<<<<<< HEAD
 	bool ActiveTriggersRegistry::OnPlaybackActionFinished(Almond::UUID sceneID, Almond::UUID objectID, Almond::Ref<SoundConfig> soundSource)
+=======
+	bool ActiveTriggersRegistry::OnPlaybackActionFinished(Hazel::UUID sceneID, Hazel::UUID objectID, Hazel::Ref<SoundConfig> soundSource)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		if (auto* triggers = m_ActiveCommands.Get(sceneID, objectID).value_or(nullptr))
 		{
@@ -128,7 +162,11 @@ namespace Almond
 		return false;
 	}
 
+<<<<<<< HEAD
 	bool ActiveTriggersRegistry::RefreshTriggers(Almond::UUID sceneID, Almond::UUID objectID)
+=======
+	bool ActiveTriggersRegistry::RefreshTriggers(Hazel::UUID sceneID, Hazel::UUID objectID)
+>>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		bool commandFullyHandled = false;
 
