@@ -197,11 +197,7 @@ namespace Almond::PhysXUtils
 		return "";
 	}
 
-<<<<<<< HEAD
 	physx::PxBroadPhaseType::Enum AlmondToPhysXBroadphaseType(BroadphaseType type)
-=======
-	physx::PxBroadPhaseType::Enum HazelToPhysXBroadphaseType(BroadphaseType type)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		switch (type)
 		{
@@ -213,11 +209,7 @@ namespace Almond::PhysXUtils
 		return physx::PxBroadPhaseType::eABP;
 	}
 
-<<<<<<< HEAD
 	physx::PxFrictionType::Enum AlmondToPhysXFrictionType(FrictionType type)
-=======
-	physx::PxFrictionType::Enum HazelToPhysXFrictionType(FrictionType type)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		switch (type)
 		{

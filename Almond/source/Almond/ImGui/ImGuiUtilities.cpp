@@ -1,9 +1,5 @@
 #include "alpch.h"
 #include "ImGuiUtilities.h"
-<<<<<<< HEAD
-
-=======
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 #include "ImGui.h"
 
 #include "Almond/Renderer/RendererAPI.h"
@@ -12,11 +8,7 @@
 
 namespace Almond::UI
 {
-<<<<<<< HEAD
 	ImTextureID GetTextureID(const Ref<Texture2D>& texture)
-=======
-	ImTextureID GetTextureID(Ref<Texture2D> texture)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	{
 		if (RendererAPI::Current() == RendererAPIType::Vulkan)
 		{
@@ -178,26 +170,13 @@ namespace Almond::UI
             return ImRect();
         };
 
-
-<<<<<<< HEAD
-        const ImGuiContext& g = *GImGui;
-        const float rounding = window->WindowRounding;
-        constexpr float border_size = 1.0f; // window->WindowBorderSize;
-        if (border_size > 0.0f && !(window->Flags & ImGuiWindowFlags_NoBackground)) 
-        {
-            window->DrawList->AddRect(window->Pos, { window->Pos.x + window->Size.x,  window->Pos.y + window->Size.y }, ImGui::GetColorU32(ImGuiCol_Border), rounding, 0, border_size);
-        }
-
-        const auto border_held = static_cast<int>(window->ResizeBorderHeld);
-=======
         ImGuiContext& g = *GImGui;
         const float rounding = window->WindowRounding;
         constexpr float border_size = 1.0f; // window->WindowBorderSize;
         if (border_size > 0.0f && !(window->Flags & ImGuiWindowFlags_NoBackground))
             window->DrawList->AddRect(window->Pos, { window->Pos.x + window->Size.x,  window->Pos.y + window->Size.y }, ImGui::GetColorU32(ImGuiCol_Border), rounding, 0, border_size);
 
-        const int border_held = static_cast<byte>(window->ResizeBorderHeld);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
+        const int border_held = window->ResizeBorderHeld;
         if (border_held != -1)
         {
             const ImGuiResizeBorderDef& def = resize_border_def[border_held];
@@ -226,12 +205,7 @@ namespace Almond::UI
     // Exposed resize behavior for native OS windows
     bool UpdateWindowManualResize(ImGuiWindow* window, ImVec2& newSize, ImVec2& newPosition)
     {
-
-<<<<<<< HEAD
-        auto CalcWindowSizeAfterConstraint = [](const ImGuiWindow* window, const ImVec2& size_desired)
-=======
         auto CalcWindowSizeAfterConstraint = [](ImGuiWindow* window, const ImVec2& size_desired)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
         {
             ImGuiContext& g = *GImGui;
             ImVec2 new_size = size_desired;
@@ -266,11 +240,7 @@ namespace Almond::UI
             return new_size;
         };
 
-<<<<<<< HEAD
-        auto CalcWindowAutoFitSize = [CalcWindowSizeAfterConstraint](const ImGuiWindow* window, const ImVec2& size_contents)
-=======
         auto CalcWindowAutoFitSize = [CalcWindowSizeAfterConstraint](ImGuiWindow* window, const ImVec2& size_contents)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
         {
             ImGuiContext& g = *GImGui;
             const ImGuiStyle& style = g.Style;
@@ -388,11 +358,7 @@ namespace Almond::UI
             *out_size = size_constrained;
         };
 
-<<<<<<< HEAD
-        auto GetResizeBorderRect = [](const ImGuiWindow* window, int border_n, float perp_padding, float thickness)
-=======
         auto GetResizeBorderRect = [](ImGuiWindow* window, int border_n, float perp_padding, float thickness)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
         {
             ImRect rect = window->Rect();
             if (thickness == 0.0f)
@@ -648,15 +614,4 @@ namespace Almond::UI
     {
         DrawShadowInner(shadowImage, radius, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), alpha, lengthStretch, drawLeft, drawRight, drawTop, drawBottom);
     }
-<<<<<<< HEAD
-=======
-
-    template <typename ColorType, typename ... OtherColors>
-    ScopedColorStack::ScopedColorStack(ImGuiCol firstColorID, ColorType firstColor, OtherColors&&... otherColorPairs) : m_Count((sizeof... (otherColorPairs) / 2) + 1)
-    {
-        static_assert ((sizeof... (otherColorPairs) & 1u) == 0, "ScopedColorStack constructor expects a list of pairs of color IDs and colors as its arguments");
-
-        PushColour(firstColorID, firstColor, std::forward<OtherColors>(otherColorPairs)...);
-    }
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 }

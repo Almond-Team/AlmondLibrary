@@ -12,25 +12,9 @@
 #include "Almond/Utils/StringUtils.h"
 #include "Almond/Asset/MeshColliderAsset.h"
 
-<<<<<<< HEAD
 #include "Almond/ImGui/CustomTreeNode.h"
 #include "Almond/ImGui/ImGuiWidgets.h"
 #include "Almond/ImGui/ImGui.h"
-=======
-#include "Almond/Core/Application.h"
-#include "Almond/Editor/AssetEditorPanel.h"
-#include "Almond/Editor/ApplicationSettings.h"
-#include "Almond/Core/Input.h"
-#include "Almond/Audio/Sound.h"
-#include "Almond/Editor/NodeGraphEditor/NodeGraphAsset.h"
-#include "Almond/Scene/Entity.h"
-#include "Almond/Renderer/MaterialAsset.h"
-#include "Almond/Utils/StringUtils.h"
-#include "Almond/Asset/MeshColliderAsset.h"
-
-#include "Almond/ImGui/CustomTreeNode.h"
-#include "Almond/ImGui/ImGuiWidgets.h"
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #include "Almond/Editor/SelectionManager.h"
 #include "Almond/Editor/EditorResources.h"
@@ -53,13 +37,8 @@ namespace Almond {
 		m_AssetIconMap[".wav"] = EditorResources::WAVFileIcon;
 		//m_AssetIconMap[".cs"] = EditorResources::CSFileIcon;
 		m_AssetIconMap[".png"] = EditorResources::PNGFileIcon;
-<<<<<<< HEAD
 		m_AssetIconMap[".almaterial"] = EditorResources::MaterialFileIcon;
 		m_AssetIconMap[".alscene"] = EditorResources::SceneFileIcon;
-=======
-		m_AssetIconMap[".material"] = EditorResources::MaterialFileIcon;
-		m_AssetIconMap[".almaterial"] = EditorResources::SceneFileIcon;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		
 		m_AssetIconMap[".ttf"] = EditorResources::FontFileIcon;
 		m_AssetIconMap[".ttc"] = m_AssetIconMap.at(".ttf");
@@ -85,11 +64,7 @@ namespace Almond {
 			directoryInfo->FilePath = std::filesystem::relative(directoryPath, m_Library->GetAssetDirectory());
 		}
 
-<<<<<<< HEAD
 		for (const auto& entry : std::filesystem::directory_iterator(directoryPath))
-=======
-		for (auto entry : std::filesystem::directory_iterator(directoryPath))
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		{
 			if (entry.is_directory())
 			{
@@ -128,11 +103,7 @@ namespace Almond {
 		{
 			for (auto& subdir : directory->SubDirectories | std::views::values)
 			{
-<<<<<<< HEAD
 				m_CurrentItems.Items.emplace_back(Ref<ContentBrowserDirectory>::Create(subdir));
-=======
-				m_CurrentItems.Items.push_back(Ref<ContentBrowserDirectory>::Create(subdir));
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			}
 
 			std::vector<AssetHandle> invalidAssets;
@@ -141,11 +112,7 @@ namespace Almond {
 				AssetMetadata metadata = AssetManager::GetMetadata(assetHandle);
 				if (metadata.IsValid())
 				{
-<<<<<<< HEAD
 					m_CurrentItems.Items.emplace_back(Ref<ContentBrowserAsset>::Create(metadata, m_AssetIconMap.contains(metadata.FilePath.extension().string()) ? m_AssetIconMap[metadata.FilePath.extension().string()] : EditorResources::FileIcon));
-=======
-					m_CurrentItems.Items.push_back(Ref<ContentBrowserAsset>::Create(metadata, m_AssetIconMap.contains(metadata.FilePath.extension().string()) ? m_AssetIconMap[metadata.FilePath.extension().string()] : EditorResources::FileIcon));
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 				}
 			}
 		}
@@ -262,11 +229,7 @@ namespace Almond {
 						ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.3f, 0.3f, 0.3f, 0.35f));
 
 						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
-<<<<<<< HEAD
 						if (ImGui::BeginPopupContextWindow(nullptr, 1, false))
-=======
-						if (ImGui::BeginPopupContextWindow(0, 1, false))
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 						{
 							if (ImGui::BeginMenu("New"))
 							{
@@ -398,12 +361,7 @@ namespace Almond {
 						for (size_t i = 0; i < count; i++)
 						{
 							UUID entityID = *(static_cast<UUID*>(data->Data) + i);
-<<<<<<< HEAD
 							const Entity entity = m_SceneContext->TryGetEntityWithUUID(entityID);
-=======
-							Entity entity = m_SceneContext->TryGetEntityWithUUID(entityID);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
-
 							if (!entity)
 							{
 								AL_CORE_ERROR_TAG("ContentBrowser", "Failed to find Entity with ID {0} in current Scene context!", entityID);
@@ -431,7 +389,6 @@ namespace Almond {
 		dispatcher.Dispatch<MouseButtonPressedEvent>([this](MouseButtonPressedEvent& event) { return OnMouseButtonPressed(event); });
 	}
 
-<<<<<<< HEAD
 	void ContentBrowserPanel::OnLibraryChanged(const Ref<Library>& library)
 	{
 		m_Directories.clear();
@@ -449,9 +406,6 @@ namespace Almond {
 		m_BaseDirectory = m_Directories[baseDirectoryHandle];
 		ChangeDirectory(m_BaseDirectory);
 	}
-
-=======
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	static bool s_ActivateSearchWidget = false;
 	bool ContentBrowserPanel::OnKeyPressedEvent(KeyPressedEvent& e)
 	{
@@ -502,12 +456,7 @@ namespace Almond {
 
 	bool ContentBrowserPanel::OnMouseButtonPressed(MouseButtonPressedEvent& e)
 	{
-<<<<<<< HEAD
 		if (!m_IsContentBrowserFocused) return false;
-=======
-		if (!m_IsContentBrowserFocused)
-			return false;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		bool handled = false;
 		switch (e.GetMouseButton())
@@ -797,11 +746,7 @@ namespace Almond {
 				{
 					constexpr ImU32 buttonCol = Colors::Theme::backgroundDark;
 					const ImU32 buttonColP = UI::ColorWithMultipliedValue(Colors::Theme::backgroundDark, 0.8f);
-<<<<<<< HEAD
 					UI::ScopedColorStack buttonColors(ImGuiCol_Button, buttonCol,
-=======
-					UI::ScopedColorStack buttonColours(ImGuiCol_Button, buttonCol,
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 														ImGuiCol_ButtonHovered, buttonCol,
 														ImGuiCol_ButtonActive, buttonColP);
 
@@ -852,16 +797,11 @@ namespace Almond {
 					s_ActivateSearchWidget = false;
 				}
 
-<<<<<<< HEAD
 				// TODO: check this!!!!!!
 				auto searchString = std::string(m_SearchBuffer);
 				if (UI::Widgets::SearchWidget<MAX_INPUT_BUFFER_LENGTH>(searchString))
 				{
 					*m_SearchBuffer = *searchString.c_str();
-=======
-				if (UI::Widgets::SearchWidget<MAX_INPUT_BUFFER_LENGTH>(m_SearchBuffer))
-				{
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 					if (strlen(m_SearchBuffer) == 0)
 					{
 						ChangeDirectory(m_CurrentDirectory);
@@ -893,11 +833,7 @@ namespace Almond {
 			// Breadcrumbs
 			{
 				UI::ScopedFont boldFont(ImGui::GetIO().Fonts->Fonts[0]);
-<<<<<<< HEAD
 				UI::ScopedColor textColor(ImGuiCol_Text, Colors::Theme::textDarker);
-=======
-				UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::textDarker);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 				const std::string& assetsDirectoryName = m_Library->GetConfig().AssetDirectory;
 				const ImVec2 textSize = ImGui::CalcTextSize(assetsDirectoryName.c_str());

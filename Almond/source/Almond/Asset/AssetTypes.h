@@ -39,7 +39,6 @@ namespace Almond
 		{
 			if (assetType == "None")			return AssetType::None;
 			if (assetType == "Scene")			return AssetType::Scene;
-			if (assetType == "Prefab")			return AssetType::Prefab;
 			if (assetType == "Mesh")			return AssetType::Mesh;
 			if (assetType == "StaticMesh")		return AssetType::StaticMesh;
 			if (assetType == "MeshAsset")		return AssetType::MeshSource; // DEPRECATED

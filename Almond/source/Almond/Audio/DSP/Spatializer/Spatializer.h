@@ -122,9 +122,4 @@ namespace Almond::Audio::DSP
         Transform m_ListenerTransform;
         glm::vec3 m_ListenerVelocity;
 	};
-
-<<<<<<< HEAD
 }
-=======
-} // namespace Hazel::Audio::DSP
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5

@@ -11,11 +11,7 @@ namespace ax::NodeEditor
 
 	namespace Utilities
 	{
-<<<<<<< HEAD
 		struct BlueprintNodeBuilder; // TODO: rename it and rewrite it to use Almond::Texture2D
-=======
-		struct BlueprintNodeBuilder; // TODO: rename it and rewrite it to use Hazel::Texture2D
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	}
 }
 
@@ -122,11 +118,6 @@ namespace Almond
 	private:
 		std::unique_ptr<DemoNodeEditorModel> m_Model = nullptr;
 	};
-
-<<<<<<< HEAD
 }
-=======
-} // namespace Hazel
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 

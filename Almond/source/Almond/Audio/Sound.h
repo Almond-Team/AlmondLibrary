@@ -109,11 +109,7 @@ namespace Almond
 		 
 		   @returns 1 ////ID of the sound source in pool
 		*/
-<<<<<<< HEAD
         virtual int StopNow(bool notifyPlaybackComplete = true, bool resetPlaybackPosition = true) override;
-=======
-        int StopNow(bool notifyPlaybackComplete = true, bool resetPlaybackPosition = true);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
         void InitializeEffects(const Ref<SoundConfig>& config);
 

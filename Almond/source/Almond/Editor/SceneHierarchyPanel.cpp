@@ -1400,12 +1400,7 @@ namespace Almond
 			ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, isMultiEdit && IsInconsistentPrimitive<AssetHandle, MeshComponent>([](const MeshComponent& other) { return other.Mesh; }));
 
 			UI::PropertyAssetReferenceError error;
-			if (UI::PropertyAssetReferenceWithConversion<Mesh, MeshSource>("Mesh", meshHandle,
-<<<<<<< HEAD
-				[=](const Ref<MeshSource>& meshAsset)
-=======
-				[=](Ref<MeshSource> meshAsset)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
+			if (UI::PropertyAssetReferenceWithConversion<Mesh, MeshSource>("Mesh", meshHandle, [=](const Ref<MeshSource>& meshAsset)
 			{
 				if (m_MeshAssetConvertCallback && !isMultiEdit)
 				{

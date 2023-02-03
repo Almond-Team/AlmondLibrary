@@ -30,13 +30,8 @@ namespace Almond
         CookingResult FromPhysXCookingResult(physx::PxTriangleMeshCookingResult::Enum cookingResult);
         const char* CookingResultToString(CookingResult cookingResult);
 
-<<<<<<< HEAD
         physx::PxBroadPhaseType::Enum AlmondToPhysXBroadphaseType(BroadphaseType type);
         physx::PxFrictionType::Enum AlmondToPhysXFrictionType(FrictionType type);
-=======
-        physx::PxBroadPhaseType::Enum HazelToPhysXBroadphaseType(BroadphaseType type);
-        physx::PxFrictionType::Enum HazelToPhysXFrictionType(FrictionType type);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
         physx::PxFilterData BuildFilterData(const PhysicsLayer& layerInfo, CollisionDetectionType collisionDetection);
 

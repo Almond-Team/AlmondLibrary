@@ -31,11 +31,7 @@ namespace Almond
 			return;
 		}
 
-<<<<<<< HEAD
 		ImGui::Begin("Library Settings", &isOpen);
-=======
-		ImGui::Begin("Project Settings", &isOpen);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		RenderGeneralSettings();
 		RenderRendererSettings();
@@ -69,11 +65,7 @@ namespace Almond
 		if (s_SerializeProject)
 		{
 			LibrarySerializer serializer(m_Library);
-<<<<<<< HEAD
 			serializer.Serialize(m_Library->m_Config.LibraryDirectory + "/" + m_Library->m_Config.LibraryFileName);
-=======
-			serializer.Serialize(m_Library->m_Config.LibraryDirectory + "/" + m_Library->m_Config.LibraryName);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			s_SerializeProject = false;
 		}
 	}

@@ -21,13 +21,8 @@ layout(binding = 4) uniform sampler2D u_HiZBuffer;
 layout(binding = 5) uniform sampler2D u_MetalnessRoughness;
 layout(binding = 6) uniform sampler2D u_VisibilityBuffer;
 
-<<<<<<< HEAD
 #define GTAO_REFLECTION_OCCLUSION (__AL_REFLECTION_OCCLUSION_METHOD & AL_REFLECTION_OCCLUSION_METHOD_GTAO)
 #define HBAO_REFLECTION_OCCLUSION (__AL_REFLECTION_OCCLUSION_METHOD & AL_REFLECTION_OCCLUSION_METHOD_HBAO)
-=======
-#define GTAO_REFLECTION_OCCLUSION (__HZ_REFLECTION_OCCLUSION_METHOD & HZ_REFLECTION_OCCLUSION_METHOD_GTAO)
-#define HBAO_REFLECTION_OCCLUSION (__HZ_REFLECTION_OCCLUSION_METHOD & HZ_REFLECTION_OCCLUSION_METHOD_HBAO)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #if GTAO_REFLECTION_OCCLUSION
 	layout(binding = 7) uniform usampler2D u_GTAOTex;
@@ -385,11 +380,7 @@ void main()
 	float ao = 1.0f;
 
 #if GTAO_REFLECTION_OCCLUSION
-<<<<<<< HEAD
 	#if __AL_GTAO_COMPUTE_BENT_NORMALS
-=======
-	#if __HZ_GTAO_COMPUTE_BENT_NORMALS
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		ao = (texture(u_GTAOTex, positionSS.xy).x >> 24) / 255.f;
 	#else
 		ao = texture(u_GTAOTex, positionSS.xy).x / 255.f;

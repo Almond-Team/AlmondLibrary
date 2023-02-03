@@ -46,9 +46,4 @@ namespace Almond::Audio::DSP
 
         std::atomic<double> m_CutoffMultiplier = 0.0;
     };
-
-<<<<<<< HEAD
 } 
-=======
-} // namespace Hazel::Audio::DSP
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5

@@ -15,10 +15,7 @@
 
 #include "Almond/Scene/Entity.h"
 #include "Almond/Asset/AssetManager.h"
-<<<<<<< HEAD
 #include "Almond/Editor/EditorResources.h"
-=======
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 #include "Almond/Renderer/Texture.h"
 #include "Almond/ImGui/Colors.h"
 #include "Almond/ImGui/ImGuiUtilities.h"
@@ -26,11 +23,7 @@
 #include "Almond/ImGui/ImGuiFonts.h"
 #include "Almond/Utils/StringUtils.h"
 
-<<<<<<< HEAD
 #include "choc/text/choc_StringUtilities.h"
-
-=======
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 namespace Almond
 {
 	namespace UI
@@ -142,7 +135,6 @@ namespace Almond
 			ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[1]);
 		}
 
-<<<<<<< HEAD
 		template <uint32_t BuffSize, typename StringType>
 		bool Almond::UI::Widgets::SearchWidget(StringType& searchString, const char* hint, bool* grabFocus)
 		{
@@ -291,8 +283,6 @@ namespace Almond
 			return modified;
 		}
 
-=======
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		template<uint32_t flags = 0, typename... TArgs>
 		static void ShowSimpleMessageBox(const char* title, const char* content, TArgs&&... contentArgs)
 		{
@@ -500,11 +490,7 @@ namespace Almond
 			}
 
 			ImGui::NextColumn();
-<<<<<<< HEAD
 			ImGui::Button(fmt::format("##{}", label).c_str(), { 10.0f, 5.0f }); // TODO: set button size!
-=======
-			ImGui::Button(std::string("##{}", label).c_str(), { 10.0f, 5.0f }); // TODO: set button size!
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 			ImGui::PopItemWidth();
 			ImGui::NextColumn();
@@ -2373,19 +2359,11 @@ namespace Almond
 		// 	float min = 0.0f;
 		// 	float max = 0.0f;
 		//
-<<<<<<< HEAD
 		// 	if (field->HasAttribute("Almond.ClampValueAttribute"))
 		// 	{
 		// 		MonoObject* attr = field->GetAttribute("Almond.ClampValueAttribute");
 		// 		min = AL_FIELD_VALUE("Almond.ClampValueAttribute", "Min", float, attr);
 		// 		max = AL_FIELD_VALUE("Almond.ClampValueAttribute", "Max", float, attr);
-=======
-		// 	if (field->HasAttribute("Hazel.ClampValueAttribute"))
-		// 	{
-		// 		MonoObject* attr = field->GetAttribute("Hazel.ClampValueAttribute");
-		// 		min = AL_FIELD_VALUE("Hazel.ClampValueAttribute", "Min", float, attr);
-		// 		max = AL_FIELD_VALUE("Hazel.ClampValueAttribute", "Max", float, attr);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		// 	}
 		//
 		// 	std::string id = fmt::format("{0}-{1}", fieldName, field->ID);

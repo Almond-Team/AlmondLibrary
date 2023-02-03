@@ -213,11 +213,7 @@ namespace Almond {
 				else if (tokens[index] == "ifdef")
 				{
 					++index;
-<<<<<<< HEAD
 					if (tokens[index].rfind("__AL_", 0) == 0) // Almond special macros start with "__AL_"
-=======
-					if (tokens[index].rfind("__AL_", 0) == 0) // Hazel special macros start with "__AL_"
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 					{
 						specialMacros.emplace(tokens[index]);
 					}
@@ -227,11 +223,7 @@ namespace Almond {
 					++index;
 					for (size_t i = index; i < tokens.size(); ++i)
 					{
-<<<<<<< HEAD
 						if (tokens[i].rfind("__AL_", 0) == 0) // Almond special macros start with "__AL_"
-=======
-						if (tokens[i].rfind("__AL_", 0) == 0) // Hazel special macros start with "__AL_"
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 						{
 							specialMacros.emplace(tokens[i]);
 						}
@@ -290,19 +282,11 @@ namespace Almond {
 
 		while (pos != std::string::npos)
 		{
-<<<<<<< HEAD
-=======
-
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			const size_t endOfLine = newSource.find_first_of("\r\n", pos) + 1;
 			std::vector<std::string> tokens = Utils::SplitStringAndKeepDelims(newSource.substr(pos, endOfLine - pos));
 
 			size_t index = 1; // Skip #
 
-<<<<<<< HEAD
-=======
-
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			if (tokens[index] == "pragma") // Parse stage. example: #pragma stage : vert
 			{
 				++index;
@@ -323,11 +307,7 @@ namespace Almond {
 			else if (tokens[index] == "ifdef")
 			{
 				++index;
-<<<<<<< HEAD
-				if (tokens[index].rfind("__AL_", 0) == 0) // Almond special macros start with "__HZ_"
-=======
-				if (tokens[index].rfind("__AL_", 0) == 0) // Hazel special macros start with "__AL_"
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
+				if (tokens[index].rfind("__AL_", 0) == 0) // Almond special macros start with "__AL_"
 				{
 					specialMacros.emplace(tokens[index]);
 				}
@@ -337,11 +317,7 @@ namespace Almond {
 				++index;
 				for (size_t i = index; i < tokens.size(); ++i)
 				{
-<<<<<<< HEAD
-					if (tokens[i].rfind("__AL_", 0) == 0) // Almond special macros start with "__HZ_"
-=======
-					if (tokens[i].rfind("__AL_", 0) == 0) // Hazel special macros start with "__AL_"
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
+					if (tokens[i].rfind("__AL_", 0) == 0) // Almond special macros start with "__AL_"
 					{
 						specialMacros.emplace(tokens[i]);
 					}
@@ -359,11 +335,7 @@ namespace Almond {
 			pos = newSource.find('#', pos + 1);
 		}
 
-<<<<<<< HEAD
 		AL_CORE_VERIFY(!stagePositions.empty(), "Could not pre-process shader! There are no known stages defined in file.");
-=======
-		AL_CORE_VERIFY(stagePositions.size(), "Could not pre-process shader! There are no known stages defined in file.");
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		auto& [firstStage, firstStagePos] = stagePositions[0];
 		if (stagePositions.size() > 1)
 		{

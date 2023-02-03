@@ -2,8 +2,8 @@
 
 #include "Texture.h"
 
-namespace Almond {
-
+namespace Almond
+{
     class Environment : public Asset
     {
     public:

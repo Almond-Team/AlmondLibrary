@@ -90,11 +90,7 @@ namespace Almond {
 	public:
 		virtual ~Image() = default;
 
-<<<<<<< HEAD
 		virtual void Resize(uint32_t width, uint32_t height) = 0;
-=======
-		virtual void Resize(const uint32_t width, const uint32_t height) = 0;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		virtual void Invalidate() = 0;
 		virtual void Release() = 0;
 

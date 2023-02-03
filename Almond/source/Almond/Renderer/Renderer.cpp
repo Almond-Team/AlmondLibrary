@@ -150,24 +150,14 @@ namespace Almond
 		}
 
 		// NOTE: some shaders (compute) need to have optimization disabled because of a shaderc internal error
-<<<<<<< HEAD
 		GetShaderLibrary()->Load("Resources/Shaders/AlmondPBR_Static.glsl");
 		GetShaderLibrary()->Load("Resources/Shaders/AlmondPBR_Transparent.glsl");
 		// Renderer::GetShaderLibrary()->LoadResources/Shaders("assets/shaders/AlmondPBR_Anim.glsl");
-=======
-		GetShaderLibrary()->Load("Resources/Shaders/HazelPBR_Static.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/HazelPBR_Transparent.glsl");
-		// Renderer::GetShaderLibrary()->LoadResources/Shaders("assets/shaders/HazelPBR_Anim.glsl");
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		GetShaderLibrary()->Load("Resources/Shaders/Grid.glsl");
 		GetShaderLibrary()->Load("Resources/Shaders/Wireframe.glsl");
 		GetShaderLibrary()->Load("Resources/Shaders/Skybox.glsl");
 		GetShaderLibrary()->Load("Resources/Shaders/DirShadowMap.glsl");
-<<<<<<< HEAD
 		GetShaderLibrary()->Load("Resources/Shaders/ALB.glsl");
-=======
-		GetShaderLibrary()->Load("Resources/Shaders/HZB.glsl");
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		// HBAO
 		GetShaderLibrary()->Load("Resources/Shaders/Deinterleaving.glsl");

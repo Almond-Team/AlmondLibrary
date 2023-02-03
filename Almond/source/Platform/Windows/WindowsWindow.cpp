@@ -231,11 +231,7 @@ void WindowsWindow::Init()
 	{
 		GLFWimage icon;
 		int channels;
-<<<<<<< HEAD
 		icon.pixels = stbi_load("Resources/Editor/A_logo_square.png", &icon.width, &icon.height, &channels, 4);
-=======
-		icon.pixels = stbi_load("Resources/Editor/AL_logo_square.png", &icon.width, &icon.height, &channels, 4);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		glfwSetWindowIcon(m_Window, 1, &icon);
 		stbi_image_free(icon.pixels);
 	}

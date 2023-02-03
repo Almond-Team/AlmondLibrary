@@ -223,9 +223,4 @@ namespace Almond
 
         return ma_node_get_output_bus_volume(&splitterNode, 1);
     }
-
-<<<<<<< HEAD
 } 
-=======
-} // namespace Hazel
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5

@@ -9,15 +9,9 @@ namespace Almond
 {
 	struct PhysXData
 	{
-<<<<<<< HEAD
 		physx::PxFoundation* PhysXFoundation;
 		physx::PxDefaultCpuDispatcher* PhysXCPUDispatcher;
 		physx::PxPhysics* PhysXSDK;
-=======
-		physx::PxFoundation* PhysXFoundation{};
-		physx::PxDefaultCpuDispatcher* PhysXCPUDispatcher{};
-		physx::PxPhysics* PhysXSDK{};
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		physx::PxDefaultAllocator Allocator;
 		PhysicsErrorCallback ErrorCallback;

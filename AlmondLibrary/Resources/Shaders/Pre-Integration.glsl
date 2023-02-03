@@ -11,11 +11,7 @@ layout(push_constant) uniform Info
 
 layout(binding = 0, r8) restrict uniform writeonly image2D o_VisibilityImage;
 layout(binding = 1) uniform sampler2D u_VisibilityTex;
-<<<<<<< HEAD
 layout(binding = 2) uniform sampler2D u_ALB;
-=======
-layout(binding = 2) uniform sampler2D u_HZB;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 float LinearizeDepth(float d)
 {
@@ -30,17 +26,10 @@ void main()
 	vec2 uv = u_InvRes * base;
     
 	vec4 fineZ;
-<<<<<<< HEAD
 	fineZ.x = LinearizeDepth(textureLod(u_ALB, hzbUV + u_HZBInvRes * vec2(-0.5, -0.5), u_PrevMip).x);
 	fineZ.y = LinearizeDepth(textureLod(u_ALB, hzbUV + u_HZBInvRes * vec2(-0.5,  0.0), u_PrevMip).x);
 	fineZ.z = LinearizeDepth(textureLod(u_ALB, hzbUV + u_HZBInvRes * vec2( 0.0, -0.5), u_PrevMip).x);
 	fineZ.w = LinearizeDepth(textureLod(u_ALB, hzbUV + u_HZBInvRes * vec2( 0.5,  0.5), u_PrevMip).x);
-=======
-	fineZ.x = LinearizeDepth(textureLod(u_HZB, hzbUV + u_HZBInvRes * vec2(-0.5, -0.5), u_PrevMip).x);
-	fineZ.y = LinearizeDepth(textureLod(u_HZB, hzbUV + u_HZBInvRes * vec2(-0.5,  0.0), u_PrevMip).x);
-	fineZ.z = LinearizeDepth(textureLod(u_HZB, hzbUV + u_HZBInvRes * vec2( 0.0, -0.5), u_PrevMip).x);
-	fineZ.w = LinearizeDepth(textureLod(u_HZB, hzbUV + u_HZBInvRes * vec2( 0.5,  0.5), u_PrevMip).x);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 	/* Fetch fine visibility from previous visibility map LOD */
 	vec4 visibility;

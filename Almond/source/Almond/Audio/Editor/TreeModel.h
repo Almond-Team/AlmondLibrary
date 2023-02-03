@@ -29,21 +29,10 @@ namespace Almond
             {
             }
 
-<<<<<<< HEAD
             Node(TreeModel* tree) : Tree(tree) {}
             Node(TreeModel* tree, ValueType value) : Tree(tree), Value(value) {}
             Node(TreeModel* tree, ValueType value, Node* parent) : Tree(tree), Value(value), Parent(parent) {}
             Node(TreeModel* tree, std::optional<ValueType> optValue, Node* parent, const std::string& name) : Tree(tree), Name(name), Value(optValue), Parent(parent) {}
-=======
-            Node(TreeModel* tree) : Tree(tree)
-            {}
-            Node(TreeModel* tree, ValueType value) : Tree(tree), Value(value)
-            {}
-            Node(TreeModel* tree, ValueType value, Node* parent) : Tree(tree), Value(value), Parent(parent)
-            {}
-            Node(TreeModel* tree, std::optional<ValueType> optValue, Node* parent, const std::string& name) : Tree(tree), Name(name), Value(optValue), Parent(parent)
-            {}
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 
             TreeModel* Tree = nullptr;
@@ -52,11 +41,7 @@ namespace Almond
             std::optional<ValueType> Value;
 
             Node* Parent = nullptr;
-<<<<<<< HEAD
             //OrderedVector<Almond::Ref<Node>> Children;
-=======
-            //OrderedVector<Hazel::Ref<Node>> Children;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
             std::map<std::string, Ref<Node>> Children;
         };
 

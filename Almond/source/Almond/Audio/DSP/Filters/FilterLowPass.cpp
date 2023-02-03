@@ -116,11 +116,7 @@ namespace Almond::Audio::DSP
     {
         if (parameterIdx == ELPFParameters::CutOffFrequency)
         {
-<<<<<<< HEAD
             m_CutoffMultiplier = value;
-=======
-            m_CutoffMultiplier = (double)value;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
             SetCutoffValue(m_CutoffMultiplier.load()); // TODO: call this from update loop
         }
     }

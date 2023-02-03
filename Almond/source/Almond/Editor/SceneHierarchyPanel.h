@@ -202,11 +202,7 @@ namespace Almond
 			// NOTE(Peter):
 			//	This fixes an issue where the first "+" button would display the "Remove" buttons for ALL components on an Entity.
 			//	This is due to ImGui::TreeNodeEx only pushing the id for it's children if it's actually open
-<<<<<<< HEAD
 			ImGui::PushID(reinterpret_cast<void*>(typeid(TComponent).hash_code()));
-=======
-			ImGui::PushID((void*)typeid(TComponent).hash_code());
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			const ImVec2 contentRegionAvailable = ImGui::GetContentRegionAvail();
 
 			const bool open = UI::TreeNodeWithIcon(name, icon, { 20.0f, 20.0f });

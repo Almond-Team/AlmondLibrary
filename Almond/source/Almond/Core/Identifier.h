@@ -32,12 +32,7 @@ namespace Almond
         uint32_t hash = 0;
         const char* dbgName = nullptr;
     };
-
-<<<<<<< HEAD
 }
-=======
-} // namespace Hazel
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 
 namespace std

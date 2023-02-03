@@ -7,10 +7,7 @@
 
 #include "Almond/Utils/FileSystem.h"
 #include "Almond/Asset/AssetManager.h"
-<<<<<<< HEAD
 #include "Almond/Library/Library.h"
-=======
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #include "yaml-cpp/yaml.h"
 #include "Almond/Utils/SerializationMacros.h"
@@ -51,11 +48,7 @@ namespace Almond
 	{
 		CommandID id{ uniqueName };
 
-<<<<<<< HEAD
 		bool result = false;
-=======
-		bool result;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		switch (type)
 		{
@@ -110,11 +103,7 @@ namespace Almond
 			default: result = false;
 		}
 
-<<<<<<< HEAD
 		if (result)
-=======
-		if(result)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		{
 			OnRegistryChange();
 		}
@@ -126,15 +115,11 @@ namespace Almond
 	{
 		auto isInRegistry = [](auto& registry, const CommandID& id) -> bool
 		{
-<<<<<<< HEAD
 			if (registry.find(id) != registry.end())
 			{
 				return true;
 			}
 
-=======
-			if (registry.find(id) != registry.end()) return true;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			return false;
 		};
 		switch (type)
@@ -143,24 +128,14 @@ namespace Almond
 			case ECommandType::Switch: return isInRegistry(s_Switches, commandID);
 			case ECommandType::State: return isInRegistry(s_States, commandID);
 			case ECommandType::Parameter: return isInRegistry(s_Parameters, commandID);
-<<<<<<< HEAD
 		}
 		return false;
-=======
-			default: return false;
-		}
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	}
 
 	void AudioCommandRegistry::LoadCommandRegistry()
 	{
 		const std::string& audioCommandsRegistryPath = Library::GetAudioCommandsRegistryPath().string();
 		if (!FileSystem::Exists(audioCommandsRegistryPath) && !FileSystem::IsDirectory(audioCommandsRegistryPath)) return;
-<<<<<<< HEAD
-
-=======
-		
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		std::ifstream stream(audioCommandsRegistryPath);
 		AL_CORE_ASSERT(stream);
 		std::stringstream strStream;
@@ -169,11 +144,7 @@ namespace Almond
 		std::vector<YAML::Node> documents = YAML::LoadAll(strStream.str());
 		YAML::Node data = documents[0];
 
-<<<<<<< HEAD
 		auto triggers = data["Triggers"];
-=======
-		auto triggers	= data["Triggers"];
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		/* TODO:
 			auto switches		= data["Switches"];
@@ -194,21 +165,11 @@ namespace Almond
 			TriggerCommand trigger;
 
 			AL_DESERIALIZE_PROPERTY(DebugName, trigger.DebugName, entry, std::string(""));
-<<<<<<< HEAD
-
-=======
-			
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			if (trigger.DebugName.empty())
 			{
 				AL_CORE_ERROR("Tried to load invalid command. Command must have a DebugName, or an ID!");
 				continue;
 			}
-<<<<<<< HEAD
-
-=======
-			
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			auto actions = entry["Actions"];
 			trigger.Actions.GetVector().reserve(actions.size());
 
@@ -244,13 +205,9 @@ namespace Almond
 
 		std::map<Audio::CommandID, TriggerCommand> sortedTriggers;
 		for (auto& [commandID, trigger] : s_Triggers)
-<<<<<<< HEAD
-			sortedTriggers[commandID] = trigger;
-=======
 		{
 			sortedTriggers[commandID] = trigger;
 		}
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		for (auto& trigger : sortedTriggers | std::views::values)
 		{

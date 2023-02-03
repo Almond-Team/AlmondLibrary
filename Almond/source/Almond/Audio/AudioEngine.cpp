@@ -13,10 +13,9 @@
 
 #include <algorithm>
 #include <execution>
-<<<<<<< HEAD
-=======
+
 #include <ranges>
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
+
 
 //#define LOG_MEMORY
 
@@ -84,11 +83,7 @@ namespace Almond
         if (buffer == nullptr) return nullptr; // no memory! 
 
         {
-<<<<<<< HEAD
 	        const auto* alData = static_cast<AllocationCallbackData*>(pUserData);
-=======
-            auto* alData = static_cast<AllocationCallbackData*>(pUserData);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
             std::scoped_lock lock{ alData->Stats.mutex };
             if (alData->isResourceManager)
             {
@@ -528,13 +523,9 @@ namespace Almond
                 if (const auto activeSoundIDs = m_ObjectSourceMap.GetActiveSounds(*objectID))
                 {
                     for (auto& soundID : *activeSoundIDs)
-<<<<<<< HEAD
                     {
 	                    m_SoundSources[soundID]->Stop();
                     }
-=======
-                        m_SoundSources[soundID]->Stop();
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
                 }
             }
         };
@@ -559,13 +550,9 @@ namespace Almond
                 if (const auto activeSoundIDs = m_ObjectSourceMap.GetActiveSounds(*objectID))
                 {
                     for (auto& soundID : *activeSoundIDs)
-<<<<<<< HEAD
                     {
 	                    m_SoundSources[soundID]->Pause();
                     }
-=======
-                        m_SoundSources[soundID]->Pause();
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
                 }
             }
         };
@@ -631,11 +618,7 @@ namespace Almond
         return true;
     }
 
-<<<<<<< HEAD
     bool MiniAudioEngine::PauseEventID(const EventID& playingEvent)
-=======
-    bool MiniAudioEngine::PauseEventID(EventID playingEvent)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
     {
         if (m_EventRegistry.GetNumberOfSources(playingEvent) <= 0) return false;
 
@@ -652,11 +635,7 @@ namespace Almond
         return true;
     }
 
-<<<<<<< HEAD
     bool MiniAudioEngine::ResumeEventID(const EventID& playingEvent)
-=======
-    bool MiniAudioEngine::ResumeEventID(EventID playingEvent)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
     {
         if (m_EventRegistry.GetNumberOfSources(playingEvent) <= 0) return false;
 

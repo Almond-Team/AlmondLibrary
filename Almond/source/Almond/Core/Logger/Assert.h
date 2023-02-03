@@ -7,17 +7,11 @@
 #endif
 
 #ifdef AL_DEBUG
-<<<<<<< HEAD
 #define AL_ENABLE_ASSERTS
 #endif
 
 #define AL_ENABLE_VERIFY
-=======
 // #define AL_ENABLE_ASSERTS
-#endif
-
-// #define AL_ENABLE_VERIFY
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 #ifdef AL_ENABLE_ASSERTS
 #define AL_CORE_ASSERT_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Core, "Assertion Failed", __VA_ARGS__)

@@ -22,11 +22,6 @@
 // 5) ditto Scene::CreatePrefabEntity()
 // 6) ditto Prefab::CreatePrefabFromEntity()
 // 7) ditto Scene::CopyTo()
-<<<<<<< HEAD
-=======
-// 8) If the component is to be accessible from C# go to https://docs.hazelengine.com/Scripting/Extending/ExposingComponents.html and follow the steps outlined there
-
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 namespace Almond {
 
@@ -266,13 +261,8 @@ namespace Almond {
 	{
 		//int ListenerID = -1;
 		bool Active = false;
-<<<<<<< HEAD
 		float ConeInnerAngleInRadians = 6.283185f; /* 360 degrees. */
 		float ConeOuterAngleInRadians = 6.283185f; /* 360 degrees. */
-=======
-		float ConeInnerAngleInRadians = 6.283185f; /* 360 degrees. */;
-		float ConeOuterAngleInRadians = 6.283185f; /* 360 degrees. */;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		float ConeOuterGain = 0.0f;
 		AudioListenerComponent() = default;
 		AudioListenerComponent(const AudioListenerComponent& other) = default;
@@ -283,12 +273,7 @@ namespace Almond {
 		enum class CameraType
 		{
 			Camera = 0,
-<<<<<<< HEAD
 			EditorCamera
-=======
-			EditorCamera = 1,
-			SceneCamera = 2
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		};
 
 		CameraType Type = CameraType::Camera;

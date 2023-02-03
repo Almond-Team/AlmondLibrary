@@ -428,13 +428,8 @@ namespace Almond
         bool ResumeActiveSoundSource(uint64_t audioComponentID);
         
         bool StopEventID(Audio::EventID playingEvent);
-<<<<<<< HEAD
         bool PauseEventID(const Audio::EventID& playingEvent);
         bool ResumeEventID(const Audio::EventID& playingEvent);
-=======
-        bool PauseEventID(Audio::EventID playingEvent);
-        bool ResumeEventID(Audio::EventID playingEvent);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
         /*  Check if AudioComponent has Active Sources associated to active Events
 

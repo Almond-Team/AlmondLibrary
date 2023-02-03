@@ -121,11 +121,7 @@ namespace Almond::Utils {
 			{
 				using namespace std::chrono_literals;
 				std::this_thread::sleep_for(3s);
-<<<<<<< HEAD
 				//::Almond::Utils::RetrieveDiagnosticCheckpoints();
-=======
-				//::Hazel::Utils::RetrieveDiagnosticCheckpoints();
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 				::Almond::Utils::DumpGPUInfo();
 			}
 			AL_CORE_ASSERT(result == VK_SUCCESS);

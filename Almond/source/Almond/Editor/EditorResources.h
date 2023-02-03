@@ -65,11 +65,7 @@ namespace Almond {
 		inline static Ref<Texture2D> PinAudioDisconnectIcon = nullptr;
 
 		// Textures
-<<<<<<< HEAD
 		inline static Ref<Texture2D> AlmondLogoTexture = nullptr;
-=======
-		inline static Ref<Texture2D> HazelLogoTexture = nullptr;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		inline static Ref<Texture2D> CheckerboardTexture = nullptr;
 		inline static Ref<Texture2D> ShadowTexture = nullptr;
 		inline static Ref<Texture2D> TranslucencyTexture = nullptr;
@@ -119,11 +115,7 @@ namespace Almond {
 			//CSFileIcon = LoadTexture("ContentBrowser/csc.png", { "CSFileIcon", TextureWrap::Clamp });
 			PNGFileIcon = LoadTexture("ContentBrowser/PNG.png", { "PNGFileIcon", TextureWrap::Clamp });
 			MaterialFileIcon = LoadTexture("ContentBrowser/Material.png", { "MaterialFileIcon", TextureWrap::Clamp });
-<<<<<<< HEAD
 			SceneFileIcon = LoadTexture("almond.png", { "SceneFileIcon", TextureWrap::Clamp });
-=======
-			SceneFileIcon = LoadTexture("hazel.png", { "SceneFileIcon", TextureWrap::Clamp });
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			PrefabFileIcon = LoadTexture("ContentBrowser/Prefab.png", { "PrefabFileIcon", TextureWrap::Clamp });
 			FontFileIcon = LoadTexture("ContentBrowser/Font.png", { "FontFileIcon", TextureWrap::Clamp });
 
@@ -137,11 +129,7 @@ namespace Almond {
 			PinAudioDisconnectIcon = LoadTexture("NodeGraph/Pins/AudioDisconnect.png");
 
 			// Textures
-<<<<<<< HEAD
 			AlmondLogoTexture = LoadTexture("A_logo.png");
-=======
-			HazelLogoTexture = LoadTexture("H_logo.png");
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			CheckerboardTexture = LoadTexture("Checkerboard.tga");
 			ShadowTexture = LoadTexture("Panels/Shadow.png", { "ShadowTexture", TextureWrap::Clamp });
 			TranslucencyTexture = LoadTexture("Panels/Translucency.png", { "TranslucencyTexture", TextureWrap::Clamp });
@@ -206,11 +194,7 @@ namespace Almond {
 			PinAudioDisconnectIcon.Reset();
 
 			// Textures
-<<<<<<< HEAD
 			AlmondLogoTexture.Reset();
-=======
-			HazelLogoTexture.Reset();
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 			CheckerboardTexture.Reset();
 			ShadowTexture.Reset();
 			TranslucencyTexture.Reset();

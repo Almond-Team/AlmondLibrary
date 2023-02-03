@@ -9,11 +9,8 @@ namespace Almond::Audio::DSP
 
 static void reverb_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut)
 {
-<<<<<<< HEAD
 	const auto node = static_cast<Reverb::reverb_node*>(pNode);
-=======
-    auto node = static_cast<Reverb::reverb_node*>(pNode);
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
+
     const ma_node_base* pNodeBase = &node->base;
     const ma_uint32 outBuses = ma_node_get_output_bus_count(pNodeBase);
 

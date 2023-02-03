@@ -21,12 +21,7 @@ namespace Almond
 
     void SoundGraphCache::SetCacheDirectory(const std::filesystem::path& newCacheFolder)
     {
-<<<<<<< HEAD
         if (newCacheFolder == m_Folder) return;
-=======
-        if (newCacheFolder == m_Folder)
-            return;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
         {
             std::scoped_lock sl(m_Lock);

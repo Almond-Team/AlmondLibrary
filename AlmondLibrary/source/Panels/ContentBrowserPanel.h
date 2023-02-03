@@ -2,10 +2,7 @@
 
 #include "Almond/Asset/AssetManager.h"
 #include "Almond/Renderer/Texture.h"
-<<<<<<< HEAD
-=======
-#include "Almond/ImGui/ImGui.h"
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
+
 #include "Almond/Library/Library.h"
 #include "Almond/Events/KeyEvent.h"
 
@@ -18,7 +15,6 @@
 
 #include <filesystem>
 
-<<<<<<< HEAD
 #include "Almond/Events/MouseEvent.h"
 
 #define MAX_INPUT_BUFFER_LENGTH 128
@@ -27,10 +23,6 @@
 #undef RemoveDirectory
 #endif
 
-=======
-#define MAX_INPUT_BUFFER_LENGTH 128
-
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 namespace Almond
 {
 	class SelectionStack
@@ -134,11 +126,7 @@ namespace Almond
 			Items.clear();
 		}
 
-<<<<<<< HEAD
 		void erase(const AssetHandle& handle)
-=======
-		void erase(AssetHandle handle)
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		{
 			const size_t index = FindItem(handle);
 			if (index == InvalidItem) return;
@@ -150,11 +138,7 @@ namespace Almond
 
 		size_t FindItem(AssetHandle handle)
 		{
-<<<<<<< HEAD
 			if (Items.empty()) return InvalidItem;
-=======
-			if (Items.size() == 0) return InvalidItem;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 			std::scoped_lock<std::mutex> lock(m_Mutex);
 			for (size_t i = 0; i < Items.size(); i++)
@@ -179,11 +163,7 @@ namespace Almond
 		virtual void OnImGuiRender(bool& isOpen) override;
 
 		virtual void OnEvent(Event& e) override;
-<<<<<<< HEAD
 		virtual void OnLibraryChanged(const Ref<Library>& library) override;
-=======
-		virtual void OnLibraryChanged(const Ref<Library>& project) override;
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 		virtual void SetSceneContext(const Ref<Scene>& context) override { m_SceneContext = context; }
 
 		ContentBrowserItemList& GetCurrentItems() { return m_CurrentItems; }
@@ -269,11 +249,7 @@ namespace Almond
 
 		std::unordered_map<AssetHandle, Ref<DirectoryInfo>> m_Directories;
 
-<<<<<<< HEAD
 		char m_SearchBuffer[MAX_INPUT_BUFFER_LENGTH]{};
-=======
-		char m_SearchBuffer[MAX_INPUT_BUFFER_LENGTH];
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 
 		std::vector<Ref<DirectoryInfo>> m_BreadCrumbData;
 		bool m_UpdateNavigationPath = false;
