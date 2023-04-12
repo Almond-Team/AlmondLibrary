@@ -6,46 +6,46 @@
 
 using namespace Almond;
 
-Ref<Texture2D> Texture2D::Create(ImageFormat format, uint32_t width, uint32_t height, const void* data, const TextureProperties& properties)
+Ref<Texture2D> Texture2D::Create(const TextureSpecification& specification)
 {
 	switch (RendererAPI::Current())
 	{
-		case RendererAPIType::None: return nullptr;
-		case RendererAPIType::Vulkan: return Ref<VulkanTexture2D>::Create(format, width, height, data, properties);
+	case RendererAPIType::None: return nullptr;
+	case RendererAPIType::Vulkan: return Ref<VulkanTexture2D>::Create(specification);
 	}
-	AL_CORE_ASSERT(false, "Unknown RendererAPI");
+	AL_CORE_ASSERT(false, "Unknown RendererAPI")
 	return nullptr;
 }
 
-Ref<Texture2D> Texture2D::Create(const std::string& path, const TextureProperties& properties)
+Ref<Texture2D> Texture2D::Create(const TextureSpecification& specification, const std::filesystem::path& filepath)
 {
 	switch (RendererAPI::Current())
 	{
-		case RendererAPIType::None: return nullptr;
-		case RendererAPIType::Vulkan: return Ref<VulkanTexture2D>::Create(path, properties);
+	case RendererAPIType::None: return nullptr;
+	case RendererAPIType::Vulkan: return Ref<VulkanTexture2D>::Create(specification, filepath);
 	}
-	AL_CORE_ASSERT(false, "Unknown RendererAPI");
+	AL_CORE_ASSERT(false, "Unknown RendererAPI")
 	return nullptr;
 }
 
-Ref<TextureCube> TextureCube::Create(ImageFormat format, uint32_t width, uint32_t height, const void* data, const TextureProperties& properties)
+Ref<Texture2D> Texture2D::Create(const TextureSpecification& specification, Buffer imageData)
 {
 	switch (RendererAPI::Current())
 	{
-		case RendererAPIType::None: return nullptr;
-		case RendererAPIType::Vulkan: return Ref<VulkanTextureCube>::Create(format, width, height, data, properties);
+	case RendererAPIType::None: return nullptr;
+	case RendererAPIType::Vulkan: return Ref<VulkanTexture2D>::Create(specification, imageData);
 	}
-	AL_CORE_ASSERT(false, "Unknown RendererAPI");
+	AL_CORE_ASSERT(false, "Unknown RendererAPI")
 	return nullptr;
 }
 
-Ref<TextureCube> TextureCube::Create(const std::string& path, const TextureProperties& properties)
+Ref<TextureCube> TextureCube::Create(const TextureSpecification& specification, Buffer imageData)
 {
 	switch (RendererAPI::Current())
 	{
-		case RendererAPIType::None: return nullptr;
-		case RendererAPIType::Vulkan: return Ref<VulkanTextureCube>::Create(path, properties);
+	case RendererAPIType::None: return nullptr;
+	case RendererAPIType::Vulkan: return Ref<VulkanTextureCube>::Create(specification, imageData);
 	}
-	AL_CORE_ASSERT(false, "Unknown RendererAPI");
+	AL_CORE_ASSERT(false, "Unknown RendererAPI")
 	return nullptr;
 }

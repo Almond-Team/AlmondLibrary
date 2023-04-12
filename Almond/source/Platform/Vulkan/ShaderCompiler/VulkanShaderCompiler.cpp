@@ -24,8 +24,8 @@
 
 #include "Almond/Serialization/FileStream.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	static std::unordered_map<uint32_t, std::unordered_map<uint32_t, ShaderResource::UniformBuffer>> s_UniformBuffers; // set -> binding point -> buffer
 	static std::unordered_map<uint32_t, std::unordered_map<uint32_t, ShaderResource::StorageBuffer>> s_StorageBuffers; // set -> binding point -> buffer
 
@@ -46,7 +46,7 @@ namespace Almond {
 			}
 		}
 
-		static ShaderUniformType SPIRTypeToShaderUniformType(const spirv_cross::SPIRType& type)
+		static ShaderUniformType SPIRTypeToShaderUniformType(spirv_cross::SPIRType type)
 		{
 			switch (type.basetype)
 			{
@@ -69,27 +69,8 @@ namespace Almond {
 					if (type.vecsize == 2)            return ShaderUniformType::Vec2;
 					if (type.vecsize == 3)            return ShaderUniformType::Vec3;
 					if (type.vecsize == 4)            return ShaderUniformType::Vec4;
+					break;
 				}
-				case spirv_cross::SPIRType::Unknown:				
-				case spirv_cross::SPIRType::Void:					
-				case spirv_cross::SPIRType::SByte:					
-				case spirv_cross::SPIRType::UByte:					
-				case spirv_cross::SPIRType::Short:					
-				case spirv_cross::SPIRType::UShort:					
-				case spirv_cross::SPIRType::Int64:					
-				case spirv_cross::SPIRType::UInt64:					
-				case spirv_cross::SPIRType::AtomicCounter:			
-				case spirv_cross::SPIRType::Half:					
-				case spirv_cross::SPIRType::Double:					
-				case spirv_cross::SPIRType::Struct:					
-				case spirv_cross::SPIRType::Image:					
-				case spirv_cross::SPIRType::SampledImage:			
-				case spirv_cross::SPIRType::Sampler:				
-				case spirv_cross::SPIRType::AccelerationStructure:	
-				case spirv_cross::SPIRType::RayQuery:				
-				case spirv_cross::SPIRType::ControlPointArray:		
-				case spirv_cross::SPIRType::Interpolant:			
-				case spirv_cross::SPIRType::Char:					break;
 			}
 			AL_CORE_ASSERT(false, "Unknown type!");
 			return ShaderUniformType::None;
@@ -111,7 +92,7 @@ namespace Almond {
 
 		Utils::CreateCacheDirectoryIfNeeded();
 		const std::string source = Utils::ReadFileAndSkipBOM(m_ShaderSourcePath);
-		AL_CORE_VERIFY(!source.empty(), "Failed to load shader!");
+		AL_CORE_VERIFY(!source.empty(), "Failed to load shader!")
 
 		AL_CORE_TRACE_TAG("Renderer", "Compiling shader: {}", m_ShaderSourcePath.string());
 		m_ShaderSource = PreProcess(source);
@@ -120,7 +101,7 @@ namespace Almond {
 		const bool compileSucceeded = CompileOrGetVulkanBinaries(m_SPIRVDebugData, m_SPIRVData, changedStages, forceCompile);
 		if (!compileSucceeded)
 		{
-			AL_CORE_ASSERT(false);
+			AL_CORE_ASSERT(false)
 			return false;
 		}
 
@@ -147,10 +128,9 @@ namespace Almond {
 		{
 			case ShaderUtils::SourceLang::GLSL: return PreProcessGLSL(source);
 			case ShaderUtils::SourceLang::HLSL: return PreProcessHLSL(source);
-			case ShaderUtils::SourceLang::NONE: break;
 		}
 
-		AL_CORE_VERIFY(false);
+		AL_CORE_VERIFY(false)
 		return {};
 	}
 
@@ -159,6 +139,7 @@ namespace Almond {
 		std::map<VkShaderStageFlagBits, std::string> shaderSources = ShaderPreprocessor::PreprocessShader<ShaderUtils::SourceLang::GLSL>(source, m_AcknowledgedMacros);
 
 		static shaderc::Compiler compiler;
+
 		shaderc_util::FileFinder fileFinder;
 		fileFinder.search_path().emplace_back("Resources/Shaders/Include/GLSL/"); //Main include directory
 		fileFinder.search_path().emplace_back("Resources/Shaders/Include/Common/"); //Shared include directory
@@ -175,7 +156,7 @@ namespace Almond {
 			}
 
 			// Deleted by shaderc and created per stage
-			GlslIncluder* includer = new GlslIncluder(&fileFinder);
+			const auto includer = new GlslIncluder(&fileFinder);
 
 			options.SetIncluder(std::unique_ptr<GlslIncluder>(includer));
 			const auto preProcessingResult = compiler.PreprocessGlsl(shaderSource, ShaderUtils::ShaderStageToShaderC(stage), m_ShaderSourcePath.string().c_str(), options);
@@ -198,7 +179,7 @@ namespace Almond {
 	{
 		std::map<VkShaderStageFlagBits, std::string> shaderSources = ShaderPreprocessor::PreprocessShader<ShaderUtils::SourceLang::HLSL>(source, m_AcknowledgedMacros);
 
-		std::vector arguments{ m_ShaderSourcePath.c_str(), L"-P", DXC_ARG_WARNINGS_ARE_ERRORS,
+		std::vector<const wchar_t*> arguments{ m_ShaderSourcePath.c_str(), L"-P", DXC_ARG_WARNINGS_ARE_ERRORS,
 			L"-I Resources/Shaders/Include/Common/",
 			L"-I Resources/Shaders/Include/HLSL/", //Main include directory
 			L"-D", L"__HLSL__",
@@ -241,7 +222,7 @@ namespace Almond {
 			sourceBuffer.Size = pSource->GetBufferSize();
 			sourceBuffer.Encoding = 0;
 
-			const auto includer = std::make_unique<HlslIncluder>();
+			const std::unique_ptr<HlslIncluder> includer = std::make_unique<HlslIncluder>();
 			IDxcResult* pCompileResult;
 			HRESULT err = DxcInstances::Compiler->Compile(&sourceBuffer, arguments.data(), static_cast<uint32_t>(arguments.size()), includer.get(), IID_PPV_ARGS(&pCompileResult));
 
@@ -312,9 +293,9 @@ namespace Almond {
 			outputBinary = std::vector<uint32_t>(module.begin(), module.end());
 			return {}; // Success
 		}
-		else if (m_Language == ShaderUtils::SourceLang::HLSL)
+		if (m_Language == ShaderUtils::SourceLang::HLSL)
 		{
-			std::vector arguments{ m_ShaderSourcePath.c_str(), L"-E", L"main", L"-T",ShaderUtils::HLSLShaderProfile(stage), L"-spirv", L"-fspv-target-env=vulkan1.2",
+			std::vector<const wchar_t*> arguments{ m_ShaderSourcePath.c_str(), L"-E", L"main", L"-T",ShaderUtils::HLSLShaderProfile(stage), L"-spirv", L"-fspv-target-env=vulkan1.2",
 				DXC_ARG_PACK_MATRIX_COLUMN_MAJOR, DXC_ARG_WARNINGS_ARE_ERRORS
 
 				// TODO(Karim): L"-fspv-reflect" causes a validation error about SPV_GOOGLE_hlsl_functionality1
@@ -329,12 +310,14 @@ namespace Almond {
 			}
 
 			if (stage & (VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT | VK_SHADER_STAGE_GEOMETRY_BIT))
+			{
 				arguments.push_back(L"-fvk-invert-y");
+			}
 
 			IDxcBlobEncoding* pSource;
 			DxcInstances::Utils->CreateBlob(stageSource.c_str(), static_cast<uint32_t>(stageSource.size()), CP_UTF8, &pSource);
 
-			DxcBuffer sourceBuffer{};
+			DxcBuffer sourceBuffer;
 			sourceBuffer.Ptr = pSource->GetBufferPointer();
 			sourceBuffer.Size = pSource->GetBufferSize();
 			sourceBuffer.Encoding = 0;
@@ -404,8 +387,7 @@ namespace Almond {
 	bool VulkanShaderCompiler::TryRecompile(Ref<VulkanShader> shader)
 	{
 		Ref<VulkanShaderCompiler> compiler = Ref<VulkanShaderCompiler>::Create(shader->m_AssetPath, shader->m_DisableOptimization);
-		const bool compileSucceeded = compiler->Reload(true);
-		if (!compileSucceeded) return false;
+		if (!compiler->Reload(true)) return false;
 
 		shader->Release();
 
@@ -456,7 +438,7 @@ namespace Almond {
 				options.Optimize = !m_DisableOptimization && stage != VK_SHADER_STAGE_COMPUTE_BIT;
 			}
 
-			if (std::string error = Compile(outputBinary, stage, options); !error.empty())
+			if (std::string error = Compile(outputBinary, stage, options); error.size())
 			{
 				AL_CORE_ERROR_TAG("Renderer", "{}", error);
 				TryGetVulkanCachedBinary(cacheDirectory, extension, outputBinary);
@@ -577,7 +559,7 @@ namespace Almond {
 
 	void VulkanShaderCompiler::SerializeReflectionData(StreamWriter* serializer)
 	{
-		serializer->WriteRaw<uint32_t>(m_ReflectionData.ShaderDescriptorSets.size());
+		serializer->WriteRaw<uint32_t>(static_cast<uint32_t>(m_ReflectionData.ShaderDescriptorSets.size()));
 		for (const auto& descriptorSet : m_ReflectionData.ShaderDescriptorSets)
 		{
 			serializer->WriteMap(descriptorSet.UniformBuffers);
@@ -620,7 +602,7 @@ namespace Almond {
 		{
 			auto activeBuffers = compiler.get_active_buffer_ranges(resource.id);
 			// Discard unused buffers from headers
-			if (!activeBuffers.empty())
+			if (activeBuffers.size())
 			{
 				const auto& name = resource.name;
 				auto& bufferType = compiler.get_type(resource.base_type_id);
@@ -666,7 +648,7 @@ namespace Almond {
 		{
 			auto activeBuffers = compiler.get_active_buffer_ranges(resource.id);
 			// Discard unused buffers from headers
-			if (!activeBuffers.empty())
+			if (activeBuffers.size())
 			{
 				const auto& name = resource.name;
 				auto& bufferType = compiler.get_type(resource.base_type_id);
@@ -716,7 +698,7 @@ namespace Almond {
 			auto bufferSize = static_cast<uint32_t>(compiler.get_declared_struct_size(bufferType));
 			uint32_t memberCount = static_cast<uint32_t>(bufferType.member_types.size());
 			uint32_t bufferOffset = 0;
-			if (!m_ReflectionData.PushConstantRanges.empty())
+			if (m_ReflectionData.PushConstantRanges.size())
 			{
 				bufferOffset = m_ReflectionData.PushConstantRanges.back().Offset + m_ReflectionData.PushConstantRanges.back().Size;
 			}
@@ -818,7 +800,6 @@ namespace Almond {
 		{
 			const auto& name = resource.name;
 			auto& baseType = compiler.get_type(resource.base_type_id);
-
 			auto& type = compiler.get_type(resource.type_id);
 			uint32_t binding = compiler.get_decoration(resource.id, spv::DecorationBinding);
 			uint32_t descriptorSet = compiler.get_decoration(resource.id, spv::DecorationDescriptorSet);
@@ -853,7 +834,6 @@ namespace Almond {
 			uint32_t binding = compiler.get_decoration(resource.id, spv::DecorationBinding);
 			uint32_t descriptorSet = compiler.get_decoration(resource.id, spv::DecorationDescriptorSet);
 			uint32_t dimension = type.image.dim;
-
 			uint32_t arraySize = type.array[0];
 			if (arraySize == 0)
 			{

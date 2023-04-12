@@ -254,7 +254,6 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
     const lpfloat falloffAdd = falloffFrom / (falloffRange)+(lpfloat)1.0;
 
     lpfloat visibility = 0;
-
 #if __AL_GTAO_COMPUTE_BENT_NORMALS
     lpfloat3 bentNormal = 0;
 #else

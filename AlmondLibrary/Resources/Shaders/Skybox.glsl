@@ -13,7 +13,7 @@ void main()
 	vec4 position = vec4(a_Position.xy, 0.0, 1.0);
 	gl_Position = position;
 
-	v_Position = (u_Camera.InverseViewProjectionMatrix * position).xyz;
+	v_Position = mat3(u_Camera.InverseViewMatrix) * vec3(u_Camera.InverseProjectionMatrix * position);
 }
 
 #version 450 core

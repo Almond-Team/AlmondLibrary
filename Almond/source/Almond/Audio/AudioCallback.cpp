@@ -1,11 +1,11 @@
-﻿#include "alpch.h"
+﻿#include <alpch.h>
 #include "AudioCallback.h"
 
 namespace Almond::Audio
 {
-	static void processing_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut)
+	void AudioCallback::processing_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut)
 	{
-		const auto* node = static_cast<AudioCallback::processing_node*>(pNode);
+		const processing_node* node = static_cast<processing_node*>(pNode);
 
 		AudioCallback* callback = node->callback;
 		if (!callback->IsSuspended())
@@ -15,7 +15,10 @@ namespace Almond::Audio
 			//?		but on my end I don't handle it in any way.
 			callback->ProcessBlockBase(ppFramesIn, pFrameCountIn, ppFramesOut, pFrameCountOut);
 		}
-		// TODO: if suspended, should it output silence, or asing pFrameCountOut value of 0?
+		else
+		{
+			ma_silence_pcm_frames(ppFramesOut[0], *pFrameCountOut, ma_format_f32, 2);
+		}
 	}
 
 	bool AudioCallback::Initialize(ma_engine* engine, const BusConfig& busConfig)

@@ -20,6 +20,7 @@ namespace Almond {
         Ref<Shader> LoadShader(std::string_view name);
 
         static Ref<ShaderPack> CreateFromLibrary(Ref<ShaderLibrary> shaderLibrary, const std::filesystem::path& path);
+        
     private:
         bool m_Loaded = false;
         ShaderPackFile m_File;

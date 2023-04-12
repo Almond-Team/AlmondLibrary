@@ -10,9 +10,11 @@ namespace Almond
 {
 	MaterialsPanel::MaterialsPanel()
 	{
-		m_CheckerBoardTexture = Texture2D::Create("Resources/Editor/Checkerboard.tga");
+		m_CheckerBoardTexture = Texture2D::Create(TextureSpecification(), std::filesystem::path("Resources/Editor/Checkerboard.tga"));
 	}
-	
+
+	MaterialsPanel::~MaterialsPanel(){}
+
 	void MaterialsPanel::SetSceneContext(const Ref<Scene>& context)
 	{
 		m_Context = context;
@@ -66,7 +68,9 @@ namespace Almond
 					if (meshMaterialTable)
 					{
 						if (componentMaterialTable->GetMaterialCount() < meshMaterialTable->GetMaterialCount())
+						{
 							componentMaterialTable->SetMaterialCount(meshMaterialTable->GetMaterialCount());
+						}
 					}
 
 					for (size_t i = 0; i < componentMaterialTable->GetMaterialCount(); i++)
@@ -89,8 +93,9 @@ namespace Almond
 		ImGui::End();
 	}
 
-	void MaterialsPanel::RenderMaterial(size_t materialIndex, Ref<MaterialAsset> materialAsset)
+	void MaterialsPanel::RenderMaterial(size_t materialIndex, AssetHandle materialAssetHandle)
 	{
+		Ref<MaterialAsset> materialAsset = AssetManager::GetAsset<MaterialAsset>(materialAssetHandle);
 		auto material = materialAsset->GetMaterial();
 		auto shader = material->GetShader();
 
@@ -154,7 +159,8 @@ namespace Almond
 					{
 						ImGui::BeginTooltip();
 						ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-						ImGui::TextUnformatted(albedoMap->GetPath().c_str());
+						std::string pathString = albedoMap->GetPath().string();
+						ImGui::TextUnformatted(pathString.c_str());
 						ImGui::PopTextWrapPos();
 						UI::Image(albedoUITexture, ImVec2(384, 384));
 						ImGui::EndTooltip();
@@ -162,13 +168,13 @@ namespace Almond
 
 					if (ImGui::IsItemClicked())
 					{
-						std::string filepath = FileSystem::OpenFileDialog("").string();
+						std::string filepath = FileSystem::OpenFileDialog().string();
 
 						if (!filepath.empty())
 						{
-							TextureProperties props;
-							props.SRGB = true;
-							albedoMap = Texture2D::Create(filepath, props);
+							TextureSpecification spec;
+							spec.SRGB = true;
+							albedoMap = Texture2D::Create(spec, filepath);
 							material->Set("u_AlbedoTexture", albedoMap);
 						}
 					}
@@ -179,7 +185,7 @@ namespace Almond
 				ImVec2 properCursorPos = ImGui::GetCursorPos();
 				ImGui::SetCursorPos(textureCursorPos);
 				ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-				if (hasAlbedoMap && ImGui::Button("X", ImVec2(18, 18)))
+				if (hasAlbedoMap && ImGui::Button("X##AlbedoMap", ImVec2(18, 18)))
 				{
 					materialAsset->ClearAlbedoMap();
 					//needsSerialize = true;
@@ -258,7 +264,8 @@ namespace Almond
 						{
 							ImGui::BeginTooltip();
 							ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-							ImGui::TextUnformatted(normalMap->GetPath().c_str());
+							std::string pathString = normalMap->GetPath().string();
+							ImGui::TextUnformatted(pathString.c_str());
 							ImGui::PopTextWrapPos();
 							UI::Image(normalUITexture, ImVec2(384, 384));
 							ImGui::EndTooltip();
@@ -266,11 +273,11 @@ namespace Almond
 
 						if (ImGui::IsItemClicked())
 						{
-							std::string filepath = FileSystem::OpenFileDialog("").string();
+							std::string filepath = FileSystem::OpenFileDialog().string();
 
 							if (!filepath.empty())
 							{
-								normalMap = Texture2D::Create(filepath);
+								normalMap = Texture2D::Create(TextureSpecification(), filepath);
 								material->Set("u_NormalTexture", normalMap);
 								material->Set("u_MaterialUniforms.UseNormalMap", true);
 							}
@@ -282,7 +289,7 @@ namespace Almond
 					ImVec2 properCursorPos = ImGui::GetCursorPos();
 					ImGui::SetCursorPos(textureCursorPos);
 					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-					if (hasNormalMap && ImGui::Button("X", ImVec2(18, 18)))
+					if (hasNormalMap && ImGui::Button("X##NormalMap", ImVec2(18, 18)))
 					{
 						materialAsset->ClearNormalMap();
 						//needsSerialize = true;
@@ -347,7 +354,8 @@ namespace Almond
 						{
 							ImGui::BeginTooltip();
 							ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-							ImGui::TextUnformatted(metalnessMap->GetPath().c_str());
+							std::string pathString = metalnessMap->GetPath().string();
+							ImGui::TextUnformatted(pathString.c_str());
 							ImGui::PopTextWrapPos();
 							UI::Image(metalnessUITexture, ImVec2(384, 384));
 							ImGui::EndTooltip();
@@ -355,11 +363,11 @@ namespace Almond
 
 						if (ImGui::IsItemClicked())
 						{
-							std::string filepath = FileSystem::OpenFileDialog("").string();
+							std::string filepath = FileSystem::OpenFileDialog().string();
 
 							if (!filepath.empty())
 							{
-								metalnessMap = Texture2D::Create(filepath);
+								metalnessMap = Texture2D::Create(TextureSpecification(), filepath);
 								material->Set("u_MetalnessTexture", metalnessMap);
 							}
 						}
@@ -370,7 +378,7 @@ namespace Almond
 					ImVec2 properCursorPos = ImGui::GetCursorPos();
 					ImGui::SetCursorPos(textureCursorPos);
 					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-					if (hasMetalnessMap && ImGui::Button("X", ImVec2(18, 18)))
+					if (hasMetalnessMap && ImGui::Button("X##MetalnessMap", ImVec2(18, 18)))
 					{
 						materialAsset->ClearMetalnessMap();
 						//needsSerialize = true;
@@ -379,9 +387,7 @@ namespace Almond
 					ImGui::SetCursorPos(properCursorPos);
 					ImGui::SetNextItemWidth(200.0f);
 					if (ImGui::SliderFloat("Metalness Value##MetalnessInput", &metalnessValue, 0.0f, 1.0f))
-					{
 						material->Set("u_MaterialUniforms.Metalness", metalnessValue);
-					}
 					//if (ImGui::IsItemDeactivated())
 					//	needsSerialize = true;
 					ImGui::SetCursorPos(nextRowCursorPos);
@@ -393,15 +399,15 @@ namespace Almond
 				{
 					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
 
-					float& metalnessValue = material->GetFloat("u_MaterialUniforms.Roughness");
-					Ref<Texture2D> metalnessMap = material->TryGetTexture2D("u_RoughnessTexture");
+					float& roughnessValue = material->GetFloat("u_MaterialUniforms.Roughness");
+					Ref<Texture2D> roughnessMap = material->TryGetTexture2D("u_RoughnessTexture");
 
-					bool hasRoughnessMap = metalnessMap && !metalnessMap.EqualsObject(Renderer::GetWhiteTexture()) && metalnessMap->GetImage();
-					Ref<Texture2D> metalnessUITexture = hasRoughnessMap ? metalnessMap : m_CheckerBoardTexture;
+					bool hasRoughnessMap = roughnessMap && !roughnessMap.EqualsObject(Renderer::GetWhiteTexture()) && roughnessMap->GetImage();
+					Ref<Texture2D> roughnessUITexture = hasRoughnessMap ? roughnessMap : m_CheckerBoardTexture;
 
 					ImVec2 textureCursorPos = ImGui::GetCursorPos();
 
-					UI::Image(metalnessUITexture, ImVec2(64, 64));
+					UI::Image(roughnessUITexture, ImVec2(64, 64));
 
 					if (ImGui::BeginDragDropTarget())
 					{
@@ -417,8 +423,8 @@ namespace Almond
 								Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
 								if (!asset || asset->GetAssetType() != AssetType::Texture) break;
 
-								metalnessMap = asset.As<Texture2D>();
-								material->Set("u_RoughnessTexture", metalnessMap);
+								roughnessMap = asset.As<Texture2D>();
+								material->Set("u_RoughnessTexture", roughnessMap);
 								//needsSerialize = true;
 							}
 						}
@@ -434,20 +440,21 @@ namespace Almond
 						{
 							ImGui::BeginTooltip();
 							ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-							ImGui::TextUnformatted(metalnessMap->GetPath().c_str());
+							std::string pathString = roughnessMap->GetPath().string();
+							ImGui::TextUnformatted(pathString.c_str());
 							ImGui::PopTextWrapPos();
-							UI::Image(metalnessUITexture, ImVec2(384, 384));
+							UI::Image(roughnessUITexture, ImVec2(384, 384));
 							ImGui::EndTooltip();
 						}
 
 						if (ImGui::IsItemClicked())
 						{
-							std::string filepath = FileSystem::OpenFileDialog("").string();
+							std::string filepath = FileSystem::OpenFileDialog().string();
 
 							if (!filepath.empty())
 							{
-								metalnessMap = Texture2D::Create(filepath);
-								material->Set("u_RoughnessTexture", metalnessMap);
+								roughnessMap = Texture2D::Create(TextureSpecification(), filepath);
+								material->Set("u_RoughnessTexture", roughnessMap);
 							}
 						}
 					}
@@ -457,7 +464,7 @@ namespace Almond
 					ImVec2 properCursorPos = ImGui::GetCursorPos();
 					ImGui::SetCursorPos(textureCursorPos);
 					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-					if (hasRoughnessMap && ImGui::Button("X", ImVec2(18, 18)))
+					if (hasRoughnessMap && ImGui::Button("X##RoughnessMap", ImVec2(18, 18)))
 					{
 						materialAsset->ClearRoughnessMap();
 						//needsSerialize = true;
@@ -465,10 +472,8 @@ namespace Almond
 					ImGui::PopStyleVar();
 					ImGui::SetCursorPos(properCursorPos);
 					ImGui::SetNextItemWidth(200.0f);
-					if (ImGui::SliderFloat("Roughness Value##RoughnessInput", &metalnessValue, 0.0f, 1.0f))
-					{
-						material->Set("u_MaterialUniforms.Roughness", metalnessValue);
-					}
+					if (ImGui::SliderFloat("Roughness Value##RoughnessInput", &roughnessValue, 0.0f, 1.0f))
+						material->Set("u_MaterialUniforms.Roughness", roughnessValue);
 					//if (ImGui::IsItemDeactivated())
 					//	needsSerialize = true;
 					ImGui::SetCursorPos(nextRowCursorPos);
@@ -479,4 +484,3 @@ namespace Almond
 		UI::EndTreeNode();
 	}
 }
-

@@ -9,13 +9,12 @@ namespace Almond
 {
 	namespace ShaderUtils
 	{
-
 		static std::string_view VKStageToShaderMacro(const VkShaderStageFlagBits stage)
 		{
 			if (stage == VK_SHADER_STAGE_VERTEX_BIT)   return "__VERTEX_STAGE__";
 			if (stage == VK_SHADER_STAGE_FRAGMENT_BIT) return "__FRAGMENT_STAGE__";
 			if (stage == VK_SHADER_STAGE_COMPUTE_BIT)  return "__COMPUTE_STAGE__";
-			AL_CORE_VERIFY(false, "Unknown shader stage.");
+			AL_CORE_VERIFY(false, "Unknown shader stage.")
 			return "";
 		}
 
@@ -24,7 +23,7 @@ namespace Almond
 			if (stage == "vert") return "__VERTEX_STAGE__";
 			if (stage == "frag") return "__FRAGMENT_STAGE__";
 			if (stage == "comp") return "__COMPUTE_STAGE__";
-			AL_CORE_VERIFY(false, "Unknown shader stage.");
+			AL_CORE_VERIFY(false, "Unknown shader stage.")
 			return "";
 		}
 
@@ -33,7 +32,7 @@ namespace Almond
 			if (stage == "vert") return VK_SHADER_STAGE_VERTEX_BIT;
 			if (stage == "frag") return VK_SHADER_STAGE_FRAGMENT_BIT;
 			if (stage == "comp") return VK_SHADER_STAGE_COMPUTE_BIT;
-			AL_CORE_VERIFY(false, "Unknown shader stage.");
+			AL_CORE_VERIFY(false, "Unknown shader stage.")
 			return VK_SHADER_STAGE_ALL;
 		}
 
@@ -45,7 +44,7 @@ namespace Almond
 				case VK_SHADER_STAGE_FRAGMENT_BIT:  return "frag";
 				case VK_SHADER_STAGE_COMPUTE_BIT:   return "comp";
 			}
-			AL_CORE_ASSERT(false);
+			AL_CORE_ASSERT(false)
 			return "UNKNOWN";
 		}
 
@@ -63,7 +62,7 @@ namespace Almond
 			if (type == ".glsl")	return SourceLang::GLSL;
 			if (type == ".hlsl")	return SourceLang::HLSL;
 
-			AL_CORE_ASSERT(false);
+			AL_CORE_ASSERT(false)
 
 			return SourceLang::NONE;
 		}
@@ -76,7 +75,7 @@ namespace Almond
 				case VK_SHADER_STAGE_FRAGMENT_BIT:  return shaderc_fragment_shader;
 				case VK_SHADER_STAGE_COMPUTE_BIT:   return shaderc_compute_shader;
 			}
-			AL_CORE_ASSERT(false);
+			AL_CORE_ASSERT(false)
 			return {};
 		}
 
@@ -100,7 +99,7 @@ namespace Almond
 					case VK_SHADER_STAGE_COMPUTE_BIT:   return ".cached_vulkan.comp";
 				}
 			}
-			AL_CORE_ASSERT(false);
+			AL_CORE_ASSERT(false)
 			return "";
 		}
 
@@ -112,7 +111,7 @@ namespace Almond
 				case VK_SHADER_STAGE_FRAGMENT_BIT:  return L"ps_6_0";
 				case VK_SHADER_STAGE_COMPUTE_BIT:   return L"cs_6_0";
 			}
-			AL_CORE_ASSERT(false);
+			AL_CORE_ASSERT(false)
 			return L"";
 		}
 	}

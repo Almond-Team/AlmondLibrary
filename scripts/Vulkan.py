@@ -15,15 +15,10 @@ from colorama import Back
 from colorama import Style
 
 VULKAN_SDK = os.environ.get('VULKAN_SDK')
-<<<<<<< HEAD
 ALMOND_VULKAN_VERSION = '1.3.216.0'
 VULKAN_SDK_INSTALLER_URL = f'https://sdk.lunarg.com/sdk/download/{ALMOND_VULKAN_VERSION}/windows/VulkanSDK-{ALMOND_VULKAN_VERSION}-Installer.exe'
-VULKAN_SDK_LOCAL_PATH = 'vendor/VulkanSDK'
-=======
-VULKAN_SDK_INSTALLER_URL = 'https://sdk.lunarg.com/sdk/download/1.3.216.0/windows/VulkanSDK-1.3.216.0-Installer.exe'
-ALMOND_VULKAN_VERSION = '1.3.216.0'
 VULKAN_SDK_LOCAL_PATH = 'Almond/vendor/VulkanSDK'
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
+VULKAN_SDK_LOCAL_PATH = 'Almond/vendor/VulkanSDK'
 VULKAN_SDK_EXE_PATH = f'{VULKAN_SDK_LOCAL_PATH}/VulkanSDK.exe'
 
 colorama.init()
@@ -34,6 +29,7 @@ def InstallVulkanSDK():
     Utils.DownloadFile(VULKAN_SDK_INSTALLER_URL, VULKAN_SDK_EXE_PATH)
     print("Running Vulkan SDK installer...")
     print(f"{Style.BRIGHT}{Back.YELLOW}Make sure to install shader debug libs if you want to build in Debug!")
+    print(f"Follow instructions on https://docs.hazelengine.com/GettingStarted#vulkan{Style.RESET_ALL}")
     os.startfile(os.path.abspath(VULKAN_SDK_EXE_PATH))
     print(f"{Style.BRIGHT}{Back.RED}Re-run this script after installation{Style.RESET_ALL}")
 
@@ -54,7 +50,7 @@ def CheckVulkanSDK():
         print(f"{Style.BRIGHT}{Back.RED}You don't have the correct Vulkan SDK version! (Almond requires {ALMOND_VULKAN_VERSION}){Style.RESET_ALL}")
         InstallVulkanPrompt()
         return False
-    
+
     print(f"{Style.BRIGHT}{Back.GREEN}Correct Vulkan SDK located at {VULKAN_SDK}{Style.RESET_ALL}")
     return True
 
@@ -63,7 +59,7 @@ def CheckVulkanSDKDebugLibs():
     if (not shadercdLib.exists()):
         print(f"{Style.BRIGHT}{Back.YELLOW}Warning: No Vulkan SDK debug libs found. (Checked {shadercdLib})")
         print(f"{Back.RED}Debug builds are not possible.{Style.RESET_ALL}")
-        print("Please install Vulkan SDK debug libs")
+        print("Please install Vulkan SDK debug libs as shown in https://docs.hazelengine.com/GettingStarted#vulkan")
         return False
 
     return True

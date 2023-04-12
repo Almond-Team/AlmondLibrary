@@ -5,9 +5,9 @@
 #include "SceneEnvironment.h"
 
 #include <imgui.h>
-#include <ranges>
 #include <imgui/imgui_internal.h>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/compatibility.hpp>
 
 #include "Renderer2D.h"
 #include "UniformBuffer.h"
@@ -25,6 +25,23 @@
 
 namespace Almond
 {
+	// MUST AGREE WITH WHAT IS IN THE SHADERS
+	// (conversely, shader bindings must agree with this...)
+	enum Binding : uint32_t
+	{
+		CameraData = 0,
+		ShadowData = 1,
+		SceneData = 2,
+		RendererData = 3,
+		PointLightData = 4,
+
+		VisiblePointLightIndicesBuffer = 14,
+		VisibleSpotLightIndicesBuffer = 23,
+
+		ScreenData = 17,
+		HBAOData = 18
+	};
+
 	static std::vector<std::thread> s_ThreadPool;
 
 	SceneRenderer::SceneRenderer(Ref<Scene> scene, SceneRendererSpecification specification)
@@ -42,6 +59,11 @@ namespace Almond
 	{
 		AL_SCOPE_TIMER("SceneRenderer::Init");
 
+		m_ShadowCascadeSplits[0] = 0.1f;
+		m_ShadowCascadeSplits[1] = 0.2f;
+		m_ShadowCascadeSplits[2] = 0.3f;
+		m_ShadowCascadeSplits[3] = 1.0f;
+
 		// Tiering
 		{
 			using namespace Tiering::Renderer;
@@ -57,16 +79,12 @@ namespace Almond
 			{
 				switch (tiering.AOType)
 				{
-					case Tiering::Renderer::AmbientOcclusionTypeSetting::HBAO:
-					{
-						m_Options.EnableHBAO = true;
-						break;
-					}
-					case Tiering::Renderer::AmbientOcclusionTypeSetting::GTAO:
-					{
-						m_Options.EnableGTAO = true;
-						break;
-					}
+				case Tiering::Renderer::AmbientOcclusionTypeSetting::HBAO:
+					m_Options.EnableHBAO = true;
+					break;
+				case Tiering::Renderer::AmbientOcclusionTypeSetting::GTAO:
+					m_Options.EnableGTAO = true;
+					break;
 				}
 			}
 		}
@@ -81,22 +99,59 @@ namespace Almond
 		m_UniformBufferSet->Create(sizeof(UBRendererData), 3);
 		m_UniformBufferSet->Create(sizeof(UBPointLights), 4);
 		m_UniformBufferSet->Create(sizeof(UBScreenData), 17);
+		m_UniformBufferSet->Create(sizeof(UBSpotLights), 19);
 		m_UniformBufferSet->Create(sizeof(UBHBAOData), 18);
+		m_UniformBufferSet->Create(sizeof(UBSpotShadowData), 20);
+
 
 		m_Renderer2D = Ref<Renderer2D>::Create();
+		m_DebugRenderer = Ref<DebugRenderer>::Create();
 
 		m_CompositeShader = Renderer::GetShaderLibrary()->Get("SceneComposite");
 		m_CompositeMaterial = Material::Create(m_CompositeShader);
 
-		//Light culling compute pipeline
+		// Light culling compute pipeline
 		{
 			m_StorageBufferSet = StorageBufferSet::Create(framesInFlight);
-			m_StorageBufferSet->Create(1, 14); //Can't allocate 0 bytes.. Resized later
-			m_StorageBufferSet->Create(1, 23);
+			m_StorageBufferSet->Create(1, Binding::VisiblePointLightIndicesBuffer); //Can't allocate 0 bytes.. Resized later
+			m_StorageBufferSet->Create(1, Binding::VisibleSpotLightIndicesBuffer); //Can't allocate 0 bytes.. Resized later
 
 			m_LightCullingMaterial = Material::Create(Renderer::GetShaderLibrary()->Get("LightCulling"), "LightCulling");
 			Ref<Shader> lightCullingShader = Renderer::GetShaderLibrary()->Get("LightCulling");
 			m_LightCullingPipeline = PipelineCompute::Create(lightCullingShader);
+		}
+
+		VertexBufferLayout vertexLayout = {
+			{ ShaderDataType::Float3, "a_Position" },
+			{ ShaderDataType::Float3, "a_Normal" },
+			{ ShaderDataType::Float3, "a_Tangent" },
+			{ ShaderDataType::Float3, "a_Binormal" },
+			{ ShaderDataType::Float2, "a_TexCoord" }
+		};
+
+		VertexBufferLayout instanceLayout = {
+			{ ShaderDataType::Float4, "a_MRow0" },
+			{ ShaderDataType::Float4, "a_MRow1" },
+			{ ShaderDataType::Float4, "a_MRow2" },
+		};
+
+		VertexBufferLayout boneInfluenceLayout = {
+			{ ShaderDataType::Int4,   "a_BoneIDs" },
+			{ ShaderDataType::Float4, "a_BoneWeights" },
+		};
+
+		uint32_t shadowMapResolution = 4096;
+		switch (m_Specification.Tiering.ShadowResolution)
+		{
+		case Tiering::Renderer::ShadowResolutionSetting::Low:
+			shadowMapResolution = 1024;
+			break;
+		case Tiering::Renderer::ShadowResolutionSetting::Medium:
+			shadowMapResolution = 2048;
+			break;
+		case Tiering::Renderer::ShadowResolutionSetting::High:
+			shadowMapResolution = 4096;
+			break;
 		}
 
 		// Directional Shadow pass
@@ -104,26 +159,6 @@ namespace Almond
 			ImageSpecification spec;
 			spec.Format = ImageFormat::DEPTH32F;
 			spec.Usage = ImageUsage::Attachment;
-			
-			uint32_t shadowMapResolution = 4096;
-			switch (m_Specification.Tiering.ShadowResolution)
-			{
-				case Tiering::Renderer::ShadowResolutionSetting::Low:
-				{
-					shadowMapResolution = 1024;
-					break;
-				}
-				case Tiering::Renderer::ShadowResolutionSetting::Medium:
-				{
-					shadowMapResolution = 2048;
-					break;
-				}
-				case Tiering::Renderer::ShadowResolutionSetting::High:
-				{
-					shadowMapResolution = 4096;
-					break;
-				}
-			}
 			spec.Width = shadowMapResolution;
 			spec.Height = shadowMapResolution;
 			spec.Layers = 4; // 4 cascades
@@ -133,6 +168,7 @@ namespace Almond
 			cascadedDepthImage->CreatePerLayerImageViews();
 
 			FramebufferSpecification shadowMapFramebufferSpec;
+			shadowMapFramebufferSpec.DebugName = "Dir Shadow Map";
 			shadowMapFramebufferSpec.Width = shadowMapResolution;
 			shadowMapFramebufferSpec.Height = shadowMapResolution;
 			shadowMapFramebufferSpec.Attachments = { ImageFormat::DEPTH32F };
@@ -140,12 +176,57 @@ namespace Almond
 			shadowMapFramebufferSpec.DepthClearValue = 1.0f;
 			shadowMapFramebufferSpec.NoResize = true;
 			shadowMapFramebufferSpec.ExistingImage = cascadedDepthImage;
-			shadowMapFramebufferSpec.DebugName = "Dir Shadow Map";
 
-			// 4 cascades
 			auto shadowPassShader = Renderer::GetShaderLibrary()->Get("DirShadowMap");
+			auto shadowPassShaderAnim = Renderer::GetShaderLibrary()->Get("DirShadowMap_Anim");
+
 			PipelineSpecification pipelineSpec;
 			pipelineSpec.DebugName = "DirShadowPass";
+			pipelineSpec.Shader = shadowPassShader;
+			pipelineSpec.DepthOperator = DepthCompareOperator::LessOrEqual;
+			pipelineSpec.Layout = vertexLayout;
+			pipelineSpec.InstanceLayout = instanceLayout;
+
+			PipelineSpecification pipelineSpecAnim = pipelineSpec;
+			pipelineSpecAnim.DebugName = "DirShadowPass-Anim";
+			pipelineSpecAnim.Shader = shadowPassShaderAnim;
+			pipelineSpecAnim.BoneInfluenceLayout = boneInfluenceLayout;
+
+			// 4 cascades
+			for (int i = 0; i < 4; i++)
+			{
+				shadowMapFramebufferSpec.ExistingImageLayers.clear();
+				shadowMapFramebufferSpec.ExistingImageLayers.emplace_back(i);
+
+				RenderPassSpecification shadowMapRenderPassSpec;
+				shadowMapRenderPassSpec.DebugName = shadowMapFramebufferSpec.DebugName;
+				shadowMapRenderPassSpec.TargetFramebuffer = Framebuffer::Create(shadowMapFramebufferSpec);
+				auto renderpass = RenderPass::Create(shadowMapRenderPassSpec);
+
+				pipelineSpec.RenderPass = renderpass;
+				m_ShadowPassPipelines[i] = Pipeline::Create(pipelineSpec);
+
+				pipelineSpecAnim.RenderPass = renderpass;
+				m_ShadowPassPipelinesAnim[i] = Pipeline::Create(pipelineSpecAnim);
+			}
+			m_ShadowPassMaterial = Material::Create(shadowPassShader, "DirShadowPass");
+		}
+
+		// Non-directional shadow mapping pass
+		{
+			FramebufferSpecification framebufferSpec;
+			framebufferSpec.Width = shadowMapResolution; // TODO(Yan): could probably halve these
+			framebufferSpec.Height = shadowMapResolution;
+			framebufferSpec.Attachments = { ImageFormat::DEPTH32F };
+			framebufferSpec.DepthClearValue = 1.0f;
+			framebufferSpec.NoResize = true;
+			framebufferSpec.DebugName = "Spot Shadow Map";
+
+			auto shadowPassShader = Renderer::GetShaderLibrary()->Get("SpotShadowMap");
+			auto shadowPassShaderAnim = Renderer::GetShaderLibrary()->Get("SpotShadowMap_Anim");
+
+			PipelineSpecification pipelineSpec;
+			pipelineSpec.DebugName = "SpotShadowPass";
 			pipelineSpec.Shader = shadowPassShader;
 			pipelineSpec.DepthOperator = DepthCompareOperator::LessOrEqual;
 
@@ -162,84 +243,88 @@ namespace Almond
 				{ ShaderDataType::Float4, "a_MRow2" },
 			};
 
-			// 4 cascades
-			for (int i = 0; i < 4; i++)
-			{
-				shadowMapFramebufferSpec.ExistingImageLayers.clear();
-				shadowMapFramebufferSpec.ExistingImageLayers.emplace_back(i);
+			RenderPassSpecification shadowMapRenderPassSpec;
+			shadowMapRenderPassSpec.TargetFramebuffer = Framebuffer::Create(framebufferSpec);
+			shadowMapRenderPassSpec.DebugName = "SpotShadowMap";
+			pipelineSpec.RenderPass = RenderPass::Create(shadowMapRenderPassSpec);
 
-				RenderPassSpecification shadowMapRenderPassSpec;
-				shadowMapRenderPassSpec.TargetFramebuffer = Framebuffer::Create(shadowMapFramebufferSpec);
-				shadowMapRenderPassSpec.DebugName = "DirShadowMap";
-				pipelineSpec.RenderPass = RenderPass::Create(shadowMapRenderPassSpec);
-				m_ShadowPassPipelines[i] = Pipeline::Create(pipelineSpec);
-			}
+			PipelineSpecification pipelineSpecAnim = pipelineSpec;
+			pipelineSpecAnim.DebugName = "SpotShadowPass-Anim";
+			pipelineSpecAnim.Shader = shadowPassShaderAnim;
+			pipelineSpecAnim.BoneInfluenceLayout = boneInfluenceLayout;
 
+			m_SpotShadowPassPipeline = Pipeline::Create(pipelineSpec);
+			m_SpotShadowPassAnimPipeline = Pipeline::Create(pipelineSpecAnim);
 
-			m_ShadowPassMaterial = Material::Create(shadowPassShader, "DirShadowPass");
+			m_SpotShadowPassMaterial = Material::Create(shadowPassShader, "SpotShadowPass");
 		}
 
 		// PreDepth
 		{
 			FramebufferSpecification preDepthFramebufferSpec;
+			preDepthFramebufferSpec.DebugName = "PreDepth-Opaque";
 			//Linear depth, reversed device depth
 			preDepthFramebufferSpec.Attachments = { /*ImageFormat::RED32F, */ ImageFormat::DEPTH32FSTENCIL8UINT };
 			preDepthFramebufferSpec.ClearColor = { 0.0f, 0.0f, 0.0f, 0.0f };
 			preDepthFramebufferSpec.DepthClearValue = 0.0f;
-			preDepthFramebufferSpec.DebugName = "PreDepth-Opaque";
 
 			RenderPassSpecification preDepthRenderPassSpec;
-			preDepthRenderPassSpec.TargetFramebuffer = Framebuffer::Create(preDepthFramebufferSpec);
 			preDepthRenderPassSpec.DebugName = preDepthFramebufferSpec.DebugName;
+			preDepthRenderPassSpec.TargetFramebuffer = Framebuffer::Create(preDepthFramebufferSpec);
 
 			PipelineSpecification pipelineSpec;
 			pipelineSpec.DebugName = preDepthFramebufferSpec.DebugName;
-			Ref<Shader> shader = Renderer::GetShaderLibrary()->Get("PreDepth");
-			pipelineSpec.Shader = shader;
-			pipelineSpec.Layout = {
-				{ ShaderDataType::Float3, "a_Position" },
-				{ ShaderDataType::Float3, "a_Normal" },
-				{ ShaderDataType::Float3, "a_Tangent" },
-				{ ShaderDataType::Float3, "a_Binormal" },
-				{ ShaderDataType::Float2, "a_TexCoord" }
-			};
-			pipelineSpec.InstanceLayout = {
-				{ ShaderDataType::Float4, "a_MRow0" },
-				{ ShaderDataType::Float4, "a_MRow1" },
-				{ ShaderDataType::Float4, "a_MRow2" },
-			};
+
+			pipelineSpec.Shader = Renderer::GetShaderLibrary()->Get("PreDepth");
+			pipelineSpec.Layout = vertexLayout;
+			pipelineSpec.InstanceLayout = instanceLayout;
 			pipelineSpec.RenderPass = RenderPass::Create(preDepthRenderPassSpec);
 			m_PreDepthPipeline = Pipeline::Create(pipelineSpec);
-			m_PreDepthMaterial = Material::Create(shader, "PreDepth");
-			
+			m_PreDepthMaterial = Material::Create(pipelineSpec.Shader, pipelineSpec.DebugName);
+
+			pipelineSpec.DebugName = "PreDepth-Anim";
+			pipelineSpec.Shader = Renderer::GetShaderLibrary()->Get("PreDepth_Anim");
+			pipelineSpec.BoneInfluenceLayout = boneInfluenceLayout;
+			m_PreDepthPipelineAnim = Pipeline::Create(pipelineSpec);  // same renderpass as Predepth-Opaque
+
 			pipelineSpec.DebugName = "PreDepth-Transparent";
+			pipelineSpec.Shader = Renderer::GetShaderLibrary()->Get("PreDepth");
 			preDepthFramebufferSpec.DebugName = pipelineSpec.DebugName;
 			preDepthRenderPassSpec.TargetFramebuffer = Framebuffer::Create(preDepthFramebufferSpec);
 			preDepthRenderPassSpec.DebugName = pipelineSpec.DebugName;
 			pipelineSpec.RenderPass = RenderPass::Create(preDepthRenderPassSpec);
 			m_PreDepthTransparentPipeline = Pipeline::Create(pipelineSpec);
+
+			// TODO(0x): Need PreDepth-Transparent-Animated pipeline
+
 		}
 
 		// Hierarchical Z buffer
 		{
-			TextureProperties properties;
-			properties.SamplerWrap = TextureWrap::Clamp;
-			properties.SamplerFilter = TextureFilter::Nearest;
-			properties.DebugName = "HierarchicalZ";
+			TextureSpecification spec;
+			spec.Format = ImageFormat::RED32F;
+			spec.Width = 1;
+			spec.Height = 1;
+			spec.SamplerWrap = TextureWrap::Clamp;
+			spec.SamplerFilter = TextureFilter::Nearest;
+			spec.DebugName = "HierarchicalZ";
 
-			m_HierarchicalDepthTexture = Texture2D::Create(ImageFormat::RED32F, 1, 1, nullptr, properties);
+			m_HierarchicalDepthTexture = Texture2D::Create(spec);
 
-			Ref<Shader> shader = Renderer::GetShaderLibrary()->Get("ALB");
+			Ref<Shader> shader = Renderer::GetShaderLibrary()->Get("HZB");
 			m_HierarchicalDepthPipeline = PipelineCompute::Create(shader);
-			m_HierarchicalDepthMaterial = Material::Create(shader, "ALB");
+			m_HierarchicalDepthMaterial = Material::Create(shader, "HZB");
 		}
 
 		// Pre-Integration
 		{
-			TextureProperties properties;
-			properties.DebugName = "Pre-Integration";
+			TextureSpecification spec;
+			spec.Format = ImageFormat::RED8UN;
+			spec.Width = 1;
+			spec.Height = 1;
+			spec.DebugName = "Pre-Integration";
 
-			m_VisibilityTexture = Texture2D::Create(ImageFormat::RED8UN, 1, 1, nullptr, properties);
+			m_VisibilityTexture = Texture2D::Create(spec);
 
 			Ref<Shader> shader = Renderer::GetShaderLibrary()->Get("Pre-Integration");
 			m_PreIntegrationPipeline = PipelineCompute::Create(shader);
@@ -258,86 +343,86 @@ namespace Almond
 			geoFramebufferSpec.ClearColor = { 0.0f, 0.0f, 0.0f, 1.0f };
 			geoFramebufferSpec.DebugName = "Geometry";
 			geoFramebufferSpec.ClearDepthOnLoad = false;
-
 			Ref<Framebuffer> framebuffer = Framebuffer::Create(geoFramebufferSpec);
 
+			RenderPassSpecification renderPassSpec;
+			renderPassSpec.DebugName = geoFramebufferSpec.DebugName;
+			renderPassSpec.TargetFramebuffer = framebuffer;
+			Ref<RenderPass> renderPass = RenderPass::Create(renderPassSpec);
+
 			PipelineSpecification pipelineSpecification;
-			pipelineSpecification.LineWidth = m_LineWidth;
-			pipelineSpecification.Layout = {
-				{ ShaderDataType::Float3, "a_Position" },
-				{ ShaderDataType::Float3, "a_Normal" },
-				{ ShaderDataType::Float3, "a_Tangent" },
-				{ ShaderDataType::Float3, "a_Binormal" },
-				{ ShaderDataType::Float2, "a_TexCoord" },
-			};
-			pipelineSpecification.InstanceLayout = {
-				{ ShaderDataType::Float4, "a_MRow0" },
-				{ ShaderDataType::Float4, "a_MRow1" },
-				{ ShaderDataType::Float4, "a_MRow2" },
-			};
+			pipelineSpecification.DebugName = "PBR-Static";
 			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Static");
 			pipelineSpecification.DepthOperator = DepthCompareOperator::Equal;
 			pipelineSpecification.DepthWrite = false;
-
-			RenderPassSpecification renderPassSpec;
-			renderPassSpec.TargetFramebuffer = framebuffer;
-			renderPassSpec.DebugName = "Geometry";
-			pipelineSpecification.RenderPass = RenderPass::Create(renderPassSpec);
-			pipelineSpecification.DebugName = "PBR-Static";
+			pipelineSpecification.Layout = vertexLayout;
+			pipelineSpecification.InstanceLayout = instanceLayout;
+			pipelineSpecification.LineWidth = m_LineWidth;
+			pipelineSpecification.RenderPass = renderPass;
 			m_GeometryPipeline = Pipeline::Create(pipelineSpecification);
 
 			//
 			// Transparent Geometry
 			//
-			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent");
 			pipelineSpecification.DebugName = "PBR-Transparent";
+			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent");
 			pipelineSpecification.DepthOperator = DepthCompareOperator::GreaterOrEqual;
 			m_TransparentGeometryPipeline = Pipeline::Create(pipelineSpecification);
+
+			//
+			// Animated Geometry
+			//
+			pipelineSpecification.DebugName = "PBR-Anim";
+			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Anim");
+			pipelineSpecification.DepthOperator = DepthCompareOperator::Equal;
+			pipelineSpecification.BoneInfluenceLayout = boneInfluenceLayout;
+			m_GeometryPipelineAnim = Pipeline::Create(pipelineSpecification);
+
+			// TODO(0x): Need Transparent-Animated geometry pipeline
+
 		}
 
 		// Selected Geometry isolation (for outline pass)
 		{
-			PipelineSpecification pipelineSpecification;
-			pipelineSpecification.DebugName = "SelectedGeometry";
-			pipelineSpecification.Layout = {
-				{ ShaderDataType::Float3, "a_Position" },
-				{ ShaderDataType::Float3, "a_Normal" },
-				{ ShaderDataType::Float3, "a_Tangent" },
-				{ ShaderDataType::Float3, "a_Binormal" },
-				{ ShaderDataType::Float2, "a_TexCoord" },
-			};
-			pipelineSpecification.InstanceLayout = {
-				{ ShaderDataType::Float4, "a_MRow0" },
-				{ ShaderDataType::Float4, "a_MRow1" },
-				{ ShaderDataType::Float4, "a_MRow2" },
-			};
-
 			FramebufferSpecification framebufferSpec;
-			framebufferSpec.DebugName = pipelineSpecification.DebugName;
+			framebufferSpec.DebugName = "SelectedGeometry";
 			framebufferSpec.Attachments = { ImageFormat::RGBA32F, ImageFormat::Depth };
 			framebufferSpec.Samples = 1;
 			framebufferSpec.ClearColor = { 0.0f, 0.0f, 0.0f, 0.0f };
 			framebufferSpec.DepthClearValue = 1.0f;
 
 			RenderPassSpecification renderPassSpec;
-			renderPassSpec.DebugName = pipelineSpecification.DebugName;
+			renderPassSpec.DebugName = framebufferSpec.DebugName;
 			renderPassSpec.TargetFramebuffer = Framebuffer::Create(framebufferSpec);
+			Ref<RenderPass> renderPass = RenderPass::Create(renderPassSpec);
+
+			PipelineSpecification pipelineSpecification;
+			pipelineSpecification.DebugName = framebufferSpec.DebugName;
 			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("SelectedGeometry");
-			pipelineSpecification.RenderPass = RenderPass::Create(renderPassSpec);
+			pipelineSpecification.Layout = vertexLayout;
+			pipelineSpecification.InstanceLayout = instanceLayout;
+			pipelineSpecification.RenderPass = renderPass;
 			pipelineSpecification.DepthOperator = DepthCompareOperator::LessOrEqual;
 			m_SelectedGeometryPipeline = Pipeline::Create(pipelineSpecification);
+			m_SelectedGeometryMaterial = Material::Create(pipelineSpecification.Shader, pipelineSpecification.DebugName);
 
-			m_SelectedGeometryMaterial = Material::Create(pipelineSpecification.Shader);
+			pipelineSpecification.DebugName = "SelectedGeometry-Anim";
+			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("SelectedGeometry_Anim");
+			pipelineSpecification.BoneInfluenceLayout = boneInfluenceLayout;
+			m_SelectedGeometryPipelineAnim = Pipeline::Create(pipelineSpecification); // Note: same framebuffer and renderpass as m_SelectedGeometryPipeline
 		}
 
 		// Pre-convolution Compute
 		{
 			auto shader = Renderer::GetShaderLibrary()->Get("Pre-Convolution");
 			m_GaussianBlurPipeline = PipelineCompute::Create(shader);
-			TextureProperties props;
-			props.SamplerWrap = TextureWrap::Clamp;
-			props.DebugName = "Pre-Convoluted";
-			m_PreConvolutedTexture = Texture2D::Create(ImageFormat::RGBA32F, 1, 1, nullptr, props);
+			TextureSpecification spec;
+			spec.Format = ImageFormat::RGBA32F;
+			spec.Width = 1;
+			spec.Height = 1;
+			spec.SamplerWrap = TextureWrap::Clamp;
+			spec.DebugName = "Pre-Convoluted";
+			m_PreConvolutedTexture = Texture2D::Create(spec);
 
 			m_GaussianBlurMaterial = Material::Create(shader);
 		}
@@ -346,16 +431,19 @@ namespace Almond
 		{
 			auto shader = Renderer::GetShaderLibrary()->Get("Bloom");
 			m_BloomComputePipeline = PipelineCompute::Create(shader);
-			TextureProperties props;
-			props.SamplerWrap = TextureWrap::Clamp;
-			props.Storage = true;
-			props.GenerateMips = true;
-			props.DebugName = "BloomCompute-0";
-			m_BloomComputeTextures[0] = Texture2D::Create(ImageFormat::RGBA32F, 1, 1, nullptr, props);
-			props.DebugName = "BloomCompute-1";
-			m_BloomComputeTextures[1] = Texture2D::Create(ImageFormat::RGBA32F, 1, 1, nullptr, props);
-			props.DebugName = "BloomCompute-2";
-			m_BloomComputeTextures[2] = Texture2D::Create(ImageFormat::RGBA32F, 1, 1, nullptr, props);
+			TextureSpecification spec;
+			spec.Format = ImageFormat::RGBA32F;
+			spec.Width = 1;
+			spec.Height = 1;
+			spec.SamplerWrap = TextureWrap::Clamp;
+			spec.Storage = true;
+			spec.GenerateMips = true;
+			spec.DebugName = "BloomCompute-0";
+			m_BloomComputeTextures[0] = Texture2D::Create(spec);
+			spec.DebugName = "BloomCompute-1";
+			m_BloomComputeTextures[1] = Texture2D::Create(spec);
+			spec.DebugName = "BloomCompute-2";
+			m_BloomComputeTextures[2] = Texture2D::Create(spec);
 			m_BloomComputeMaterial = Material::Create(shader);
 
 			m_BloomDirtTexture = Renderer::GetBlackTexture();
@@ -408,7 +496,7 @@ namespace Almond
 
 				m_DeinterleavingPipelines[rp] = Pipeline::Create(pipelineSpec);
 			}
-			m_DeinterleavingMaterial = Material::Create(shader, "Deinterleaving");
+			m_DeinterleavingMaterial = Material::Create(pipelineSpec.Shader, pipelineSpec.DebugName);
 
 		}
 
@@ -434,7 +522,7 @@ namespace Almond
 			{
 				HBAODataUB.Float2Offsets[i] = glm::vec4(static_cast<float>(i % 4) + 0.5f, static_cast<float>(i / 4) + 0.5f, 0.0f, 1.f);
 			}
-			std::memcpy(HBAODataUB.Jitters, Noise::HBAOJitter().data(), sizeof glm::vec4 * 16);
+			std::memcpy(HBAODataUB.Jitters, Noise::HBAOJitter().data(), sizeof(glm::vec4) * 16);
 		}
 
 		// GTAO
@@ -442,13 +530,9 @@ namespace Almond
 			{
 				ImageSpecification imageSpec;
 				if (m_Options.GTAOBentNormals)
-				{
 					imageSpec.Format = ImageFormat::RED32UI;
-				}
 				else
-				{
 					imageSpec.Format = ImageFormat::RED8UI;
-				}
 				imageSpec.Usage = ImageUsage::Storage;
 				imageSpec.Layers = 1;
 				imageSpec.DebugName = "GTAO";
@@ -552,7 +636,7 @@ namespace Almond
 			pipelineSpecification.DepthWrite = false;
 			m_ReinterleavingPipeline = Pipeline::Create(pipelineSpecification);
 
-			m_ReinterleavingMaterial = Material::Create(shader, "Reinterleaving");
+			m_ReinterleavingMaterial = Material::Create(pipelineSpecification.Shader, pipelineSpecification.DebugName);
 		}
 
 		//HBAO Blur
@@ -646,13 +730,13 @@ namespace Almond
 			m_SSRCompositeMaterial = Material::Create(shader, "SSR-Composite");
 		}
 
-
 		// Composite
 		{
 			FramebufferSpecification compFramebufferSpec;
 			compFramebufferSpec.DebugName = "SceneComposite";
 			compFramebufferSpec.ClearColor = { 0.5f, 0.1f, 0.1f, 1.0f };
-			compFramebufferSpec.Attachments = { ImageFormat::RGBA, ImageFormat::Depth };
+			compFramebufferSpec.Attachments = { ImageFormat::RGBA32F, ImageFormat::Depth };
+			compFramebufferSpec.Transfer = true;
 
 			Ref<Framebuffer> framebuffer = Framebuffer::Create(compFramebufferSpec);
 
@@ -679,7 +763,8 @@ namespace Almond
 			FramebufferSpecification compFramebufferSpec;
 			compFramebufferSpec.DebugName = "POST-DepthOfField";
 			compFramebufferSpec.ClearColor = { 0.5f, 0.1f, 0.1f, 1.0f };
-			compFramebufferSpec.Attachments = { ImageFormat::RGBA, ImageFormat::Depth };
+			compFramebufferSpec.Attachments = { ImageFormat::RGBA32F, ImageFormat::Depth };
+			compFramebufferSpec.Transfer = true;
 
 			Ref<Framebuffer> framebuffer = Framebuffer::Create(compFramebufferSpec);
 
@@ -698,55 +783,95 @@ namespace Almond
 			pipelineSpecification.DebugName = compFramebufferSpec.DebugName;
 			pipelineSpecification.DepthWrite = false;
 			m_DOFPipeline = Pipeline::Create(pipelineSpecification);
-			m_DOFMaterial = Material::Create(pipelineSpecification.Shader, "POST-DepthOfField");
+			m_DOFMaterial = Material::Create(pipelineSpecification.Shader, pipelineSpecification.DebugName);
+		}
+
+		// Edge Detection
+		if (false)
+		{
+			FramebufferSpecification compFramebufferSpec;
+			compFramebufferSpec.DebugName = "POST-EdgeDetection";
+			compFramebufferSpec.ClearColor = { 0.5f, 0.1f, 0.1f, 1.0f };
+			compFramebufferSpec.Attachments = { ImageFormat::RGBA32F, ImageFormat::Depth };
+			compFramebufferSpec.Transfer = true;
+
+			Ref<Framebuffer> framebuffer = Framebuffer::Create(compFramebufferSpec);
+
+			PipelineSpecification pipelineSpecification;
+			pipelineSpecification.Layout = {
+				{ ShaderDataType::Float3, "a_Position" },
+				{ ShaderDataType::Float2, "a_TexCoord" }
+			};
+			pipelineSpecification.BackfaceCulling = false;
+			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("EdgeDetection");
+
+			RenderPassSpecification renderPassSpec;
+			renderPassSpec.TargetFramebuffer = framebuffer;
+			renderPassSpec.DebugName = compFramebufferSpec.DebugName;
+			pipelineSpecification.RenderPass = RenderPass::Create(renderPassSpec);
+			pipelineSpecification.DebugName = compFramebufferSpec.DebugName;
+			pipelineSpecification.DepthWrite = false;
+			m_EdgeDetectionPipeline = Pipeline::Create(pipelineSpecification);
+			m_EdgeDetectionMaterial = Material::Create(pipelineSpecification.Shader, pipelineSpecification.DebugName);
 		}
 
 		// External compositing
 		{
 			FramebufferSpecification extCompFramebufferSpec;
-			extCompFramebufferSpec.Attachments = { ImageFormat::RGBA, ImageFormat::DEPTH32FSTENCIL8UINT };
+			extCompFramebufferSpec.DebugName = "External-Composite";
+			extCompFramebufferSpec.Attachments = { ImageFormat::RGBA32F, ImageFormat::DEPTH32FSTENCIL8UINT };
 			extCompFramebufferSpec.ClearColor = { 0.5f, 0.1f, 0.1f, 1.0f };
 			extCompFramebufferSpec.ClearColorOnLoad = false;
 			extCompFramebufferSpec.ClearDepthOnLoad = false;
-			extCompFramebufferSpec.DebugName = "External-Composite";
-
 			// Use the color buffer from the final compositing pass, but the depth buffer from
 			// the actual 3D geometry pass, in case we want to composite elements behind meshes
 			// in the scene
 			extCompFramebufferSpec.ExistingImages[0] = m_CompositePipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage();
 			extCompFramebufferSpec.ExistingImages[1] = m_PreDepthPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetDepthImage();
-
 			Ref<Framebuffer> framebuffer = Framebuffer::Create(extCompFramebufferSpec);
 
 			RenderPassSpecification renderPassSpec;
+			renderPassSpec.DebugName = extCompFramebufferSpec.DebugName;
 			renderPassSpec.TargetFramebuffer = framebuffer;
-			renderPassSpec.DebugName = "External-Composite";
 			m_ExternalCompositeRenderPass = RenderPass::Create(renderPassSpec);
 
 			PipelineSpecification pipelineSpecification;
-			pipelineSpecification.LineWidth = m_LineWidth;
-			pipelineSpecification.Layout = {
-				{ ShaderDataType::Float3, "a_Position" },
-				{ ShaderDataType::Float3, "a_Normal" },
-				{ ShaderDataType::Float3, "a_Tangent" },
-				{ ShaderDataType::Float3, "a_Binormal" },
-				{ ShaderDataType::Float2, "a_TexCoord" },
-			};
-			pipelineSpecification.InstanceLayout = {
-				{ ShaderDataType::Float4, "a_MRow0" },
-				{ ShaderDataType::Float4, "a_MRow1" },
-				{ ShaderDataType::Float4, "a_MRow2" },
-			};
+			pipelineSpecification.DebugName = "Wireframe";
 			pipelineSpecification.BackfaceCulling = false;
 			pipelineSpecification.Wireframe = true;
 			pipelineSpecification.DepthTest = true;
 			pipelineSpecification.LineWidth = 2.0f;
 			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("Wireframe");
+			pipelineSpecification.Layout = vertexLayout;
+			pipelineSpecification.InstanceLayout = instanceLayout;
 			pipelineSpecification.RenderPass = m_ExternalCompositeRenderPass;
-			pipelineSpecification.DebugName = "Wireframe";
 			m_GeometryWireframePipeline = Pipeline::Create(pipelineSpecification);
+
 			pipelineSpecification.DepthTest = false;
+			pipelineSpecification.DebugName = "Wireframe-OnTop";
 			m_GeometryWireframeOnTopPipeline = Pipeline::Create(pipelineSpecification);
+
+			pipelineSpecification.DepthTest = true;
+			pipelineSpecification.DebugName = "Wireframe-Anim";
+			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("Wireframe_Anim");
+			pipelineSpecification.BoneInfluenceLayout = boneInfluenceLayout;
+			m_GeometryWireframePipelineAnim = Pipeline::Create(pipelineSpecification); // Note: same framebuffer and renderpass as m_GeometryWireframePipeline
+
+			pipelineSpecification.DepthTest = false;
+			pipelineSpecification.DebugName = "Wireframe-Anim-OnTop";
+			m_GeometryWireframeOnTopPipelineAnim = Pipeline::Create(pipelineSpecification);
+
+		}
+
+		// Read-back Image
+		if (false) // WIP
+		{
+			ImageSpecification spec;
+			spec.Format = ImageFormat::RGBA32F;
+			spec.Usage = ImageUsage::HostRead;
+			spec.Transfer = true;
+			spec.DebugName = "ReadBack";
+			m_ReadBackImage = Image2D::Create(spec);
 		}
 
 		// Temporary framebuffers for re-use
@@ -766,24 +891,20 @@ namespace Almond
 
 		// Jump Flood (outline)
 		{
+			RenderPassSpecification renderPassSpec;
+			renderPassSpec.DebugName = "JumpFlood-Init";
+			renderPassSpec.TargetFramebuffer = m_TempFramebuffers[0];
+
 			PipelineSpecification pipelineSpecification;
+			pipelineSpecification.DebugName = renderPassSpec.DebugName;
 			pipelineSpecification.Layout = {
 				{ ShaderDataType::Float3, "a_Position" },
 				{ ShaderDataType::Float2, "a_TexCoord" }
 			};
-			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("JumpFlood_Init");
-			m_JumpFloodInitMaterial = Material::Create(pipelineSpecification.Shader, "JumpFlood-Init");
-
-			RenderPassSpecification renderPassSpec;
-			renderPassSpec.TargetFramebuffer = m_TempFramebuffers[0];
-			renderPassSpec.DebugName = "JumpFlood-Init";
 			pipelineSpecification.RenderPass = RenderPass::Create(renderPassSpec);
-			pipelineSpecification.DebugName = "JumpFlood-Init";
+			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("JumpFlood_Init");
 			m_JumpFloodInitPipeline = Pipeline::Create(pipelineSpecification);
-
-			pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("JumpFlood_Pass");
-			m_JumpFloodPassMaterial[0] = Material::Create(pipelineSpecification.Shader, "JumpFloodPass-0");
-			m_JumpFloodPassMaterial[1] = Material::Create(pipelineSpecification.Shader, "JumpFloodPass-1");
+			m_JumpFloodInitMaterial = Material::Create(pipelineSpecification.Shader, pipelineSpecification.DebugName);
 
 			const char* passName[2] = { "EvenPass", "OddPass" };
 			for (uint32_t i = 0; i < 2; i++)
@@ -791,36 +912,29 @@ namespace Almond
 				renderPassSpec.TargetFramebuffer = m_TempFramebuffers[(i + 1) % 2];
 				renderPassSpec.DebugName = fmt::format("JumpFlood-{0}", passName[i]);
 
-				pipelineSpecification.RenderPass = RenderPass::Create(renderPassSpec);
 				pipelineSpecification.DebugName = renderPassSpec.DebugName;
-
+				pipelineSpecification.RenderPass = RenderPass::Create(renderPassSpec);
+				pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("JumpFlood_Pass");
 				m_JumpFloodPassPipeline[i] = Pipeline::Create(pipelineSpecification);
+				m_JumpFloodPassMaterial[i] = Material::Create(pipelineSpecification.Shader, pipelineSpecification.DebugName);
 			}
 
 			// Outline compositing
 			{
 				pipelineSpecification.RenderPass = m_CompositePipeline->GetSpecification().RenderPass;
-				pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("JumpFlood_Composite");
 				pipelineSpecification.DebugName = "JumpFlood-Composite";
+				pipelineSpecification.Shader = Renderer::GetShaderLibrary()->Get("JumpFlood_Composite");
 				pipelineSpecification.DepthTest = false;
 				m_JumpFloodCompositePipeline = Pipeline::Create(pipelineSpecification);
-
-				m_JumpFloodCompositeMaterial = Material::Create(pipelineSpecification.Shader, "JumpFlood-Composite");
+				m_JumpFloodCompositeMaterial = Material::Create(pipelineSpecification.Shader, pipelineSpecification.DebugName);
 			}
 		}
 
 		// Grid
 		{
-			m_GridShader = Renderer::GetShaderLibrary()->Get("Grid");
-			constexpr float gridScale = 16.025f;
-			constexpr float gridSize = 0.025f;
-			m_GridMaterial = Material::Create(m_GridShader);
-			m_GridMaterial->Set("u_Settings.Scale", gridScale);
-			m_GridMaterial->Set("u_Settings.Size", gridSize);
-
 			PipelineSpecification pipelineSpec;
 			pipelineSpec.DebugName = "Grid";
-			pipelineSpec.Shader = m_GridShader;
+			pipelineSpec.Shader = Renderer::GetShaderLibrary()->Get("Grid");
 			pipelineSpec.BackfaceCulling = false;
 			pipelineSpec.Layout = {
 				{ ShaderDataType::Float3, "a_Position" },
@@ -828,15 +942,22 @@ namespace Almond
 			};
 			pipelineSpec.RenderPass = m_ExternalCompositeRenderPass;
 			m_GridPipeline = Pipeline::Create(pipelineSpec);
+
+			constexpr float gridScale = 16.025f;
+			constexpr float gridSize = 0.025f;
+			m_GridMaterial = Material::Create(pipelineSpec.Shader, pipelineSpec.DebugName);
+			m_GridMaterial->Set("u_Settings.Scale", gridScale);
+			m_GridMaterial->Set("u_Settings.Size", gridSize);
 		}
 
 		// Collider
-		m_WireframeMaterial = Material::Create(Renderer::GetShaderLibrary()->Get("Wireframe"));
-		m_WireframeMaterial->Set("u_MaterialUniforms.Color", glm::vec4{ 1.0f, 0.5f, 0.0f, 1.0f });
-		m_SimpleColliderMaterial = Material::Create(Renderer::GetShaderLibrary()->Get("Wireframe"));
+		m_SimpleColliderMaterial = Material::Create(Renderer::GetShaderLibrary()->Get("Wireframe"), "SimpleCollider");
 		m_SimpleColliderMaterial->Set("u_MaterialUniforms.Color", m_Options.SimplePhysicsCollidersColor);
-		m_ComplexColliderMaterial = Material::Create(Renderer::GetShaderLibrary()->Get("Wireframe"));
+		m_ComplexColliderMaterial = Material::Create(Renderer::GetShaderLibrary()->Get("Wireframe"), "ComplexCollider");
 		m_ComplexColliderMaterial->Set("u_MaterialUniforms.Color", m_Options.ComplexPhysicsCollidersColor);
+
+		m_WireframeMaterial = Material::Create(Renderer::GetShaderLibrary()->Get("Wireframe"), "Wireframe");
+		m_WireframeMaterial->Set("u_MaterialUniforms.Color", glm::vec4{ 1.0f, 0.5f, 0.0f, 1.0f });
 
 		// Skybox
 		{
@@ -853,8 +974,7 @@ namespace Almond
 			};
 			pipelineSpec.RenderPass = m_GeometryPipeline->GetSpecification().RenderPass;
 			m_SkyboxPipeline = Pipeline::Create(pipelineSpec);
-
-			m_SkyboxMaterial = Material::Create(skyboxShader);
+			m_SkyboxMaterial = Material::Create(pipelineSpec.Shader, pipelineSpec.DebugName);
 			m_SkyboxMaterial->SetFlag(MaterialFlag::DepthTest, false);
 		}
 
@@ -867,7 +987,15 @@ namespace Almond
 			m_SubmeshTransformBuffers[i].Data = hnew TransformVertexData[TransformBufferCount];
 		}
 
-		Renderer::Submit([instance = Ref(this)]() mutable { instance->m_ResourcesCreated = true; });
+		constexpr size_t BoneTransformBufferCount = 1 * 1024; // basically means limited to 1024 animated meshes   TODO(0x): resizeable/flushable
+		m_BoneTransformStorageBuffers.resize(Renderer::GetConfig().FramesInFlight);
+		for (auto& buffer : m_BoneTransformStorageBuffers)
+		{
+			buffer = StorageBuffer::Create(static_cast<uint32_t>(sizeof(BoneTransforms) * BoneTransformBufferCount), 0);
+		}
+		m_BoneTransformsData = hnew BoneTransforms[BoneTransformBufferCount];
+
+		Renderer::Submit([instance = Ref(this)]() mutable { instance->m_ResourcesCreatedGPU = true; });
 
 		InitMaterials();
 		InitOptions();
@@ -877,22 +1005,23 @@ namespace Almond
 	{
 		Ref<SceneRenderer> instance = this;
 		Renderer::Submit([instance]() mutable
-		{
-			instance->m_HBAOBlurMaterials[0]->Set("u_InputTex", instance->m_ReinterleavingPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage());
-			instance->m_HBAOBlurMaterials[1]->Set("u_InputTex", instance->m_HBAOBlurPipelines[0]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage());
+			{
+				instance->m_HBAOBlurMaterials[0]->Set("u_InputTex", instance->m_ReinterleavingPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage());
+				instance->m_HBAOBlurMaterials[1]->Set("u_InputTex", instance->m_HBAOBlurPipelines[0]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage());
 
-			instance->m_GTAODenoiseMaterial[0]->Set("u_Edges", instance->m_GTAOEdgesOutputImage);
-			instance->m_GTAODenoiseMaterial[0]->Set("u_AOTerm", instance->m_GTAOOutputImage);
-			instance->m_GTAODenoiseMaterial[0]->Set("o_AOTerm", instance->m_GTAODenoiseImage);
+				instance->m_GTAODenoiseMaterial[0]->Set("u_Edges", instance->m_GTAOEdgesOutputImage);
+				instance->m_GTAODenoiseMaterial[0]->Set("u_AOTerm", instance->m_GTAOOutputImage);
+				instance->m_GTAODenoiseMaterial[0]->Set("o_AOTerm", instance->m_GTAODenoiseImage);
 
-			instance->m_GTAODenoiseMaterial[1]->Set("u_Edges", instance->m_GTAOEdgesOutputImage);
-			instance->m_GTAODenoiseMaterial[1]->Set("u_AOTerm", instance->m_GTAODenoiseImage);
-			instance->m_GTAODenoiseMaterial[1]->Set("o_AOTerm", instance->m_GTAOOutputImage);
-		});
+				instance->m_GTAODenoiseMaterial[1]->Set("u_Edges", instance->m_GTAOEdgesOutputImage);
+				instance->m_GTAODenoiseMaterial[1]->Set("u_AOTerm", instance->m_GTAODenoiseImage);
+				instance->m_GTAODenoiseMaterial[1]->Set("o_AOTerm", instance->m_GTAOOutputImage);
+			});
 	}
 
 	void SceneRenderer::Shutdown()
 	{
+		hdelete[] m_BoneTransformsData;
 		for (const auto& transformBuffer : m_SubmeshTransformBuffers)
 		{
 			hdelete[] transformBuffer.Data;
@@ -913,35 +1042,35 @@ namespace Almond
 
 		// Special macros are strictly starting with "__AL_"
 		Renderer::SetGlobalMacroInShaders("__AL_REFLECTION_OCCLUSION_METHOD", fmt::format("{}", static_cast<int>(m_Options.ReflectionOcclusionMethod)));
-		Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", static_cast<int>(ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO))));
+		Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO)));
 		Renderer::SetGlobalMacroInShaders("__AL_GTAO_COMPUTE_BENT_NORMALS", fmt::format("{}", static_cast<int>(m_Options.GTAOBentNormals)));
 	}
 
-	void SceneRenderer::InsertGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer, const std::string& label, const glm::vec4& markerColor)
+	void SceneRenderer::InsertGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer, const std::string& label, const glm::vec4& markerColor)
 	{
 		Renderer::Submit([=]
-		{
-			Renderer::RT_InsertGPUPerfMarker(renderCommandBuffer, label, markerColor);
-		});
+			{
+				Renderer::RT_InsertGPUPerfMarker(renderCommandBuffer, label, markerColor);
+			});
 	}
 
-	void SceneRenderer::BeginGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer, const std::string& label, const glm::vec4& markerColor)
+	void SceneRenderer::BeginGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer, const std::string& label, const glm::vec4& markerColor)
 	{
 		Renderer::Submit([=]
-		{
-			Renderer::RT_BeginGPUPerfMarker(renderCommandBuffer, label, markerColor);
-		});
+			{
+				Renderer::RT_BeginGPUPerfMarker(renderCommandBuffer, label, markerColor);
+			});
 	}
 
-	void SceneRenderer::EndGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer)
+	void SceneRenderer::EndGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer)
 	{
 		Renderer::Submit([=]
-		{
-			Renderer::RT_EndGPUPerfMarker(renderCommandBuffer);
-		});
+			{
+				Renderer::RT_EndGPUPerfMarker(renderCommandBuffer);
+			});
 	}
 
-	void SceneRenderer::SetScene(const Ref<Scene>& scene)
+	void SceneRenderer::SetScene(Ref<Scene> scene)
 	{
 		AL_CORE_ASSERT(!m_Active, "Can't change scenes while rendering");
 		m_Scene = scene;
@@ -949,8 +1078,8 @@ namespace Almond
 
 	void SceneRenderer::SetViewportSize(uint32_t width, uint32_t height)
 	{
-		width *= m_Specification.Tiering.RendererScale;
-		height *= m_Specification.Tiering.RendererScale;
+		width = static_cast<uint32_t>(width * m_Specification.Tiering.RendererScale);
+		height = static_cast<uint32_t>(height * m_Specification.Tiering.RendererScale);
 
 		if (m_ViewportWidth != width || m_ViewportHeight != height)
 		{
@@ -995,7 +1124,7 @@ namespace Almond
 	{
 		CBGTAOData& gtaoData = GTAODataCB;
 		gtaoData.NDCToViewMul_x_PixelSize = { CameraDataUB.NDCToViewMul * (gtaoData.HalfRes ? ScreenDataUB.InvHalfResolution : ScreenDataUB.InvFullResolution) };
-		gtaoData.ALBUVFactor = m_SSROptions.ALBUvFactor;
+		gtaoData.HZBUVFactor = m_SSROptions.HZBUvFactor;
 		gtaoData.ShadowTolerance = m_Options.AOShadowTolerance;
 	}
 
@@ -1010,6 +1139,11 @@ namespace Almond
 		if (Renderer::UpdateDirtyShaders())
 		{
 			InitMaterials();
+		}
+
+		if (m_ResourcesCreatedGPU)
+		{
+			m_ResourcesCreated = true;
 		}
 
 		if (!m_ResourcesCreated) return;
@@ -1034,8 +1168,10 @@ namespace Almond
 			ScreenDataUB.HalfResolution = glm::ivec2{ m_ViewportWidth,  m_ViewportHeight } / 2;
 			ScreenDataUB.InvHalfResolution = { m_InvViewportWidth * 2.0f,  m_InvViewportHeight * 2.0f };
 
-			//Both Pre-depth and geometry framebuffers need to be resized first.
+			// Both Pre-depth and geometry framebuffers need to be resized first.
+			// Note the _Anim variants of these pipelines share the same framebuffer
 			m_PreDepthPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->Resize(m_ViewportWidth, m_ViewportHeight);
+			m_PreDepthTransparentPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->Resize(m_ViewportWidth, m_ViewportHeight);
 			m_GeometryPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->Resize(m_ViewportWidth, m_ViewportHeight);
 			m_SelectedGeometryPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->Resize(m_ViewportWidth, m_ViewportHeight);
 
@@ -1049,17 +1185,27 @@ namespace Almond
 			m_AOCompositePipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->Resize(m_ViewportWidth, m_ViewportHeight); //Only resize after geometry framebuffer
 			m_CompositePipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->Resize(m_ViewportWidth, m_ViewportHeight);
 
-			// ALB
+			if (m_DOFPipeline)
 			{
-				//ALB size must be power of 2's
+				m_DOFPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->Resize(m_ViewportWidth, m_ViewportHeight);
+			}
+
+			if (m_ReadBackImage)
+			{
+				m_ReadBackImage->Resize({ m_ViewportWidth, m_ViewportHeight });
+			}
+
+			// HZB
+			{
+				//HZB size must be power of 2's
 				const glm::uvec2 numMips = glm::ceil(glm::log2(glm::vec2(viewportSize)));
 				m_SSROptions.NumDepthMips = glm::max(numMips.x, numMips.y);
 
-				const glm::uvec2 ALbSize = BIT(numMips);
-				m_HierarchicalDepthTexture->Resize(ALbSize.x, ALbSize.y);
+				const glm::uvec2 hzbSize = BIT(numMips);
+				m_HierarchicalDepthTexture->Resize(hzbSize.x, hzbSize.y);
 
-				const glm::vec2 ALbUVFactor = { static_cast<glm::vec2>(viewportSize) / static_cast<glm::vec2>(ALbSize) };
-				m_SSROptions.ALBUvFactor = ALbUVFactor;
+				const glm::vec2 hzbUVFactor = { static_cast<glm::vec2>(viewportSize) / static_cast<glm::vec2>(hzbSize) };
+				m_SSROptions.HZBUvFactor = hzbUVFactor;
 			}
 
 			// Light culling
@@ -1071,6 +1217,7 @@ namespace Almond
 				RendererDataUB.TilesCountX = m_LightCullingWorkGroups.x;
 
 				m_StorageBufferSet->Resize(14, 0, m_LightCullingWorkGroups.x * m_LightCullingWorkGroups.y * 4 * 1024);
+				m_StorageBufferSet->Resize(23, 0, m_LightCullingWorkGroups.x * m_LightCullingWorkGroups.y * 4 * 1024);
 			}
 
 			// GTAO
@@ -1150,6 +1297,8 @@ namespace Almond
 		UBPointLights& pointLightData = PointLightsUB;
 		UBHBAOData& hbaoData = HBAODataUB;
 		UBScreenData& screenData = ScreenDataUB;
+		UBSpotLights& spotLightData = SpotLightUB;
+		UBSpotShadowData& spotShadowData = SpotShadowDataUB;
 
 		auto& sceneCamera = m_SceneData.SceneCamera;
 		const auto viewProjection = sceneCamera.Camera.GetProjectionMatrix() * sceneCamera.ViewMatrix;
@@ -1168,9 +1317,7 @@ namespace Almond
 		float depthLinearizeAdd = (cameraData.Projection[2][2]);     // float depthLinearizeAdd = clipFar / ( clipFar - clipNear );
 		// correct the handedness issue.
 		if (depthLinearizeMul * depthLinearizeAdd < 0)
-		{
 			depthLinearizeAdd = -depthLinearizeAdd;
-		}
 		cameraData.DepthUnpackConsts = { depthLinearizeMul, depthLinearizeAdd };
 		const float* P = glm::value_ptr(m_SceneData.SceneCamera.Camera.GetProjectionMatrix());
 		const glm::vec4 projInfoPerspective = {
@@ -1187,21 +1334,47 @@ namespace Almond
 
 		Ref<SceneRenderer> instance = this;
 		Renderer::Submit([instance, cameraData]() mutable
-		{
-			const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-			instance->m_UniformBufferSet->Get(0, 0, bufferIndex)->RT_SetData(&cameraData, sizeof(cameraData));
-		});
+			{
+				const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
+				instance->m_UniformBufferSet->Get(Binding::CameraData, 0, bufferIndex)->RT_SetData(&cameraData, sizeof(cameraData));
+			});
 
 		const auto lightEnvironment = m_SceneData.SceneLightEnvironment;
 		const std::vector<PointLight>& pointLightsVec = lightEnvironment.PointLights;
 		pointLightData.Count = static_cast<int>(pointLightsVec.size());
 		std::memcpy(pointLightData.PointLights, pointLightsVec.data(), lightEnvironment.GetPointLightsSize()); //(Karim) Do we really have to copy that?
 		Renderer::Submit([instance, &pointLightData]() mutable
+			{
+				const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
+				Ref<UniformBuffer> bufferSet = instance->m_UniformBufferSet->Get(Binding::PointLightData, 0, bufferIndex);
+				bufferSet->RT_SetData(&pointLightData, 16ull + sizeof(PointLight) * pointLightData.Count);
+			});
+
+		const std::vector<SpotLight>& spotLightsVec = lightEnvironment.SpotLights;
+		spotLightData.Count = static_cast<int>(spotLightsVec.size());
+		std::memcpy(spotLightData.SpotLights, spotLightsVec.data(), lightEnvironment.GetSpotLightsSize()); //(Karim) Do we really have to copy that?
+		Renderer::Submit([instance, &spotLightData]() mutable
+			{
+				const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
+				Ref<UniformBuffer> bufferSet = instance->m_UniformBufferSet->Get(19, 0, bufferIndex);
+				bufferSet->RT_SetData(&spotLightData, 16ull + sizeof(SpotLight) * spotLightData.Count);
+			});
+
+		for (const auto& light : spotLightsVec)
 		{
-			const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-			Ref<UniformBuffer> bufferSet = instance->m_UniformBufferSet->Get(4, 0, bufferIndex);
-			bufferSet->RT_SetData(&pointLightData, 16ull + sizeof PointLight * pointLightData.Count);
-		});
+			if (!light.CastsShadows) continue;
+
+			glm::mat4 projection = glm::perspective(glm::radians(light.Angle), 1.f, 0.1f, light.Range);
+			// NOTE(Yan): ShadowMatrices[0] because we only support ONE shadow casting spot light at the moment and it MUST be index 0
+			spotShadowData.ShadowMatrices[0] = projection * glm::lookAt(light.Position, light.Position - light.Direction, glm::vec3(0.0f, 1.0f, 0.0f));
+		}
+
+		Renderer::Submit([instance, spotShadowData, spotLightsVec]() mutable
+			{
+				const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
+				Ref<UniformBuffer> bufferSet = instance->m_UniformBufferSet->Get(20, 0, bufferIndex);
+				bufferSet->RT_SetData(&spotShadowData, static_cast<uint32_t>(sizeof(glm::mat4) * spotLightsVec.size()));
+			});
 
 		const auto& directionalLight = m_SceneData.SceneLightEnvironment.DirectionalLights[0];
 		sceneData.Lights.Direction = directionalLight.Direction;
@@ -1212,10 +1385,10 @@ namespace Almond
 		sceneData.CameraPosition = cameraPosition;
 		sceneData.EnvironmentMapIntensity = m_SceneData.SceneEnvironmentIntensity;
 		Renderer::Submit([instance, sceneData]() mutable
-		{
-			const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-			instance->m_UniformBufferSet->Get(2, 0, bufferIndex)->RT_SetData(&sceneData, sizeof(sceneData));
-		});
+			{
+				const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
+				instance->m_UniformBufferSet->Get(Binding::SceneData, 0, bufferIndex)->RT_SetData(&sceneData, sizeof(sceneData));
+			});
 
 		if (m_Options.EnableHBAO)
 		{
@@ -1227,19 +1400,27 @@ namespace Almond
 		}
 
 		Renderer::Submit([instance, hbaoData]() mutable
-		{
-			const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-			instance->m_UniformBufferSet->Get(18, 0, bufferIndex)->RT_SetData(&hbaoData, sizeof(hbaoData));
-		});
+			{
+				const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
+				instance->m_UniformBufferSet->Get(HBAOData, 0, bufferIndex)->RT_SetData(&hbaoData, sizeof(hbaoData));
+			});
 
 		Renderer::Submit([instance, screenData]() mutable
-		{
-			const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-			instance->m_UniformBufferSet->Get(17, 0, bufferIndex)->RT_SetData(&screenData, sizeof(screenData));
-		});
+			{
+				const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
+				instance->m_UniformBufferSet->Get(ScreenData, 0, bufferIndex)->RT_SetData(&screenData, sizeof(screenData));
+			});
 
 		CascadeData cascades[4];
-		CalculateCascades(cascades, sceneCamera, directionalLight.Direction);
+		if (m_UseManualCascadeSplits)
+		{
+			CalculateCascadesManualSplit(cascades, sceneCamera, directionalLight.Direction);
+		}
+		else
+		{
+			CalculateCascades(cascades, sceneCamera, directionalLight.Direction);
+		}
+
 
 		// TODO: four cascades for now
 		for (int i = 0; i < 4; i++)
@@ -1248,19 +1429,21 @@ namespace Almond
 			shadowData.ViewProjection[i] = cascades[i].ViewProj;
 		}
 		Renderer::Submit([instance, shadowData]() mutable
-		{
-			const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-			instance->m_UniformBufferSet->Get(1, 0, bufferIndex)->RT_SetData(&shadowData, sizeof(shadowData));
-		});
+			{
+				const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
+				instance->m_UniformBufferSet->Get(Binding::ShadowData, 0, bufferIndex)->RT_SetData(&shadowData, sizeof(shadowData));
+			});
 
 		rendererData.CascadeSplits = CascadeSplits;
 		Renderer::Submit([instance, rendererData]() mutable
-		{
-			const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-			instance->m_UniformBufferSet->Get(3, 0, bufferIndex)->RT_SetData(&rendererData, sizeof(rendererData));
-		});
+			{
+				const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
+				instance->m_UniformBufferSet->Get(Binding::RendererData, 0, bufferIndex)->RT_SetData(&rendererData, sizeof(rendererData));
+			});
 
-		Renderer::SetSceneEnvironment(this, m_SceneData.SceneEnvironment, m_ShadowPassPipelines[0]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetDepthImage());
+		Renderer::SetSceneEnvironment(this, m_SceneData.SceneEnvironment,
+			m_ShadowPassPipelines[0]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetDepthImage(),
+			m_SpotShadowPassPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetDepthImage());
 	}
 
 	void SceneRenderer::EndScene()
@@ -1271,9 +1454,9 @@ namespace Almond
 #if MULTI_THREAD
 		Ref<SceneRenderer> instance = this;
 		s_ThreadPool.emplace_back(([instance]() mutable
-		{
-			instance->FlushDrawList();
-		}));
+			{
+				instance->FlushDrawList();
+			}));
 #else 
 		FlushDrawList();
 #endif
@@ -1283,22 +1466,28 @@ namespace Almond
 
 	void SceneRenderer::WaitForThreads()
 	{
-		for (uint32_t i = 0; i < s_ThreadPool.size(); i++)
-			s_ThreadPool[i].join();
+		for (auto& i : s_ThreadPool)
+		{
+			i.join();
+		}
 
 		s_ThreadPool.clear();
 	}
 
-	void SceneRenderer::SubmitMesh(Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, const glm::mat4& transform, Ref<Material> overrideMaterial)
+	void SceneRenderer::SubmitMesh(Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, const glm::mat4& transform, const std::vector<glm::mat4>& boneTransforms, Ref<Material> overrideMaterial)
 	{
-		AL_PROFILE_FUNC();
+		AL_PROFILE_FUNC()
 
 		// TODO: Culling, sorting, etc.
 
-		const auto& submeshes = mesh->GetMeshSource()->GetSubmeshes();
-		const uint32_t materialIndex = submeshes[submeshIndex].MaterialIndex;
-		Ref<MaterialAsset> material = materialTable->HasMaterial(materialIndex) ? materialTable->GetMaterial(materialIndex) : mesh->GetMaterials()->GetMaterial(materialIndex);
-		const AssetHandle materialHandle = material->Handle;
+		const auto meshSource = mesh->GetMeshSource();
+		const auto& submeshes = meshSource->GetSubmeshes();
+		const auto& submesh = submeshes[submeshIndex];
+		const uint32_t materialIndex = submesh.MaterialIndex;
+		const bool isRigged = submesh.IsRigged;
+
+		const AssetHandle materialHandle = materialTable->HasMaterial(materialIndex) ? materialTable->GetMaterial(materialIndex) : mesh->GetMaterials()->GetMaterial(materialIndex);
+		Ref<MaterialAsset> material = AssetManager::GetAsset<MaterialAsset>(materialHandle);
 
 		const MeshKey meshKey = { mesh->Handle, materialHandle, submeshIndex, false };
 		auto& transformStorage = m_MeshTransformMap[meshKey].Transforms.emplace_back();
@@ -1307,6 +1496,10 @@ namespace Almond
 		transformStorage.MRow[1] = { transform[0][1], transform[1][1], transform[2][1], transform[3][1] };
 		transformStorage.MRow[2] = { transform[0][2], transform[1][2], transform[2][2], transform[3][2] };
 
+		if (isRigged)
+		{
+			CopyToBoneTransformStorage(meshKey, meshSource, boneTransforms);
+		}
 		// Main geo
 		{
 			const bool isTransparent = material->IsTransparent();
@@ -1317,6 +1510,7 @@ namespace Almond
 			dc.MaterialTable = materialTable;
 			dc.OverrideMaterial = overrideMaterial;
 			dc.InstanceCount++;
+			dc.IsRigged = isRigged;  // TODO: would it be better to have separate draw list for rigged meshes, or this flag is OK?
 		}
 
 		// Shadow pass
@@ -1328,6 +1522,7 @@ namespace Almond
 			dc.MaterialTable = materialTable;
 			dc.OverrideMaterial = overrideMaterial;
 			dc.InstanceCount++;
+			dc.IsRigged = isRigged;
 		}
 	}
 
@@ -1343,8 +1538,10 @@ namespace Almond
 
 			const auto& submeshes = staticMesh->GetMeshSource()->GetSubmeshes();
 			const uint32_t materialIndex = submeshes[submeshIndex].MaterialIndex;
-			Ref<MaterialAsset> material = materialTable->HasMaterial(materialIndex) ? materialTable->GetMaterial(materialIndex) : staticMesh->GetMaterials()->GetMaterial(materialIndex);
-			const AssetHandle materialHandle = material->Handle;
+
+			AssetHandle materialHandle = materialTable->HasMaterial(materialIndex) ? materialTable->GetMaterial(materialIndex) : staticMesh->GetMaterials()->GetMaterial(materialIndex);
+			AL_CORE_VERIFY(materialHandle);
+			Ref<MaterialAsset> material = AssetManager::GetAsset<MaterialAsset>(materialHandle);
 
 			MeshKey meshKey = { staticMesh->Handle, materialHandle, submeshIndex, false };
 			auto& transformStorage = m_MeshTransformMap[meshKey].Transforms.emplace_back();
@@ -1380,16 +1577,21 @@ namespace Almond
 
 	}
 
-	void SceneRenderer::SubmitSelectedMesh(Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, const glm::mat4& transform, Ref<Material> overrideMaterial)
+	void SceneRenderer::SubmitSelectedMesh(Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, const glm::mat4& transform, const std::vector<glm::mat4>& boneTransforms, Ref<Material> overrideMaterial)
 	{
-		AL_PROFILE_FUNC();
+		AL_PROFILE_FUNC()
 
 		// TODO: Culling, sorting, etc.
 
-		const auto& submeshes = mesh->GetMeshSource()->GetSubmeshes();
-		const uint32_t materialIndex = submeshes[submeshIndex].MaterialIndex;
-		Ref<MaterialAsset> material = materialTable->HasMaterial(materialIndex) ? materialTable->GetMaterial(materialIndex) : mesh->GetMaterials()->GetMaterial(materialIndex);
-		const AssetHandle materialHandle = material->Handle;
+		const auto meshSource = mesh->GetMeshSource();
+		const auto& submeshes = meshSource->GetSubmeshes();
+		const auto& submesh = submeshes[submeshIndex];
+		const uint32_t materialIndex = submesh.MaterialIndex;
+		const bool isRigged = submesh.IsRigged;
+
+		AssetHandle materialHandle = materialTable->HasMaterial(materialIndex) ? materialTable->GetMaterial(materialIndex) : mesh->GetMaterials()->GetMaterial(materialIndex);
+		AL_CORE_VERIFY(materialHandle);
+		Ref<MaterialAsset> material = AssetManager::GetAsset<MaterialAsset>(materialHandle);
 
 		const MeshKey meshKey = { mesh->Handle, materialHandle, submeshIndex, true };
 		auto& transformStorage = m_MeshTransformMap[meshKey].Transforms.emplace_back();
@@ -1397,6 +1599,11 @@ namespace Almond
 		transformStorage.MRow[0] = { transform[0][0], transform[1][0], transform[2][0], transform[3][0] };
 		transformStorage.MRow[1] = { transform[0][1], transform[1][1], transform[2][1], transform[3][1] };
 		transformStorage.MRow[2] = { transform[0][2], transform[1][2], transform[2][2], transform[3][2] };
+
+		if (isRigged)
+		{
+			CopyToBoneTransformStorage(meshKey, meshSource, boneTransforms);
+		}
 
 		uint32_t instanceIndex = 0;
 
@@ -1412,6 +1619,7 @@ namespace Almond
 
 			instanceIndex = dc.InstanceCount;
 			dc.InstanceCount++;
+			dc.IsRigged = isRigged;
 		}
 
 		// Selected mesh list
@@ -1423,6 +1631,7 @@ namespace Almond
 			dc.OverrideMaterial = overrideMaterial;
 			dc.InstanceCount++;
 			dc.InstanceOffset = instanceIndex;
+			dc.IsRigged = isRigged;
 		}
 
 		// Shadow pass
@@ -1434,6 +1643,7 @@ namespace Almond
 			dc.MaterialTable = materialTable;
 			dc.OverrideMaterial = overrideMaterial;
 			dc.InstanceCount++;
+			dc.IsRigged = isRigged;
 		}
 	}
 
@@ -1450,8 +1660,9 @@ namespace Almond
 			const auto& submeshes = staticMesh->GetMeshSource()->GetSubmeshes();
 			const uint32_t materialIndex = submeshes[submeshIndex].MaterialIndex;
 
-			Ref<MaterialAsset> material = materialTable->HasMaterial(materialIndex) ? materialTable->GetMaterial(materialIndex) : staticMesh->GetMaterials()->GetMaterial(materialIndex);
-			const AssetHandle materialHandle = material->Handle;
+			AssetHandle materialHandle = materialTable->HasMaterial(materialIndex) ? materialTable->GetMaterial(materialIndex) : staticMesh->GetMaterials()->GetMaterial(materialIndex);
+			AL_CORE_VERIFY(materialHandle);
+			Ref<MaterialAsset> material = AssetManager::GetAsset<MaterialAsset>(materialHandle);
 
 			MeshKey meshKey = { staticMesh->Handle, materialHandle, submeshIndex, true };
 			auto& transformStorage = m_MeshTransformMap[meshKey].Transforms.emplace_back();
@@ -1557,16 +1768,14 @@ namespace Almond
 		AL_PROFILE_FUNC();
 
 		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		m_GPUTimeQueries.DirShadowMapPassQuery = m_CommandBuffer->BeginTimestampQuery();
 
-		m_GPUTimeQueries.ShadowMapPassQuery = m_CommandBuffer->BeginTimestampQuery();
-
-		const auto& directionalLights = m_SceneData.SceneLightEnvironment.DirectionalLights;
-		if (directionalLights[0].Intensity == 0.0f || !directionalLights[0].CastShadows)
+		if (const auto& directionalLights = m_SceneData.SceneLightEnvironment.DirectionalLights; directionalLights[0].Intensity == 0.0f || !directionalLights[0].CastShadows)
 		{
 			// Clear shadow maps
-			for (int i = 0; i < 4; i++)
+			for (auto& m_ShadowPassPipeline : m_ShadowPassPipelines)
 			{
-				ClearPass(m_ShadowPassPipelines[i]->GetSpecification().RenderPass);
+				ClearPass(m_ShadowPassPipeline->GetSpecification().RenderPass);
 			}
 
 			return;
@@ -1583,21 +1792,69 @@ namespace Almond
 			const Buffer cascade(&i, sizeof(uint32_t));
 			for (auto& [mk, dc] : m_StaticMeshShadowPassDrawList)
 			{
-				AL_CORE_VERIFY(m_MeshTransformMap.contains(mk));
+				AL_CORE_VERIFY(m_MeshTransformMap.contains(mk))
 				const auto& transformData = m_MeshTransformMap.at(mk);
 				Renderer::RenderStaticMeshWithMaterial(m_CommandBuffer, m_ShadowPassPipelines[i], m_UniformBufferSet, nullptr, dc.StaticMesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount, m_ShadowPassMaterial, cascade);
 			}
 			for (auto& [mk, dc] : m_ShadowPassDrawList)
 			{
-				AL_CORE_VERIFY(m_MeshTransformMap.contains(mk));
+				AL_CORE_VERIFY(m_MeshTransformMap.contains(mk))
 				const auto& transformData = m_MeshTransformMap.at(mk);
-				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_ShadowPassPipelines[i], m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount, m_ShadowPassMaterial, cascade);
+				if (dc.IsRigged)
+				{
+					const auto& boneTransformsData = m_MeshBoneTransformsMap.at(mk);
+					Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_ShadowPassPipelinesAnim[i], m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, m_BoneTransformStorageBuffers, boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount, m_ShadowPassMaterial, cascade);
+				}
+				else
+				{
+					Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_ShadowPassPipelines[i], m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, {}, 0, dc.InstanceCount, m_ShadowPassMaterial, cascade);
+				}
 			}
 
 			Renderer::EndRenderPass(m_CommandBuffer);
 		}
 
-		m_CommandBuffer->EndTimestampQuery(m_GPUTimeQueries.ShadowMapPassQuery);
+		m_CommandBuffer->EndTimestampQuery(m_GPUTimeQueries.DirShadowMapPassQuery);
+	}
+
+	void SceneRenderer::SpotShadowMapPass()
+	{
+		AL_PROFILE_FUNC();
+
+		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		m_GPUTimeQueries.SpotShadowMapPassQuery = m_CommandBuffer->BeginTimestampQuery();
+
+		// Spot shadow maps
+		Renderer::BeginRenderPass(m_CommandBuffer, m_SpotShadowPassPipeline->GetSpecification().RenderPass);
+		for (uint32_t i = 0; i < 1; i++)
+		{
+
+			const Buffer lightIndex(&i, sizeof(uint32_t));
+			for (auto& [mk, dc] : m_StaticMeshShadowPassDrawList)
+			{
+				AL_CORE_VERIFY(m_MeshTransformMap.contains(mk))
+				const auto& transformData = m_MeshTransformMap.at(mk);
+				Renderer::RenderStaticMeshWithMaterial(m_CommandBuffer, m_SpotShadowPassPipeline, m_UniformBufferSet, nullptr, dc.StaticMesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount, m_SpotShadowPassMaterial, lightIndex);
+			}
+			for (auto& [mk, dc] : m_ShadowPassDrawList)
+			{
+				AL_CORE_VERIFY(m_MeshTransformMap.contains(mk))
+				const auto& transformData = m_MeshTransformMap.at(mk);
+				if (dc.IsRigged)
+				{
+					const auto& boneTransformsData = m_MeshBoneTransformsMap.at(mk);
+					Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_SpotShadowPassAnimPipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, m_BoneTransformStorageBuffers, boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount, m_SpotShadowPassMaterial, lightIndex);
+				}
+				else
+				{
+					Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_SpotShadowPassPipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, {}, 0, dc.InstanceCount, m_SpotShadowPassMaterial, lightIndex);
+				}
+			}
+
+		}
+		Renderer::EndRenderPass(m_CommandBuffer);
+		m_CommandBuffer->EndTimestampQuery(m_GPUTimeQueries.SpotShadowMapPassQuery);
+
 	}
 
 	void SceneRenderer::PreDepthPass()
@@ -1605,8 +1862,8 @@ namespace Almond
 		AL_PROFILE_FUNC();
 
 		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-
 		m_GPUTimeQueries.DepthPrePassQuery = m_CommandBuffer->BeginTimestampQuery();
+		SceneRenderer::BeginGPUPerfMarker(m_CommandBuffer, "PreDepthPass");
 		Renderer::BeginRenderPass(m_CommandBuffer, m_PreDepthPipeline->GetSpecification().RenderPass);
 		for (auto& [mk, dc] : m_StaticMeshDrawList)
 		{
@@ -1616,9 +1873,17 @@ namespace Almond
 		for (auto& [mk, dc] : m_DrawList)
 		{
 			const auto& transformData = m_MeshTransformMap.at(mk);
-			Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthPipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount, m_PreDepthMaterial);
+			if (dc.IsRigged)
+			{
+				const auto& boneTransformsData = m_MeshBoneTransformsMap.at(mk);
+				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthPipelineAnim, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, m_BoneTransformStorageBuffers, boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount, m_PreDepthMaterial);
+			}
+			else
+			{
+				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthPipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, {}, 0, dc.InstanceCount, m_PreDepthMaterial);
+			}
 		}
-		
+
 		Renderer::EndRenderPass(m_CommandBuffer);
 
 		Renderer::BeginRenderPass(m_CommandBuffer, m_PreDepthTransparentPipeline->GetSpecification().RenderPass);
@@ -1626,12 +1891,22 @@ namespace Almond
 		for (auto& [mk, dc] : m_TransparentStaticMeshDrawList)
 		{
 			const auto& transformData = m_MeshTransformMap.at(mk);
-			Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthTransparentPipeline, m_UniformBufferSet, nullptr, dc.StaticMesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount, m_PreDepthMaterial);
+			Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthTransparentPipeline, m_UniformBufferSet, nullptr, dc.StaticMesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, {}, 0, dc.InstanceCount, m_PreDepthMaterial);
 		}
 		for (auto& [mk, dc] : m_TransparentDrawList)
 		{
 			const auto& transformData = m_MeshTransformMap.at(mk);
-			Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthTransparentPipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount, m_PreDepthMaterial);
+			if (dc.IsRigged)
+			{
+				const auto& boneTransformsData = m_MeshBoneTransformsMap.at(mk);
+
+				// TODO(0x): This needs to be pre-depth transparent-anim pipeline
+				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthPipelineAnim, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, m_BoneTransformStorageBuffers, boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount, m_PreDepthMaterial);
+			}
+			else
+			{
+				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthTransparentPipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, {}, 0, dc.InstanceCount, m_PreDepthMaterial);
+			}
 		}
 #endif
 
@@ -1640,33 +1915,33 @@ namespace Almond
 
 #if 0 // Is this necessary?
 		Renderer::Submit([cb = m_CommandBuffer, image = m_PreDepthPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetDepthImage().As<VulkanImage2D>()]()
-		{
-			VkImageMemoryBarrier imageMemoryBarrier = {};
-			imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-			imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-			imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-			imageMemoryBarrier.image = image->GetImageInfo().Image;
-			imageMemoryBarrier.subresourceRange = { VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, image->GetSpecification().Mips, 0, 1 };
-			imageMemoryBarrier.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-			imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+			{
+				VkImageMemoryBarrier imageMemoryBarrier = {};
+				imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+				imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+				imageMemoryBarrier.image = image->GetImageInfo().Image;
+				imageMemoryBarrier.subresourceRange = { VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, image->GetSpecification().Mips, 0, 1 };
+				imageMemoryBarrier.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+				imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
-			vkCmdPipelineBarrier(
-				cb.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(Renderer::GetCurrentFrameIndex()),
-				VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
-				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-				0,
-				0, nullptr,
-				0, nullptr,
-				1, &imageMemoryBarrier);
-		});
+				vkCmdPipelineBarrier(
+					cb.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(Renderer::GetCurrentFrameIndex()),
+					VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					0,
+					0, nullptr,
+					0, nullptr,
+					1, &imageMemoryBarrier);
+			});
 #endif
 
 		m_CommandBuffer->EndTimestampQuery(m_GPUTimeQueries.DepthPrePassQuery);
 	}
 
-	void SceneRenderer::ALBCompute()
+	void SceneRenderer::HZBCompute()
 	{
-		AL_PROFILE_FUNC();
+		AL_PROFILE_FUNC()
 
 		Ref<VulkanComputePipeline> pipeline = m_HierarchicalDepthPipeline.As<VulkanComputePipeline>();
 
@@ -1675,204 +1950,204 @@ namespace Almond
 		m_GPUTimeQueries.HierarchicalDepthQuery = m_CommandBuffer->BeginTimestampQuery();
 
 		Renderer::Submit([srcDepthImage, commandBuffer = m_CommandBuffer, hierarchicalZTex = m_HierarchicalDepthTexture.As<VulkanTexture2D>(), material = m_HierarchicalDepthMaterial.As<VulkanMaterial>(), pipeline]() mutable
-		{
-			const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-
-			Ref<VulkanImage2D> hierarchicalZImage = hierarchicalZTex->GetImage().As<VulkanImage2D>();
-
-			auto shader = material->GetShader().As<VulkanShader>();
-
-			const VkDescriptorSetLayout descriptorSetLayout = shader->GetDescriptorSetLayout(0);
-
-			VkDescriptorSetAllocateInfo allocInfo = {};
-			allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-			allocInfo.descriptorSetCount = 1;
-			allocInfo.pSetLayouts = &descriptorSetLayout;
-
-			constexpr uint32_t maxMipBatchSize = 4;
-			const uint32_t ALbMipCount = hierarchicalZTex->GetMipLevelCount();
-
-			pipeline->Begin(commandBuffer);
-
-			auto ReduceALB = [ALbMipCount, maxMipBatchSize, &shader, &hierarchicalZImage, &device, &pipeline, &allocInfo]
-			(const uint32_t startDestMip, const uint32_t parentMip, Ref<VulkanImage2D> parentImage, const glm::vec2& DispatchThreadIdToBufferUV, const glm::vec2& InputViewportMaxBound, const bool isFirstPass)
 			{
-				const VkDescriptorSet descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
-				struct HierarchicalZComputePushConstants
+				const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+
+				Ref<VulkanImage2D> hierarchicalZImage = hierarchicalZTex->GetImage().As<VulkanImage2D>();
+
+				auto shader = material->GetShader().As<VulkanShader>();
+
+				const VkDescriptorSetLayout descriptorSetLayout = shader->GetDescriptorSetLayout(0);
+
+				VkDescriptorSetAllocateInfo allocInfo = {};
+				allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+				allocInfo.descriptorSetCount = 1;
+				allocInfo.pSetLayouts = &descriptorSetLayout;
+
+				constexpr uint32_t maxMipBatchSize = 4;
+				const uint32_t hzbMipCount = hierarchicalZTex->GetMipLevelCount();
+
+				pipeline->RT_Begin(commandBuffer);
+
+				auto ReduceHZB = [hzbMipCount, maxMipBatchSize, &shader, &hierarchicalZImage, &device, &pipeline, &allocInfo]
+				(const uint32_t startDestMip, const uint32_t parentMip, Ref<VulkanImage2D> parentImage, const glm::vec2& DispatchThreadIdToBufferUV, const glm::vec2& InputViewportMaxBound, const bool isFirstPass)
 				{
-					glm::vec2 DispatchThreadIdToBufferUV{};
-					glm::vec2 InputViewportMaxBound{};
-					glm::vec2 InvSize{};
-					int FirstLod{};
-					bool IsFirstPass{};
-					char Padding[3]{ 0, 0, 0 };
-				} hierarchicalZComputePushConstants;
+					const VkDescriptorSet descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
+					struct HierarchicalZComputePushConstants
+					{
+						glm::vec2 DispatchThreadIdToBufferUV;
+						glm::vec2 InputViewportMaxBound;
+						glm::vec2 InvSize;
+						int FirstLod;
+						bool IsFirstPass;
+						char Padding[3]{ 0, 0, 0 };
+					} hierarchicalZComputePushConstants;
 
-				hierarchicalZComputePushConstants.IsFirstPass = isFirstPass;
-				hierarchicalZComputePushConstants.FirstLod = static_cast<int>(startDestMip);
-				hierarchicalZComputePushConstants.DispatchThreadIdToBufferUV = DispatchThreadIdToBufferUV;
-				hierarchicalZComputePushConstants.InputViewportMaxBound = InputViewportMaxBound;
+					hierarchicalZComputePushConstants.IsFirstPass = isFirstPass;
+					hierarchicalZComputePushConstants.FirstLod = static_cast<int>(startDestMip);
+					hierarchicalZComputePushConstants.DispatchThreadIdToBufferUV = DispatchThreadIdToBufferUV;
+					hierarchicalZComputePushConstants.InputViewportMaxBound = InputViewportMaxBound;
 
 
-				std::array<VkWriteDescriptorSet, 5> writeDescriptors{};
-				std::array<VkDescriptorImageInfo, 5> ALbImageInfos{};
-				const uint32_t endDestMip = glm::min(startDestMip + maxMipBatchSize, ALbMipCount);
-				uint32_t destMip;
-				for (destMip = startDestMip; destMip < endDestMip; ++destMip)
-				{
-					const uint32_t idx = destMip - startDestMip;
-					ALbImageInfos[idx] = hierarchicalZImage->GetDescriptorInfo();
-					ALbImageInfos[idx].imageView = hierarchicalZImage->RT_GetMipImageView(destMip);
-					ALbImageInfos[idx].sampler = VK_NULL_HANDLE;
-				}
+					std::array<VkWriteDescriptorSet, 5> writeDescriptors{};
+					std::array<VkDescriptorImageInfo, 5> hzbImageInfos{};
+					const uint32_t endDestMip = glm::min(startDestMip + maxMipBatchSize, hzbMipCount);
+					uint32_t destMip;
+					for (destMip = startDestMip; destMip < endDestMip; ++destMip)
+					{
+						uint32_t idx = destMip - startDestMip;
+						hzbImageInfos[idx] = hierarchicalZImage->GetDescriptorInfo();
+						hzbImageInfos[idx].imageView = hierarchicalZImage->RT_GetMipImageView(destMip);
+						hzbImageInfos[idx].sampler = VK_NULL_HANDLE;
+					}
 
-				// Fill the rest .. or we could enable the null descriptor feature
-				destMip -= startDestMip;
-				for (; destMip < maxMipBatchSize; ++destMip)
-				{
-					ALbImageInfos[destMip] = hierarchicalZImage->GetDescriptorInfo();
-					ALbImageInfos[destMip].imageView = hierarchicalZImage->RT_GetMipImageView(ALbMipCount - 1);
-					ALbImageInfos[destMip].sampler = VK_NULL_HANDLE;
-				}
+					// Fill the rest .. or we could enable the null descriptor feature
+					destMip -= startDestMip;
+					for (; destMip < maxMipBatchSize; ++destMip)
+					{
+						hzbImageInfos[destMip] = hierarchicalZImage->GetDescriptorInfo();
+						hzbImageInfos[destMip].imageView = hierarchicalZImage->RT_GetMipImageView(hzbMipCount - 1);
+						hzbImageInfos[destMip].sampler = VK_NULL_HANDLE;
+					}
 
-				for (uint32_t i = 0; i < maxMipBatchSize; ++i)
-				{
-					writeDescriptors[i] = *shader->GetDescriptorSet("o_ALB");
-					writeDescriptors[i].dstSet = descriptorSet; // Should this be set inside the shader?
-					writeDescriptors[i].dstArrayElement = i;
-					writeDescriptors[i].pImageInfo = &ALbImageInfos[i];
-				}
+					for (uint32_t i = 0; i < maxMipBatchSize; ++i)
+					{
+						writeDescriptors[i] = *shader->GetDescriptorSet("o_HZB");
+						writeDescriptors[i].dstSet = descriptorSet; // Should this be set inside the shader?
+						writeDescriptors[i].dstArrayElement = i;
+						writeDescriptors[i].pImageInfo = &hzbImageInfos[i];
+					}
 
-				ALbImageInfos[4] = parentImage->GetDescriptorInfo();
-				ALbImageInfos[4].sampler = VulkanRenderer::GetPointSampler();
+					hzbImageInfos[4] = parentImage->GetDescriptorInfo();
+					hzbImageInfos[4].sampler = VulkanRenderer::GetPointSampler();
 
-				writeDescriptors[4] = *shader->GetDescriptorSet("u_InputDepth");
-				writeDescriptors[4].dstSet = descriptorSet; // Should this be set inside the shader?
-				writeDescriptors[4].pImageInfo = &ALbImageInfos[maxMipBatchSize];
+					writeDescriptors[4] = *shader->GetDescriptorSet("u_InputDepth");
+					writeDescriptors[4].dstSet = descriptorSet; // Should this be set inside the shader?
+					writeDescriptors[4].pImageInfo = &hzbImageInfos[maxMipBatchSize];
 
-				vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
+					vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
 
-				const glm::ivec2 srcSize{ Math::DivideAndRoundUp(parentImage->GetSize(), 1u << parentMip) };
-				const glm::ivec2 dstSize = Math::DivideAndRoundUp(hierarchicalZImage->GetSize(), 1u << startDestMip);
-				hierarchicalZComputePushConstants.InvSize = glm::vec2{ 1.0f / static_cast<float>(srcSize.x), 1.0f / static_cast<float>(srcSize.y) };
+					const glm::ivec2 srcSize{ Math::DivideAndRoundUp(parentImage->GetSize(), 1u << parentMip) };
+					const glm::ivec2 dstSize = Math::DivideAndRoundUp(hierarchicalZImage->GetSize(), 1u << startDestMip);
+					hierarchicalZComputePushConstants.InvSize = glm::vec2{ 1.0f / static_cast<float>(srcSize.x), 1.0f / static_cast<float>(srcSize.y) };
 
-				pipeline->SetPushConstants(&hierarchicalZComputePushConstants, sizeof(hierarchicalZComputePushConstants));
+					pipeline->SetPushConstants(&hierarchicalZComputePushConstants, sizeof(hierarchicalZComputePushConstants));
 
-				pipeline->Dispatch(descriptorSet, Math::DivideAndRoundUp(dstSize.x, 8), Math::DivideAndRoundUp(dstSize.y, 8), 1);
-			};
-			glm::ivec2 srcSize = srcDepthImage->GetSize();
+					pipeline->Dispatch(descriptorSet, Math::DivideAndRoundUp(dstSize.x, 8), Math::DivideAndRoundUp(dstSize.y, 8), 1);
+				};
+				glm::ivec2 srcSize = srcDepthImage->GetSize();
 
-			Renderer::RT_BeginGPUPerfMarker(commandBuffer, "ALB");
+				Renderer::RT_BeginGPUPerfMarker(commandBuffer, "HZB");
 
-			Renderer::RT_BeginGPUPerfMarker(commandBuffer, "ALB-FirstPass");
-			// Reduce first 4 mips
-			ReduceALB(0, 0, srcDepthImage, { 1.0f / glm::vec2{ srcSize } }, { (glm::vec2{ srcSize } - 0.5f) / glm::vec2{ srcSize } }, true);
-			Renderer::RT_EndGPUPerfMarker(commandBuffer);
-			// Reduce the next mips
-			for (uint32_t startDestMip = maxMipBatchSize; startDestMip < ALbMipCount; startDestMip += maxMipBatchSize)
-			{
-				Renderer::RT_BeginGPUPerfMarker(commandBuffer, fmt::format("ALB-Pass({})", startDestMip));
-				srcSize = Math::DivideAndRoundUp(hierarchicalZTex->GetSize(), 1u << static_cast<uint32_t>(startDestMip - 1));
-				ReduceALB(startDestMip, startDestMip - 1, hierarchicalZImage, { 2.0f / glm::vec2{ srcSize } }, glm::vec2{ 1.0f }, false);
+				Renderer::RT_BeginGPUPerfMarker(commandBuffer, "HZB-FirstPass");
+				// Reduce first 4 mips
+				ReduceHZB(0, 0, srcDepthImage, { 1.0f / glm::vec2{ srcSize } }, { (glm::vec2{ srcSize } - 0.5f) / glm::vec2{ srcSize } }, true);
 				Renderer::RT_EndGPUPerfMarker(commandBuffer);
-			}
+				// Reduce the next mips
+				for (uint32_t startDestMip = maxMipBatchSize; startDestMip < hzbMipCount; startDestMip += maxMipBatchSize)
+				{
+					Renderer::RT_BeginGPUPerfMarker(commandBuffer, fmt::format("HZB-Pass({})", startDestMip));
+					srcSize = Math::DivideAndRoundUp(hierarchicalZTex->GetSize(), 1u << static_cast<uint32_t>(startDestMip - 1));
+					ReduceHZB(startDestMip, startDestMip - 1, hierarchicalZImage, { 2.0f / glm::vec2{ srcSize } }, glm::vec2{ 1.0f }, false);
+					Renderer::RT_EndGPUPerfMarker(commandBuffer);
+				}
 
 
-			Renderer::RT_EndGPUPerfMarker(commandBuffer);
-			pipeline->End();
-		});
+				Renderer::RT_EndGPUPerfMarker(commandBuffer);
+				pipeline->End();
+			});
 		m_CommandBuffer->EndTimestampQuery(m_GPUTimeQueries.HierarchicalDepthQuery);
 	}
 
 	void SceneRenderer::PreIntegration()
 	{
-		AL_PROFILE_FUNC();
+		AL_PROFILE_FUNC()
 
 		Ref<VulkanComputePipeline> pipeline = m_PreIntegrationPipeline.As<VulkanComputePipeline>();
 
 		m_GPUTimeQueries.PreIntegrationQuery = m_CommandBuffer->BeginTimestampQuery();
 		glm::vec2 projectionParams = { m_SceneData.SceneCamera.Far, m_SceneData.SceneCamera.Near }; // Reversed 
-		Renderer::Submit([projectionParams, ALbUVFactor = m_SSROptions.ALBUvFactor, depthImage = m_HierarchicalDepthTexture->GetImage().As<VulkanImage2D>(), commandBuffer = m_CommandBuffer.As<VulkanRenderCommandBuffer>(),
+		Renderer::Submit([projectionParams, hzbUVFactor = m_SSROptions.HZBUvFactor, depthImage = m_HierarchicalDepthTexture->GetImage().As<VulkanImage2D>(), commandBuffer = m_CommandBuffer.As<VulkanRenderCommandBuffer>(),
 			visibilityTexture = m_VisibilityTexture, material = m_PreIntegrationMaterial.As<VulkanMaterial>(), pipeline]() mutable
-		{
-			const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-
-			Ref<VulkanImage2D> visibilityImage = visibilityTexture->GetImage().As<VulkanImage2D>();
-
-			struct PreIntegrationComputePushConstants
 			{
-				glm::vec2 ALBResFactor;
-				glm::vec2 ResFactor;
-				glm::vec2 ProjectionParams; //(x) = Near plane, (y) = Far plane
-				int PrevLod = 0;
-			} preIntegrationComputePushConstants;
+				const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
 
-			//Clear to 100% visibility .. TODO: this can be done once when the image is resized
-			const VkClearColorValue clearColor{ { 1.f } };
-			VkImageSubresourceRange subresourceRange{};
-			subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-			subresourceRange.layerCount = 1;
-			subresourceRange.levelCount = 1;
-			vkCmdClearColorImage(commandBuffer->GetCommandBuffer(Renderer::GetCurrentFrameIndex()), visibilityImage->GetImageInfo().Image, VK_IMAGE_LAYOUT_GENERAL, &clearColor, 1, &subresourceRange);
+				Ref<VulkanImage2D> visibilityImage = visibilityTexture->GetImage().As<VulkanImage2D>();
 
-			std::array<VkWriteDescriptorSet, 3> writeDescriptors{};
+				struct PreIntegrationComputePushConstants
+				{
+					glm::vec2 HZBResFactor;
+					glm::vec2 ResFactor;
+					glm::vec2 ProjectionParams; //(x) = Near plane, (y) = Far plane
+					int PrevLod = 0;
+				} preIntegrationComputePushConstants;
 
-			auto shader = material->GetShader().As<VulkanShader>();
-			const VkDescriptorSetLayout descriptorSetLayout = shader->GetDescriptorSetLayout(0);
+				//Clear to 100% visibility .. TODO: this can be done once when the image is resized
+				VkClearColorValue clearColor{ { 1.f } };
+				VkImageSubresourceRange subresourceRange{};
+				subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				subresourceRange.layerCount = 1;
+				subresourceRange.levelCount = 1;
+				vkCmdClearColorImage(commandBuffer->GetCommandBuffer(Renderer::RT_GetCurrentFrameIndex()), visibilityImage->GetImageInfo().Image, VK_IMAGE_LAYOUT_GENERAL, &clearColor, 1, &subresourceRange);
 
-			VkDescriptorSetAllocateInfo allocInfo = {};
-			allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-			allocInfo.descriptorSetCount = 1;
-			allocInfo.pSetLayouts = &descriptorSetLayout;
+				std::array<VkWriteDescriptorSet, 3> writeDescriptors;
 
-			Renderer::RT_BeginGPUPerfMarker(commandBuffer, "PreIntegration");
-			pipeline->Begin(commandBuffer);
+				auto shader = material->GetShader().As<VulkanShader>();
+				VkDescriptorSetLayout descriptorSetLayout = shader->GetDescriptorSetLayout(0);
 
-			auto visibilityDescriptorImageInfo = visibilityImage->GetDescriptorInfo();
-			auto depthDescriptorImageInfo = depthImage->GetDescriptorInfo();
-			depthDescriptorImageInfo.sampler = VulkanRenderer::GetPointSampler();
+				VkDescriptorSetAllocateInfo allocInfo = {};
+				allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+				allocInfo.descriptorSetCount = 1;
+				allocInfo.pSetLayouts = &descriptorSetLayout;
 
-			for (uint32_t i = 1; i < visibilityTexture->GetMipLevelCount(); i++)
-			{
-				Renderer::RT_BeginGPUPerfMarker(commandBuffer, fmt::format("PreIntegration-Pass({})", i));
-				auto [mipWidth, mipHeight] = visibilityTexture->GetMipSize(i);
-				const auto workGroupsX = static_cast<uint32_t>(glm::ceil(static_cast<float>(mipWidth) / 8.0f));
-				const auto workGroupsY = static_cast<uint32_t>(glm::ceil(static_cast<float>(mipHeight) / 8.0f));
+				Renderer::RT_BeginGPUPerfMarker(commandBuffer, "PreIntegration");
+				pipeline->RT_Begin(commandBuffer);
 
-				// Output visibilityImage
-				visibilityDescriptorImageInfo.imageView = visibilityImage->RT_GetMipImageView(i);
+				auto visibilityDescriptorImageInfo = visibilityImage->GetDescriptorInfo();
+				auto depthDescriptorImageInfo = depthImage->GetDescriptorInfo();
+				depthDescriptorImageInfo.sampler = VulkanRenderer::GetPointSampler();
 
-				const VkDescriptorSet descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
-				writeDescriptors[0] = *shader->GetDescriptorSet("o_VisibilityImage");
-				writeDescriptors[0].dstSet = descriptorSet;
-				writeDescriptors[0].pImageInfo = &visibilityDescriptorImageInfo;
+				for (uint32_t i = 1; i < visibilityTexture->GetMipLevelCount(); i++)
+				{
+					Renderer::RT_BeginGPUPerfMarker(commandBuffer, fmt::format("PreIntegration-Pass({})", i));
+					auto [mipWidth, mipHeight] = visibilityTexture->GetMipSize(i);
+					const auto workGroupsX = (uint32_t)glm::ceil((float)mipWidth / 8.0f);
+					const auto workGroupsY = (uint32_t)glm::ceil((float)mipHeight / 8.0f);
 
-				// Input visibilityImage
-				writeDescriptors[1] = *shader->GetDescriptorSet("u_VisibilityTex");
-				writeDescriptors[1].dstSet = descriptorSet;
-				writeDescriptors[1].pImageInfo = &visibilityImage->GetDescriptorInfo();
+					// Output visibilityImage
+					visibilityDescriptorImageInfo.imageView = visibilityImage->RT_GetMipImageView(i);
 
-				// Input ALB
-				writeDescriptors[2] = *shader->GetDescriptorSet("u_ALB");
-				writeDescriptors[2].dstSet = descriptorSet;
-				writeDescriptors[2].pImageInfo = &depthDescriptorImageInfo;
+					const VkDescriptorSet descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
+					writeDescriptors[0] = *shader->GetDescriptorSet("o_VisibilityImage");
+					writeDescriptors[0].dstSet = descriptorSet;
+					writeDescriptors[0].pImageInfo = &visibilityDescriptorImageInfo;
 
-				vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
+					// Input visibilityImage
+					writeDescriptors[1] = *shader->GetDescriptorSet("u_VisibilityTex");
+					writeDescriptors[1].dstSet = descriptorSet;
+					writeDescriptors[1].pImageInfo = &visibilityImage->GetDescriptorInfo();
 
-				auto [width, height] = visibilityTexture->GetMipSize(i);
-				glm::vec2 resFactor = 1.0f / glm::vec2{ width, height };
-				preIntegrationComputePushConstants.ALBResFactor = resFactor * ALbUVFactor;
-				preIntegrationComputePushConstants.ResFactor = resFactor;
-				preIntegrationComputePushConstants.ProjectionParams = projectionParams;
-				preIntegrationComputePushConstants.PrevLod = static_cast<int>(i) - 1;
+					// Input HZB
+					writeDescriptors[2] = *shader->GetDescriptorSet("u_HZB");
+					writeDescriptors[2].dstSet = descriptorSet;
+					writeDescriptors[2].pImageInfo = &depthDescriptorImageInfo;
 
-				pipeline->SetPushConstants(&preIntegrationComputePushConstants, sizeof(preIntegrationComputePushConstants));
-				pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
+					vkUpdateDescriptorSets(device, (uint32_t)writeDescriptors.size(), writeDescriptors.data(), 0, nullptr);
+
+					auto [width, height] = visibilityTexture->GetMipSize(i);
+					glm::vec2 resFactor = 1.0f / glm::vec2{ width, height };
+					preIntegrationComputePushConstants.HZBResFactor = resFactor * hzbUVFactor;
+					preIntegrationComputePushConstants.ResFactor = resFactor;
+					preIntegrationComputePushConstants.ProjectionParams = projectionParams;
+					preIntegrationComputePushConstants.PrevLod = (int)i - 1;
+
+					pipeline->SetPushConstants(&preIntegrationComputePushConstants, sizeof(preIntegrationComputePushConstants));
+					pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
+					Renderer::RT_EndGPUPerfMarker(commandBuffer);
+				}
 				Renderer::RT_EndGPUPerfMarker(commandBuffer);
-			}
-			Renderer::RT_EndGPUPerfMarker(commandBuffer);
-			pipeline->End();
-		});
+				pipeline->End();
+			});
 		m_CommandBuffer->EndTimestampQuery(m_GPUTimeQueries.PreIntegrationQuery);
 	}
 
@@ -1891,7 +2166,7 @@ namespace Almond
 	{
 		AL_PROFILE_FUNC();
 
-		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
 
 		m_GPUTimeQueries.GeometryPassQuery = m_CommandBuffer->BeginTimestampQuery();
 
@@ -1904,7 +2179,15 @@ namespace Almond
 		for (auto& [mk, dc] : m_SelectedMeshDrawList)
 		{
 			const auto& transformData = m_MeshTransformMap.at(mk);
-			Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_SelectedGeometryPipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset + dc.InstanceOffset * sizeof(TransformVertexData), dc.InstanceCount, m_SelectedGeometryMaterial);
+			if (dc.IsRigged)
+			{
+				const auto& boneTransformsData = m_MeshBoneTransformsMap.at(mk);
+				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_SelectedGeometryPipelineAnim, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset + dc.InstanceOffset * sizeof(TransformVertexData), m_BoneTransformStorageBuffers, boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset, dc.InstanceCount, m_SelectedGeometryMaterial);
+			}
+			else
+			{
+				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_SelectedGeometryPipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset + dc.InstanceOffset * sizeof(TransformVertexData), {}, 0, dc.InstanceCount, m_SelectedGeometryMaterial);
+			}
 		}
 		Renderer::EndRenderPass(m_CommandBuffer);
 
@@ -1934,8 +2217,15 @@ namespace Almond
 		for (auto& [mk, dc] : m_DrawList)
 		{
 			const auto& transformData = m_MeshTransformMap.at(mk);
-			//Renderer::RenderSubmesh(m_CommandBuffer, m_GeometryPipeline, m_UniformBufferSet, m_StorageBufferSet, dc.Mesh, dc.SubmeshIndex, dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(), dc.Transform);
-			Renderer::RenderSubmeshInstanced(m_CommandBuffer, m_GeometryPipeline, m_UniformBufferSet, m_StorageBufferSet, dc.Mesh, dc.SubmeshIndex, dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(), m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount);
+			if (dc.IsRigged)
+			{
+				const auto& boneTransformsData = m_MeshBoneTransformsMap.at(mk);
+				Renderer::RenderSubmeshInstanced(m_CommandBuffer, m_GeometryPipelineAnim, m_UniformBufferSet, m_StorageBufferSet, dc.Mesh, dc.SubmeshIndex, dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(), m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, m_BoneTransformStorageBuffers, boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount);
+			}
+			else
+			{
+				Renderer::RenderSubmeshInstanced(m_CommandBuffer, m_GeometryPipeline, m_UniformBufferSet, m_StorageBufferSet, dc.Mesh, dc.SubmeshIndex, dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(), m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, {}, 0, dc.InstanceCount);
+			}
 		}
 		SceneRenderer::EndGPUPerfMarker(m_CommandBuffer);
 
@@ -1955,7 +2245,7 @@ namespace Almond
 			{
 				const auto& transformData = m_MeshTransformMap.at(mk);
 				//Renderer::RenderSubmesh(m_CommandBuffer, m_GeometryPipeline, m_UniformBufferSet, m_StorageBufferSet, dc.Mesh, dc.SubmeshIndex, dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(), dc.Transform);
-				Renderer::RenderSubmeshInstanced(m_CommandBuffer, m_TransparentGeometryPipeline, m_UniformBufferSet, m_StorageBufferSet, dc.Mesh, dc.SubmeshIndex, dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(), m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount);
+				Renderer::RenderSubmeshInstanced(m_CommandBuffer, m_TransparentGeometryPipeline, m_UniformBufferSet, m_StorageBufferSet, dc.Mesh, dc.SubmeshIndex, dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(), m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, {}, 0, dc.InstanceCount);
 			}
 			SceneRenderer::EndGPUPerfMarker(m_CommandBuffer);
 		}
@@ -1970,7 +2260,8 @@ namespace Almond
 		AL_PROFILE_FUNC();
 
 		// TODO: Other techniques might need it in the future
-		if (!m_Options.EnableSSR) return;
+		if (!m_Options.EnableSSR)
+			return;
 		Ref<VulkanComputePipeline> pipeline = m_GaussianBlurPipeline.As<VulkanComputePipeline>();
 		struct PreConvolutionComputePushConstants
 		{
@@ -1979,120 +2270,111 @@ namespace Almond
 		} preConvolutionComputePushConstants;
 
 		//Might change to be maximum res used by other techniques other than SSR.
-		int halfRes = static_cast<int>(m_SSROptions.HalfRes);
+		int halfRes = int(m_SSROptions.HalfRes);
 
 		m_GPUTimeQueries.PreConvolutionQuery = m_CommandBuffer->BeginTimestampQuery();
 
 		Renderer::Submit([preConvolutionComputePushConstants, inputColorImage = m_GeometryPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage().As<VulkanImage2D>(),
 			preConvolutedTexture = m_PreConvolutedTexture.As<VulkanTexture2D>(), commandBuffer = m_CommandBuffer.As<VulkanRenderCommandBuffer>(),
 			material = m_GaussianBlurMaterial.As<VulkanMaterial>(), pipeline, halfRes]() mutable
-		{
-			const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-
-			Ref<VulkanImage2D> preConvolutedImage = preConvolutedTexture->GetImage().As<VulkanImage2D>();
-
-			auto shader = material->GetShader().As<VulkanShader>();
-
-			const VkDescriptorSetLayout descriptorSetLayout = shader->GetDescriptorSetLayout(0);
-			VkDescriptorSetAllocateInfo allocInfo = {};
-			allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-			allocInfo.descriptorSetCount = 1;
-			allocInfo.pSetLayouts = &descriptorSetLayout;
-
-			std::array<VkWriteDescriptorSet, 2> writeDescriptors{};
-
-			const VkDescriptorSet descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
-			auto descriptorImageInfo = preConvolutedImage->GetDescriptorInfo();
-			descriptorImageInfo.imageView = preConvolutedImage->RT_GetMipImageView(0);
-			descriptorImageInfo.sampler = VK_NULL_HANDLE;
-
-			// Output Pre-convoluted image
-			writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
-			writeDescriptors[0].dstSet = descriptorSet;
-			writeDescriptors[0].pImageInfo = &descriptorImageInfo;
-
-			// Input original colors
-			writeDescriptors[1] = *shader->GetDescriptorSet("u_Input");
-			writeDescriptors[1].dstSet = descriptorSet;
-			writeDescriptors[1].pImageInfo = &inputColorImage->GetDescriptorInfo();
-
-			uint32_t workGroupsX = static_cast<uint32_t>(glm::ceil(static_cast<float>(inputColorImage->GetWidth()) / 16.0f));
-			uint32_t workGroupsY = static_cast<uint32_t>(glm::ceil(static_cast<float>(inputColorImage->GetHeight()) / 16.0f));
-
-			Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Pre-Convolution");
-			pipeline->Begin(commandBuffer);
-			vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
-
-			Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Pre-Convolution-FirstPass");
-			pipeline->SetPushConstants(&preConvolutionComputePushConstants, sizeof preConvolutionComputePushConstants);
-			pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
-			Renderer::RT_EndGPUPerfMarker(commandBuffer);
-
-			const uint32_t mipCount = preConvolutedTexture->GetMipLevelCount();
-			for (uint32_t mip = 1; mip < mipCount; mip++)
 			{
-				Renderer::RT_BeginGPUPerfMarker(commandBuffer, fmt::format("Pre-Convolution-Mip({})", mip));
+				const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
 
-				auto [mipWidth, mipHeight] = preConvolutedTexture->GetMipSize(mip);
-				workGroupsX = static_cast<uint32_t>(glm::ceil(static_cast<float>(mipWidth) / 16.0f));
-				workGroupsY = static_cast<uint32_t>(glm::ceil(static_cast<float>(mipHeight) / 16.0f));
+				Ref<VulkanImage2D> preConvolutedImage = preConvolutedTexture->GetImage().As<VulkanImage2D>();
+
+				auto shader = material->GetShader().As<VulkanShader>();
+
+				VkDescriptorSetLayout descriptorSetLayout = shader->GetDescriptorSetLayout(0);
+				VkDescriptorSetAllocateInfo allocInfo = {};
+				allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+				allocInfo.descriptorSetCount = 1;
+				allocInfo.pSetLayouts = &descriptorSetLayout;
+
+				std::array<VkWriteDescriptorSet, 2> writeDescriptors{};
 
 				const VkDescriptorSet descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
-				// Output image
-				descriptorImageInfo.imageView = preConvolutedImage->RT_GetMipImageView(mip);
+				auto descriptorImageInfo = preConvolutedImage->GetDescriptorInfo();
+				descriptorImageInfo.imageView = preConvolutedImage->RT_GetMipImageView(0);
+				descriptorImageInfo.sampler = VK_NULL_HANDLE;
 
+				// Output Pre-convoluted image
 				writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
 				writeDescriptors[0].dstSet = descriptorSet;
 				writeDescriptors[0].pImageInfo = &descriptorImageInfo;
 
+				// Input original colors
 				writeDescriptors[1] = *shader->GetDescriptorSet("u_Input");
 				writeDescriptors[1].dstSet = descriptorSet;
-				writeDescriptors[1].pImageInfo = &preConvolutedImage->GetDescriptorInfo();
+				writeDescriptors[1].pImageInfo = &inputColorImage->GetDescriptorInfo();
 
-				vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
-				preConvolutionComputePushConstants.PrevLod = static_cast<int>(mip) - 1;
+				uint32_t workGroupsX = (uint32_t)glm::ceil((float)inputColorImage->GetWidth() / 16.0f);
+				uint32_t workGroupsY = (uint32_t)glm::ceil((float)inputColorImage->GetHeight() / 16.0f);
 
-				auto blur = [&](const int mode)
-				{
-					Renderer::RT_BeginGPUPerfMarker(commandBuffer, fmt::format("Pre-Convolution-Mode({})", mode));
-					preConvolutionComputePushConstants.Mode = static_cast<int>(mode);
-					pipeline->SetPushConstants(&preConvolutionComputePushConstants, sizeof(preConvolutionComputePushConstants));
-					pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
-					Renderer::RT_EndGPUPerfMarker(commandBuffer);
-				};
+				Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Pre-Convolution");
+				pipeline->RT_Begin(commandBuffer);
+				vkUpdateDescriptorSets(device, (uint32_t)writeDescriptors.size(), writeDescriptors.data(), 0, nullptr);
 
-
-
-				blur(1); // Horizontal blur
-				blur(2); // Vertical Blur
+				Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Pre-Convolution-FirstPass");
+				pipeline->SetPushConstants(&preConvolutionComputePushConstants, sizeof preConvolutionComputePushConstants);
+				pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
 				Renderer::RT_EndGPUPerfMarker(commandBuffer);
 
-			}
-			pipeline->End();
-			Renderer::RT_EndGPUPerfMarker(commandBuffer);
-		});
+				const uint32_t mipCount = preConvolutedTexture->GetMipLevelCount();
+				for (uint32_t mip = 1; mip < mipCount; mip++)
+				{
+					Renderer::RT_BeginGPUPerfMarker(commandBuffer, fmt::format("Pre-Convolution-Mip({})", mip));
+
+					auto [mipWidth, mipHeight] = preConvolutedTexture->GetMipSize(mip);
+					workGroupsX = (uint32_t)glm::ceil((float)mipWidth / 16.0f);
+					workGroupsY = (uint32_t)glm::ceil((float)mipHeight / 16.0f);
+
+					const VkDescriptorSet descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
+					// Output image
+					descriptorImageInfo.imageView = preConvolutedImage->RT_GetMipImageView(mip);
+
+					writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
+					writeDescriptors[0].dstSet = descriptorSet;
+					writeDescriptors[0].pImageInfo = &descriptorImageInfo;
+
+					writeDescriptors[1] = *shader->GetDescriptorSet("u_Input");
+					writeDescriptors[1].dstSet = descriptorSet;
+					writeDescriptors[1].pImageInfo = &preConvolutedImage->GetDescriptorInfo();
+
+					vkUpdateDescriptorSets(device, (uint32_t)writeDescriptors.size(), writeDescriptors.data(), 0, nullptr);
+					preConvolutionComputePushConstants.PrevLod = (int)mip - 1;
+
+					auto blur = [&](const int mode)
+					{
+						Renderer::RT_BeginGPUPerfMarker(commandBuffer, fmt::format("Pre-Convolution-Mode({})", mode));
+						preConvolutionComputePushConstants.Mode = (int)mode;
+						pipeline->SetPushConstants(&preConvolutionComputePushConstants, sizeof(preConvolutionComputePushConstants));
+						pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
+						Renderer::RT_EndGPUPerfMarker(commandBuffer);
+					};
+
+
+
+					blur(1); // Horizontal blur
+					blur(2); // Vertical Blur
+					Renderer::RT_EndGPUPerfMarker(commandBuffer);
+
+				}
+				pipeline->End();
+				Renderer::RT_EndGPUPerfMarker(commandBuffer);
+			});
 		m_CommandBuffer->EndTimestampQuery(m_GPUTimeQueries.PreConvolutionQuery);
 	}
 
 	void SceneRenderer::DeinterleavingPass()
 	{
-		if (!m_Options.EnableHBAO)
-		{
-			for (int i = 0; i < 2; i++)
-			{
-				ClearPass(m_DeinterleavingPipelines[i]->GetSpecification().RenderPass);
-			}
-			return;
-		}
-
 		m_DeinterleavingMaterial->Set("u_Depth", m_PreDepthPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetDepthImage());
 
 		for (int i = 0; i < 2; i++)
 		{
 			Renderer::Submit([i, material = m_DeinterleavingMaterial]() mutable
-			{
-				material->Set("u_Info.UVOffsetIndex", i);
-			});
+				{
+					material->Set("u_Info.UVOffsetIndex", i);
+				});
 			Renderer::BeginRenderPass(m_CommandBuffer, m_DeinterleavingPipelines[i]->GetSpecification().RenderPass);
 			Renderer::SubmitFullscreenQuad(m_CommandBuffer, m_DeinterleavingPipelines[i], m_UniformBufferSet, nullptr, m_DeinterleavingMaterial);
 			Renderer::EndRenderPass(m_CommandBuffer);
@@ -2101,11 +2383,6 @@ namespace Almond
 
 	void SceneRenderer::HBAOCompute()
 	{
-		if (!m_Options.EnableHBAO)
-		{
-			Renderer::ClearImage(m_CommandBuffer, m_HBAOOutputImage);
-			return;
-		}
 		m_HBAOMaterial->Set("u_LinearDepthTexArray", m_DeinterleavingPipelines[0]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage());
 		m_HBAOMaterial->Set("u_ViewNormalsMaskTex", m_GeometryPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage(1));
 		m_HBAOMaterial->Set("o_Color", m_HBAOOutputImage);
@@ -2144,10 +2421,8 @@ namespace Almond
 		const Buffer pushConstantBuffer(&denoisePushConstant, sizeof denoisePushConstant);
 
 		m_GPUTimeQueries.GTAODenoisePassQuery = m_CommandBuffer->BeginTimestampQuery();
-		for (uint32_t pass = 0; pass < static_cast<uint32_t>(m_Options.GTAODenoisePasses); ++pass)
-		{
-			Renderer::DispatchComputeShader(m_CommandBuffer, m_GTAODenoisePipeline, m_UniformBufferSet, nullptr, m_GTAODenoiseMaterial[static_cast<uint32_t>(pass % 2 != 0)], m_GTAODenoiseWorkGroups, pushConstantBuffer);
-		}
+		for (uint32_t pass = 0; pass < (uint32_t)m_Options.GTAODenoisePasses; ++pass)
+			Renderer::DispatchComputeShader(m_CommandBuffer, m_GTAODenoisePipeline, m_UniformBufferSet, nullptr, m_GTAODenoiseMaterial[uint32_t(pass % 2 != 0)], m_GTAODenoiseWorkGroups, pushConstantBuffer);
 		m_CommandBuffer->EndTimestampQuery(m_GPUTimeQueries.GTAODenoisePassQuery);
 	}
 
@@ -2186,13 +2461,9 @@ namespace Almond
 	void SceneRenderer::AOComposite()
 	{
 		if (m_Options.EnableGTAO)
-		{
 			m_AOCompositeMaterial->Set("u_GTAOTex", m_GTAOFinalImage);
-		}
 		if (m_Options.EnableHBAO)
-		{
 			m_AOCompositeMaterial->Set("u_HBAOTex", m_HBAOBlurPipelines[1]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage());
-		}
 		m_GPUTimeQueries.AOCompositePassQuery = m_CommandBuffer->BeginTimestampQuery();
 		Renderer::BeginRenderPass(m_CommandBuffer, m_AOCompositeRenderPass);
 		Renderer::SubmitFullscreenQuad(m_CommandBuffer, m_AOCompositePipeline, nullptr, m_AOCompositeMaterial);
@@ -2216,12 +2487,12 @@ namespace Almond
 		m_JumpFloodPassMaterial[0]->Set("u_Texture", m_TempFramebuffers[0]->GetImage());
 		m_JumpFloodPassMaterial[1]->Set("u_Texture", m_TempFramebuffers[1]->GetImage());
 
-		const int steps = 2;
-		int step = std::round(std::pow(steps - 1, 2));
+		int steps = 2;
+		int step = (int)glm::round(glm::pow<int>(steps - 1, 2));
 		int index = 0;
 		Buffer vertexOverrides;
 		Ref<Framebuffer> passFB = m_JumpFloodPassPipeline[0]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer;
-		glm::vec2 texelSize = { 1.0f / static_cast<float>(passFB->GetWidth()), 1.0f / static_cast<float>(passFB->GetHeight()) };
+		glm::vec2 texelSize = { 1.0f / (float)passFB->GetWidth(), 1.0f / (float)passFB->GetHeight() };
 		vertexOverrides.Allocate(sizeof(glm::vec2) + sizeof(int));
 		vertexOverrides.Write(glm::value_ptr(texelSize), sizeof(glm::vec2));
 		while (step != 0)
@@ -2253,15 +2524,11 @@ namespace Almond
 		m_SSRMaterial->Set("u_Normal", m_GeometryPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage(1));
 		m_SSRMaterial->Set("u_MetalnessRoughness", m_GeometryPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage(2));
 
-		if (static_cast<int>(m_Options.ReflectionOcclusionMethod) & static_cast<int>(ShaderDef::AOMethod::GTAO))
-		{
+		if ((int)m_Options.ReflectionOcclusionMethod & (int)ShaderDef::AOMethod::GTAO)
 			m_SSRMaterial->Set("u_GTAOTex", m_GTAOFinalImage);
-		}
 
-		if (static_cast<int>(m_Options.ReflectionOcclusionMethod) & static_cast<int>(ShaderDef::AOMethod::HBAO))
-		{
+		if ((int)m_Options.ReflectionOcclusionMethod & (int)ShaderDef::AOMethod::HBAO)
 			m_SSRMaterial->Set("u_HBAOTex", (m_HBAOBlurPipelines[1]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage()));
-		}
 
 		const Buffer pushConstantsBuffer(&m_SSROptions, sizeof m_SSROptions);
 
@@ -2303,148 +2570,47 @@ namespace Almond
 		m_GPUTimeQueries.BloomComputePassQuery = m_CommandBuffer->BeginTimestampQuery();
 
 		Renderer::Submit([bloomComputePushConstants, inputImage, workGroupSize = m_BloomComputeWorkgroupSize, commandBuffer = m_CommandBuffer, bloomTextures = m_BloomComputeTextures, ubs = m_UniformBufferSet, material = m_BloomComputeMaterial.As<VulkanMaterial>(), pipeline]() mutable
-		{
-			constexpr bool useComputeQueue = false;
-
-			VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-
-			Ref<VulkanImage2D> images[3] =
 			{
-				bloomTextures[0]->GetImage().As<VulkanImage2D>(),
-				bloomTextures[1]->GetImage().As<VulkanImage2D>(),
-				bloomTextures[2]->GetImage().As<VulkanImage2D>()
-			};
+				constexpr bool useComputeQueue = false;
 
-			auto shader = material->GetShader().As<VulkanShader>();
+				VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
 
-			auto descriptorImageInfo = images[0]->GetDescriptorInfo();
-			descriptorImageInfo.imageView = images[0]->RT_GetMipImageView(0);
-
-			std::array<VkWriteDescriptorSet, 3> writeDescriptors;
-
-			VkDescriptorSetLayout descriptorSetLayout = shader->GetDescriptorSetLayout(0);
-
-			VkDescriptorSetAllocateInfo allocInfo = {};
-			allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-			allocInfo.descriptorSetCount = 1;
-			allocInfo.pSetLayouts = &descriptorSetLayout;
-
-			pipeline->Begin(useComputeQueue ? nullptr : commandBuffer);
-
-			if (false)
-			{
-				VkImageMemoryBarrier imageMemoryBarrier = {};
-				imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-				imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-				imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-				imageMemoryBarrier.image = inputImage->GetImageInfo().Image;
-				imageMemoryBarrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, inputImage->GetSpecification().Mips, 0, 1 };
-				imageMemoryBarrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-				imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-				vkCmdPipelineBarrier(
-					pipeline->GetActiveCommandBuffer(),
-					VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-					0,
-					0, nullptr,
-					0, nullptr,
-					1, &imageMemoryBarrier);
-			}
-
-			// Output image
-			VkDescriptorSet descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
-			writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
-			writeDescriptors[0].dstSet = descriptorSet; // Should this be set inside the shader?
-			writeDescriptors[0].pImageInfo = &descriptorImageInfo;
-
-			// Input image
-			writeDescriptors[1] = *shader->GetDescriptorSet("u_Texture");
-			writeDescriptors[1].dstSet = descriptorSet; // Should this be set inside the shader?
-			writeDescriptors[1].pImageInfo = &inputImage->GetDescriptorInfo();
-
-			writeDescriptors[2] = *shader->GetDescriptorSet("u_BloomTexture");
-			writeDescriptors[2].dstSet = descriptorSet; // Should this be set inside the shader?
-			writeDescriptors[2].pImageInfo = &inputImage->GetDescriptorInfo();
-
-			vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
-
-			uint32_t workGroupsX = bloomTextures[0]->GetWidth() / workGroupSize;
-			uint32_t workGroupsY = bloomTextures[0]->GetHeight() / workGroupSize;
-
-			Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Bloom-Prefilter");
-			pipeline->SetPushConstants(&bloomComputePushConstants, sizeof(bloomComputePushConstants));
-			pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
-			Renderer::RT_EndGPUPerfMarker(commandBuffer);
-
-			{
-				VkImageMemoryBarrier imageMemoryBarrier = {};
-				imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-				imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
-				imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-				imageMemoryBarrier.image = images[0]->GetImageInfo().Image;
-				imageMemoryBarrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, images[0]->GetSpecification().Mips, 0, 1 };
-				imageMemoryBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-				imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-				vkCmdPipelineBarrier(
-					pipeline->GetActiveCommandBuffer(),
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-					0,
-					0, nullptr,
-					0, nullptr,
-					1, &imageMemoryBarrier);
-			}
-
-			bloomComputePushConstants.Mode = 1;
-
-
-			uint32_t mips = bloomTextures[0]->GetMipLevelCount() - 2;
-			Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Bloom-DownSample");
-			for (uint32_t i = 1; i < mips; i++)
-			{
-				auto [mipWidth, mipHeight] = bloomTextures[0]->GetMipSize(i);
-				workGroupsX = static_cast<uint32_t>(glm::ceil(static_cast<float>(mipWidth) / static_cast<float>(workGroupSize)));
-				workGroupsY = static_cast<uint32_t>(glm::ceil(static_cast<float>(mipHeight) / static_cast<float>(workGroupSize)));
-
+				Ref<VulkanImage2D> images[3] =
 				{
-					// Output image
-					descriptorImageInfo.imageView = images[1]->RT_GetMipImageView(i);
+					bloomTextures[0]->GetImage().As<VulkanImage2D>(),
+					bloomTextures[1]->GetImage().As<VulkanImage2D>(),
+					bloomTextures[2]->GetImage().As<VulkanImage2D>()
+				};
 
-					descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
-					writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
-					writeDescriptors[0].dstSet = descriptorSet; // Should this be set inside the shader?
-					writeDescriptors[0].pImageInfo = &descriptorImageInfo;
+				auto shader = pipeline->GetShader().As<VulkanShader>();
 
-					// Input image
-					writeDescriptors[1] = *shader->GetDescriptorSet("u_Texture");
-					writeDescriptors[1].dstSet = descriptorSet; // Should this be set inside the shader?
-					auto descriptor = bloomTextures[0]->GetImage().As<VulkanImage2D>()->GetDescriptorInfo();
-					//descriptor.sampler = samplerClamp;
-					writeDescriptors[1].pImageInfo = &descriptor;
+				auto descriptorImageInfo = images[0]->GetDescriptorInfo();
+				descriptorImageInfo.imageView = images[0]->RT_GetMipImageView(0);
 
-					writeDescriptors[2] = *shader->GetDescriptorSet("u_BloomTexture");
-					writeDescriptors[2].dstSet = descriptorSet; // Should this be set inside the shader?
-					writeDescriptors[2].pImageInfo = &inputImage->GetDescriptorInfo();
+				std::array<VkWriteDescriptorSet, 3> writeDescriptors;
 
-					vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
+				VkDescriptorSetLayout descriptorSetLayout = shader->GetDescriptorSetLayout(0);
 
-					bloomComputePushConstants.LOD = i - 1.0f;
-					pipeline->SetPushConstants(&bloomComputePushConstants, sizeof(bloomComputePushConstants));
-					pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
-				}
+				VkDescriptorSetAllocateInfo allocInfo = {};
+				allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+				allocInfo.descriptorSetCount = 1;
+				allocInfo.pSetLayouts = &descriptorSetLayout;
 
+				pipeline->RT_Begin(useComputeQueue ? nullptr : commandBuffer);
+
+				if (false)
 				{
 					VkImageMemoryBarrier imageMemoryBarrier = {};
 					imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-					imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
-					imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-					imageMemoryBarrier.image = images[1]->GetImageInfo().Image;
-					imageMemoryBarrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, images[1]->GetSpecification().Mips, 0, 1 };
-					imageMemoryBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+					imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+					imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+					imageMemoryBarrier.image = inputImage->GetImageInfo().Image;
+					imageMemoryBarrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, inputImage->GetSpecification().Mips, 0, 1 };
+					imageMemoryBarrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 					imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 					vkCmdPipelineBarrier(
 						pipeline->GetActiveCommandBuffer(),
-						VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+						VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 						VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 						0,
 						0, nullptr,
@@ -2452,32 +2618,30 @@ namespace Almond
 						1, &imageMemoryBarrier);
 				}
 
-				{
-					descriptorImageInfo.imageView = images[0]->RT_GetMipImageView(i);
+				// Output image
+				VkDescriptorSet descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
+				writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
+				writeDescriptors[0].dstSet = descriptorSet; // Should this be set inside the shader?
+				writeDescriptors[0].pImageInfo = &descriptorImageInfo;
 
-					// Output image
-					descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
-					writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
-					writeDescriptors[0].dstSet = descriptorSet; // Should this be set inside the shader?
-					writeDescriptors[0].pImageInfo = &descriptorImageInfo;
+				// Input image
+				writeDescriptors[1] = *shader->GetDescriptorSet("u_Texture");
+				writeDescriptors[1].dstSet = descriptorSet; // Should this be set inside the shader?
+				writeDescriptors[1].pImageInfo = &inputImage->GetDescriptorInfo();
 
-					// Input image
-					writeDescriptors[1] = *shader->GetDescriptorSet("u_Texture");
-					writeDescriptors[1].dstSet = descriptorSet; // Should this be set inside the shader?
-					auto descriptor = bloomTextures[1]->GetImage().As<VulkanImage2D>()->GetDescriptorInfo();
-					//descriptor.sampler = samplerClamp;
-					writeDescriptors[1].pImageInfo = &descriptor;
+				writeDescriptors[2] = *shader->GetDescriptorSet("u_BloomTexture");
+				writeDescriptors[2].dstSet = descriptorSet; // Should this be set inside the shader?
+				writeDescriptors[2].pImageInfo = &inputImage->GetDescriptorInfo();
 
-					writeDescriptors[2] = *shader->GetDescriptorSet("u_BloomTexture");
-					writeDescriptors[2].dstSet = descriptorSet; // Should this be set inside the shader?
-					writeDescriptors[2].pImageInfo = &inputImage->GetDescriptorInfo();
+				vkUpdateDescriptorSets(device, (uint32_t)writeDescriptors.size(), writeDescriptors.data(), 0, nullptr);
 
-					vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
+				uint32_t workGroupsX = bloomTextures[0]->GetWidth() / workGroupSize;
+				uint32_t workGroupsY = bloomTextures[0]->GetHeight() / workGroupSize;
 
-					bloomComputePushConstants.LOD = i;
-					pipeline->SetPushConstants(&bloomComputePushConstants, sizeof(bloomComputePushConstants));
-					pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
-				}
+				Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Bloom-Prefilter");
+				pipeline->SetPushConstants(&bloomComputePushConstants, sizeof(bloomComputePushConstants));
+				pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
+				Renderer::RT_EndGPUPerfMarker(commandBuffer);
 
 				{
 					VkImageMemoryBarrier imageMemoryBarrier = {};
@@ -2497,75 +2661,121 @@ namespace Almond
 						0, nullptr,
 						1, &imageMemoryBarrier);
 				}
-			}
-			Renderer::RT_EndGPUPerfMarker(commandBuffer);
 
-			Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Bloom-FirstUpsamle");
-			bloomComputePushConstants.Mode = 2;
-			workGroupsX *= 2;
-			workGroupsY *= 2;
+				bloomComputePushConstants.Mode = 1;
 
-			// Output image
-			descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
-			descriptorImageInfo.imageView = images[2]->RT_GetMipImageView(mips - 2);
 
-			writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
-			writeDescriptors[0].dstSet = descriptorSet; // Should this be set inside the shader?
-			writeDescriptors[0].pImageInfo = &descriptorImageInfo;
+				uint32_t mips = bloomTextures[0]->GetMipLevelCount() - 2;
+				Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Bloom-DownSample");
+				for (uint32_t i = 1; i < mips; i++)
+				{
+					auto [mipWidth, mipHeight] = bloomTextures[0]->GetMipSize(i);
+					workGroupsX = (uint32_t)glm::ceil((float)mipWidth / (float)workGroupSize);
+					workGroupsY = (uint32_t)glm::ceil((float)mipHeight / (float)workGroupSize);
 
-			// Input image
-			writeDescriptors[1] = *shader->GetDescriptorSet("u_Texture");
-			writeDescriptors[1].dstSet = descriptorSet; // Should this be set inside the shader?
-			writeDescriptors[1].pImageInfo = &bloomTextures[0]->GetImage().As<VulkanImage2D>()->GetDescriptorInfo();
+					{
+						// Output image
+						descriptorImageInfo.imageView = images[1]->RT_GetMipImageView(i);
 
-			writeDescriptors[2] = *shader->GetDescriptorSet("u_BloomTexture");
-			writeDescriptors[2].dstSet = descriptorSet; // Should this be set inside the shader?
-			writeDescriptors[2].pImageInfo = &inputImage->GetDescriptorInfo();
+						descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
+						writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
+						writeDescriptors[0].dstSet = descriptorSet; // Should this be set inside the shader?
+						writeDescriptors[0].pImageInfo = &descriptorImageInfo;
 
-			vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
+						// Input image
+						writeDescriptors[1] = *shader->GetDescriptorSet("u_Texture");
+						writeDescriptors[1].dstSet = descriptorSet; // Should this be set inside the shader?
+						auto descriptor = bloomTextures[0]->GetImage().As<VulkanImage2D>()->GetDescriptorInfo();
+						//descriptor.sampler = samplerClamp;
+						writeDescriptors[1].pImageInfo = &descriptor;
 
-			bloomComputePushConstants.LOD--;
-			pipeline->SetPushConstants(&bloomComputePushConstants, sizeof(bloomComputePushConstants));
+						writeDescriptors[2] = *shader->GetDescriptorSet("u_BloomTexture");
+						writeDescriptors[2].dstSet = descriptorSet; // Should this be set inside the shader?
+						writeDescriptors[2].pImageInfo = &inputImage->GetDescriptorInfo();
 
-			auto [mipWidth, mipHeight] = bloomTextures[2]->GetMipSize(mips - 2);
-			workGroupsX = static_cast<uint32_t>(glm::ceil(static_cast<float>(mipWidth) / static_cast<float>(workGroupSize)));
-			workGroupsY = static_cast<uint32_t>(glm::ceil(static_cast<float>(mipHeight) / static_cast<float>(workGroupSize)));
-			pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
+						vkUpdateDescriptorSets(device, (uint32_t)writeDescriptors.size(), writeDescriptors.data(), 0, nullptr);
 
-			{
-				VkImageMemoryBarrier imageMemoryBarrier = {};
-				imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-				imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
-				imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-				imageMemoryBarrier.image = images[2]->GetImageInfo().Image;
-				imageMemoryBarrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, images[2]->GetSpecification().Mips, 0, 1 };
-				imageMemoryBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-				imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-				vkCmdPipelineBarrier(
-					pipeline->GetActiveCommandBuffer(),
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-					0,
-					0, nullptr,
-					0, nullptr,
-					1, &imageMemoryBarrier);
-			}
+						bloomComputePushConstants.LOD = i - 1.0f;
+						pipeline->SetPushConstants(&bloomComputePushConstants, sizeof(bloomComputePushConstants));
+						pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
+					}
 
-			Renderer::RT_EndGPUPerfMarker(commandBuffer);
+					{
+						VkImageMemoryBarrier imageMemoryBarrier = {};
+						imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+						imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+						imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+						imageMemoryBarrier.image = images[1]->GetImageInfo().Image;
+						imageMemoryBarrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, images[1]->GetSpecification().Mips, 0, 1 };
+						imageMemoryBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+						imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+						vkCmdPipelineBarrier(
+							pipeline->GetActiveCommandBuffer(),
+							VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+							VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+							0,
+							0, nullptr,
+							0, nullptr,
+							1, &imageMemoryBarrier);
+					}
 
-			Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Bloom-Upsample");
-			bloomComputePushConstants.Mode = 3;
+					{
+						descriptorImageInfo.imageView = images[0]->RT_GetMipImageView(i);
 
-			// Upsample
-			for (int32_t mip = mips - 3; mip >= 0; mip--)
-			{
-				auto [mipWidth, mipHeight] = bloomTextures[2]->GetMipSize(mip);
-				workGroupsX = static_cast<uint32_t>(glm::ceil(static_cast<float>(mipWidth) / static_cast<float>(workGroupSize)));
-				workGroupsY = static_cast<uint32_t>(glm::ceil(static_cast<float>(mipHeight) / static_cast<float>(workGroupSize)));
+						// Output image
+						descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
+						writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
+						writeDescriptors[0].dstSet = descriptorSet; // Should this be set inside the shader?
+						writeDescriptors[0].pImageInfo = &descriptorImageInfo;
+
+						// Input image
+						writeDescriptors[1] = *shader->GetDescriptorSet("u_Texture");
+						writeDescriptors[1].dstSet = descriptorSet; // Should this be set inside the shader?
+						auto descriptor = bloomTextures[1]->GetImage().As<VulkanImage2D>()->GetDescriptorInfo();
+						//descriptor.sampler = samplerClamp;
+						writeDescriptors[1].pImageInfo = &descriptor;
+
+						writeDescriptors[2] = *shader->GetDescriptorSet("u_BloomTexture");
+						writeDescriptors[2].dstSet = descriptorSet; // Should this be set inside the shader?
+						writeDescriptors[2].pImageInfo = &inputImage->GetDescriptorInfo();
+
+						vkUpdateDescriptorSets(device, (uint32_t)writeDescriptors.size(), writeDescriptors.data(), 0, nullptr);
+
+						bloomComputePushConstants.LOD = (float)i;
+						pipeline->SetPushConstants(&bloomComputePushConstants, sizeof(bloomComputePushConstants));
+						pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
+					}
+
+					{
+						VkImageMemoryBarrier imageMemoryBarrier = {};
+						imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+						imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+						imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+						imageMemoryBarrier.image = images[0]->GetImageInfo().Image;
+						imageMemoryBarrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, images[0]->GetSpecification().Mips, 0, 1 };
+						imageMemoryBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+						imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+						vkCmdPipelineBarrier(
+							pipeline->GetActiveCommandBuffer(),
+							VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+							VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+							0,
+							0, nullptr,
+							0, nullptr,
+							1, &imageMemoryBarrier);
+					}
+				}
+				Renderer::RT_EndGPUPerfMarker(commandBuffer);
+
+				Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Bloom-FirstUpsamle");
+				bloomComputePushConstants.Mode = 2;
+				workGroupsX *= 2;
+				workGroupsY *= 2;
 
 				// Output image
-				descriptorImageInfo.imageView = images[2]->RT_GetMipImageView(mip);
-				auto descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
+				descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
+				descriptorImageInfo.imageView = images[2]->RT_GetMipImageView(mips - 2);
+
 				writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
 				writeDescriptors[0].dstSet = descriptorSet; // Should this be set inside the shader?
 				writeDescriptors[0].pImageInfo = &descriptorImageInfo;
@@ -2577,12 +2787,16 @@ namespace Almond
 
 				writeDescriptors[2] = *shader->GetDescriptorSet("u_BloomTexture");
 				writeDescriptors[2].dstSet = descriptorSet; // Should this be set inside the shader?
-				writeDescriptors[2].pImageInfo = &images[2]->GetDescriptorInfo();
+				writeDescriptors[2].pImageInfo = &inputImage->GetDescriptorInfo();
 
-				vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
+				vkUpdateDescriptorSets(device, (uint32_t)writeDescriptors.size(), writeDescriptors.data(), 0, nullptr);
 
-				bloomComputePushConstants.LOD = mip;
+				bloomComputePushConstants.LOD--;
 				pipeline->SetPushConstants(&bloomComputePushConstants, sizeof(bloomComputePushConstants));
+
+				auto [mipWidth, mipHeight] = bloomTextures[2]->GetMipSize(mips - 2);
+				workGroupsX = (uint32_t)glm::ceil((float)mipWidth / (float)workGroupSize);
+				workGroupsY = (uint32_t)glm::ceil((float)mipHeight / (float)workGroupSize);
 				pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
 
 				{
@@ -2603,26 +2817,88 @@ namespace Almond
 						0, nullptr,
 						1, &imageMemoryBarrier);
 				}
-			}
-			Renderer::RT_EndGPUPerfMarker(commandBuffer);
 
-			pipeline->End();
-		});
+				Renderer::RT_EndGPUPerfMarker(commandBuffer);
+
+				Renderer::RT_BeginGPUPerfMarker(commandBuffer, "Bloom-Upsample");
+				bloomComputePushConstants.Mode = 3;
+
+				// Upsample
+				for (int32_t mip = mips - 3; mip >= 0; mip--)
+				{
+					auto [mipWidth, mipHeight] = bloomTextures[2]->GetMipSize(mip);
+					workGroupsX = (uint32_t)glm::ceil((float)mipWidth / (float)workGroupSize);
+					workGroupsY = (uint32_t)glm::ceil((float)mipHeight / (float)workGroupSize);
+
+					// Output image
+					descriptorImageInfo.imageView = images[2]->RT_GetMipImageView(mip);
+					auto descriptorSet = VulkanRenderer::RT_AllocateDescriptorSet(allocInfo);
+					writeDescriptors[0] = *shader->GetDescriptorSet("o_Image");
+					writeDescriptors[0].dstSet = descriptorSet; // Should this be set inside the shader?
+					writeDescriptors[0].pImageInfo = &descriptorImageInfo;
+
+					// Input image
+					writeDescriptors[1] = *shader->GetDescriptorSet("u_Texture");
+					writeDescriptors[1].dstSet = descriptorSet; // Should this be set inside the shader?
+					writeDescriptors[1].pImageInfo = &bloomTextures[0]->GetImage().As<VulkanImage2D>()->GetDescriptorInfo();
+
+					writeDescriptors[2] = *shader->GetDescriptorSet("u_BloomTexture");
+					writeDescriptors[2].dstSet = descriptorSet; // Should this be set inside the shader?
+					writeDescriptors[2].pImageInfo = &images[2]->GetDescriptorInfo();
+
+					vkUpdateDescriptorSets(device, (uint32_t)writeDescriptors.size(), writeDescriptors.data(), 0, nullptr);
+
+					bloomComputePushConstants.LOD = (float)mip;
+					pipeline->SetPushConstants(&bloomComputePushConstants, sizeof(bloomComputePushConstants));
+					pipeline->Dispatch(descriptorSet, workGroupsX, workGroupsY, 1);
+
+					{
+						VkImageMemoryBarrier imageMemoryBarrier = {};
+						imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+						imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+						imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+						imageMemoryBarrier.image = images[2]->GetImageInfo().Image;
+						imageMemoryBarrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, images[2]->GetSpecification().Mips, 0, 1 };
+						imageMemoryBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+						imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+						vkCmdPipelineBarrier(
+							pipeline->GetActiveCommandBuffer(),
+							VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+							VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+							0,
+							0, nullptr,
+							0, nullptr,
+							1, &imageMemoryBarrier);
+					}
+				}
+				Renderer::RT_EndGPUPerfMarker(commandBuffer);
+
+				pipeline->End();
+			});
 		m_CommandBuffer->EndTimestampQuery(m_GPUTimeQueries.BloomComputePassQuery);
+	}
+
+	void SceneRenderer::EdgeDetectionPass()
+	{
+		Renderer::BeginRenderPass(m_CommandBuffer, m_EdgeDetectionPipeline->GetSpecification().RenderPass);
+		m_EdgeDetectionMaterial->Set("u_ViewNormalsTexture", m_GeometryPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage(1));
+		m_EdgeDetectionMaterial->Set("u_DepthTexture", m_PreDepthPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetDepthImage());
+		Renderer::SubmitFullscreenQuad(m_CommandBuffer, m_EdgeDetectionPipeline, m_UniformBufferSet, m_EdgeDetectionMaterial);
+		Renderer::EndRenderPass(m_CommandBuffer);
 	}
 
 	void SceneRenderer::CompositePass()
 	{
 		AL_PROFILE_FUNC();
 
-		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
 
 		m_GPUTimeQueries.CompositePassQuery = m_CommandBuffer->BeginTimestampQuery();
 
 		Renderer::BeginRenderPass(m_CommandBuffer, m_CompositePipeline->GetSpecification().RenderPass, true);
 
 		auto framebuffer = m_GeometryPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer;
-		const float exposure = m_SceneData.SceneCamera.Camera.GetExposure();
+		float exposure = m_SceneData.SceneCamera.Camera.GetExposure();
 		int textureSamples = framebuffer->GetSpecification().Samples;
 
 		m_CompositeMaterial->Set("u_Uniforms.Exposure", exposure);
@@ -2638,10 +2914,11 @@ namespace Almond
 		}
 
 		m_CompositeMaterial->Set("u_Uniforms.Opacity", m_Opacity);
+		m_CompositeMaterial->Set("u_Uniforms.Time", Application::Get().GetTime());
 
 		// CompositeMaterial->Set("u_Uniforms.TextureSamples", textureSamples);
 
-		const auto inputImage = m_GeometryPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage();
+		auto inputImage = m_GeometryPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage();
 		m_CompositeMaterial->Set("u_Texture", inputImage);
 		m_CompositeMaterial->Set("u_BloomTexture", m_BloomComputeTextures[2]);
 		m_CompositeMaterial->Set("u_BloomDirtTexture", m_BloomDirtTexture);
@@ -2652,26 +2929,55 @@ namespace Almond
 		Renderer::SubmitFullscreenQuad(m_CommandBuffer, m_CompositePipeline, m_UniformBufferSet, m_CompositeMaterial);
 		SceneRenderer::EndGPUPerfMarker(m_CommandBuffer);
 
-		SceneRenderer::BeginGPUPerfMarker(m_CommandBuffer, "JumpFlood-Composite");
-		Renderer::SubmitFullscreenQuad(m_CommandBuffer, m_JumpFloodCompositePipeline, nullptr, m_JumpFloodCompositeMaterial);
-		SceneRenderer::EndGPUPerfMarker(m_CommandBuffer);
+		if (m_DOFSettings.Enabled)
+		{
+			Renderer::EndRenderPass(m_CommandBuffer);
 
-		Renderer::EndRenderPass(m_CommandBuffer);
+			Renderer::BeginRenderPass(m_CommandBuffer, m_DOFPipeline->GetSpecification().RenderPass);
+			m_DOFMaterial->Set("u_Texture", m_CompositePipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage());
+			m_DOFMaterial->Set("u_DepthTexture", m_PreDepthPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetDepthImage());
+			m_DOFMaterial->Set("u_Uniforms.DOFParams", glm::vec2(m_DOFSettings.FocusDistance, m_DOFSettings.BlurSize));
+			Renderer::SubmitFullscreenQuad(m_CommandBuffer, m_DOFPipeline, m_UniformBufferSet, m_DOFMaterial);
+
+			SceneRenderer::BeginGPUPerfMarker(m_CommandBuffer, "JumpFlood-Composite");
+			Renderer::SubmitFullscreenQuad(m_CommandBuffer, m_JumpFloodCompositePipeline, nullptr, m_JumpFloodCompositeMaterial);
+			SceneRenderer::EndGPUPerfMarker(m_CommandBuffer);
+
+			Renderer::EndRenderPass(m_CommandBuffer);
+
+			// Copy DOF image to composite pipeline
+			Renderer::CopyImage(m_CommandBuffer,
+				m_DOFPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage(),
+				m_CompositePipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage());
+
+			// WIP - will later be used for debugging/editor mouse picking
+			if (m_ReadBackImage)
+			{
+				Renderer::CopyImage(m_CommandBuffer,
+					m_DOFPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage(),
+					m_ReadBackImage);
+
+				{
+					auto alloc = m_ReadBackImage.As<VulkanImage2D>()->GetImageInfo().MemoryAlloc;
+					VulkanAllocator allocator("SceneRenderer");
+					glm::vec4* mappedMem = allocator.MapMemory<glm::vec4>(alloc);
+					delete[] m_ReadBackBuffer;
+					m_ReadBackBuffer = new glm::vec4[m_ReadBackImage->GetWidth() * m_ReadBackImage->GetHeight()];
+					memcpy(m_ReadBackBuffer, mappedMem, sizeof(glm::vec4) * m_ReadBackImage->GetWidth() * m_ReadBackImage->GetHeight());
+					allocator.UnmapMemory(alloc);
+				}
+			}
+		}
+		else
+		{
+			SceneRenderer::BeginGPUPerfMarker(m_CommandBuffer, "JumpFlood-Composite");
+			Renderer::SubmitFullscreenQuad(m_CommandBuffer, m_JumpFloodCompositePipeline, nullptr, m_JumpFloodCompositeMaterial);
+			SceneRenderer::EndGPUPerfMarker(m_CommandBuffer);
+
+			Renderer::EndRenderPass(m_CommandBuffer);
+		}
 
 		m_CommandBuffer->EndTimestampQuery(m_GPUTimeQueries.CompositePassQuery);
-
-#if 0 // WIP
-		// DOF
-		Renderer::BeginRenderPass(m_CommandBuffer, m_DOFPipeline->GetSpecification().RenderPass);
-		m_DOFMaterial->Set("u_Texture", m_CompositePipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage());
-		m_DOFMaterial->Set("u_DepthTexture", m_PreDepthPipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetDepthImage());
-		Renderer::SubmitFullscreenQuad(m_CommandBuffer, m_DOFPipeline, nullptr, m_DOFMaterial);
-		Renderer::EndRenderPass(m_CommandBuffer);
-#endif
-
-		//Renderer::BeginRenderPass(m_CommandBuffer, m_JumpFloodCompositePipeline->GetSpecification().RenderPass);
-		//Renderer::EndRenderPass(m_CommandBuffer);
-
 
 		// Grid
 		if (GetOptions().ShowGrid)
@@ -2688,7 +2994,6 @@ namespace Almond
 		{
 			Renderer::BeginRenderPass(m_CommandBuffer, m_ExternalCompositeRenderPass);
 
-
 			SceneRenderer::BeginGPUPerfMarker(m_CommandBuffer, "Static Meshes Wireframe");
 			for (auto& [mk, dc] : m_SelectedStaticMeshDrawList)
 			{
@@ -2701,7 +3006,15 @@ namespace Almond
 			for (auto& [mk, dc] : m_SelectedMeshDrawList)
 			{
 				const auto& transformData = m_MeshTransformMap.at(mk);
-				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_GeometryWireframePipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset + dc.InstanceOffset * sizeof(TransformVertexData), dc.InstanceCount, m_WireframeMaterial);
+				if (dc.IsRigged)
+				{
+					const auto& boneTransformsData = m_MeshBoneTransformsMap.at(mk);
+					Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_GeometryWireframePipelineAnim, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset + dc.InstanceOffset * sizeof(TransformVertexData), m_BoneTransformStorageBuffers, boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset, dc.InstanceCount, m_WireframeMaterial);
+				}
+				else
+				{
+					Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_GeometryWireframePipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset + dc.InstanceOffset * sizeof(TransformVertexData), {}, 0, dc.InstanceCount, m_WireframeMaterial);
+				}
 			}
 			SceneRenderer::EndGPUPerfMarker(m_CommandBuffer);
 
@@ -2711,12 +3024,13 @@ namespace Almond
 		if (m_Options.ShowPhysicsColliders)
 		{
 			Renderer::BeginRenderPass(m_CommandBuffer, m_ExternalCompositeRenderPass);
-			const auto pipeline = m_Options.ShowPhysicsCollidersOnTop ? m_GeometryWireframeOnTopPipeline : m_GeometryWireframePipeline;
+			auto pipeline = m_Options.ShowPhysicsCollidersOnTop ? m_GeometryWireframeOnTopPipeline : m_GeometryWireframePipeline;
+			auto pipelineAnim = m_Options.ShowPhysicsCollidersOnTop ? m_GeometryWireframeOnTopPipelineAnim : m_GeometryWireframePipelineAnim;
 
 			SceneRenderer::BeginGPUPerfMarker(m_CommandBuffer, "Static Meshes Collider");
 			for (auto& [mk, dc] : m_StaticColliderDrawList)
 			{
-				AL_CORE_VERIFY(m_MeshTransformMap.contains(mk));
+				AL_CORE_VERIFY(m_MeshTransformMap.find(mk) != m_MeshTransformMap.end());
 				const auto& transformData = m_MeshTransformMap.at(mk);
 				Renderer::RenderStaticMeshWithMaterial(m_CommandBuffer, pipeline, m_UniformBufferSet, nullptr, dc.StaticMesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount, dc.OverrideMaterial);
 			}
@@ -2726,9 +3040,17 @@ namespace Almond
 			SceneRenderer::BeginGPUPerfMarker(m_CommandBuffer, "Dynamic Meshes Collider");
 			for (auto& [mk, dc] : m_ColliderDrawList)
 			{
-				AL_CORE_VERIFY(m_MeshTransformMap.contains(mk));
+				AL_CORE_VERIFY(m_MeshTransformMap.find(mk) != m_MeshTransformMap.end());
 				const auto& transformData = m_MeshTransformMap.at(mk);
-				Renderer::RenderMeshWithMaterial(m_CommandBuffer, pipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount, m_SimpleColliderMaterial);
+				if (dc.IsRigged)
+				{
+					const auto& boneTransformsData = m_MeshBoneTransformsMap.at(mk);
+					Renderer::RenderMeshWithMaterial(m_CommandBuffer, pipelineAnim, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, m_BoneTransformStorageBuffers, boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount, m_SimpleColliderMaterial);
+				}
+				else
+				{
+					Renderer::RenderMeshWithMaterial(m_CommandBuffer, pipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, {}, 0, dc.InstanceCount, m_SimpleColliderMaterial);
+				}
 			}
 			SceneRenderer::EndGPUPerfMarker(m_CommandBuffer);
 
@@ -2749,8 +3071,9 @@ namespace Almond
 
 			// Main render passes
 			ShadowMapPass();
+			SpotShadowMapPass();
 			PreDepthPass();
-			ALBCompute();
+			HZBCompute();
 			PreIntegration();
 			LightCullingPass();
 			GeometryPass();
@@ -2821,16 +3144,17 @@ namespace Almond
 		m_SceneData = {};
 
 		m_MeshTransformMap.clear();
+		m_MeshBoneTransformsMap.clear();
 	}
 
 	void SceneRenderer::PreRender()
 	{
 		AL_PROFILE_FUNC();
 
-		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
 
 		uint32_t offset = 0;
-		for (auto& transformData : m_MeshTransformMap | std::views::values)
+		for (auto& [key, transformData] : m_MeshTransformMap)
 		{
 			transformData.TransformOffset = offset * sizeof(TransformVertexData);
 			for (const auto& transform : transformData.Transforms)
@@ -2842,26 +3166,76 @@ namespace Almond
 		}
 
 		m_SubmeshTransformBuffers[frameIndex].Buffer->SetData(m_SubmeshTransformBuffers[frameIndex].Data, offset * sizeof(TransformVertexData));
+
+		uint32_t index = 0;
+		for (auto& [key, boneTransformsData] : m_MeshBoneTransformsMap)
+		{
+			boneTransformsData.BoneTransformsBaseIndex = index;
+			for (const auto& boneTransforms : boneTransformsData.BoneTransformsData)
+			{
+				m_BoneTransformsData[index++] = boneTransforms;
+			}
+		}
+
+		if (index > 0)
+		{
+			Ref<SceneRenderer> instance = this;
+			Renderer::Submit([instance, index]() mutable
+				{
+					instance->m_BoneTransformStorageBuffers[Renderer::RT_GetCurrentFrameIndex()]->RT_SetData(instance->m_BoneTransformsData, static_cast<uint32_t>(index * sizeof(BoneTransforms)));
+				});
+		}
+	}
+
+	void SceneRenderer::CopyToBoneTransformStorage(const MeshKey& meshKey, const Ref<MeshSource>& meshSource, const std::vector<glm::mat4>& boneTransforms)
+	{
+		auto& boneTransformStorage = m_MeshBoneTransformsMap[meshKey].BoneTransformsData.emplace_back();
+		if (boneTransforms.empty())
+		{
+			boneTransformStorage.fill(glm::identity<glm::mat4>());
+		}
+		else
+		{
+			for (size_t i = 0; i < meshSource->m_BoneInfo.size(); ++i)
+			{
+				const auto submeshInvTransform = meshSource->m_BoneInfo[i].SubMeshInverseTransform;
+				const auto boneTransform = boneTransforms[meshSource->m_BoneInfo[i].BoneIndex];
+				const auto invBindPose = meshSource->m_BoneInfo[i].InverseBindPose;
+				boneTransformStorage[i] = submeshInvTransform * boneTransform * invBindPose;
+			}
+		}
 	}
 
 	void SceneRenderer::ClearPass()
 	{
 		AL_PROFILE_FUNC();
 
+		Renderer::BeginRenderPass(m_CommandBuffer, m_PreDepthPipeline->GetSpecification().RenderPass, true);
+		Renderer::EndRenderPass(m_CommandBuffer);
+
 		Renderer::BeginRenderPass(m_CommandBuffer, m_CompositePipeline->GetSpecification().RenderPass, true);
 		Renderer::EndRenderPass(m_CommandBuffer);
+
+		Renderer::BeginRenderPass(m_CommandBuffer, m_DOFPipeline->GetSpecification().RenderPass, true);
+		Renderer::EndRenderPass(m_CommandBuffer);
+	}
+
+	Ref<Pipeline> SceneRenderer::GetFinalPipeline()
+	{
+		return m_CompositePipeline;
 	}
 
 	Ref<RenderPass> SceneRenderer::GetFinalRenderPass()
 	{
-		return m_CompositePipeline->GetSpecification().RenderPass;
+		return GetFinalPipeline()->GetSpecification().RenderPass;
 	}
 
 	Ref<Image2D> SceneRenderer::GetFinalPassImage()
 	{
-		if (!m_ResourcesCreated) return nullptr;
+		if (!m_ResourcesCreated)
+			return nullptr;
 
-		return m_CompositePipeline->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage();
+		return GetFinalPipeline()->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetImage();
 	}
 
 	SceneRendererOptions& SceneRenderer::GetOptions()
@@ -2872,9 +3246,16 @@ namespace Almond
 	void SceneRenderer::CalculateCascades(CascadeData* cascades, const SceneRendererCamera& sceneCamera, const glm::vec3& lightDirection) const
 	{
 		//TODO: Reversed Z projection?
-		auto viewProjection = sceneCamera.Camera.GetUnReversedProjectionMatrix() * sceneCamera.ViewMatrix;
 
-		constexpr int SHADOW_MAP_CASCADE_COUNT = 4;
+		float scaleToOrigin = m_ScaleShadowCascadesToOrigin;
+
+		glm::mat4 viewMatrix = sceneCamera.ViewMatrix;
+		constexpr glm::vec4 origin = glm::vec4(glm::vec3(0.0f), 1.0f);
+		viewMatrix[3] = glm::lerp(viewMatrix[3], origin, scaleToOrigin);
+
+		auto viewProjection = sceneCamera.Camera.GetUnReversedProjectionMatrix() * viewMatrix;
+
+		const int SHADOW_MAP_CASCADE_COUNT = 4;
 		float cascadeSplits[SHADOW_MAP_CASCADE_COUNT];
 
 		float nearClip = sceneCamera.Near;
@@ -2926,34 +3307,32 @@ namespace Almond
 
 			// Project frustum corners into world space
 			glm::mat4 invCam = glm::inverse(viewProjection);
-			for (uint32_t j = 0; j < 8; j++)
+			for (uint32_t i = 0; i < 8; i++)
 			{
-				glm::vec4 invCorner = invCam * glm::vec4(frustumCorners[j], 1.0f);
-				frustumCorners[j] = invCorner / invCorner.w;
+				glm::vec4 invCorner = invCam * glm::vec4(frustumCorners[i], 1.0f);
+				frustumCorners[i] = invCorner / invCorner.w;
 			}
 
-			for (uint32_t j = 0; j < 4; j++)
+			for (uint32_t i = 0; i < 4; i++)
 			{
-				glm::vec3 dist = frustumCorners[j + 4] - frustumCorners[j];
-				frustumCorners[j + 4] = frustumCorners[j] + (dist * splitDist);
-				frustumCorners[j] = frustumCorners[j] + (dist * lastSplitDist);
+				glm::vec3 dist = frustumCorners[i + 4] - frustumCorners[i];
+				frustumCorners[i + 4] = frustumCorners[i] + (dist * splitDist);
+				frustumCorners[i] = frustumCorners[i] + (dist * lastSplitDist);
 			}
 
 			// Get frustum center
 			glm::vec3 frustumCenter = glm::vec3(0.0f);
-			for (uint32_t j = 0; j < 8; j++)
-			{
-				frustumCenter += frustumCorners[j];
-			}
+			for (uint32_t i = 0; i < 8; i++)
+				frustumCenter += frustumCorners[i];
 
 			frustumCenter /= 8.0f;
 
 			//frustumCenter *= 0.01f;
 
 			float radius = 0.0f;
-			for (uint32_t j = 0; j < 8; j++)
+			for (uint32_t i = 0; i < 8; i++)
 			{
-				float distance = glm::length(frustumCorners[j] - frustumCenter);
+				float distance = glm::length(frustumCorners[i] - frustumCenter);
 				radius = glm::max(radius, distance);
 			}
 			radius = std::ceil(radius * 16.0f) / 16.0f;
@@ -2967,7 +3346,7 @@ namespace Almond
 
 			// Offset to texel space to avoid shimmering (from https://stackoverflow.com/questions/33499053/cascaded-shadow-map-shimmering)
 			glm::mat4 shadowMatrix = lightOrthoMatrix * lightViewMatrix;
-			float ShadowMapResolution = m_ShadowPassPipelines[0]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetWidth();
+			float ShadowMapResolution = (float)m_ShadowPassPipelines[0]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetWidth();
 			glm::vec4 shadowOrigin = (shadowMatrix * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)) * ShadowMapResolution / 2.0f;
 			glm::vec4 roundedOrigin = glm::round(shadowOrigin);
 			glm::vec4 roundOffset = roundedOrigin - shadowOrigin;
@@ -2986,34 +3365,138 @@ namespace Almond
 		}
 	}
 
+	void SceneRenderer::CalculateCascadesManualSplit(CascadeData* cascades, const SceneRendererCamera& sceneCamera, const glm::vec3& lightDirection) const
+	{
+		//TODO: Reversed Z projection?
+
+		float scaleToOrigin = m_ScaleShadowCascadesToOrigin;
+
+		glm::mat4 viewMatrix = sceneCamera.ViewMatrix;
+		constexpr glm::vec4 origin = glm::vec4(glm::vec3(0.0f), 1.0f);
+		viewMatrix[3] = glm::lerp(viewMatrix[3], origin, scaleToOrigin);
+
+		auto viewProjection = sceneCamera.Camera.GetUnReversedProjectionMatrix() * viewMatrix;
+
+		const int SHADOW_MAP_CASCADE_COUNT = 4;
+
+		float nearClip = sceneCamera.Near;
+		float farClip = sceneCamera.Far;
+		float clipRange = farClip - nearClip;
+
+		float minZ = nearClip;
+		float maxZ = nearClip + clipRange;
+
+		float range = maxZ - minZ;
+		float ratio = maxZ / minZ;
+
+		// Calculate orthographic projection matrix for each cascade
+		float lastSplitDist = 0.0;
+		for (uint32_t i = 0; i < SHADOW_MAP_CASCADE_COUNT; i++)
+		{
+			float splitDist = m_ShadowCascadeSplits[0];
+			lastSplitDist = 0.0;
+
+			glm::vec3 frustumCorners[8] =
+			{
+				glm::vec3(-1.0f,  1.0f, -1.0f),
+				glm::vec3(1.0f,  1.0f, -1.0f),
+				glm::vec3(1.0f, -1.0f, -1.0f),
+				glm::vec3(-1.0f, -1.0f, -1.0f),
+				glm::vec3(-1.0f,  1.0f,  1.0f),
+				glm::vec3(1.0f,  1.0f,  1.0f),
+				glm::vec3(1.0f, -1.0f,  1.0f),
+				glm::vec3(-1.0f, -1.0f,  1.0f),
+			};
+
+			// Project frustum corners into world space
+			glm::mat4 invCam = glm::inverse(viewProjection);
+			for (uint32_t i = 0; i < 8; i++)
+			{
+				glm::vec4 invCorner = invCam * glm::vec4(frustumCorners[i], 1.0f);
+				frustumCorners[i] = invCorner / invCorner.w;
+			}
+
+			for (uint32_t i = 0; i < 4; i++)
+			{
+				glm::vec3 dist = frustumCorners[i + 4] - frustumCorners[i];
+				frustumCorners[i + 4] = frustumCorners[i] + (dist * splitDist);
+				frustumCorners[i] = frustumCorners[i] + (dist * lastSplitDist);
+			}
+
+			// Get frustum center
+			glm::vec3 frustumCenter = glm::vec3(0.0f);
+			for (uint32_t i = 0; i < 8; i++)
+				frustumCenter += frustumCorners[i];
+
+			frustumCenter /= 8.0f;
+
+			//frustumCenter *= 0.01f;
+
+			float radius = 0.0f;
+			for (uint32_t i = 0; i < 8; i++)
+			{
+				float distance = glm::length(frustumCorners[i] - frustumCenter);
+				radius = glm::max(radius, distance);
+			}
+			radius = std::ceil(radius * 16.0f) / 16.0f;
+			radius *= m_ShadowCascadeSplits[1];
+
+			glm::vec3 maxExtents = glm::vec3(radius);
+			glm::vec3 minExtents = -maxExtents;
+
+			glm::vec3 lightDir = -lightDirection;
+			glm::mat4 lightViewMatrix = glm::lookAt(frustumCenter - lightDir * -minExtents.z, frustumCenter, glm::vec3(0.0f, 0.0f, 1.0f));
+			glm::mat4 lightOrthoMatrix = glm::ortho(minExtents.x, maxExtents.x, minExtents.y, maxExtents.y, 0.0f + CascadeNearPlaneOffset, maxExtents.z - minExtents.z + CascadeFarPlaneOffset);
+
+			// Offset to texel space to avoid shimmering (from https://stackoverflow.com/questions/33499053/cascaded-shadow-map-shimmering)
+			glm::mat4 shadowMatrix = lightOrthoMatrix * lightViewMatrix;
+			float ShadowMapResolution = (float)m_ShadowPassPipelines[0]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer->GetWidth();
+			glm::vec4 shadowOrigin = (shadowMatrix * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)) * ShadowMapResolution / 2.0f;
+			glm::vec4 roundedOrigin = glm::round(shadowOrigin);
+			glm::vec4 roundOffset = roundedOrigin - shadowOrigin;
+			roundOffset = roundOffset * 2.0f / ShadowMapResolution;
+			roundOffset.z = 0.0f;
+			roundOffset.w = 0.0f;
+
+			lightOrthoMatrix[3] += roundOffset;
+
+			// Store split distance and matrix in cascade
+			cascades[i].SplitDepth = (nearClip + splitDist * clipRange) * -1.0f;
+			cascades[i].ViewProj = lightOrthoMatrix * lightViewMatrix;
+			cascades[i].View = lightViewMatrix;
+
+			lastSplitDist = m_ShadowCascadeSplits[0];
+		}
+	}
+
 	void SceneRenderer::UpdateStatistics()
 	{
 		m_Statistics.DrawCalls = 0;
 		m_Statistics.Instances = 0;
 		m_Statistics.Meshes = 0;
 
-		for (const auto& dc : m_SelectedStaticMeshDrawList | std::views::values)
+		for (auto& [mk, dc] : m_SelectedStaticMeshDrawList)
 		{
 			m_Statistics.Instances += dc.InstanceCount;
 			m_Statistics.DrawCalls++;
 			m_Statistics.Meshes++;
 		}
 
-		for (const auto& dc : m_StaticMeshDrawList | std::views::values)
+		for (auto& [mk, dc] : m_StaticMeshDrawList)
 		{
 			m_Statistics.Instances += dc.InstanceCount;
 			m_Statistics.DrawCalls++;
 			m_Statistics.Meshes++;
 		}
 
-		for (const auto& dc : m_SelectedMeshDrawList | std::views::values)
+		for (auto& [mk, dc] : m_SelectedMeshDrawList)
 		{
 			m_Statistics.Instances += dc.InstanceCount;
 			m_Statistics.DrawCalls++;
 			m_Statistics.Meshes++;
 		}
 
-		for (const auto& dc : m_DrawList | std::views::values)
+		for (auto& [mk, dc] : m_DrawList)
 		{
 			m_Statistics.Instances += dc.InstanceCount;
 			m_Statistics.DrawCalls++;
@@ -3022,7 +3505,7 @@ namespace Almond
 
 		m_Statistics.SavedDraws = m_Statistics.Instances - m_Statistics.DrawCalls;
 
-		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
 		m_Statistics.TotalGPUTime = m_CommandBuffer->GetExecutionGPUTime(frameIndex);
 	}
 
@@ -3033,350 +3516,4 @@ namespace Almond
 			m_GeometryWireframePipeline->GetSpecification().LineWidth = width;
 	}
 
-	void SceneRenderer::OnImGuiRender()
-	{
-		AL_PROFILE_FUNC();
-
-		ImGui::Begin("Scene Renderer");
-
-		ImGui::Text("Viewport Size: %d, %d", m_ViewportWidth, m_ViewportHeight);
-
-		bool vsync = Application::Get().GetWindow().IsVSync();
-		if (ImGui::Checkbox("Vsync", &vsync))
-		{
-			Application::Get().GetWindow().SetVSync(vsync);
-		}
-
-		const float headerSpacingOffset = -(ImGui::GetStyle().ItemSpacing.y + 1.0f);
-		const bool shadersTreeNode = UI::PropertyGridHeader("Shaders", false);
-
-		// TODO(Karim): Better placement of the button?
-		const float lineHeight = GImGui->Font->FontSize + GImGui->Style.FramePadding.y * 2.0f;
-		ImGui::SameLine(ImGui::GetWindowWidth() - lineHeight * 4.0f);
-		if (UI::Button("Reload All"))
-		{
-			auto& shaders = Renderer::GetShaderLibrary()->GetShaders();
-			for (auto& shader : shaders | std::views::values)
-			{
-				shader->Reload(true);
-			}
-		}
-		if (shadersTreeNode)
-		{
-			static std::string searchedString;
-			UI::Widgets::SearchWidget(searchedString);
-			ImGui::Indent();
-			auto& shaders = Renderer::GetShaderLibrary()->GetShaders();
-			for (auto& [name, shader] : shaders)
-			{
-				if (!UI::IsMatchingSearch(name, searchedString)) continue;
-
-				ImGui::Columns(2);
-				ImGui::Text(name.c_str());
-				ImGui::NextColumn();
-				std::string buttonName = fmt::format("Reload##{0}", name);
-				if (ImGui::Button(buttonName.c_str()))
-				{
-					shader->Reload(true);
-				}
-				ImGui::Columns(1);
-			}
-			ImGui::Unindent();
-			UI::EndTreeNode();
-			UI::ShiftCursorY(18.0f);
-		}
-		else
-			UI::ShiftCursorY(headerSpacingOffset);
-
-		if (UI::PropertyGridHeader("Render Statistics"))
-		{
-			const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-			ImGui::Text("GPU time: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex));
-
-			ImGui::Text("Shadow Map Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.ShadowMapPassQuery));
-			ImGui::Text("Depth Pre-Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.DepthPrePassQuery));
-			ImGui::Text("Hierarchical Depth: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.HierarchicalDepthQuery));
-			ImGui::Text("Pre-Integration: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.PreIntegrationQuery));
-			ImGui::Text("Light Culling Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.LightCullingPassQuery));
-			ImGui::Text("Geometry Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.GeometryPassQuery));
-			ImGui::Text("Pre-Convoluted Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.PreConvolutionQuery));
-			ImGui::Text("HBAO Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.HBAOPassQuery));
-			ImGui::Text("GTAO Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.GTAOPassQuery));
-			ImGui::Text("GTAO Denoise Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.GTAODenoisePassQuery));
-			ImGui::Text("AO Composite Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.AOCompositePassQuery));
-			ImGui::Text("Bloom Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.BloomComputePassQuery));
-			ImGui::Text("SSR Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.SSRQuery));
-			ImGui::Text("SSR Composite Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.SSRCompositeQuery));
-			ImGui::Text("Jump Flood Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.JumpFloodPassQuery));
-			ImGui::Text("Composite Pass: %.3fms", m_CommandBuffer->GetExecutionGPUTime(frameIndex, m_GPUTimeQueries.CompositePassQuery));
-
-			if (UI::BeginTreeNode("Pipeline Statistics"))
-			{
-				const PipelineStatistics& pipelineStats = m_CommandBuffer->GetPipelineStatistics(frameIndex);
-				ImGui::Text("Input Assembly Vertices: %llu", pipelineStats.InputAssemblyVertices);
-				ImGui::Text("Input Assembly Primitives: %llu", pipelineStats.InputAssemblyPrimitives);
-				ImGui::Text("Vertex Shader Invocations: %llu", pipelineStats.VertexShaderInvocations);
-				ImGui::Text("Clipping Invocations: %llu", pipelineStats.ClippingInvocations);
-				ImGui::Text("Clipping Primitives: %llu", pipelineStats.ClippingPrimitives);
-				ImGui::Text("Fragment Shader Invocations: %llu", pipelineStats.FragmentShaderInvocations);
-				ImGui::Text("Compute Shader Invocations: %llu", pipelineStats.ComputeShaderInvocations);
-				UI::EndTreeNode();
-			}
-
-			UI::EndTreeNode();
-		}
-		else
-		{
-			UI::ShiftCursorY(headerSpacingOffset);
-		}
-
-		if (UI::PropertyGridHeader("Visualization"))
-		{
-			UI::BeginPropertyGrid();
-			UI::Property("Show Light Complexity", RendererDataUB.ShowLightComplexity);
-			UI::Property("Show Shadow Cascades", RendererDataUB.ShowCascades);
-			static int maxDrawCall = 1000;
-			UI::PropertySlider("Selected Draw", VulkanRenderer::GetSelectedDrawCall(), -1, maxDrawCall);
-			UI::Property("Max Draw Call", maxDrawCall);
-			UI::EndPropertyGrid();
-			UI::EndTreeNode();
-		}
-		else
-		{
-			UI::ShiftCursorY(headerSpacingOffset);
-		}
-
-		if (UI::PropertyGridHeader("Ambient Occlusion"))
-		{
-			UI::BeginPropertyGrid();
-			UI::Property("ShadowTolerance", m_Options.AOShadowTolerance, 0.001f, 0.0f, 1.0f);
-			UI::EndPropertyGrid();
-
-			if (UI::BeginTreeNode("Ground-Truth Ambient Occlusion"))
-			{
-				UI::BeginPropertyGrid();
-				if (UI::Property("Enable", m_Options.EnableGTAO))
-				{
-					if (!m_Options.EnableGTAO)
-					{
-						*reinterpret_cast<int*>(&m_Options.ReflectionOcclusionMethod) &= ~static_cast<int>(ShaderDef::AOMethod::GTAO);
-					}
-					Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", static_cast<int>(ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO))));
-					Renderer::SetGlobalMacroInShaders("__AL_REFLECTION_OCCLUSION_METHOD", std::to_string(static_cast<int>(m_Options.ReflectionOcclusionMethod)));
-				}
-				if (UI::Property("Bent Normals", m_Options.GTAOBentNormals))
-				{
-					Renderer::SetGlobalMacroInShaders("__AL_GTAO_COMPUTE_BENT_NORMALS", fmt::format("{}", static_cast<int>(m_Options.GTAOBentNormals)));
-					m_NeedsResize = true;
-				}
-				UI::Property("Radius", GTAODataCB.EffectRadius, 0.001f, 0.1f, 10000.f);
-				UI::Property("Falloff Range", GTAODataCB.EffectFalloffRange, 0.001f, 0.01f, 1.0f);
-				UI::Property("Radius Multiplier", GTAODataCB.RadiusMultiplier, 0.001f, 0.3f, 3.0f);
-				UI::Property("Sample Distribution Power", GTAODataCB.SampleDistributionPower, 0.001f, 1.0f, 3.0f);
-				UI::Property("Thin Occluder Compensation", GTAODataCB.ThinOccluderCompensation, 0.001f, 0.0f, 0.7f);
-				UI::Property("Final Value Power", GTAODataCB.FinalValuePower, 0.001f, 0.0f, 5.f);
-				UI::Property("Denoise Blur Beta", GTAODataCB.DenoiseBlurBeta, 0.001f, 0.0f, 30.f);
-				UI::Property("Depth MIP Sampling Offset", GTAODataCB.DepthMIPSamplingOffset, 0.005f, 0.0f, 30.f);
-				UI::PropertySlider("Denoise Passes", m_Options.GTAODenoisePasses, 0, 8);
-				if (UI::Property("Half Resolution", GTAODataCB.HalfRes))
-				{
-					m_NeedsResize = true;
-				}
-				UI::EndPropertyGrid();
-
-				UI::EndTreeNode();
-			}
-			if (UI::BeginTreeNode("Horizon-Based Ambient Occlusion"))
-			{
-				UI::BeginPropertyGrid();
-				if (UI::Property("Enable", m_Options.EnableHBAO))
-				{
-					if (!m_Options.EnableHBAO)
-					{
-						*reinterpret_cast<int*>(&m_Options.ReflectionOcclusionMethod) &= ~static_cast<int>(ShaderDef::AOMethod::HBAO);
-					}
-					Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", static_cast<int>(ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO))));
-					Renderer::SetGlobalMacroInShaders("__AL_REFLECTION_OCCLUSION_METHOD", std::to_string(static_cast<int>(m_Options.ReflectionOcclusionMethod)));
-				}
-				UI::Property("Intensity", m_Options.HBAOIntensity, 0.05f, 0.1f, 6.0f);
-				UI::Property("Radius", m_Options.HBAORadius, 0.05f, 0.0f, 8.0f);
-				UI::Property("Bias", m_Options.HBAOBias, 0.02f, 0.0f, 0.95f);
-				UI::Property("Blur Sharpness", m_Options.HBAOBlurSharpness, 0.5f, 0.0f, 100.f);
-				UI::EndPropertyGrid();
-
-				float size = ImGui::GetContentRegionAvail().x;
-				if (UI::BeginTreeNode("Debug Views", false))
-				{
-					if (m_ResourcesCreated)
-					{
-						float size = ImGui::GetContentRegionAvail().x;
-						auto image = m_HBAOOutputImage;
-						static int32_t layer = 0;
-						UI::PropertySlider("Layer", layer, 0, 15);
-						UI::Image(image, layer, { size, size * (1.0f / image->GetAspectRatio()) }, { 0, 1 }, { 1, 0 });
-					}
-					UI::EndTreeNode();
-				}
-
-				UI::EndTreeNode();
-			}
-			UI::EndTreeNode();
-		}
-		else
-			UI::ShiftCursorY(headerSpacingOffset);
-
-		if (UI::PropertyGridHeader("SSR"))
-		{
-			UI::BeginPropertyGrid();
-			UI::Property("Enable SSR", m_Options.EnableSSR);
-			UI::Property("Enable Cone Tracing", m_SSROptions.EnableConeTracing, "Enable rough reflections.");
-
-			const static char* aoMethods[4] = { "Disabled", "Ground-Truth Ambient Occlusion", "Horizon-Based Ambient Occlusion", "All" };
-
-			//TODO(Karim): Disable disabled methods in ImGui
-			int methodIndex = ShaderDef::GetMethodIndex(m_Options.ReflectionOcclusionMethod);
-			if (UI::PropertyDropdown("Reflection Occlusion method", aoMethods, 4, methodIndex))
-			{
-				m_Options.ReflectionOcclusionMethod = ShaderDef::ROMETHODS[methodIndex];
-				if (static_cast<int>(m_Options.ReflectionOcclusionMethod) & static_cast<int>(ShaderDef::AOMethod::GTAO))
-				{
-					m_Options.EnableGTAO = true;
-				}
-				if (static_cast<int>(m_Options.ReflectionOcclusionMethod) & static_cast<int>(ShaderDef::AOMethod::HBAO))
-				{
-					m_Options.EnableHBAO = true;
-				}
-				Renderer::SetGlobalMacroInShaders("__AL_REFLECTION_OCCLUSION_METHOD", fmt::format("{}", static_cast<int>(m_Options.ReflectionOcclusionMethod)));
-				Renderer::SetGlobalMacroInShaders("__AL_AO_METHOD", fmt::format("{}", static_cast<int>(ShaderDef::GetAOMethod(m_Options.EnableGTAO, m_Options.EnableHBAO))));
-			}
-
-			UI::Property("Brightness", m_SSROptions.Brightness, 0.001f, 0.0f, 1.0f);
-			UI::Property("Depth Tolerance", m_SSROptions.DepthTolerance, 0.01f, 0.0f, std::numeric_limits<float>::max());
-			UI::Property("Roughness Depth Tolerance", m_SSROptions.RoughnessDepthTolerance, 0.33f, 0.0f, std::numeric_limits<float>::max(),
-				"The higher the roughness the higher the depth tolerance.\nWorks best with cone tracing enabled.\nReduce as much as possible.");
-			UI::Property("Horizontal Fade In", m_SSROptions.FadeIn.x, 0.005f, 0.0f, 10.0f);
-			UI::Property("Vertical Fade In", m_SSROptions.FadeIn.y, 0.005f, 0.0f, 10.0f);
-			UI::Property("Facing Reflections Fading", m_SSROptions.FacingReflectionsFading, 0.01f, 0.0f, 2.0f);
-			UI::Property("Luminance Factor", m_SSROptions.LuminanceFactor, 0.001f, 0.0f, 2.0f, "Can break energy conservation law!");
-			UI::PropertySlider("Maximum Steps", m_SSROptions.MaxSteps, 1, 200);
-			if (UI::Property("Half Resolution", m_SSROptions.HalfRes))
-			{
-				m_NeedsResize = true;
-			}
-			UI::EndPropertyGrid();
-
-			if (UI::BeginTreeNode("Debug Views", false))
-			{
-				if (m_ResourcesCreated)
-				{
-					const float size = ImGui::GetContentRegionAvail().x;
-					UI::Image(m_SSRImage, { size, size * (0.9f / 1.6f) }, { 0, 1 }, { 1, 0 });
-					static int32_t mip = 0;
-					UI::PropertySlider("Pre-convoluted Mip", mip, 0, static_cast<int>(m_PreConvolutedTexture->GetMipLevelCount()) - 1);
-					UI::ImageMip(m_PreConvolutedTexture->GetImage(), mip, { size, size * (0.9f / 1.6f) }, { 0, 1 }, { 1, 0 });
-
-				}
-				UI::EndTreeNode();
-			}
-			UI::EndTreeNode();
-		}
-		else
-		{
-			UI::ShiftCursorY(headerSpacingOffset);
-		}
-
-		if (UI::PropertyGridHeader("Bloom Settings"))
-		{
-			UI::BeginPropertyGrid();
-			UI::Property("Bloom Enabled", m_BloomSettings.Enabled);
-			UI::Property("Threshold", m_BloomSettings.Threshold);
-			UI::Property("Knee", m_BloomSettings.Knee);
-			UI::Property("Upsample Scale", m_BloomSettings.UpsampleScale);
-			UI::Property("Intensity", m_BloomSettings.Intensity, 0.05f, 0.0f, 20.0f);
-			UI::Property("Dirt Intensity", m_BloomSettings.DirtIntensity, 0.05f, 0.0f, 20.0f);
-
-			// TODO(Yan): move this to somewhere else
-			UI::Image(m_BloomDirtTexture, ImVec2(64, 64));
-			if (ImGui::IsItemHovered())
-			{
-				if (ImGui::IsItemClicked())
-				{
-					if (const std::string filename = FileSystem::OpenFileDialog().string(); !filename.empty())
-					{
-						m_BloomDirtTexture = Texture2D::Create(filename);
-					}
-				}
-			}
-
-			UI::EndPropertyGrid();
-			UI::EndTreeNode();
-		}
-		else
-		{
-			UI::ShiftCursorY(headerSpacingOffset);
-		}
-
-		if (UI::PropertyGridHeader("Shadows"))
-		{
-			UI::BeginPropertyGrid();
-			UI::Property("Soft Shadows", RendererDataUB.SoftShadows);
-			UI::Property("DirLight Size", RendererDataUB.Range, 0.01f);
-			UI::Property("Max Shadow Distance", RendererDataUB.MaxShadowDistance, 1.0f);
-			UI::Property("Shadow Fade", RendererDataUB.ShadowFade, 5.0f);
-			UI::EndPropertyGrid();
-			if (UI::BeginTreeNode("Cascade Settings"))
-			{
-				UI::BeginPropertyGrid();
-				UI::Property("Cascade Fading", RendererDataUB.CascadeFading);
-				UI::Property("Cascade Transition Fade", RendererDataUB.CascadeTransitionFade, 0.05f, 0.0f, FLT_MAX);
-				UI::Property("Cascade Split", CascadeSplitLambda, 0.01f);
-				UI::Property("CascadeNearPlaneOffset", CascadeNearPlaneOffset, 0.1f, -FLT_MAX, 0.0f);
-				UI::Property("CascadeFarPlaneOffset", CascadeFarPlaneOffset, 0.1f, 0.0f, FLT_MAX);
-				UI::EndPropertyGrid();
-				UI::EndTreeNode();
-			}
-			if (UI::BeginTreeNode("Shadow Map", false))
-			{
-				static int cascadeIndex = 0;
-				auto fb = m_ShadowPassPipelines[cascadeIndex]->GetSpecification().RenderPass->GetSpecification().TargetFramebuffer;
-				const auto image = fb->GetDepthImage();
-
-				float size = ImGui::GetContentRegionAvail().x; // (float)fb->GetWidth() * 0.5f, (float)fb->GetHeight() * 0.5f
-				UI::BeginPropertyGrid();
-				UI::PropertySlider("Cascade Index", cascadeIndex, 0, 3);
-				UI::EndPropertyGrid();
-				if (m_ResourcesCreated)
-				{
-					UI::Image(image, static_cast<uint32_t>(cascadeIndex), { size, size }, { 0, 1 }, { 1, 0 });
-				}
-				UI::EndTreeNode();
-			}
-
-			UI::EndTreeNode();
-		}
-		else
-		{
-			UI::ShiftCursorY(headerSpacingOffset);
-		}
-
-#if 0
-		if (UI::BeginTreeNode("Compute Bloom"))
-		{
-			float size = ImGui::GetContentRegionAvailWidth();
-			if (m_ResourcesCreated)
-			{
-				static int tex = 0;
-				UI::PropertySlider("Texture", tex, 0, 2);
-				static int mip = 0;
-				auto [mipWidth, mipHeight] = m_BloomComputeTextures[tex]->GetMipSize(mip);
-				std::string label = fmt::format("Mip ({0}x{1})", mipWidth, mipHeight);
-				UI::PropertySlider(label.c_str(), mip, 0, m_BloomComputeTextures[tex]->GetMipLevelCount() - 1);
-				UI::ImageMip(m_BloomComputeTextures[tex]->GetImage(), mip, { size, size * (1.0f / m_BloomComputeTextures[tex]->GetImage()->GetAspectRatio()) }, { 0, 1 }, { 1, 0 });
-			}
-			UI::EndTreeNode();
-		}
-#endif
-
-		ImGui::End();
-	}
 }

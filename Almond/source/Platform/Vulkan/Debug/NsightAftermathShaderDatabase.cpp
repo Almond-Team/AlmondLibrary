@@ -45,10 +45,17 @@ ShaderDatabase::ShaderDatabase()
     AddShaderBinaryWithDebugInfo("cube.frag.spirv", "cube.frag.full.spirv");
 }
 
+ShaderDatabase::~ShaderDatabase()
+{
+}
+
 bool ShaderDatabase::ReadFile(const char* filename, std::vector<uint8_t>& data)
 {
     std::ifstream fs(filename, std::ios::in | std::ios::binary);
-    if (!fs) return false;
+    if (!fs)
+    {
+        return false;
+    }
 
     fs.seekg(0, std::ios::end);
     data.resize(fs.tellg());
@@ -63,12 +70,15 @@ void ShaderDatabase::AddShaderBinary(const char* shaderFilePath)
 {
     // Read the shader binary code from the file
     std::vector<uint8_t> data;
-    if (!ReadFile(shaderFilePath, data))  return;
+    if (!ReadFile(shaderFilePath, data)) return;
 
    // Create shader hash for the shader
     const GFSDK_Aftermath_SpirvCode shader{ data.data(), static_cast<uint32_t>(data.size()) };
     GFSDK_Aftermath_ShaderHash shaderHash;
-    AFTERMATH_CHECK_ERROR(GFSDK_Aftermath_GetShaderHashSpirv(GFSDK_Aftermath_Version_API, &shader, &shaderHash));
+    AFTERMATH_CHECK_ERROR(GFSDK_Aftermath_GetShaderHashSpirv(
+        GFSDK_Aftermath_Version_API,
+        &shader,
+        &shaderHash));
 
     // Store the data for shader mapping when decoding GPU crash dumps.
     // cf. FindShaderBinary()
@@ -79,16 +89,25 @@ void ShaderDatabase::AddShaderBinaryWithDebugInfo(const char* strippedShaderFile
 {
     // Read the shader debug data from the file
     std::vector<uint8_t> data;
-    if (!ReadFile(shaderFilePath, data)) return;
-    
+    if (!ReadFile(shaderFilePath, data))
+    {
+        return;
+    }
     std::vector<uint8_t> strippedData;
-    if (!ReadFile(strippedShaderFilePath, strippedData))  return;
-    
+    if (!ReadFile(strippedShaderFilePath, strippedData))
+    {
+        return;
+    }
+
     // Generate shader debug name.
     GFSDK_Aftermath_ShaderDebugName debugName;
     const GFSDK_Aftermath_SpirvCode shader{ data.data(), static_cast<uint32_t>(data.size()) };
     const GFSDK_Aftermath_SpirvCode strippedShader{ strippedData.data(), static_cast<uint32_t>(strippedData.size()) };
-    AFTERMATH_CHECK_ERROR(GFSDK_Aftermath_GetShaderDebugNameSpirv(GFSDK_Aftermath_Version_API, &shader, &strippedShader, &debugName));
+    AFTERMATH_CHECK_ERROR(GFSDK_Aftermath_GetShaderDebugNameSpirv(
+        GFSDK_Aftermath_Version_API,
+        &shader,
+        &strippedShader,
+        &debugName));
 
     // Store the data for shader instruction address mapping when decoding GPU crash dumps.
     // cf. FindShaderBinaryWithDebugData()

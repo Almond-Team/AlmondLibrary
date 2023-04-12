@@ -9,11 +9,11 @@ namespace Almond {
 
 	enum class MaterialFlag
 	{
-		None       				= BIT(0),
-		DepthTest  				= BIT(1),
-		Blend      				= BIT(2),
-		TwoSided   				= BIT(3),
-		DisableShadowCasting	= BIT(4)
+		None       = BIT(0),
+		DepthTest  = BIT(1),
+		Blend      = BIT(2),
+		TwoSided   = BIT(3),
+		DisableShadowCasting = BIT(4)
 	};
 
 	class Material : public RefCounted
@@ -21,7 +21,7 @@ namespace Almond {
 	public:
 		static Ref<Material> Create(const Ref<Shader>& shader, const std::string& name = "");
 		static Ref<Material> Copy(const Ref<Material>& other, const std::string& name = "");
-		virtual ~Material() = default;
+		virtual ~Material() {}
 
 		virtual void Invalidate() = 0;
 		virtual void OnShaderReloaded() = 0;
@@ -66,7 +66,7 @@ namespace Almond {
 		T& Get(const std::string& name)
 		{
 			auto decl = m_Material->FindUniformDeclaration(name);
-			HZ_CORE_ASSERT(decl, "Could not find uniform with name 'x'");
+			AL_CORE_ASSERT(decl, "Could not find uniform with name 'x'");
 			auto& buffer = m_UniformStorageBuffer;
 			return buffer.Read<T>(decl->GetOffset());
 		}
@@ -75,9 +75,9 @@ namespace Almond {
 		Ref<T> GetResource(const std::string& name)
 		{
 			auto decl = m_Material->FindResourceDeclaration(name);
-			HZ_CORE_ASSERT(decl, "Could not find uniform with name 'x'");
+			AL_CORE_ASSERT(decl, "Could not find uniform with name 'x'");
 			uint32_t slot = decl->GetRegister();
-			HZ_CORE_ASSERT(slot < m_Textures.size(), "Texture slot is invalid!");
+			AL_CORE_ASSERT(slot < m_Textures.size(), "Texture slot is invalid!");
 			return Ref<T>(m_Textures[slot]);
 		}
 
@@ -105,5 +105,4 @@ namespace Almond {
 		virtual Ref<Shader> GetShader() = 0;
 		virtual const std::string& GetName() const = 0;
 	};
-
 }

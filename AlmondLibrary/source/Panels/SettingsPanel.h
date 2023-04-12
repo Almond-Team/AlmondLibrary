@@ -30,11 +30,12 @@ namespace Almond
 
 		void DrawRendererPage();
 		void DrawExternalProgramsPage();
+		void DrawScriptingPage();
+		void DrawAlmondLibraryPage();
 
 	private:
 		uint32_t m_CurrentPage = 0;
 		std::vector<SettingsPage> m_Pages;
-		int32_t m_SelectedLayer = -1;
 	};
 }
 

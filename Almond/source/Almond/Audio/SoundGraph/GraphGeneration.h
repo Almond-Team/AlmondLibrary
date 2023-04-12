@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include "Almond/Editor/NodeGraphEditor/NodeGraphAsset.h"
-#include "SoundGraphNodeEditorModel.h"
+#include "Almond/Editor/NodeGraphEditor/SoundGraph/SoundGraphNodeEditorModel.h"
 #include "SoundGraph.h"
 
 #include "Utils/SoundGraphCache.h"

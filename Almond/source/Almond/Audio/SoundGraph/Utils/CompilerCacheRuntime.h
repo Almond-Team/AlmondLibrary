@@ -22,14 +22,15 @@ namespace Almond
 
 		~CompilerCacheRuntime() = default;
 
-		/** Runtime CompilerCache does not store new items in cache. */
+		/** Runtime CompilierCache does not store new items in cache. */
 		void StoreItemInCache(const char* key, const void* sourceData, uint64_t size) override
 		{
 			// TODO: might still want to store items, e.g. if compiled while loading the Runtime
 			AL_CORE_ASSERT(false);
+			return;
 		}
 
-		/** Runtime CompilerCache looks for cached object code chunk in filesystem. */
+		/** Runtime CompilierCache looks for cached object code chunk in filesystem. */
 		uint64_t ReadItemFromCache(const char* key, void* destAddress, uint64_t destSize) override
 		{
 			std::scoped_lock sl(m_Lock);
@@ -48,11 +49,13 @@ namespace Almond
 
 			auto readEntireFile = [&]() -> bool
 			{
-				if (std::ifstream fin(file.c_str(), std::ios::binary | std::ios::ate); fin.good())
+				std::ifstream fin(file.c_str(), std::ios::binary | std::ios::ate);
+
+				if (fin.good())
 				{
 					const std::streampos end = fin.tellg();
 					fin.seekg(0, std::ios::beg);
-					const uint32_t size = static_cast<uint32_t>(end - fin.tellg());
+					const uint32_t size = end - fin.tellg();
 					AL_CORE_ASSERT(size != 0);
 
 					if (destSize != size)
@@ -65,11 +68,9 @@ namespace Almond
 					{
 						return true;
 					}
-
 					StoreCacheResult({ key, EError::FailedToReadFile });
 					return false;
 				}
-
 				StoreCacheResult({ key, EError::FailedToReadFile });
 				return false;
 			};
@@ -83,7 +84,7 @@ namespace Almond
 			return fileSize;
 		}
 
-		std::filesystem::path GetFileForKey(const char* cacheKey) const override { return m_Folder / GetFileName(cacheKey); }
+		std::filesystem::path GetFileForKey(const char* cacheKey) const final { return m_Folder / GetFileName(cacheKey); }
 
 		void SetCacheDirectoryIfNotSet(const std::filesystem::path& newDirectory)
 		{
@@ -97,5 +98,4 @@ namespace Almond
 	private:
 		std::filesystem::path m_Folder = "";
 	};
-
 }

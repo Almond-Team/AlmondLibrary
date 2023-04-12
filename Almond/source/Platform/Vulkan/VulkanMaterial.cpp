@@ -5,15 +5,18 @@
 
 #include "Almond/Renderer/Renderer.h"
 
-#include "Platform/Vulkan/VulkanContext.h"
 #include "Platform/Vulkan/VulkanTexture.h"
+#include "Platform/Vulkan/VulkanContext.h"
 #include "Platform/Vulkan/VulkanImage.h"
 #include "Platform/Vulkan/VulkanPipeline.h"
+#include "Platform/Vulkan/VulkanUniformBuffer.h"
 
-namespace Almond {
+#include "Almond/Core/Timer.h"
 
-	VulkanMaterial::VulkanMaterial(const Ref<Shader>& shader, std::string name)
-		: m_Shader(shader), m_Name(std::move(name)),
+namespace Almond
+{
+	VulkanMaterial::VulkanMaterial(const Ref<Shader>& shader, const std::string& name)
+		: m_Shader(shader), m_Name(name),
 		m_WriteDescriptors(Renderer::GetConfig().FramesInFlight),
 		m_DirtyDescriptorSets(Renderer::GetConfig().FramesInFlight, true)
 	{
@@ -38,7 +41,7 @@ namespace Almond {
 
 		m_ResidentDescriptors = vulkanMaterial->m_ResidentDescriptors;
 		m_ResidentDescriptorArrays = vulkanMaterial->m_ResidentDescriptorArrays;
-		m_PendingDescriptors = vulkanMaterial->m_PendingDescriptors;
+		//m_PendingDescriptors = vulkanMaterial->m_PendingDescriptors;
 		m_Textures = vulkanMaterial->m_Textures;
 		m_TextureArrays = vulkanMaterial->m_TextureArrays;
 		m_Images = vulkanMaterial->m_Images;
@@ -58,11 +61,11 @@ namespace Almond {
 
 #define INVALIDATE_ON_RT 1
 #if INVALIDATE_ON_RT
-		Ref<VulkanMaterial> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance]() mutable
-		{
-			instance->Invalidate();
-		});
+			{
+				instance->Invalidate();
+			});
 #else
 		Invalidate();
 #endif
@@ -70,6 +73,7 @@ namespace Almond {
 
 	void VulkanMaterial::Invalidate()
 	{
+		uint32_t framesInFlight = Renderer::GetConfig().FramesInFlight;
 		auto shader = m_Shader.As<VulkanShader>();
 		if (shader->HasDescriptorSet(0))
 		{
@@ -161,9 +165,7 @@ namespace Almond {
 		if (binding < m_Textures.size() && m_Textures[binding] && texture->GetHash() == m_Textures[binding]->GetHash() && m_ResidentDescriptors.contains(binding)) return;
 
 		if (binding >= m_Textures.size())
-		{
 			m_Textures.resize(binding + 1);
-		}
 		m_Textures[binding] = texture;
 
 		const VkWriteDescriptorSet* wds = m_Shader.As<VulkanShader>()->GetDescriptorSet(name);
@@ -202,13 +204,13 @@ namespace Almond {
 			m_ResidentDescriptorArrays[binding] = std::make_shared<PendingDescriptorArray>(PendingDescriptorArray{ PendingDescriptorType::Texture2D, *wds, {}, {}, {} });
 		}
 
-		const auto& residentDescriptorArray = m_ResidentDescriptorArrays.at(binding);
-		if (arrayIndex >= residentDescriptorArray->Textures.size())
+		auto& residentDesriptorArray = m_ResidentDescriptorArrays.at(binding);
+		if (arrayIndex >= residentDesriptorArray->Textures.size())
 		{
-			residentDescriptorArray->Textures.resize(arrayIndex + 1);
+			residentDesriptorArray->Textures.resize(arrayIndex + 1);
 		}
 
-		residentDescriptorArray->Textures[arrayIndex] = texture;
+		residentDesriptorArray->Textures[arrayIndex] = texture;
 
 		//m_PendingDescriptors.push_back(m_ResidentDescriptors.at(binding));
 
@@ -285,7 +287,7 @@ namespace Almond {
 	void VulkanMaterial::Set(const std::string& name, bool value)
 	{
 		// Bools are 4-byte ints
-		Set<int>(name, (int)value);
+		Set<int>(name, value);
 	}
 
 	void VulkanMaterial::Set(const std::string& name, const glm::ivec2& value)
@@ -434,10 +436,10 @@ namespace Almond {
 
 		std::vector<VkDescriptorImageInfo> arrayImageInfos;
 
-		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
 		// NOTE(Yan): we can't cache the results atm because we might render the same material in different viewports,
 		//            and so we can't bind to the same uniform buffers
-		if (m_DirtyDescriptorSets[frameIndex] || true)
+		if (m_DirtyDescriptorSets[frameIndex])
 		{
 			m_DirtyDescriptorSets[frameIndex] = false;
 			m_WriteDescriptors[frameIndex].clear();
@@ -445,6 +447,104 @@ namespace Almond {
 			if (!uniformBufferWriteDescriptors.empty())
 			{
 				for (auto& wd : uniformBufferWriteDescriptors[frameIndex])
+				{
+					m_WriteDescriptors[frameIndex].push_back(wd);
+				}
+			}
+
+			for (const auto& pd : m_ResidentDescriptors | std::views::values)
+			{
+				if (pd->Type == PendingDescriptorType::Texture2D)
+				{
+					Ref<VulkanTexture2D> texture = pd->Texture.As<VulkanTexture2D>();
+					pd->ImageInfo = texture->GetVulkanDescriptorInfo();
+					pd->WDS.pImageInfo = &pd->ImageInfo;
+				}
+				else if (pd->Type == PendingDescriptorType::TextureCube)
+				{
+					Ref<VulkanTextureCube> texture = pd->Texture.As<VulkanTextureCube>();
+					pd->ImageInfo = texture->GetVulkanDescriptorInfo();
+					pd->WDS.pImageInfo = &pd->ImageInfo;
+				}
+				else if (pd->Type == PendingDescriptorType::Image2D)
+				{
+					Ref<VulkanImage2D> image = pd->Image.As<VulkanImage2D>();
+					pd->ImageInfo = image->GetDescriptorInfo();
+					pd->WDS.pImageInfo = &pd->ImageInfo;
+				}
+
+				m_WriteDescriptors[frameIndex].push_back(pd->WDS);
+			}
+
+			for (const auto& pd : m_ResidentDescriptorArrays | std::views::values)
+			{
+				if (pd->Type == PendingDescriptorType::Texture2D)
+				{
+					for (auto tex : pd->Textures)
+					{
+						Ref<VulkanTexture2D> texture = tex.As<VulkanTexture2D>();
+						arrayImageInfos.emplace_back(texture->GetVulkanDescriptorInfo());
+					}
+				}
+				pd->WDS.pImageInfo = arrayImageInfos.data();
+				pd->WDS.descriptorCount = static_cast<uint32_t>(arrayImageInfos.size());
+				m_WriteDescriptors[frameIndex].push_back(pd->WDS);
+			}
+
+		}
+
+		auto vulkanShader = m_Shader.As<VulkanShader>();
+		const auto descriptorSet = vulkanShader->AllocateDescriptorSet();
+		m_DescriptorSets[frameIndex] = descriptorSet;
+		for (auto& writeDescriptor : m_WriteDescriptors[frameIndex])
+		{
+			writeDescriptor.dstSet = descriptorSet.DescriptorSets[0];
+		}
+
+		vkUpdateDescriptorSets(vulkanDevice, static_cast<uint32_t>(m_WriteDescriptors[frameIndex].size()), m_WriteDescriptors[frameIndex].data(), 0, nullptr);
+		m_PendingDescriptors.clear();
+	}
+
+	void VulkanMaterial::RT_UpdateForRendering(const std::vector<std::vector<VkWriteDescriptorSet>>& uniformBufferWriteDescriptors, const std::vector<std::vector<VkWriteDescriptorSet>>& storageBufferWriteDescriptors)
+	{
+		AL_SCOPE_PERF("VulkanMaterial::RT_UpdateForRendering");
+		const auto vulkanDevice = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+		for (auto& descriptor : m_ResidentDescriptors | std::views::values)
+		{
+			if (descriptor->Type == PendingDescriptorType::Image2D)
+			{
+				Ref<VulkanImage2D> image = descriptor->Image.As<VulkanImage2D>();
+				AL_CORE_ASSERT(image->GetImageInfo().ImageView, "ImageView is null");
+				if (descriptor->WDS.pImageInfo && image->GetImageInfo().ImageView != descriptor->WDS.pImageInfo->imageView)
+				{
+					// AL_CORE_WARN("Found out of date Image2D descriptor ({0} vs. {1})", (void*)image->GetImageInfo().ImageView, (void*)descriptor->WDS.pImageInfo->imageView);
+					m_PendingDescriptors.emplace_back(descriptor);
+					InvalidateDescriptorSets();
+				}
+			}
+		}
+
+		std::vector<VkDescriptorImageInfo> arrayImageInfos;
+
+		const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+		// NOTE(Yan): we can't cache the results atm because we might render the same material in different viewports,
+		//            and so we can't bind to the same uniform buffers
+		if (m_DirtyDescriptorSets[frameIndex])
+		{
+			m_DirtyDescriptorSets[frameIndex] = false;
+			m_WriteDescriptors[frameIndex].clear();
+
+			if (!uniformBufferWriteDescriptors.empty())
+			{
+				for (auto& wd : uniformBufferWriteDescriptors[frameIndex])
+				{
+					m_WriteDescriptors[frameIndex].push_back(wd);
+				}
+			}
+
+			if (!storageBufferWriteDescriptors.empty())
+			{
+				for (auto& wd : storageBufferWriteDescriptors[frameIndex])
 				{
 					m_WriteDescriptors[frameIndex].push_back(wd);
 				}

@@ -5,8 +5,8 @@
 #include <map>
 #include <Almond/Core/Logger/Assert.h>
 
-namespace Almond {
-
+namespace Almond
+{
 	class VulkanStorageBufferSet : public StorageBufferSet
 	{
 	public:

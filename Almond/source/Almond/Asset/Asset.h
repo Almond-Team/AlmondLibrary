@@ -24,7 +24,7 @@ namespace Almond
 		{
 			return Handle == other.Handle;
 		}
-
+		
 		virtual bool operator!=(const Asset& other) const
 		{
 			return !(*this == other);

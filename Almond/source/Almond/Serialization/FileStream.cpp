@@ -37,7 +37,7 @@ namespace Almond
 
     bool FileStreamReader::ReadData(char* destination, size_t size)
     {
-        m_Stream.read(destination, static_cast<std::streamsize>(size));
+        m_Stream.read(destination, size);
         return true;
     }
 

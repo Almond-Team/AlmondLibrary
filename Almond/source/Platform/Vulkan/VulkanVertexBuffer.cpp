@@ -6,14 +6,14 @@
 #include "Almond/Renderer/Renderer.h"
 #include "Almond/Debug/Profiler.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	VulkanVertexBuffer::VulkanVertexBuffer(uint32_t size, VertexBufferUsage usage)
 		: m_Size(size)
 	{
 		m_LocalData.Allocate(size);
 
-		Ref<VulkanVertexBuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance]() mutable
 		{
 			auto device = VulkanContext::GetCurrentDevice();
@@ -33,7 +33,7 @@ namespace Almond {
 	{
 		m_LocalData = Buffer::Copy(data, size);
 
-		Ref<VulkanVertexBuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance]() mutable
 		{
 			auto device = VulkanContext::GetCurrentDevice();
@@ -47,10 +47,10 @@ namespace Almond {
 			bufferCreateInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 			bufferCreateInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 			VkBuffer stagingBuffer;
-			VmaAllocation stagingBufferAllocation = allocator.AllocateBuffer(bufferCreateInfo, VMA_MEMORY_USAGE_CPU_TO_GPU, stagingBuffer);
+			const VmaAllocation stagingBufferAllocation = allocator.AllocateBuffer(bufferCreateInfo, VMA_MEMORY_USAGE_CPU_TO_GPU, stagingBuffer);
 
 			// Copy data to staging buffer
-			uint8_t* destData = allocator.MapMemory<uint8_t>(stagingBufferAllocation);
+			auto destData = allocator.MapMemory<uint8_t>(stagingBufferAllocation);
 			memcpy(destData, instance->m_LocalData.Data, instance->m_LocalData.Size);
 			allocator.UnmapMemory(stagingBufferAllocation);
 
@@ -60,7 +60,7 @@ namespace Almond {
 			vertexBufferCreateInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
 			instance->m_MemoryAllocation = allocator.AllocateBuffer(vertexBufferCreateInfo, VMA_MEMORY_USAGE_GPU_ONLY, instance->m_VulkanBuffer);
 
-			VkCommandBuffer copyCmd = device->GetCommandBuffer(true);
+			const VkCommandBuffer copyCmd = device->GetCommandBuffer(true);
 
 			VkBufferCopy copyRegion = {};
 			copyRegion.size = instance->m_LocalData.Size;
@@ -106,11 +106,11 @@ namespace Almond {
 
 	void VulkanVertexBuffer::SetData(void* buffer, uint32_t size, uint32_t offset)
 	{
-		AL_PROFILE_FUNC();
+		AL_PROFILE_FUNC()
 
-		AL_CORE_ASSERT(size <= m_LocalData.Size);
-		memcpy(m_LocalData.Data, (uint8_t*)buffer + offset, size);;
-		Ref<VulkanVertexBuffer> instance = this;
+		AL_CORE_ASSERT(size <= m_LocalData.Size)
+		memcpy(m_LocalData.Data, static_cast<uint8_t*>(buffer) + offset, size);
+		Ref instance = this;
 		Renderer::Submit([instance, size, offset]() mutable
 		{
 			instance->RT_SetData(instance->m_LocalData.Data, size, offset);
@@ -122,10 +122,9 @@ namespace Almond {
 		AL_PROFILE_FUNC();
 
 		VulkanAllocator allocator("VulkanVertexBuffer");
-		uint8_t* pData = allocator.MapMemory<uint8_t>(m_MemoryAllocation);
-		memcpy(pData, (uint8_t*)buffer + offset, size);
+		const auto pData = allocator.MapMemory<uint8_t>(m_MemoryAllocation);
+		memcpy(pData, static_cast<uint8_t*>(buffer) + offset, size);
 		allocator.UnmapMemory(m_MemoryAllocation);
 	}
-
 }
 

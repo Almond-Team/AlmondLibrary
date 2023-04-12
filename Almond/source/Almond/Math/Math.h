@@ -6,7 +6,7 @@ namespace Almond
 {
 	namespace Math
 	{
-		bool DecomposeTransform(const glm::mat4& transform, glm::vec3& translation, glm::vec3& rotation, glm::vec3& scale);
+		bool DecomposeTransform(const glm::mat4& transform, glm::vec3& translation, glm::quat& rotation, glm::vec3& scale);
 
 		template<typename T>
 		requires (std::is_integral_v<T> == true)

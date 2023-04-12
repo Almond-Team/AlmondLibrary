@@ -1,10 +1,13 @@
 #pragma once
 
-#include "Almond.h"
-#include "imgui.h"
+#include <Almond/Core/Layers/Layer.h>
+#include <Almond/Core/Ref.h>
+#include <Almond/library/UserPreferences.h>
+#include <Almond/Renderer/Texture.h>
 
-#include "Almond/Library/UserPreferences.h"
+#include <imgui/imgui.h>
 
+#include <filesystem>
 #include <functional>
 
 namespace Almond
@@ -36,5 +39,4 @@ namespace Almond
 		ImGuiID m_HoveredLibraryID;
 		Ref<Texture2D> m_AlmondLogoTexture;
 	};
-
 }

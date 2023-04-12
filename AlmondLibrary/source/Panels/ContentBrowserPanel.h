@@ -47,8 +47,7 @@ namespace Almond
 
 		void Deselect(AssetHandle handle)
 		{
-			if (!IsSelected(handle))
-				return;
+			if (!IsSelected(handle)) return;
 
 			for (auto it = m_Selections.begin(); it != m_Selections.end(); ++it)
 			{
@@ -122,7 +121,7 @@ namespace Almond
 
 		void Clear()
 		{
-			std::scoped_lock<std::mutex> lock(m_Mutex);
+			std::scoped_lock lock(m_Mutex);
 			Items.clear();
 		}
 
@@ -140,7 +139,7 @@ namespace Almond
 		{
 			if (Items.empty()) return InvalidItem;
 
-			std::scoped_lock<std::mutex> lock(m_Mutex);
+			std::scoped_lock lock(m_Mutex);
 			for (size_t i = 0; i < Items.size(); i++)
 			{
 				if (Items[i]->GetID() == handle) return i;
@@ -169,6 +168,21 @@ namespace Almond
 		ContentBrowserItemList& GetCurrentItems() { return m_CurrentItems; }
 
 		Ref<DirectoryInfo> GetDirectory(const std::filesystem::path& filepath) const;
+
+		void RegisterItemActivateCallbackForType(AssetType type, const std::function<void(const AssetMetadata&)>& callback)
+		{
+			m_ItemActivationCallbacks[type] = callback;
+		}
+
+		void RegisterAssetCreatedCallback(const std::function<void(const AssetMetadata&)>& callback)
+		{
+			m_NewAssetCreatedCallbacks.push_back(callback);
+		}
+
+		void RegisterAssetDeletedCallback(const std::function<void(const AssetMetadata&)>& callback)
+		{
+			m_AssetDeletedCallbacks.push_back(callback);
+		}
 
 	public:
 		static std::mutex s_LockMutex; // ensure only one thread accessing file system content at once
@@ -200,6 +214,7 @@ namespace Almond
 		void ClearSelections();
 
 		void RenderDeleteDialogue();
+		void RenderNewScriptDialogue();
 		void RemoveDirectory(Ref<DirectoryInfo>& directory, bool removeFromParent = true);
 
 		void UpdateDropArea(const Ref<DirectoryInfo>& target);
@@ -224,10 +239,19 @@ namespace Almond
 		template<typename T, typename... Args>
 		Ref<T> CreateAssetInDirectory(const std::string& filename, Ref<DirectoryInfo>& directory, Args&&... args)
 		{
-			Ref<T> asset = AssetManager::CreateNewAsset<T>(filename, directory->FilePath.string(), std::forward<Args>(args)...);
+			const auto filepath = FileSystem::GetUniqueFileName(Library::GetAssetDirectory() / directory->FilePath / filename);
+
+			Ref<T> asset = Library::GetEditorAssetManager()->CreateNewAsset<T>(filepath.filename().string(), directory->FilePath.string(), std::forward<Args>(args)...);
 			if (!asset) return nullptr;
 
 			directory->Assets.push_back(asset->Handle);
+
+			const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(asset);
+			for (auto& callback : m_NewAssetCreatedCallbacks)
+			{
+				callback(metadata);
+			}
+
 			return asset;
 		}
 
@@ -248,8 +272,12 @@ namespace Almond
 		SelectionStack m_CopiedAssets;
 
 		std::unordered_map<AssetHandle, Ref<DirectoryInfo>> m_Directories;
+		
+		std::unordered_map<AssetType, std::function<void(const AssetMetadata&)>> m_ItemActivationCallbacks;
+		std::vector<std::function<void(const AssetMetadata&)>> m_NewAssetCreatedCallbacks;
+		std::vector<std::function<void(const AssetMetadata&)>> m_AssetDeletedCallbacks;
 
-		char m_SearchBuffer[MAX_INPUT_BUFFER_LENGTH]{};
+		char m_SearchBuffer[MAX_INPUT_BUFFER_LENGTH];
 
 		std::vector<Ref<DirectoryInfo>> m_BreadCrumbData;
 		bool m_UpdateNavigationPath = false;

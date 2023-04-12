@@ -7,6 +7,8 @@
 // http://www.dreampoint.co.uk
 // This code is public domain
 
+#include "revmodel.hpp"
+
 revmodel::revmodel(double sampleRate)
 {
 	// the tuning values are set for 44100Hz sample rate, need to adjust accordingly
@@ -86,8 +88,7 @@ revmodel::revmodel(double sampleRate)
 
 void revmodel::mute()
 {
-	if (getmode() >= freezemode)
-		return;
+	if (getmode() >= freezemode) return;
 
 	for (int i=0;i<numcombs;i++)
 	{
@@ -108,7 +109,7 @@ void revmodel::processreplace(const float *inputL, const float *inputR, float *o
 	while(numsamples-- > 0)
 	{
 		float outL = outR = 0;
-		float input = (*inputL + *inputR) * gain;
+		const float input = (*inputL + *inputR) * gain;
 
 		// Accumulate comb filters in parallel
 		for(int i=0; i<numcombs; i++)
@@ -143,7 +144,7 @@ void revmodel::processmix(const float *inputL, const float *inputR, float *outpu
 	while(numsamples-- > 0)
 	{
 		float outL = outR = 0;
-		float input = (*inputL + *inputR) * gain;
+		const float input = (*inputL + *inputR) * gain;
 
 		// Accumulate comb filters in parallel
 		for(int i=0; i<numcombs; i++)
@@ -278,4 +279,3 @@ float revmodel::getmode()
 }
 
 //ends
-

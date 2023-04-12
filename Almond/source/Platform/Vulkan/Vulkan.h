@@ -9,7 +9,8 @@ inline PFN_vkCmdBeginDebugUtilsLabelEXT fpCmdBeginDebugUtilsLabelEXT;
 inline PFN_vkCmdEndDebugUtilsLabelEXT fpCmdEndDebugUtilsLabelEXT;
 inline PFN_vkCmdInsertDebugUtilsLabelEXT fpCmdInsertDebugUtilsLabelEXT;
 
-namespace Almond::Utils {
+namespace Almond::Utils
+{
 	void VulkanLoadDebugUtilsExtensions(VkInstance instance);
 
 	inline const char* VKResultToString(VkResult result)
@@ -55,7 +56,7 @@ namespace Almond::Utils {
 			case VK_OPERATION_NOT_DEFERRED_KHR: return "VK_OPERATION_NOT_DEFERRED_KHR";
 			case VK_PIPELINE_COMPILE_REQUIRED_EXT: return "VK_PIPELINE_COMPILE_REQUIRED_EXT";
 		}
-		AL_CORE_ASSERT(false);
+		AL_CORE_ASSERT(false)
 		return nullptr;
 	}
 
@@ -106,7 +107,7 @@ namespace Almond::Utils {
 			case VK_OBJECT_TYPE_UNKNOWN: return "VK_OBJECT_TYPE_UNKNOWN";
 			case VK_OBJECT_TYPE_MAX_ENUM: return "VK_OBJECT_TYPE_MAX_ENUM";
 		}
-		AL_CORE_ASSERT(false);
+		AL_CORE_ASSERT(false)
 		return "";
 	}
 
@@ -121,7 +122,7 @@ namespace Almond::Utils {
 			{
 				using namespace std::chrono_literals;
 				std::this_thread::sleep_for(3s);
-				//::Almond::Utils::RetrieveDiagnosticCheckpoints();
+				//::Hazel::Utils::RetrieveDiagnosticCheckpoints();
 				::Almond::Utils::DumpGPUInfo();
 			}
 			AL_CORE_ASSERT(result == VK_SUCCESS);
@@ -137,7 +138,7 @@ namespace Almond::Utils {
 
 namespace Almond::VKUtils
 {
-	inline static void SetDebugUtilsObjectName(const VkDevice device, const VkObjectType objectType, const std::string& name, const void* handle)
+	static void SetDebugUtilsObjectName(const VkDevice device, const VkObjectType objectType, const std::string& name, const void* handle)
 	{
 		VkDebugUtilsObjectNameInfoEXT nameInfo;
 		nameInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;

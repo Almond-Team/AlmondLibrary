@@ -7,7 +7,6 @@
 
 #include "Almond/Renderer/Texture.h"
 #include "Almond/ImGui/Colors.h"
-#include "Almond/Utils/StringUtils.h"
 
 #include <vector>
 #include <string>
@@ -16,7 +15,7 @@ namespace Almond::UI
 {
 	//=========================================================================================
 	/// Utilities
-	ImTextureID GetTextureID(const Ref<Texture2D>& texture);
+	ImTextureID GetTextureID(Ref<Texture2D> texture);
 
 	class ScopedStyle
 	{
@@ -34,7 +33,7 @@ namespace Almond::UI
 		ScopedColor(const ScopedColor&) = delete;
 		ScopedColor& operator=(const ScopedColor&) = delete;
 		template<typename T>
-		ScopedColor(ImGuiCol colorId, T color) { ImGui::PushStyleColor(colorId, color); }
+		ScopedColor(ImGuiCol colorId, T color) { ImGui::PushStyleColor(colorId, ImColor(color).Value); }
 		~ScopedColor() { ImGui::PopStyleColor(); }
 	};
 
@@ -83,11 +82,11 @@ namespace Almond::UI
 		{
 			if constexpr (sizeof... (otherColorPairs) == 0)
 			{
-				ImGui::PushStyleColor(colorID, color);
+				ImGui::PushStyleColor(colorID, ImColor(color).Value);
 			}
 			else
 			{
-				ImGui::PushStyleColor(colorID, color);
+				ImGui::PushStyleColor(colorID, ImColor(color).Value);
 				PushColor(std::forward<OtherColors>(otherColorPairs)...);
 			}
 		}
@@ -177,54 +176,68 @@ namespace Almond::UI
 
 
 	//=========================================================================================
-	/// Colors
+	/// Colours
 
-	static ImU32 ColorWithValue(const ImColor& color, float value)
+	static ImColor ColorWithValue(const ImColor& color, float value)
 	{
-		const ImVec4& colRow = color.Value;
+		const ImVec4& colRaw = color.Value;
 		float hue, sat, val;
-		ImGui::ColorConvertRGBtoHSV(colRow.x, colRow.y, colRow.z, hue, sat, val);
+		ImGui::ColorConvertRGBtoHSV(colRaw.x, colRaw.y, colRaw.z, hue, sat, val);
 		return ImColor::HSV(hue, sat, std::min(value, 1.0f));
 	}
 
-	static ImU32 ColorWithSaturation(const ImColor& color, float saturation)
+	static ImColor ColorWithSaturation(const ImColor& color, float saturation)
 	{
-		const ImVec4& colRow = color.Value;
+		const ImVec4& colRaw = color.Value;
 		float hue, sat, val;
-		ImGui::ColorConvertRGBtoHSV(colRow.x, colRow.y, colRow.z, hue, sat, val);
+		ImGui::ColorConvertRGBtoHSV(colRaw.x, colRaw.y, colRaw.z, hue, sat, val);
 		return ImColor::HSV(hue, std::min(saturation, 1.0f), val);
 	}
 
-	static ImU32 ColorWithHue(const ImColor& color, float hue)
+	static ImColor ColorWithHue(const ImColor& color, float hue)
 	{
-		const ImVec4& colRow = color.Value;
+		const ImVec4& colRaw = color.Value;
 		float h, s, v;
-		ImGui::ColorConvertRGBtoHSV(colRow.x, colRow.y, colRow.z, h, s, v);
+		ImGui::ColorConvertRGBtoHSV(colRaw.x, colRaw.y, colRaw.z, h, s, v);
 		return ImColor::HSV(std::min(hue, 1.0f), s, v);
 	}
 
-	static ImU32 ColorWithMultipliedValue(const ImColor& color, float multiplier)
+	static ImColor ColorWithAlpha(const ImColor& color, float multiplier)
 	{
-		const ImVec4& colRow = color.Value;
+		ImVec4 colRaw = color.Value;
+		colRaw.w = multiplier;
+		return colRaw;
+	}
+
+	static ImColor ColorWithMultipliedValue(const ImColor& color, float multiplier)
+	{
+		const ImVec4& colRaw = color.Value;
 		float hue, sat, val;
-		ImGui::ColorConvertRGBtoHSV(colRow.x, colRow.y, colRow.z, hue, sat, val);
+		ImGui::ColorConvertRGBtoHSV(colRaw.x, colRaw.y, colRaw.z, hue, sat, val);
 		return ImColor::HSV(hue, sat, std::min(val * multiplier, 1.0f));
 	}
 
-	static ImU32 ColorWithMultipliedSaturation(const ImColor& color, float multiplier)
+	static ImColor ColorWithMultipliedSaturation(const ImColor& color, float multiplier)
 	{
-		const ImVec4& colRow = color.Value;
+		const ImVec4& colRaw = color.Value;
 		float hue, sat, val;
-		ImGui::ColorConvertRGBtoHSV(colRow.x, colRow.y, colRow.z, hue, sat, val);
+		ImGui::ColorConvertRGBtoHSV(colRaw.x, colRaw.y, colRaw.z, hue, sat, val);
 		return ImColor::HSV(hue, std::min(sat * multiplier, 1.0f), val);
 	}
 
-	static ImU32 ColorWithMultipliedHue(const ImColor& color, float multiplier)
+	static ImColor ColorWithMultipliedHue(const ImColor& color, float multiplier)
 	{
-		const ImVec4& colRow = color.Value;
+		const ImVec4& colRaw = color.Value;
 		float hue, sat, val;
-		ImGui::ColorConvertRGBtoHSV(colRow.x, colRow.y, colRow.z, hue, sat, val);
+		ImGui::ColorConvertRGBtoHSV(colRaw.x, colRaw.y, colRaw.z, hue, sat, val);
 		return ImColor::HSV(std::min(hue * multiplier, 1.0f), sat, val);
+	}
+
+	static ImColor ColorWithMultipliedAlpha(const ImColor& color, float multiplier)
+	{
+		ImVec4 colRaw = color.Value;
+		colRaw.w *= multiplier;
+		return colRaw;
 	}
 
 
@@ -269,7 +282,7 @@ namespace Almond::UI
 	//=========================================================================================
 	/// Rectangle
 
-	static ImRect GetItemRect()
+	static inline ImRect GetItemRect()
 	{
 		return { ImGui::GetItemRectMin(), ImGui::GetItemRectMax() };
 	}
@@ -311,10 +324,13 @@ namespace Almond::UI
 
 	// Exposed to be used for window with disabled decorations
 	// This border is going to be drawn even if window border size is set to 0.0f
-	void RenderWindowOuterBorders(ImGuiWindow* window);
+	void RenderWindowOuterBorders(const ImGuiWindow* window);
 
 	// Exposed resize behavior for native OS windows
 	bool UpdateWindowManualResize(ImGuiWindow* window, ImVec2& newSize, ImVec2& newPosition);
+
+	// AKA ImGui::CollapsingHeader
+	bool ContextMenuHeader(const char* label, ImGuiTreeNodeFlags flags = 0);
 
 	//=========================================================================================
 	/// Shadows
@@ -609,26 +625,6 @@ namespace Almond::UI
 		}
 	};
 
-
-	//=========================================================================================
-	/// Cursor
-
-	static void ShiftCursorX(float distance)
-	{
-		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + distance);
-	}
-
-	static void ShiftCursorY(float distance)
-	{
-		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + distance);
-	}
-
-	static void ShiftCursor(float x, float y)
-	{
-		const ImVec2 cursor = ImGui::GetCursorPos();
-		ImGui::SetCursorPos(ImVec2(cursor.x + x, cursor.y + y));
-	}
-
 	//=========================================================================================
 	/// Custom Drag*** / Input*** / Slider***
 
@@ -723,21 +719,19 @@ namespace Almond::UI
 
 			// Experimental: simple click (without moving) turns Drag into an InputText
 			if (g.IO.ConfigDragClickToInputText && temp_input_allowed && !temp_input_is_active)
-			{
 				if (g.ActiveId == id && hovered && g.IO.MouseReleased[0] && !ImGui::IsMouseDragPastThreshold(0, g.IO.MouseDragThreshold * 0.5f))
 				{
 					g.NavActivateId = g.NavActivateInputId = id;
 					g.NavActivateFlags = ImGuiActivateFlags_PreferInput;
 					temp_input_is_active = true;
 				}
-			}
 		}
 
 		if (temp_input_is_active)
 		{
 			// Only clamp CTRL+Click input when ImGuiSliderFlags_AlwaysClamp is set
-			const bool is_clamp_input = (flags & ImGuiSliderFlags_AlwaysClamp) != 0 && (p_min == nullptr || p_max == nullptr || ImGui::DataTypeCompare(data_type, p_min, p_max) < 0);
-			return ImGui::TempInputScalar(frame_bb, id, label, data_type, p_data, format, is_clamp_input ? p_min : nullptr, is_clamp_input ? p_max : nullptr);
+			const bool is_clamp_input = (flags & ImGuiSliderFlags_AlwaysClamp) != 0 && (p_min == NULL || p_max == NULL || ImGui::DataTypeCompare(data_type, p_min, p_max) < 0);
+			return ImGui::TempInputScalar(frame_bb, id, label, data_type, p_data, format, is_clamp_input ? p_min : NULL, is_clamp_input ? p_max : NULL);
 		}
 
 		// Draw frame
@@ -761,7 +755,7 @@ namespace Almond::UI
 		{
 			ImGui::LogSetNextTextDecoration("{", "}");
 		}
-		ImGui::RenderTextClipped(frame_bb.Min, frame_bb.Max, value_buf, value_buf_end, nullptr, ImVec2(0.5f, 0.5f));
+		ImGui::RenderTextClipped(frame_bb.Min, frame_bb.Max, value_buf, value_buf_end, NULL, ImVec2(0.5f, 0.5f));
 
 		if (label_size.x > 0.0f)
 		{
@@ -782,42 +776,42 @@ namespace Almond::UI
 		return DragScalar(label, ImGuiDataType_Double, v, v_speed, &v_min, &v_max, format, flags);
 	}
 
-	static bool DragInt8(const char* label, int8_t* v, float v_speed = 1.0f, int8_t v_min = 0, int8_t v_max = 0, const char* format = "%d", ImGuiSliderFlags flags = 0)
+	static bool DragInt8(const char* label, int8_t* v, float v_speed = 1.0f, int8_t v_min = 0, int8_t v_max = 0, const char* format = nullptr, ImGuiSliderFlags flags = 0)
 	{
 		return DragScalar(label, ImGuiDataType_S8, v, v_speed, &v_min, &v_max, format, flags);
 	}
 
-	static bool DragInt16(const char* label, int16_t* v, float v_speed = 1.0f, int16_t v_min = 0, int16_t v_max = 0, const char* format = "%d", ImGuiSliderFlags flags = 0)
+	static bool DragInt16(const char* label, int16_t* v, float v_speed = 1.0f, int16_t v_min = 0, int16_t v_max = 0, const char* format = nullptr, ImGuiSliderFlags flags = 0)
 	{
 		return DragScalar(label, ImGuiDataType_S16, v, v_speed, &v_min, &v_max, format, flags);
 	}
 
-	static bool DragInt32(const char* label, int32_t* v, float v_speed = 1.0f, int32_t v_min = 0, int32_t v_max = 0, const char* format = "%d", ImGuiSliderFlags flags = 0)
+	static bool DragInt32(const char* label, int32_t* v, float v_speed = 1.0f, int32_t v_min = 0, int32_t v_max = 0, const char* format = nullptr, ImGuiSliderFlags flags = 0)
 	{
 		return DragScalar(label, ImGuiDataType_S32, v, v_speed, &v_min, &v_max, format, flags);
 	}
 
-	static bool DragInt64(const char* label, int64_t* v, float v_speed = 1.0f, int64_t v_min = 0, int64_t v_max = 0, const char* format = "%d", ImGuiSliderFlags flags = 0)
+	static bool DragInt64(const char* label, int64_t* v, float v_speed = 1.0f, int64_t v_min = 0, int64_t v_max = 0, const char* format = nullptr, ImGuiSliderFlags flags = 0)
 	{
 		return DragScalar(label, ImGuiDataType_S64, v, v_speed, &v_min, &v_max, format, flags);
 	}
 
-	static bool DragUInt8(const char* label, uint8_t* v, float v_speed = 1.0f, uint8_t v_min = 0, uint8_t v_max = 0, const char* format = "%d", ImGuiSliderFlags flags = 0)
+	static bool DragUInt8(const char* label, uint8_t* v, float v_speed = 1.0f, uint8_t v_min = 0, uint8_t v_max = 0, const char* format = nullptr, ImGuiSliderFlags flags = 0)
 	{
 		return DragScalar(label, ImGuiDataType_U8, v, v_speed, &v_min, &v_max, format, flags);
 	}
 
-	static bool DragUInt16(const char* label, uint16_t* v, float v_speed = 1.0f, uint16_t v_min = 0, uint16_t v_max = 0, const char* format = "%d", ImGuiSliderFlags flags = 0)
+	static bool DragUInt16(const char* label, uint16_t* v, float v_speed = 1.0f, uint16_t v_min = 0, uint16_t v_max = 0, const char* format = nullptr, ImGuiSliderFlags flags = 0)
 	{
 		return DragScalar(label, ImGuiDataType_U16, v, v_speed, &v_min, &v_max, format, flags);
 	}
 
-	static bool DragUInt32(const char* label, uint32_t* v, float v_speed = 1.0f, uint32_t v_min = 0, uint32_t v_max = 0, const char* format = "%d", ImGuiSliderFlags flags = 0)
+	static bool DragUInt32(const char* label, uint32_t* v, float v_speed = 1.0f, uint32_t v_min = 0, uint32_t v_max = 0, const char* format = nullptr, ImGuiSliderFlags flags = 0)
 	{
 		return DragScalar(label, ImGuiDataType_U32, v, v_speed, &v_min, &v_max, format, flags);
 	}
 
-	static bool DragUInt64(const char* label, uint64_t* v, float v_speed = 1.0f, uint64_t v_min = 0, uint64_t v_max = 0, const char* format = "%d", ImGuiSliderFlags flags = 0)
+	static bool DragUInt64(const char* label, uint64_t* v, float v_speed = 1.0f, uint64_t v_min = 0, uint64_t v_max = 0, const char* format = nullptr, ImGuiSliderFlags flags = 0)
 	{
 		return DragScalar(label, ImGuiDataType_U64, v, v_speed, &v_min, &v_max, format, flags);
 	}
@@ -834,42 +828,51 @@ namespace Almond::UI
 
 	static bool InputInt8(const char* label, int8_t* v, int8_t step = 1, int8_t step_fast = 1, ImGuiInputTextFlags flags = 0)
 	{
-		return ImGui::InputScalar(label, ImGuiDataType_S8, v, &step, &step_fast, "%d", flags);
+		return ImGui::InputScalar(label, ImGuiDataType_S8, v, &step, &step_fast, nullptr, flags);
 	}
 
 	static bool InputInt16(const char* label, int16_t* v, int16_t step = 1, int16_t step_fast = 10, ImGuiInputTextFlags flags = 0)
 	{
-		return ImGui::InputScalar(label, ImGuiDataType_S16, v, &step, &step_fast, "%d", flags);
+		return ImGui::InputScalar(label, ImGuiDataType_S16, v, &step, &step_fast, nullptr, flags);
 	}
 
 	static bool InputInt32(const char* label, int32_t* v, int32_t step = 1, int32_t step_fast = 100, ImGuiInputTextFlags flags = 0)
 	{
-		return ImGui::InputScalar(label, ImGuiDataType_S32, v, &step, &step_fast, "%d", flags);
+		return ImGui::InputScalar(label, ImGuiDataType_S32, v, &step, &step_fast, nullptr, flags);
 	}
 
 	static bool InputInt64(const char* label, int64_t* v, int64_t step = 1, int64_t step_fast = 1000, ImGuiInputTextFlags flags = 0)
 	{
-		return ImGui::InputScalar(label, ImGuiDataType_S64, v, &step, &step_fast, "%d", flags);
+		return ImGui::InputScalar(label, ImGuiDataType_S64, v, &step, &step_fast, nullptr, flags);
 	}
 
 	static bool InputUInt8(const char* label, uint8_t* v, uint8_t step = 1, uint8_t step_fast = 1, ImGuiInputTextFlags flags = 0)
 	{
-		return ImGui::InputScalar(label, ImGuiDataType_U8, v, &step, &step_fast, "%d", flags);
+		return ImGui::InputScalar(label, ImGuiDataType_U8, v, &step, &step_fast, nullptr, flags);
 	}
 
 	static bool InputUInt16(const char* label, uint16_t* v, uint16_t step = 1, uint16_t step_fast = 10, ImGuiInputTextFlags flags = 0)
 	{
-		return ImGui::InputScalar(label, ImGuiDataType_U16, v, &step, &step_fast, "%d", flags);
+		return ImGui::InputScalar(label, ImGuiDataType_U16, v, &step, &step_fast, nullptr, flags);
 	}
 
 	static bool InputUInt32(const char* label, uint32_t* v, uint32_t step = 1, uint32_t step_fast = 100, ImGuiInputTextFlags flags = 0)
 	{
-		return ImGui::InputScalar(label, ImGuiDataType_U32, v, &step, &step_fast, "%d", flags);
+		return ImGui::InputScalar(label, ImGuiDataType_U32, v, &step, &step_fast, nullptr, flags);
 	}
 
-	static bool InputUInt64(const char* label, uint64_t* v, uint64_t step = 1, uint64_t step_fast = 1000, ImGuiInputTextFlags flags = 0)
+	static bool InputUInt64(const char* label, uint64_t* value, ImGuiInputTextFlags flags = 0)
 	{
-		return ImGui::InputScalar(label, ImGuiDataType_U64, v, &step, &step_fast, "%d", flags);
+		return ImGui::InputScalar(label, ImGuiDataType_U64, value, nullptr, nullptr, nullptr, flags);
 	}
+
+	static bool InputUInt64(const char* label, uint64_t* v, uint64_t step = 0, uint64_t step_fast = 0, ImGuiInputTextFlags flags = 0)
+	{
+		return ImGui::InputScalar(label, ImGuiDataType_U64, v, step ? &step : nullptr, step_fast ? &step_fast : nullptr, nullptr, flags);
+	}
+
+
+	//=========================================================================================
+	bool FakeComboBoxButton(const char* label, const char* preview_value, ImGuiComboFlags flags = 0);
 
 }

@@ -41,7 +41,7 @@ class ShaderDatabase
 {
 public:
     ShaderDatabase();
-    ~ShaderDatabase() = default;
+    ~ShaderDatabase();
 
     // Find a shader bytecode binary by shader hash.
     bool FindShaderBinary(const GFSDK_Aftermath_ShaderHash& shaderHash, std::vector<uint8_t>& shader) const;

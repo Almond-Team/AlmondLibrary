@@ -4,12 +4,12 @@
 
 #include "Platform/Vulkan/VulkanShader.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	class VulkanMaterial : public Material
 	{
 	public:
-		VulkanMaterial(const Ref<Shader>& shader, std::string name = "");
+		VulkanMaterial(const Ref<Shader>& shader, const std::string& name = "");
 		VulkanMaterial(Ref<Material> material, const std::string& name = "");
 		virtual ~VulkanMaterial() override;
 
@@ -57,7 +57,7 @@ namespace Almond {
 			AL_CORE_ASSERT(decl, "Could not find uniform!");
 			if (!decl) return;
 
-			const auto& buffer = m_UniformStorageBuffer;
+			auto& buffer = m_UniformStorageBuffer;
 			buffer.Write((byte*)&value, decl->GetSize(), decl->GetOffset());
 		}
 
@@ -110,12 +110,14 @@ namespace Almond {
 		virtual Ref<Shader> GetShader() override { return m_Shader; }
 		virtual const std::string& GetName() const override { return m_Name; }
 
-		Buffer GetUniformStorageBuffer() const { return m_UniformStorageBuffer; }
+		Buffer GetUniformStorageBuffer() { return m_UniformStorageBuffer; }
 
 		void RT_UpdateForRendering(const std::vector<std::vector<VkWriteDescriptorSet>>& uniformBufferWriteDescriptors = std::vector<std::vector<VkWriteDescriptorSet>>());
+		void RT_UpdateForRendering(const std::vector<std::vector<VkWriteDescriptorSet>>& uniformBufferWriteDescriptors, const std::vector<std::vector<VkWriteDescriptorSet>>& storageBufferWriteDescriptors);
 		void InvalidateDescriptorSets();
 
 		VkDescriptorSet GetDescriptorSet(uint32_t index) const { return !m_DescriptorSets[index].DescriptorSets.empty() ? m_DescriptorSets[index].DescriptorSets[0] : nullptr; }
+
 	private:
 		void Init();
 		void AllocateStorage();
@@ -127,6 +129,7 @@ namespace Almond {
 
 		const ShaderUniform* FindUniformDeclaration(const std::string& name);
 		const ShaderResourceDeclaration* FindResourceDeclaration(const std::string& name);
+
 	private:
 		Ref<Shader> m_Shader;
 		std::string m_Name;
@@ -138,8 +141,8 @@ namespace Almond {
 		struct PendingDescriptor
 		{
 			PendingDescriptorType Type = PendingDescriptorType::None;
-			VkWriteDescriptorSet WDS{};
-			VkDescriptorImageInfo ImageInfo{};
+			VkWriteDescriptorSet WDS;
+			VkDescriptorImageInfo ImageInfo;
 			Ref<Texture> Texture;
 			Ref<Image> Image;
 			VkDescriptorImageInfo SubmittedImageInfo{};
@@ -148,29 +151,29 @@ namespace Almond {
 		struct PendingDescriptorArray
 		{
 			PendingDescriptorType Type = PendingDescriptorType::None;
-			VkWriteDescriptorSet WDS{};
-			std::vector<VkDescriptorImageInfo> ImageInfos{};
-			std::vector<Ref<Texture>> Textures{};
-			std::vector<Ref<Image>> Images{};
+			VkWriteDescriptorSet WDS;
+			std::vector<VkDescriptorImageInfo> ImageInfos;
+			std::vector<Ref<Texture>> Textures;
+			std::vector<Ref<Image>> Images;
 			VkDescriptorImageInfo SubmittedImageInfo{};
 		};
-		std::unordered_map<uint32_t, std::shared_ptr<PendingDescriptor>> m_ResidentDescriptors{};
-		std::unordered_map<uint32_t, std::shared_ptr<PendingDescriptorArray>> m_ResidentDescriptorArrays{};
-		std::vector<std::shared_ptr<PendingDescriptor>> m_PendingDescriptors{};  // TODO: weak ref
+		std::unordered_map<uint32_t, std::shared_ptr<PendingDescriptor>> m_ResidentDescriptors;
+		std::unordered_map<uint32_t, std::shared_ptr<PendingDescriptorArray>> m_ResidentDescriptorArrays;
+		std::vector<std::shared_ptr<PendingDescriptor>> m_PendingDescriptors;  // TODO: weak ref
 
 		uint32_t m_MaterialFlags = 0;
 
 		Buffer m_UniformStorageBuffer;
 
-		std::vector<Ref<Texture>> m_Textures{}; // TODO: Texture should only be stored as images
-		std::vector<std::vector<Ref<Texture>>> m_TextureArrays{};
-		std::vector<Ref<Image>> m_Images{};
+		std::vector<Ref<Texture>> m_Textures; // TODO: Texture should only be stored as images
+		std::vector<std::vector<Ref<Texture>>> m_TextureArrays;
+		std::vector<Ref<Image>> m_Images;
 
 		VulkanShader::ShaderMaterialDescriptorSet m_DescriptorSets[3];
 
 
-		std::vector<std::vector<VkWriteDescriptorSet>> m_WriteDescriptors{};
-		std::vector<bool> m_DirtyDescriptorSets{};
+		std::vector<std::vector<VkWriteDescriptorSet>> m_WriteDescriptors;
+		std::vector<bool> m_DirtyDescriptorSets;
 
 	};
 

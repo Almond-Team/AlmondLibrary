@@ -1,8 +1,6 @@
 ﻿#include "ContentBrowserItem.h"
-
 #include "Panels/ContentBrowserPanel.h"
 
-#include "Almond/Core/Input.h"
 #include "Almond/Asset/AssetManager.h"
 #include "Almond/Utils/FileSystem.h"
 #include "Almond/ImGui/ImGui.h"
@@ -12,15 +10,24 @@
 #include "Almond/Editor/ApplicationSettings.h"
 #include "Almond/Editor/EditorResources.h"
 
+// TEMP
+#include "Almond/Asset/MeshRuntimeSerializer.h"
+
 #include "imgui_internal.h"
+#include "Almond/Core/Input.h"
 
 namespace Almond
 {
 	static char s_RenameBuffer[MAX_INPUT_BUFFER_LENGTH];
 
-	ContentBrowserItem::ContentBrowserItem(ItemType type, const AssetHandle id, std::string name, const Ref<Texture2D>& icon)
-		: m_Type(type), m_ID(id), m_Name(std::move(name)), m_Icon(icon)
+	ContentBrowserItem::ContentBrowserItem(ItemType type, AssetHandle id, const std::string& name, const Ref<Texture2D>& icon)
+		: m_Type(type), m_ID(id), m_FileName(name), m_Icon(icon)
 	{
+		m_DisplayName = m_FileName;
+		if (m_FileName.size() > 25)
+		{
+			m_DisplayName = m_FileName.substr(0, 25) + "...";
+		}
 	}
 
 	void ContentBrowserItem::OnRenderBegin()
@@ -36,6 +43,8 @@ namespace Almond
 		const auto& editorSettings = ApplicationSettings::Get();
 		const float thumbnailSize = editorSettings.ContentBrowserThumbnailSize;
 		const bool displayAssetType = editorSettings.ContentBrowserShowAssetTypes;
+
+		SetDisplayNameFromFileName();
 
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
 
@@ -55,6 +64,8 @@ namespace Almond
 			const ImRect itemRect = UI::RectOffset(ImRect(topLeft, bottomRight), 1.0f, 1.0f);
 			drawList->AddRect(itemRect.Min, itemRect.Max, Colors::Theme::propertyField, 6.0f, directory ? 0 : ImDrawFlags_RoundCornersBottom, 2.0f);
 		};
+
+		const bool isFocused = ImGui::IsWindowFocused();
 
 		const bool isSelected = SelectionManager::IsSelected(SelectionContext::ContentBrowser, m_ID);
 
@@ -102,10 +113,11 @@ namespace Almond
 			ImGui::SetKeyboardFocusHere();
 			ImGui::InputText("##rename", s_RenameBuffer, MAX_INPUT_BUFFER_LENGTH);
 
-			if (ImGui::IsItemDeactivatedAfterEdit())
+			if (ImGui::IsItemDeactivatedAfterEdit() || Input::IsKeyDown(KeyCode::Enter))
 			{
 				Rename(s_RenameBuffer);
 				m_IsRenaming = false;
+				SetDisplayNameFromFileName();
 				result.Set(ContentBrowserAction::Renamed, true);
 			}
 		};
@@ -113,14 +125,14 @@ namespace Almond
 		UI::ShiftCursor(edgeOffset, edgeOffset);
 		if (m_Type == ItemType::Directory)
 		{
-			ImGui::BeginVertical((std::string("InfoPanel") + m_Name).c_str(), ImVec2(thumbnailSize - edgeOffset * 2.0f, infoPanelHeight - edgeOffset));
+			ImGui::BeginVertical((std::string("InfoPanel") + m_DisplayName).c_str(), ImVec2(thumbnailSize - edgeOffset * 2.0f, infoPanelHeight - edgeOffset));
 			{
 				// Centre align directory name
-				ImGui::BeginHorizontal(m_Name.c_str(), ImVec2(thumbnailSize - 2.0f, 0.0f));
+				ImGui::BeginHorizontal(m_FileName.c_str(), ImVec2(thumbnailSize - 2.0f, 0.0f));
 				ImGui::Spring();
 				{
 					ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + (thumbnailSize - edgeOffset * 3.0f));
-					const float textWidth = std::min(ImGui::CalcTextSize(m_Name.c_str()).x, thumbnailSize);
+					const float textWidth = std::min(ImGui::CalcTextSize(m_DisplayName.c_str()).x, thumbnailSize);
 					if (m_IsRenaming)
 					{
 						ImGui::SetNextItemWidth(thumbnailSize - edgeOffset * 3.0f);
@@ -129,7 +141,7 @@ namespace Almond
 					else
 					{
 						ImGui::SetNextItemWidth(textWidth);
-						ImGui::Text(m_Name.c_str());
+						ImGui::Text(m_DisplayName.c_str());
 					}
 					ImGui::PopTextWrapPos();
 				}
@@ -142,7 +154,7 @@ namespace Almond
 		}
 		else
 		{
-			ImGui::BeginVertical((std::string("InfoPanel") + m_Name).c_str(), ImVec2(thumbnailSize - edgeOffset * 3.0f, infoPanelHeight - edgeOffset));
+			ImGui::BeginVertical((std::string("InfoPanel") + m_DisplayName).c_str(), ImVec2(thumbnailSize - edgeOffset * 3.0f, infoPanelHeight - edgeOffset));
 			{
 				ImGui::BeginHorizontal("label", ImVec2(0.0f, 0.0f));
 
@@ -155,7 +167,7 @@ namespace Almond
 				}
 				else
 				{
-					ImGui::Text(m_Name.c_str());
+					ImGui::Text(m_DisplayName.c_str());
 				}
 				ImGui::PopTextWrapPos();
 				ImGui::ResumeLayout();
@@ -166,13 +178,27 @@ namespace Almond
 			ImGui::Spring();
 			if (displayAssetType)
 			{
+				UI::ShiftCursorX(edgeOffset);
 				ImGui::BeginHorizontal("assetType", ImVec2(0.0f, 0.0f));
 				ImGui::Spring();
 				{
-					const AssetMetadata& metadata = AssetManager::GetMetadata(m_ID);
-					const std::string& assetType = Utils::ToUpper(Utils::AssetTypeToString(metadata.Type));
-					UI::ScopedColor textColor(ImGuiCol_Text, Colors::Theme::textDarker);
+					const AssetMetadata& metadata = Library::GetEditorAssetManager()->GetMetadata(m_ID);
+					std::string assetType = Utils::ToUpper(Utils::AssetTypeToString(metadata.Type));
+					UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::textDarker);
+					if (thumbnailSize < 128)
+					{
+						UI::Fonts::PushFont("ExtraSmall");
+						if (metadata.Type == AssetType::AnimationController) // because it isn't guaranteed to fit on all thumb sizes
+						{
+							assetType = "ANIMCONTROLLER";
+						}
+					}
+					else
+					{
+						UI::Fonts::PushFont("Small");
+					}
 					ImGui::TextUnformatted(assetType.c_str());
+					UI::Fonts::PopFont();
 				}
 				ImGui::EndHorizontal();
 
@@ -184,7 +210,7 @@ namespace Almond
 
 		if (!m_IsRenaming)
 		{
-			if (Input::IsKeyPressed(KeyCode::F2) && isSelected)
+			if (Input::IsKeyDown(KeyCode::F2) && isSelected && isFocused)
 			{
 				StartRenaming();
 			}
@@ -207,10 +233,10 @@ namespace Almond
 			if (isSelected)
 			{
 				const bool mouseDown = ImGui::IsMouseDown(ImGuiMouseButton_Left) && ImGui::IsItemHovered();
-				const ImColor colTransition = UI::ColorWithMultipliedValue(Colors::Theme::selection, 0.8f);
+				ImColor colTransition = UI::ColorWithMultipliedValue(Colors::Theme::selection, 0.8f);
 
 				drawList->AddRect(itemRect.Min, itemRect.Max,
-								  mouseDown ? static_cast<ImU32>(colTransition) : Colors::Theme::selection, 6.0f,
+								  mouseDown ? ImColor(colTransition) : ImColor(Colors::Theme::selection), 6.0f,
 								  m_Type == ItemType::Directory ? 0 : ImDrawFlags_RoundCornersBottom, 1.0f);
 			}
 			else // isHovered
@@ -268,24 +294,39 @@ namespace Almond
 		{
 			result.Set(ContentBrowserAction::Hovered, true);
 
-			if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+			if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !m_IsRenaming)
 			{
-				Activate(result);
+				result.Set(ContentBrowserAction::Activated, true);
 			}
 			else
 			{
-				const bool action = SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser) > 1 ? ImGui::IsMouseReleased(ImGuiMouseButton_Left) : ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-				const bool skipBecauseDragging = m_IsDragging && SelectionManager::IsSelected(SelectionContext::ContentBrowser, m_ID);
+				const bool action = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+				const bool isSelected = SelectionManager::IsSelected(SelectionContext::ContentBrowser, m_ID);
+				const bool skipBecauseDragging = m_IsDragging && isSelected;
 				if (action && !skipBecauseDragging)
 				{
-					result.Set(ContentBrowserAction::Selected, true);
+					if (m_JustSelected)
+					{
+						m_JustSelected = false;
+					}
 
-					if (!Input::IsKeyPressed(KeyCode::LeftControl) && !Input::IsKeyPressed(KeyCode::LeftShift))
+					if (isSelected && Input::IsKeyDown(KeyCode::LeftControl) && !m_JustSelected)
+					{
+						result.Set(ContentBrowserAction::Deselected, true);
+					}
+
+					if (!isSelected)
+					{
+						result.Set(ContentBrowserAction::Selected, true);
+						m_JustSelected = true;
+					}
+
+					if (!Input::IsKeyDown(KeyCode::LeftControl) && !Input::IsKeyDown(KeyCode::LeftShift) && m_JustSelected)
 					{
 						result.Set(ContentBrowserAction::ClearSelections, true);
 					}
 
-					if (Input::IsKeyPressed(KeyCode::LeftShift))
+					if (Input::IsKeyDown(KeyCode::LeftShift))
 					{
 						result.Set(ContentBrowserAction::SelectToHere, true);
 					}
@@ -297,17 +338,6 @@ namespace Almond
 		if (ImGui::BeginPopupContextItem("CBItemContextMenu"))
 		{
 			result.Set(ContentBrowserAction::Selected, true);
-
-			if (!Input::IsKeyPressed(KeyCode::LeftControl) && !Input::IsKeyPressed(KeyCode::LeftShift))
-			{
-				result.Set(ContentBrowserAction::ClearSelections, true);
-			}
-
-			if (Input::IsKeyPressed(KeyCode::LeftShift))
-			{
-				result.Set(ContentBrowserAction::SelectToHere, true);
-			}
-
 			OnContextMenuOpen(result);
 			ImGui::EndPopup();
 		}
@@ -329,19 +359,37 @@ namespace Almond
 		if (m_IsRenaming) return;
 
 		memset(s_RenameBuffer, 0, MAX_INPUT_BUFFER_LENGTH);
-		memcpy(s_RenameBuffer, m_Name.c_str(), m_Name.size());
+		memcpy(s_RenameBuffer, m_FileName.c_str(), m_FileName.size());
 		m_IsRenaming = true;
 	}
 
 	void ContentBrowserItem::StopRenaming()
 	{
 		m_IsRenaming = false;
+		SetDisplayNameFromFileName();
 		memset(s_RenameBuffer, 0, MAX_INPUT_BUFFER_LENGTH);
 	}
 
 	void ContentBrowserItem::Rename(const std::string& newName)
 	{
 		OnRenamed(newName);
+	}
+
+	void ContentBrowserItem::SetDisplayNameFromFileName()
+	{
+		const auto& editorSettings = ApplicationSettings::Get();
+		const float thumbnailSize = editorSettings.ContentBrowserThumbnailSize;
+
+		const int maxCharacters = 0.00152587f * (thumbnailSize * thumbnailSize); // 0.00152587f is a magic number that is gained from graphing this equation in desmos and setting the y=25 at x=128
+
+		if (m_FileName.size() > maxCharacters)
+		{
+			m_DisplayName = m_FileName.substr(0, maxCharacters) + " ...";
+		}
+		else
+		{
+			m_DisplayName = m_FileName;
+		}
 	}
 
 	void ContentBrowserItem::OnContextMenuOpen(CBItemActionResult& actionResult)
@@ -351,7 +399,7 @@ namespace Almond
 			actionResult.Set(ContentBrowserAction::Reload, true);
 		}
 
-		if (ImGui::MenuItem("Rename"))
+		if (SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser) == 1 && ImGui::MenuItem("Rename"))
 		{
 			actionResult.Set(ContentBrowserAction::StartRenaming, true);
 		}
@@ -377,6 +425,7 @@ namespace Almond
 		{
 			actionResult.Set(ContentBrowserAction::ShowInExplorer, true);
 		}
+
 		if (ImGui::MenuItem("Open Externally"))
 		{
 			actionResult.Set(ContentBrowserAction::OpenExternal, true);
@@ -386,17 +435,12 @@ namespace Almond
 	}
 
 	ContentBrowserDirectory::ContentBrowserDirectory(const Ref<DirectoryInfo>& directoryInfo)
-		: ContentBrowserItem(ItemType::Directory, directoryInfo->Handle, directoryInfo->FilePath.filename().string(), EditorResources::FolderIcon), m_DirectoryInfo(directoryInfo)
+		: ContentBrowserItem(ContentBrowserItem::ItemType::Directory, directoryInfo->Handle, directoryInfo->FilePath.filename().string(), EditorResources::FolderIcon), m_DirectoryInfo(directoryInfo)
 	{
 	}
 
 	ContentBrowserDirectory::~ContentBrowserDirectory()
 	{
-	}
-	
-	void ContentBrowserDirectory::Activate(CBItemActionResult& actionResult)
-	{
-		actionResult.Set(ContentBrowserAction::NavigateToThis, true);
 	}
 
 	void ContentBrowserDirectory::OnRenamed(const std::string& newName)
@@ -430,7 +474,7 @@ namespace Almond
 
 				for (uint32_t i = 0; i < count; i++)
 				{
-					const AssetHandle assetHandle = *(static_cast<AssetHandle*>(payload->Data) + i);
+					AssetHandle assetHandle = *(static_cast<AssetHandle*>(payload->Data) + i);
 					const size_t index = currentItems.FindItem(assetHandle);
 					if (index != ContentBrowserItemList::InvalidItem)
 					{
@@ -449,15 +493,16 @@ namespace Almond
 
 	void ContentBrowserDirectory::Delete()
 	{
-		if (!FileSystem::DeleteFile(Library::GetActive()->GetAssetDirectory() / m_DirectoryInfo->FilePath))
+		const bool deleted = FileSystem::DeleteFile(Library::GetActive()->GetAssetDirectory() / m_DirectoryInfo->FilePath);
+		if (!deleted)
 		{
 			AL_CORE_ERROR("Failed to delete folder {0}", m_DirectoryInfo->FilePath);
 			return;
 		}
 
-		for (const auto asset : m_DirectoryInfo->Assets)
+		for (auto asset : m_DirectoryInfo->Assets)
 		{
-			AssetManager::OnAssetDeleted(asset);
+			Library::GetEditorAssetManager()->OnAssetDeleted(asset);
 		}
 	}
 
@@ -481,7 +526,7 @@ namespace Almond
 
 	void ContentBrowserAsset::Delete()
 	{
-		const auto filepath = AssetManager::GetFileSystemPath(m_AssetInfo);
+		const auto filepath = Library::GetEditorAssetManager()->GetFileSystemPath(m_AssetInfo);
 		const bool deleted = FileSystem::DeleteFile(filepath);
 		if (!deleted)
 		{
@@ -492,12 +537,12 @@ namespace Almond
 		auto currentDirectory = ContentBrowserPanel::Get().GetDirectory(m_AssetInfo.FilePath.parent_path());
 		std::erase(currentDirectory->Assets, m_AssetInfo.Handle);
 
-		AssetManager::OnAssetDeleted(m_AssetInfo.Handle);
+		Library::GetEditorAssetManager()->OnAssetDeleted(m_AssetInfo.Handle);
 	}
 
 	bool ContentBrowserAsset::Move(const std::filesystem::path& destination)
 	{
-		const auto filepath = AssetManager::GetFileSystemPath(m_AssetInfo);
+		const auto filepath = Library::GetEditorAssetManager()->GetFileSystemPath(m_AssetInfo);
 		const bool wasMoved = FileSystem::MoveFile(filepath, Library::GetActive()->GetAssetDirectory() / destination);
 		if (!wasMoved)
 		{
@@ -505,27 +550,17 @@ namespace Almond
 			return false;
 		}
 
-		AssetManager::OnAssetRenamed(m_AssetInfo.Handle, destination / filepath.filename());
+		Library::GetEditorAssetManager()->OnAssetRenamed(m_AssetInfo.Handle, destination / filepath.filename());
 		return true;
-	}
-
-	void ContentBrowserAsset::Activate(CBItemActionResult& actionResult)
-	{
-		if (m_AssetInfo.Type == AssetType::Scene)
-		{
-			// TODO: Open in Viewport
-		}
-		else
-		{
-			AssetEditorPanel::OpenEditor(AssetManager::GetAsset<Asset>(m_AssetInfo.Handle));
-		}
 	}
 
 	void ContentBrowserAsset::OnRenamed(const std::string& newName)
 	{
-		auto filepath = AssetManager::GetFileSystemPath(m_AssetInfo);
+		FileSystem::SkipNextFileSystemChange();
+
+		auto filepath = Library::GetEditorAssetManager()->GetFileSystemPath(m_AssetInfo);
 		const std::string extension = filepath.extension().string();
-		const std::filesystem::path newFilepath = fmt::format("{0}\\{1}{2}", filepath.parent_path().string(), newName, extension);
+		std::filesystem::path newFilepath = fmt::format("{0}\\{1}{2}", filepath.parent_path().string(), newName, extension);
 
 		const std::string targetName = fmt::format("{0}{1}", newName, extension);
 		if (Utils::ToLower(targetName) == Utils::ToLower(filepath.filename().string()))
@@ -534,11 +569,13 @@ namespace Almond
 			filepath = fmt::format("{0}\\temp-rename{1}", filepath.parent_path().string(), extension);
 		}
 
+		FileSystem::SkipNextFileSystemChange();
+
 		if (FileSystem::RenameFilename(filepath, newName))
 		{
 			// Update AssetManager with new name
-			auto& metadata = AssetManager::GetMetadata(m_AssetInfo.Handle);
-			AssetManager::OnAssetRenamed(m_AssetInfo.Handle, newFilepath);
+			auto& metadata = Library::GetEditorAssetManager()->GetMetadata(m_AssetInfo.Handle);
+			Library::GetEditorAssetManager()->OnAssetRenamed(m_AssetInfo.Handle, newFilepath);
 		}
 		else
 		{

@@ -21,7 +21,14 @@ namespace Almond {
 
 	static VulkanAllocatorData* s_Data = nullptr;
 
-	VulkanAllocator::VulkanAllocator(const std::string& tag) : m_Tag(tag) {}
+	VulkanAllocator::VulkanAllocator(std::string tag)
+		: m_Tag(std::move(tag))
+	{
+	}
+
+	VulkanAllocator::~VulkanAllocator()
+	{
+	}
 
 #if 0
 	void VulkanAllocator::Allocate(VkMemoryRequirements requirements, VkDeviceMemory* dest, VkMemoryPropertyFlags flags /*= VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT*/)
@@ -47,6 +54,8 @@ namespace Almond {
 
 	VmaAllocation VulkanAllocator::AllocateBuffer(VkBufferCreateInfo bufferCreateInfo, VmaMemoryUsage usage, VkBuffer& outBuffer)
 	{
+		AL_CORE_VERIFY(bufferCreateInfo.size > 0);
+
 		VmaAllocationCreateInfo allocCreateInfo = {};
 		allocCreateInfo.usage = usage;
 
@@ -66,7 +75,7 @@ namespace Almond {
 		return allocation;
 	}
 
-	VmaAllocation VulkanAllocator::AllocateImage(VkImageCreateInfo imageCreateInfo, VmaMemoryUsage usage, VkImage& outImage)
+	VmaAllocation VulkanAllocator::AllocateImage(VkImageCreateInfo imageCreateInfo, VmaMemoryUsage usage, VkImage& outImage, VkDeviceSize* allocatedSize)
 	{
 		VmaAllocationCreateInfo allocCreateInfo = {};
 		allocCreateInfo.usage = usage;
@@ -77,6 +86,10 @@ namespace Almond {
 		// TODO: Tracking
 		VmaAllocationInfo allocInfo;
 		vmaGetAllocationInfo(s_Data->Allocator, allocation, &allocInfo);
+		if (allocatedSize)
+		{
+			*allocatedSize = allocInfo.size;
+		}
 		AL_ALLOCATOR_LOG("VulkanAllocator ({0}): allocating image; size = {1}", m_Tag, Utils::BytesToString(allocInfo.size));
 
 		{
@@ -117,12 +130,12 @@ namespace Almond {
 		vmaGetBudget(s_Data->Allocator, budgets.data());
 
 		AL_CORE_WARN("-----------------------------------");
-		for (VmaBudget& b : budgets)
+		for (const auto& [blockBytes, allocationBytes, usage, budget] : budgets)
 		{
-			AL_CORE_WARN("VmaBudget.allocationBytes = {0}", Utils::BytesToString(b.allocationBytes));
-			AL_CORE_WARN("VmaBudget.blockBytes = {0}", Utils::BytesToString(b.blockBytes));
-			AL_CORE_WARN("VmaBudget.usage = {0}", Utils::BytesToString(b.usage));
-			AL_CORE_WARN("VmaBudget.budget = {0}", Utils::BytesToString(b.budget));
+			AL_CORE_WARN("VmaBudget.allocationBytes = {0}", Utils::BytesToString(allocationBytes));
+			AL_CORE_WARN("VmaBudget.blockBytes = {0}", Utils::BytesToString(blockBytes));
+			AL_CORE_WARN("VmaBudget.usage = {0}", Utils::BytesToString(usage));
+			AL_CORE_WARN("VmaBudget.budget = {0}", Utils::BytesToString(budget));
 		}
 		AL_CORE_WARN("-----------------------------------");
 	}
@@ -136,7 +149,7 @@ namespace Almond {
 		uint64_t usage = 0;
 		uint64_t budget = 0;
 
-		for (const auto& b : budgets)
+		for (VmaBudget& b : budgets)
 		{
 			usage += b.usage;
 			budget += b.budget;
@@ -181,5 +194,4 @@ namespace Almond {
 	{
 		return s_Data->Allocator;
 	}
-
 } 

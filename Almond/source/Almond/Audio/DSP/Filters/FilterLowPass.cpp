@@ -1,4 +1,4 @@
-﻿#include "alpch.h"
+﻿#include <alpch.h>
 #include "FilterLowPass.h"
 
 namespace Almond::Audio::DSP
@@ -10,7 +10,7 @@ namespace Almond::Audio::DSP
         const float* pFramesIn_1 = ppFramesIn[1]; // Input bus @ index 1.
         float* pFramesOut_0 = ppFramesOut[0];     // Output bus @ index 0.
 
-        auto* node = static_cast<LowPassFilter::lpf_node*>(pNode);
+        auto* node = static_cast<lpf_node*>(pNode);
 
         ma_lpf1_process_pcm_frames(&node->filter, pFramesOut_0, pFramesIn_0, *pFrameCountOut);
     }
@@ -103,9 +103,25 @@ namespace Almond::Audio::DSP
     }
 
     // TODO: check for the "zipper" noise artefacts
+	void LowPassFilter::SetCutoffFrequency(double frequency)
+	{
+		if (m_CutoffMultiplier == frequency) return;
+
+		m_CutoffMultiplier = frequency;
+
+        const ma_lpf1_config config = ma_lpf1_config_init(m_Node.filter.format, m_Node.filter.channels, static_cast<ma_uint32>(m_SampleRate), frequency);
+
+		// TODO: make sure this thread safe, e.i. using atomic operation to update the values
+		ma_lpf1_reinit(&config, &m_Node.filter);
+	}
+
     void LowPassFilter::SetCutoffValue(const double cutofNormilized)
     {
         const double cutoffFrequency = cutofNormilized * 20000.0;
+		if (m_CutoffMultiplier == cutoffFrequency) return;
+
+		m_CutoffMultiplier = cutoffFrequency;
+
         const ma_lpf1_config config = ma_lpf1_config_init(m_Node.filter.format, m_Node.filter.channels, static_cast<ma_uint32>(m_SampleRate), cutoffFrequency);
 
         // TODO: make sure this thread safe, e.i. using atomic operation to update the values
@@ -116,7 +132,7 @@ namespace Almond::Audio::DSP
     {
         if (parameterIdx == ELPFParameters::CutOffFrequency)
         {
-            m_CutoffMultiplier = value;
+            m_CutoffMultiplier = (double)value;
             SetCutoffValue(m_CutoffMultiplier.load()); // TODO: call this from update loop
         }
     }
@@ -124,32 +140,29 @@ namespace Almond::Audio::DSP
     float LowPassFilter::GetParameter(uint8_t parameterIdx) const
     {
         if (parameterIdx == ELPFParameters::CutOffFrequency) return static_cast<float>(m_CutoffMultiplier.load());
-        
         return -1.0f;
     }
 
     const char* LowPassFilter::GetParameterLabel(uint8_t parameterIdx) const
     {
-        if (parameterIdx == ELPFParameters::CutOffFrequency) return "AL";
-        return "Unknown parameter index";
+        if (parameterIdx == ELPFParameters::CutOffFrequency) return "Hz";
+        return "Unkonw parameter index";
     }
 
     std::string LowPassFilter::GetParameterDisplay(uint8_t parameterIdx) const
     {
         if (parameterIdx == ELPFParameters::CutOffFrequency) return std::to_string(m_CutoffMultiplier.load());
-        return "Unknown parameter index";
+        return "Unkonw parameter index";
     }
 
     const char* LowPassFilter::GetParameterName(uint8_t parameterIdx) const
     {
         if (parameterIdx == ELPFParameters::CutOffFrequency) return "Cut-Off Frequency";
-        return "Unknown parameter index";
+        return "Unkonw parameter index";
     }
 
     uint8_t LowPassFilter::GetNumberOfParameters() const
     {
         return 1;
     }
-
-
 }

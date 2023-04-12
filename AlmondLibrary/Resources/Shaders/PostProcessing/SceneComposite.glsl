@@ -44,6 +44,7 @@ layout(push_constant) uniform Uniforms
 	float BloomIntensity;
 	float BloomDirtIntensity;
 	float Opacity;
+	float Time;
 } u_Uniforms;
 
 vec3 UpsampleTent9(sampler2D tex, float lod, vec2 uv, vec2 texelSize, float radius)
@@ -110,7 +111,15 @@ void main()
 	color += bloom * bloomDirt;
 	color *= u_Uniforms.Exposure;
 
+	// Grain
+	float strength = 5.0;
+    
+    float x = (Input.TexCoord.x + 1.0 ) * (Input.TexCoord.y + 1.0 ) * u_Uniforms.Time;
+	float grain = mod((mod(x, 13.0) + 1.0) * (mod(x, 123.0) + 1.0), 0.01) - 0.006;
+    
+    //color += grain * strength;
 	color = ACESTonemap(color);
+
 	color = GammaCorrect(color.rgb, gamma);
 
 	color *= u_Uniforms.Opacity;

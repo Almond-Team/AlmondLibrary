@@ -31,7 +31,11 @@ namespace Almond
 		bool IsDirectory;
 
 		// If this is a rename event the new name will be in the FilePath
+#ifdef AL_PLATFORM_WINDOWS
 		std::wstring OldName;
+#else
+		std::string OldName = "";
+#endif
 	};
 
 	class FileSystem
@@ -46,6 +50,8 @@ namespace Almond
 		static bool CopyFile(const std::filesystem::path& filepath, const std::filesystem::path& dest);
 		static bool IsDirectory(const std::filesystem::path& filepath);
 
+		static bool IsNewer(const std::filesystem::path& fileA, const std::filesystem::path& fileB);
+
 		static bool Move(const std::filesystem::path& oldFilepath, const std::filesystem::path& newFilepath);
 		static bool Copy(const std::filesystem::path& oldFilepath, const std::filesystem::path& newFilepath);
 		static bool Rename(const std::filesystem::path& oldFilepath, const std::filesystem::path& newFilepath);
@@ -58,6 +64,8 @@ namespace Almond
 		static bool WriteBytes(const std::filesystem::path& filepath, const Buffer& buffer);
 		static Buffer ReadBytes(const std::filesystem::path& filepath);
 
+		static std::filesystem::path GetUniqueFileName(const std::filesystem::path& filepath);
+		
 		static const char* GetImageFilter()
 		{
 			return
@@ -79,13 +87,22 @@ namespace Almond
 	public:
 		using FileSystemChangedCallbackFn = std::function<void(const std::vector<FileSystemChangedEvent>&)>;
 
-		static void SetChangeCallback(const FileSystemChangedCallbackFn& callback);
+		static void AddFileSystemChangedCallback(const FileSystemChangedCallbackFn& callback);
+		static void ClearFileSystemChangedCallbacks();
 		static void StartWatching();
 		static void StopWatching();
 
-		static std::filesystem::path OpenFileDialog(const char* filter = "All\0*.*\0");
+		struct FileDialogFilterItem
+		{
+			const char* Name;
+			const char* Spec;
+		};
+
+		static std::filesystem::path OpenFileDialog(const std::initializer_list<FileDialogFilterItem> inFilters = {});
 		static std::filesystem::path OpenFolderDialog(const char* initialFolder = "");
-		static std::filesystem::path SaveFileDialog(const char* filter = "All\0*.*\0");
+		static std::filesystem::path SaveFileDialog(const std::initializer_list<FileDialogFilterItem> inFilters = {});
+
+		static std::filesystem::path GetPersistentStoragePath();
 
 		static void SkipNextFileSystemChange();
 
@@ -95,9 +112,9 @@ namespace Almond
 		static std::string GetEnvironmentVariable(const std::string& key);
 
 	private:
-		static unsigned long Watch(void* param);
+		static unsigned long Watch();
 
 	private:
-		static FileSystemChangedCallbackFn s_Callback;
+		static std::vector<FileSystemChangedCallbackFn> s_Callbacks;
 	};
 }

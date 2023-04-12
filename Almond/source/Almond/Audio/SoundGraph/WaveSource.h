@@ -17,7 +17,7 @@ namespace Almond::Audio
 
         int64_t TotalFrames = 0;                // Total frames in the source to be set by the reader on the first read, used by Wave Player
         int64_t StartPosition = 0;              // Frame position in source to wrap around when reached the end of the source
-        int64_t ReadPosition = 0;               // Frame position in source to read next time from
+        int64_t ReadPosition = 0;               // Frame position in source to read next time from (this is where this source is being read by a NodeProcessor)
         uint64_t WaveHandle = 0;                // Source Wave Asset handle
         const char* WaveName = nullptr;         // Wave Asset name for debugging purposes
 

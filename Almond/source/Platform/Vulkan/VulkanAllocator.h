@@ -17,13 +17,13 @@ namespace Almond {
 	{
 	public:
 		VulkanAllocator() = default;
-		VulkanAllocator(const std::string& tag);
-		~VulkanAllocator() = default;
+		VulkanAllocator(std::string tag);
+		~VulkanAllocator();
 
 		//void Allocate(VkMemoryRequirements requirements, VkDeviceMemory* dest, VkMemoryPropertyFlags flags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
 		VmaAllocation AllocateBuffer(VkBufferCreateInfo bufferCreateInfo, VmaMemoryUsage usage, VkBuffer& outBuffer);
-		VmaAllocation AllocateImage(VkImageCreateInfo imageCreateInfo, VmaMemoryUsage usage, VkImage& outImage);
+		VmaAllocation AllocateImage(VkImageCreateInfo imageCreateInfo, VmaMemoryUsage usage, VkImage& outImage, VkDeviceSize* allocatedSize = nullptr);
 		void Free(VmaAllocation allocation);
 		void DestroyImage(VkImage image, VmaAllocation allocation);
 		void DestroyBuffer(VkBuffer buffer, VmaAllocation allocation);
@@ -32,7 +32,7 @@ namespace Almond {
 		T* MapMemory(VmaAllocation allocation)
 		{
 			T* mappedMemory;
-			vmaMapMemory(VulkanAllocator::GetVMAAllocator(), allocation, (void**)&mappedMemory);
+			vmaMapMemory(GetVMAAllocator(), allocation, (void**)&mappedMemory);
 			return mappedMemory;
 		}
 
@@ -48,6 +48,4 @@ namespace Almond {
 	private:
 		std::string m_Tag;
 	};
-
-
 }

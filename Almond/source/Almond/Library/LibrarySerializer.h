@@ -7,7 +7,7 @@ namespace Almond
     class LibrarySerializer
     {
     public:
-        LibrarySerializer(Ref<Library> project);
+        LibrarySerializer(const Ref<Library>& project);
 
         void Serialize(const std::filesystem::path& filepath);
         bool Deserialize(const std::filesystem::path& filepath);

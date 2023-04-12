@@ -89,7 +89,7 @@ namespace Almond::Audio::DSP
         : Angle(angle)
         , Channel(channel)
     {
-        constexpr uint32_t gainSmoothTimeInFrames = 360; // ~7ms with 48kAL sampling rate
+        constexpr uint32_t gainSmoothTimeInFrames = 360; // ~7ms with 48kHz sampling rate
         const ma_gainer_config gainerConfig = ma_gainer_config_init(numberOfOutputChannels, gainSmoothTimeInFrames);
         const ma_result result = ma_gainer_init(&gainerConfig, nullptr, &Gainer);
         AL_CORE_ASSERT(result == MA_SUCCESS);
@@ -126,7 +126,7 @@ namespace Almond::Audio::DSP
 
     //==============================================================================
 
-    bool VBAP::InitVBAP(VBAPData* vbap, const size_t numOfInputs, const size_t numOfOutputs, const ma_channel* sourceChannelMap, const ma_channel* outPutChannelMap)
+    bool VBAP::InitVBAP(VBAPData* vbap, const uint32_t numOfInputs, const uint32_t numOfOutputs, const ma_channel* sourceChannelMap, const ma_channel* outPutChannelMap)
     {
         AL_CORE_ASSERT(numOfInputs > 0 && numOfOutputs > 0);
 
@@ -158,7 +158,7 @@ namespace Almond::Audio::DSP
             auto& [p, idx] = vbap->spPosSorted.at(i);
             auto& [p2, idx2] = vbap->spPosSorted.at((i + 1) % vbap->spPosSorted.size());
 
-            //AL_CORE_TRACE("Sorted degrees: {}", glm::degrees(VectorAngle({ p.x, 0.0f, p.y })));
+            //HZ_CORE_TRACE("Sorted degrees: {}", glm::degrees(VectorAngle({ p.x, 0.0f, p.y })));
 
             const glm::mat2 L(glm::vec2(p.x, p.y), glm::vec2(p2.x, p2.y));
             vbap->InverseMats.push_back(glm::inverse(L));
@@ -184,14 +184,14 @@ namespace Almond::Audio::DSP
         for (uint32_t i = 0; i < numOfInputs; i++)
         {
             const auto vec = g_maChannelDirections[sourceChannelMap[i]];
-            inputChannelsUnsorted.push_back(glm::vec2{ vec.x, vec.z });
+            inputChannelsUnsorted.emplace_back(vec.x, vec.z);
         }
 
         std::vector<std::pair<glm::vec2, uint32_t>> inputChannelsSorted;
         inputChannelsSorted.reserve(numOfInputs);
         SortChannelLayout(inputChannelsUnsorted, inputChannelsSorted);
 
-        // If channel count is odd, we need to offset virtual sources so that the first one dosn't end up on top of the centre channel
+        // If channel count is odd, we need to offset virtual sources so that the first one desn't end up on top of the centre channel
         const bool evenChannelCount = numOfInputs % 2 == 0;
         float sourceAngle = -0.5f * vsAngle;
 
@@ -224,10 +224,10 @@ namespace Almond::Audio::DSP
             //? DBG. Input channel angle
             /*const auto an = g_maChannelDirections[m_SurrChannelMap[i]];
               const float originalAngle = glm::degrees(VectorAngle(g_maChannelDirections[m_SurrChannelMap[id]]));
-              AL_CORE_TRACE("-----------------------------");
-              AL_CORE_TRACE("Channel GRP ID {0}, angle: {1}, original angle {2}", id, channelAngle, originalAngle);*/
+              HZ_CORE_TRACE("-----------------------------");
+              HZ_CORE_TRACE("Channel GRP ID {0}, angle: {1}, original angle {2}", id, channelAngle, originalAngle);*/
 
-            for (int vi = 0; vi < vsPerChannel; vi++)
+            for (uint32_t vi = 0; vi < vsPerChannel; vi++)
             {
                 sourceAngle += vsAngle;
                 float sa = sourceAngle;
@@ -263,7 +263,7 @@ namespace Almond::Audio::DSP
 
     void VBAP::ClearVBAP(VBAPData* vbap)
     {
-        AL_CORE_ASSERT(vbap != nullptr);
+        AL_CORE_ASSERT(vbap != nullptr)
         *vbap = VBAPData();
 
         //vbap.spPos.clear();
@@ -275,7 +275,7 @@ namespace Almond::Audio::DSP
 
     void VBAP::UpdateVBAP(VBAPData* vbap, const PositionUpdateData& positionData, const ma_channel_converter& converter, bool isInitialPosition /*= false*/)
     {
-        AL_CORE_ASSERT(!vbap->VirtualSources.empty());
+        AL_CORE_ASSERT(!vbap->VirtualSources.empty())
 
         const float panAngle = positionData.PanAngle;
         const float spread = positionData.Spread;
@@ -320,8 +320,8 @@ namespace Almond::Audio::DSP
             }
 
             // Applying gain compensation for the number of contributing virtual sources
-            const int numVirtualSources = static_cast<int>(chg.VirtualSourceIDs.size());
-            std::ranges::for_each(gainsLocal, [numVirtualSources, gainAttenuation](float& g) { g = std::sqrt(g / static_cast<float>(numVirtualSources)) * gainAttenuation; });
+            const auto numVirtualSources = static_cast<uint32_t>(chg.VirtualSourceIDs.size());
+            std::ranges::for_each(gainsLocal, [numVirtualSources, gainAttenuation](float& g) { g = std::sqrt(g / numVirtualSources) * gainAttenuation; });
 
             // Convert intermediate Surround channel gains to Stereo output
             ChannelGains gainsOut = ConvertChannelGains(gainsLocal, converter);
@@ -338,7 +338,7 @@ namespace Almond::Audio::DSP
 
     void VBAP::SortChannelLayout(const std::vector<glm::vec2>& speakerVectors, std::vector<std::pair<glm::vec2, uint32_t>>& sorted)
     {
-        for (int i = 0; i < static_cast<int>(speakerVectors.size()); i++)
+        for (int i = 0; i < speakerVectors.size(); i++)
         {
             sorted.emplace_back(speakerVectors.at(i), i);
         }
@@ -418,7 +418,7 @@ namespace Almond::Audio::DSP
         }
         else
         {
-            //AL_CONSOLE_LOG_ERROR("Faild to find Active Arch.");
+            //HZ_CONSOLE_LOG_ERROR("Faild to find Active Arch.");
         }
     }
 
@@ -455,11 +455,12 @@ namespace Almond::Audio::DSP
             // Check if all gains are positive -> that's the speaker pair we need
             if (gi1 > -1e-6f && gi2 > -1e-6f)
             {
-                if (const float powr = sqrtf(gi1 * gi1 + gi2 * gi2); powr > ref)
+                const float powr = sqrtf(gi1 * gi1 + gi2 * gi2);
+                if (powr > ref)
                 {
                     ref = powr;
-                    idx1 = static_cast<int>(ind);
-                    idx2 = static_cast<int>(ind2);
+                    idx1 = ind;
+                    idx2 = ind2;
 
                     gi1 = std::max(gi1, 0.0f);
                     gi2 = std::max(gi2, 0.0f);

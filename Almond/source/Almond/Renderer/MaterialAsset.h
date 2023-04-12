@@ -11,8 +11,8 @@ namespace Almond {
 	{
 	public:
 		MaterialAsset(bool transparent = false);
-		MaterialAsset(Ref<Material> material);
-		~MaterialAsset() = default;
+		MaterialAsset(const Ref<Material>& material);
+		~MaterialAsset();
 
 		glm::vec3& GetAlbedoColor();
 		void SetAlbedoColor(const glm::vec3& color);
@@ -28,21 +28,21 @@ namespace Almond {
 
 		// Textures
 		Ref<Texture2D> GetAlbedoMap();
-		void SetAlbedoMap(Ref<Texture2D> texture);
+		void SetAlbedoMap(const Ref<Texture2D>& texture);
 		void ClearAlbedoMap();
 
 		Ref<Texture2D> GetNormalMap();
-		void SetNormalMap(Ref<Texture2D> texture);
+		void SetNormalMap(const Ref<Texture2D>& texture);
 		bool IsUsingNormalMap();
 		void SetUseNormalMap(bool value);
 		void ClearNormalMap();
 
 		Ref<Texture2D> GetMetalnessMap();
-		void SetMetalnessMap(Ref<Texture2D> texture);
+		void SetMetalnessMap(const Ref<Texture2D>& texture);
 		void ClearMetalnessMap();
 
 		Ref<Texture2D> GetRoughnessMap();
-		void SetRoughnessMap(Ref<Texture2D> texture);
+		void SetRoughnessMap(const Ref<Texture2D>& texture);
 		void ClearRoughnessMap();
 
 		float& GetTransparency();
@@ -58,8 +58,10 @@ namespace Almond {
 		void SetMaterial(Ref<Material> material) { m_Material = material; }
 
 		bool IsTransparent() const { return m_Transparent; }
+		
 	private:
 		void SetDefaults();
+		
 	private:
 		Ref<Material> m_Material;
 		bool m_Transparent = false;
@@ -75,24 +77,24 @@ namespace Almond {
 		~MaterialTable() = default;
 
 		bool HasMaterial(uint32_t materialIndex) const { return m_Materials.contains(materialIndex); }
-		void SetMaterial(uint32_t index, Ref<MaterialAsset> material);
+		void SetMaterial(uint32_t index, const AssetHandle& material);
 		void ClearMaterial(uint32_t index);
 
-		Ref<MaterialAsset> GetMaterial(uint32_t materialIndex) const
+		AssetHandle GetMaterial(uint32_t materialIndex) const
 		{
 			AL_CORE_ASSERT(HasMaterial(materialIndex));
 			return m_Materials.at(materialIndex);
 		}
-		std::map<uint32_t, Ref<MaterialAsset>>& GetMaterials() { return m_Materials; }
-		const std::map<uint32_t, Ref<MaterialAsset>>& GetMaterials() const { return m_Materials; }
+		std::map<uint32_t, AssetHandle>& GetMaterials() { return m_Materials; }
+		const std::map<uint32_t, AssetHandle>& GetMaterials() const { return m_Materials; }
 
 		uint32_t GetMaterialCount() const { return m_MaterialCount; }
 		void SetMaterialCount(uint32_t materialCount) { m_MaterialCount = materialCount; }
 
 		void Clear();
+		
 	private:
-		std::map<uint32_t, Ref<MaterialAsset>> m_Materials{};
+		std::map<uint32_t, AssetHandle> m_Materials;
 		uint32_t m_MaterialCount;
 	};
-
 }

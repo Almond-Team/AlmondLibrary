@@ -3,14 +3,14 @@
 
 #include "VulkanContext.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	VulkanUniformBuffer::VulkanUniformBuffer(uint32_t size, uint32_t binding)
 		: m_Size(size), m_Binding(binding)
 	{
 		m_LocalStorage = hnew uint8_t[size];
 
-		Ref<VulkanUniformBuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance]() mutable
 		{
 			instance->RT_Invalidate();
@@ -42,7 +42,15 @@ namespace Almond {
 	void VulkanUniformBuffer::RT_Invalidate()
 	{
 		Release();
-		
+
+		VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+
+		VkMemoryAllocateInfo allocInfo = {};
+		allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+		allocInfo.pNext = nullptr;
+		allocInfo.allocationSize = 0;
+		allocInfo.memoryTypeIndex = 0;
+
 		VkBufferCreateInfo bufferInfo = {};
 		bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 		bufferInfo.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
@@ -60,7 +68,7 @@ namespace Almond {
 	{
 		// TODO: local storage should be potentially replaced with render thread storage
 		memcpy(m_LocalStorage, data, size);
-		Ref<VulkanUniformBuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance, size, offset]() mutable
 		{
 			instance->RT_SetData(instance->m_LocalStorage, size, offset);
@@ -74,6 +82,4 @@ namespace Almond {
 		memcpy(pData, static_cast<const uint8_t*>(data) + offset, size);
 		allocator.UnmapMemory(m_MemoryAlloc);
 	}
-
-
 }

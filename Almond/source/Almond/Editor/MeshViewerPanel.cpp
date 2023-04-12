@@ -4,8 +4,6 @@
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 
-#include <glm/gtc/matrix_transform.hpp>
-
 #include "Almond/Renderer/SceneRenderer.h"
 
 #include "Almond/ImGui/ImGui.h"
@@ -15,14 +13,22 @@
 
 #include <assimp/scene.h>
 #include <filesystem>
-#include <ranges>
 
 namespace Almond
 {
+	namespace Utils
+	{
+		glm::mat4 Mat4FromAIMatrix4x4(const aiMatrix4x4& matrix);
+	}
+
 	MeshViewerPanel::MeshViewerPanel()
 		: AssetEditor("MeshViewerPanel")
 	{
 	
+	}
+
+	MeshViewerPanel::~MeshViewerPanel()
+	{
 	}
 
 	void MeshViewerPanel::OnUpdate(Timestep ts)
@@ -44,7 +50,9 @@ namespace Almond
 		for (const auto& sceneData : m_OpenMeshes | std::views::values)
 		{
 			if (sceneData->m_ViewportPanelMouseOver)
+			{
 				sceneData->m_Camera.OnEvent(e);
+			}
 		}
 	}
 
@@ -52,8 +60,8 @@ namespace Almond
 	{
 	}
 
-	namespace Utils {
-
+	namespace Utils
+	{
 		static std::stack<float> s_MinXSizes, s_MinYSizes;
 		static std::stack<float> s_MaxXSizes, s_MaxYSizes;
 
@@ -84,6 +92,7 @@ namespace Almond
 			style.WindowMinSize.y = s_MinYSizes.top();
 			s_MinYSizes.pop();
 		}
+
 	}
 
 	void MeshViewerPanel::OnImGuiRender()
@@ -95,9 +104,9 @@ namespace Almond
 		auto boldFont = io.Fonts->Fonts[0];
 		auto largeFont = io.Fonts->Fonts[1];
 
+		const auto windowName = "Asset Viewer";
 		// Dockspace
 		{
-			const auto windowName = "Asset Viewer";
 			constexpr ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 			ImGui::Begin(windowName, &m_WindowOpen, window_flags);
@@ -118,14 +127,14 @@ namespace Almond
 			{
 				m_ResetDockspace = false;
 				{
-					ImGuiID assetViewerDockspaceID = ImGui::GetID("AssetViewerDockspace");
+					const ImGuiID assetViewerDockspaceID = ImGui::GetID("AssetViewerDockspace");
 					ImGui::DockBuilderRemoveNode(assetViewerDockspaceID);
 					ImGuiID rootNode = ImGui::DockBuilderAddNode(assetViewerDockspaceID, ImGuiDockNodeFlags_DockSpace);
 					ImGui::DockBuilderFinish(assetViewerDockspaceID);
 				}
 			}
 
-			ImGuiID assetViewerDockspaceID = ImGui::GetID("AssetViewerDockspace");
+			const ImGuiID assetViewerDockspaceID = ImGui::GetID("AssetViewerDockspace");
 			ImGui::DockSpace(assetViewerDockspaceID, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
 
 			for (auto& sceneData : m_OpenMeshes | std::views::values)
@@ -177,7 +186,7 @@ namespace Almond
 
 		sceneData->m_DirectionaLight = sceneData->m_Scene->CreateEntity("DirectionalLight");
 		sceneData->m_DirectionaLight.AddComponent<DirectionalLightComponent>();
-		sceneData->m_DirectionaLight.GetComponent<TransformComponent>().Rotation = glm::radians(glm::vec3{ 80.0f, 10.0f, 0.0f });
+		sceneData->m_DirectionaLight.GetComponent<TransformComponent>().SetRotationEuler(glm::radians(glm::vec3{80.0f, 10.0f, 0.0f}));
 		sceneData->m_SceneRenderer = Ref<SceneRenderer>::Create(sceneData->m_Scene);
 		sceneData->m_SceneRenderer->SetShadowSettings(-15.0f, 15.0f, 0.95f);
 
@@ -218,7 +227,7 @@ namespace Almond
 			}
 
 
-			ImGuiID tabDockspaceID = ImGui::GetID("MeshViewerDockspace");
+			const ImGuiID tabDockspaceID = ImGui::GetID("MeshViewerDockspace");
 			if (sceneData->m_ResetDockspace)
 			{
 				sceneData->m_ResetDockspace = false;
@@ -306,37 +315,28 @@ namespace Almond
 
 	void MeshViewerPanel::DrawMeshNode(const Ref<MeshSource>& meshAsset, const Ref<Mesh>& mesh)
 	{
+#if 0
 		// Mesh Hierarchy
-		const auto rootNode = meshAsset->m_Scene->mRootNode;
-		MeshNodeHierarchy(meshAsset, mesh, rootNode);
+		auto rootNode = meshAsset->m_Scene->mRootNode;
+		MeshNodeHierarchy(meshAsset, mesh, 0);
 
 		if (ImGui::Button("Create Mesh"))
 		{
-			const std::filesystem::path meshPath = meshAsset->GetFilePath();
-			const std::filesystem::path directoryPath = meshPath.parent_path();
-			const std::string filename = fmt::format("{0}.almesh", meshPath.stem().string());
-			Ref<Mesh> serializedMesh = AssetManager::CreateNewAsset<Mesh>(filename, directoryPath.string(), mesh);
+			std::filesystem::path meshPath = meshAsset->GetFilePath();
+			std::filesystem::path directoryPath = meshPath.parent_path();
+			std::string filename = fmt::format("{0}.hmesh", meshPath.stem().string());
+			Ref<Mesh> serializedMesh = Project::GetEditorAssetManager()->CreateNewAsset<Mesh>(filename, directoryPath.string(), mesh);
 		}
+#endif
 	}
 
-	static glm::mat4 Mat4FromAssimpMat4(const aiMatrix4x4& matrix)
+	void MeshViewerPanel::MeshNodeHierarchy(const Ref<MeshSource>& meshAsset, Ref<Mesh> mesh, uint32_t nodeIndex, const glm::mat4& parentTransform, uint32_t level)
 	{
-		glm::mat4 result;
-		//the a,b,c,d in assimp is the row ; the 1,2,3,4 is the column
-		result[0][0] = matrix.a1; result[1][0] = matrix.a2; result[2][0] = matrix.a3; result[3][0] = matrix.a4;
-		result[0][1] = matrix.b1; result[1][1] = matrix.b2; result[2][1] = matrix.b3; result[3][1] = matrix.b4;
-		result[0][2] = matrix.c1; result[1][2] = matrix.c2; result[2][2] = matrix.c3; result[3][2] = matrix.c4;
-		result[0][3] = matrix.d1; result[1][3] = matrix.d2; result[2][3] = matrix.d3; result[3][3] = matrix.d4;
-		return result;
-	}
-
-
-	void MeshViewerPanel::MeshNodeHierarchy(const Ref<MeshSource>& meshAsset, Ref<Mesh> mesh, aiNode* node, const glm::mat4& parentTransform, uint32_t level)
-	{
-		const glm::mat4 localTransform = Mat4FromAssimpMat4(node->mTransformation);
+#if 0
+		glm::mat4 localTransform = Utils::Mat4FromAIMatrix4x4(node->mTransformation);
 		glm::mat4 transform = parentTransform * localTransform;
 
-		AL_CORE_ASSERT(meshAsset->m_NodeMap.contains(node));
+		HZ_CORE_ASSERT(meshAsset->m_NodeMap.find(node) != meshAsset->m_NodeMap.end());
 		auto& meshIndices = meshAsset->m_NodeMap.at(node);
 		if (!meshIndices.empty())
 		{
@@ -344,26 +344,20 @@ namespace Almond
 			uint32_t meshIndex = meshIndices.front();
 			auto& submeshes = mesh->GetSubmeshes();
 
-			bool checked = std::ranges::find(submeshes, meshIndex) != submeshes.end();
+			bool checked = std::find(submeshes.begin(), submeshes.end(), meshIndex) != submeshes.end();
 			if (ImGui::Checkbox("##checkbox", &checked))
 			{
 				if (checked)
-				{
 					submeshes.emplace_back(meshIndex);
-				}
 				else
-				{
-					submeshes.erase(std::ranges::find(submeshes, meshIndex));
-				}
+					submeshes.erase(std::find(submeshes.begin(), submeshes.end(), meshIndex));
 			}
 			ImGui::PopID();
 			ImGui::SameLine();
 		}
 		ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnDoubleClick;
 		if (node->mNumChildren == 0)
-		{
 			flags |= ImGuiTreeNodeFlags_Leaf;
-		}
 		if (ImGui::TreeNodeEx(node->mName.C_Str(), flags))
 		{
 #if TRANSFORM_INFO
@@ -384,11 +378,10 @@ namespace Almond
 #endif
 
 			for (uint32_t i = 0; i < node->mNumChildren; i++)
-			{
 				MeshNodeHierarchy(meshAsset, mesh, node->mChildren[i], transform, level + 1);
-			}
 
 			ImGui::TreePop();
 		}
+#endif
 	}
 }

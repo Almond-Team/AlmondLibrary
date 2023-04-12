@@ -3,9 +3,10 @@
 #include "Almond/Serialization/StreamWriter.h"
 #include "Almond/Serialization/StreamReader.h"
 
-#include "Almond/Utils/TypeDescriptor.h"
+#include "Almond/Reflection/TypeDescriptor.h"
 #include "Almond/Core/Identifier.h"
 #include "Almond/Core/UUID.h"
+
 
 //=============================================================================
 /**  Non-intrusive Binary / Memory Serialization Interface.
@@ -30,11 +31,28 @@
 
 	Instead of adding intrusive interface as described above you can add to your
 	header specialization for the free template functions as follows:
-*/
 
+	namespace Almond::Spatialization::Impl
+	{
+		template<>
+		static inline bool SerializeImpl(StreamWriter* writer, const MyClass& v)
+		{
+			... some custom serialization routine ...
+			writer->WriteRaw(42069);
+			return true;
+		}
+
+		template<>
+		static inline bool DeserializeImpl(StreamReader* reader, MyClass& v)
+		{
+			... some custom deserialization routine ...
+			reader->ReadRaw(v.MyVariable);
+			return true;
+		}
+	}
+*/
 #define SERIALIZABLE(Class, ...) template<>\
-struct Almond::Type::TypeDescriptor<Class> : Almond::Type::MemberList<__VA_ARGS__>\
-{};
+struct Almond::Type::Description<Class> : Almond::Type::MemberList<__VA_ARGS__> {};\
 
 namespace Almond::Serialization
 {
@@ -66,7 +84,7 @@ namespace Almond::Serialization
 		*/
 
 		template<>
-		static bool SerializeImpl(StreamWriter* writer, const Almond::UUID& v)
+		static bool SerializeImpl(StreamWriter* writer, const UUID& v)
 		{
 			writer->WriteRaw(static_cast<uint64_t>(v));
 			return true;
@@ -91,7 +109,7 @@ namespace Almond::Serialization
 		static bool SerializeVec(StreamWriter* writer, const std::vector<T>& vec)
 		{
 			//if (writeSize)
-			writer->WriteRaw<uint32_t>((uint32_t)vec.size());
+			writer->WriteRaw<uint32_t>(static_cast<uint32_t>(vec.size()));
 
 			for (const auto& element : vec)
 			{
@@ -107,11 +125,11 @@ namespace Almond::Serialization
 		{
 			if constexpr (Type::Described<T>::value)
 			{
-				return Type::TypeDescriptor<T>::apply(
-						[&writer](const auto&... members)
-				{
-					return Serialize(writer, members...);
-				}
+				return Type::Description<T>::Apply(
+					[&writer](const auto&... members)
+					{
+						return Serialize(writer, members...);
+					}
 				, v);
 			}
 			else if constexpr (Type::is_array_v<T>)
@@ -140,7 +158,7 @@ namespace Almond::Serialization
 	namespace Impl
 	{
 		template<typename T>
-		static bool DeserializeImpl(StreamReader * reader, T & v)
+		static bool DeserializeImpl(StreamReader* reader, T& v)
 		{
 			if constexpr (std::is_trivial_v<T>)
 			{
@@ -160,7 +178,7 @@ namespace Almond::Serialization
 		*/
 
 		template<>
-		static bool DeserializeImpl(StreamReader * reader, Almond::UUID & v)
+		static bool DeserializeImpl(StreamReader * reader, UUID & v)
 		{
 			reader->ReadRaw(reinterpret_cast<uint64_t&>(v));
 			return true;
@@ -184,7 +202,7 @@ namespace Almond::Serialization
 
 		//=============================================================================
 		template<typename T>
-		static bool DeserializeVec(StreamReader * reader, std::vector<T>&vec)
+		static bool DeserializeVec(StreamReader* reader, std::vector<T>& vec)
 		{
 			uint32_t size = 0;
 			//if (size == 0)
@@ -202,15 +220,15 @@ namespace Almond::Serialization
 
 		//=============================================================================
 		template<typename T>
-		static bool DeserializeByType(StreamReader * reader, T & v)
+		static bool DeserializeByType(StreamReader* reader, T& v)
 		{
 			if constexpr (Type::Described<T>::value)
 			{
-				return Type::TypeDescriptor<T>::apply(
-						[&reader](auto&... members)
-				{
-					return Deserialize(reader, members...);
-				}
+				return Type::Description<T>::Apply(
+					[&reader](auto&... members)
+					{
+						return Deserialize(reader, members...);
+					}
 				, v);
 			}
 			else if constexpr (Type::is_array_v<T>)
@@ -229,5 +247,4 @@ namespace Almond::Serialization
 	{
 		return (Impl::DeserializeByType(reader, vs) && ...);
 	}
-
-} // namespace Almond::Serialization
+}

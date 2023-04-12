@@ -1,26 +1,37 @@
 #include "alpch.h"
 #include "AssetSerializer.h"
 
-#include "Almond/Utils/FileSystem.h"
 #include "AssetManager.h"
 
-#include "Almond/Renderer/Mesh.h"
-#include "Almond/Renderer/Renderer.h"
-#include "Almond/Renderer/MaterialAsset.h"
 #include "Almond/Audio/AudioFileUtils.h"
-#include "Almond/Audio/Sound.h"
+#include "Almond/Audio/SoundBank.h"
+#include "Almond/Audio/ResourceManager.h"
+
 #include "Almond/Scene/SceneSerializer.h"
 #include "Almond/Asset/MeshColliderAsset.h"
 
-#include "yaml-cpp/yaml.h"
-#include "Almond/Utils/YAMLSerializationHelpers.h"
+#include "Almond/Renderer/MaterialAsset.h"
+#include "Almond/Renderer/Mesh.h"
+#include "Almond/Renderer/Renderer.h"
+#include "Almond/Renderer/UI/Font.h"
+
+#include "Almond/Utils/FileSystem.h"
 #include "Almond/Utils/SerializationMacros.h"
+#include "Almond/Utils/YAMLSerializationHelpers.h"
+
+#include "Almond/Serialization/TextureRuntimeSerializer.h"
+
+#include "yaml-cpp/yaml.h"
 
 namespace Almond
 {
+	//////////////////////////////////////////////////////////////////////////////////
+	// TextureSerializer
+	//////////////////////////////////////////////////////////////////////////////////
+
 	bool TextureSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
 	{
-		asset = Texture2D::Create(AssetManager::GetFileSystemPathString(metadata));
+		asset = Texture2D::Create(TextureSpecification(), Library::GetEditorAssetManager()->GetFileSystemPathString(metadata));
 		asset->Handle = metadata.Handle;
 
 		const bool result = asset.As<Texture2D>()->Loaded();
@@ -33,34 +44,126 @@ namespace Almond
 		return result;
 	}
 
+	bool TextureSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
+	{
+		outInfo.Offset = stream.GetStreamPosition();
+
+		auto& metadata = Library::GetEditorAssetManager()->GetMetadata(handle);
+		const Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(handle);
+		outInfo.Size = TextureRuntimeSerializer::SerializeTexture2DToFile(texture, stream);
+		return true;
+	}
+
+	Ref<Asset> TextureSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		AL_CORE_WARN("TextureSerializer::DeserializeFromAssetPack");
+
+		stream.SetStreamPosition(assetInfo.PackedOffset);
+		return TextureRuntimeSerializer::DeserializeTexture2D(stream);
+	}
+
+	//////////////////////////////////////////////////////////////////////////////////
+	// FontSerializer
+	//////////////////////////////////////////////////////////////////////////////////
+
 	bool FontSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
 	{
-		asset = Ref<Font>::Create(AssetManager::GetFileSystemPathString(metadata));
+		asset = Ref<Font>::Create(Library::GetEditorAssetManager()->GetFileSystemPathString(metadata));
 		asset->Handle = metadata.Handle;
 
 #if 0
 		// TODO(Yan): we should probably handle fonts not loading correctly
 		bool result = asset.As<Font>()->Loaded();
 		if (!result)
-		{
 			asset->SetFlag(AssetFlag::Invalid, true);
-		}
 #endif
 
 		return true;
 	}
 
-	bool MeshAssetSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
+	bool FontSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
 	{
-		asset = Ref<MeshSource>::Create(AssetManager::GetFileSystemPathString(metadata));
-		asset->Handle = metadata.Handle;
-		return !(asset.As<MeshSource>())->GetVertices().empty(); // Maybe?
+		outInfo.Offset = stream.GetStreamPosition();
+
+		Ref<Font> font = AssetManager::GetAsset<Font>(handle);
+		const auto path = Library::GetEditorAssetManager()->GetFileSystemPath(handle);
+		stream.WriteString(font->GetName());
+		const Buffer fontData = FileSystem::ReadBytes(path);
+		stream.WriteBuffer(fontData);
+
+		outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
+		return true;
 	}
+
+	Ref<Asset> FontSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		stream.SetStreamPosition(assetInfo.PackedOffset);
+
+		std::string name;
+		stream.ReadString(name);
+		Buffer fontData;
+		stream.ReadBuffer(fontData);
+
+		return Ref<Font>::Create(name, fontData);
+	}
+
+	//////////////////////////////////////////////////////////////////////////////////
+	// MaterialAssetSerializer
+	//////////////////////////////////////////////////////////////////////////////////
 
 	void MaterialAssetSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
 	{
-		Ref<MaterialAsset> material = asset.As<MaterialAsset>();
+		const Ref<MaterialAsset> materialAsset = asset.As<MaterialAsset>();
 
+		const std::string yamlString = SerializeToYAML(materialAsset);
+
+		std::ofstream fout(Library::GetEditorAssetManager()->GetFileSystemPath(metadata));
+		fout << yamlString;
+	}
+
+	bool MaterialAssetSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
+	{
+		const std::ifstream stream(Library::GetEditorAssetManager()->GetFileSystemPath(metadata));
+		if (!stream.is_open()) return false;
+
+		std::stringstream strStream;
+		strStream << stream.rdbuf();
+
+		Ref<MaterialAsset> materialAsset;
+		const bool success = DeserializeFromYAML(strStream.str(), materialAsset);
+		if (!success) return false;
+
+		asset = materialAsset;
+		asset->Handle = metadata.Handle;
+		return true;
+	}
+
+	bool MaterialAssetSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
+	{
+		const Ref<MaterialAsset> materialAsset = AssetManager::GetAsset<MaterialAsset>(handle);
+
+		const std::string yamlString = SerializeToYAML(materialAsset);
+		outInfo.Offset = stream.GetStreamPosition();
+		stream.WriteString(yamlString);
+		outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
+		return true;
+	}
+
+	Ref<Asset> MaterialAssetSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		stream.SetStreamPosition(assetInfo.PackedOffset);
+		std::string yamlString;
+		stream.ReadString(yamlString);
+
+		Ref<MaterialAsset> materialAsset;
+		const bool result = DeserializeFromYAML(yamlString, materialAsset);
+		if (!result) return nullptr;
+
+		return materialAsset;
+	}
+
+	std::string MaterialAssetSerializer::SerializeToYAML(Ref<MaterialAsset> materialAsset) const
+	{
 		YAML::Emitter out;
 		out << YAML::BeginMap; // Material
 		out << YAML::Key << "Material" << YAML::Value;
@@ -70,186 +173,174 @@ namespace Almond
 			// TODO(Yan): this should have shader UUID when that's a thing
 			//            right now only supports PBR or Transparent shaders
 			const Ref<Shader> transparentShader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent");
-			const bool transparent = material->GetMaterial()->GetShader() == transparentShader;
+			const bool transparent = materialAsset->GetMaterial()->GetShader() == transparentShader;
 			AL_SERIALIZE_PROPERTY(Transparent, transparent, out);
 
-			AL_SERIALIZE_PROPERTY(AlbedoColor, material->GetAlbedoColor(), out);
-			AL_SERIALIZE_PROPERTY(Emission, material->GetEmission(), out);
+			AL_SERIALIZE_PROPERTY(AlbedoColor, materialAsset->GetAlbedoColor(), out);
+			AL_SERIALIZE_PROPERTY(Emission, materialAsset->GetEmission(), out);
 			if (!transparent)
 			{
-				AL_SERIALIZE_PROPERTY(UseNormalMap, material->IsUsingNormalMap(), out);
-				AL_SERIALIZE_PROPERTY(Metalness, material->GetMetalness(), out);
-				AL_SERIALIZE_PROPERTY(Roughness, material->GetRoughness(), out);
+				AL_SERIALIZE_PROPERTY(UseNormalMap, materialAsset->IsUsingNormalMap(), out);
+				AL_SERIALIZE_PROPERTY(Metalness, materialAsset->GetMetalness(), out);
+				AL_SERIALIZE_PROPERTY(Roughness, materialAsset->GetRoughness(), out);
 			}
 			else
 			{
-				AL_SERIALIZE_PROPERTY(Transparency, material->GetTransparency(), out);
+				AL_SERIALIZE_PROPERTY(Transparency, materialAsset->GetTransparency(), out);
 			}
 
 			{
-				Ref<Texture2D> albedoMap = material->GetAlbedoMap();
+				Ref<Texture2D> albedoMap = materialAsset->GetAlbedoMap();
 				const bool hasAlbedoMap = albedoMap ? !albedoMap.EqualsObject(Renderer::GetWhiteTexture()) : false;
-				AssetHandle albedoMapHandle = hasAlbedoMap ? albedoMap->Handle : static_cast<AssetHandle>(0);
+				AssetHandle albedoMapHandle = hasAlbedoMap ? albedoMap->Handle : UUID(0);
 				AL_SERIALIZE_PROPERTY(AlbedoMap, albedoMapHandle, out);
 			}
 			if (!transparent)
 			{
 				{
-					Ref<Texture2D> normalMap = material->GetNormalMap();
+					Ref<Texture2D> normalMap = materialAsset->GetNormalMap();
 					const bool hasNormalMap = normalMap ? !normalMap.EqualsObject(Renderer::GetWhiteTexture()) : false;
-					AssetHandle normalMapHandle = hasNormalMap ? normalMap->Handle : static_cast<AssetHandle>(0);
+					AssetHandle normalMapHandle = hasNormalMap ? normalMap->Handle : UUID(0);
 					AL_SERIALIZE_PROPERTY(NormalMap, normalMapHandle, out);
 				}
 				{
-					Ref<Texture2D> metalnessMap = material->GetMetalnessMap();
-					bool hasMetalnessMap = metalnessMap ? !metalnessMap.EqualsObject(Renderer::GetWhiteTexture()) : false;
-					AssetHandle metalnessMapHandle = hasMetalnessMap ? metalnessMap->Handle : static_cast<AssetHandle>(0);
+					Ref<Texture2D> metalnessMap = materialAsset->GetMetalnessMap();
+					const bool hasMetalnessMap = metalnessMap ? !metalnessMap.EqualsObject(Renderer::GetWhiteTexture()) : false;
+					AssetHandle metalnessMapHandle = hasMetalnessMap ? metalnessMap->Handle : UUID(0);
 					AL_SERIALIZE_PROPERTY(MetalnessMap, metalnessMapHandle, out);
 				}
 				{
-					Ref<Texture2D> roughnessMap = material->GetRoughnessMap();
-					bool hasRoughnessMap = roughnessMap ? !roughnessMap.EqualsObject(Renderer::GetWhiteTexture()) : false;
-					AssetHandle roughnessMapHandle = hasRoughnessMap ? roughnessMap->Handle : static_cast<AssetHandle>(0);
+					Ref<Texture2D> roughnessMap = materialAsset->GetRoughnessMap();
+					const bool hasRoughnessMap = roughnessMap ? !roughnessMap.EqualsObject(Renderer::GetWhiteTexture()) : false;
+					AssetHandle roughnessMapHandle = hasRoughnessMap ? roughnessMap->Handle : UUID(0);
 					AL_SERIALIZE_PROPERTY(RoughnessMap, roughnessMapHandle, out);
 				}
 			}
 
-			AL_SERIALIZE_PROPERTY(MaterialFlags, material->GetMaterial()->GetFlags(), out);
+			AL_SERIALIZE_PROPERTY(MaterialFlags, materialAsset->GetMaterial()->GetFlags(), out);
 
 			out << YAML::EndMap;
 		}
 		out << YAML::EndMap; // Material
 
-		std::ofstream fout(AssetManager::GetFileSystemPath(metadata));
-		fout << out.c_str();
+		return {out.c_str()};
 	}
 
-	bool MaterialAssetSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
+	bool MaterialAssetSerializer::DeserializeFromYAML(const std::string& yamlString, Ref<MaterialAsset>& targetMaterialAsset) const
 	{
-		std::ifstream stream(AssetManager::GetFileSystemPath(metadata));
-		if (!stream.is_open()) return false;
-
-		std::stringstream strStream;
-		strStream << stream.rdbuf();
-
-		YAML::Node root = YAML::Load(strStream.str());
+		YAML::Node root = YAML::Load(yamlString);
 		YAML::Node materialNode = root["Material"];
 
 		bool transparent = false;
-		AL_DESERIALIZE_PROPERTY(Transparent, transparent, materialNode, false);
+		AL_DESERIALIZE_PROPERTY(Transparent, transparent, materialNode, false)
 
-		Ref<MaterialAsset> material = Ref<MaterialAsset>::Create(transparent);
+		targetMaterialAsset = Ref<MaterialAsset>::Create(transparent);
 
-		AL_DESERIALIZE_PROPERTY(AlbedoColor, material->GetAlbedoColor(), materialNode, glm::vec3(0.8f));
-		AL_DESERIALIZE_PROPERTY(Emission, material->GetEmission(), materialNode, 0.0f);
+		AL_DESERIALIZE_PROPERTY(AlbedoColor, targetMaterialAsset->GetAlbedoColor(), materialNode, glm::vec3(0.8f))
+		AL_DESERIALIZE_PROPERTY(Emission, targetMaterialAsset->GetEmission(), materialNode, 0.0f)
 
 		if (!transparent)
 		{
-			material->SetUseNormalMap(materialNode["UseNormalMap"] ? materialNode["UseNormalMap"].as<bool>() : false);
-			AL_DESERIALIZE_PROPERTY(Metalness, material->GetMetalness(), materialNode, 0.0f);
-			AL_DESERIALIZE_PROPERTY(Roughness, material->GetRoughness(), materialNode, 0.5f);
+			targetMaterialAsset->SetUseNormalMap(materialNode["UseNormalMap"] ? materialNode["UseNormalMap"].as<bool>() : false);
+			AL_DESERIALIZE_PROPERTY(Metalness, targetMaterialAsset->GetMetalness(), materialNode, 0.0f)
+			AL_DESERIALIZE_PROPERTY(Roughness, targetMaterialAsset->GetRoughness(), materialNode, 0.5f)
 		}
 		else
 		{
-			AL_DESERIALIZE_PROPERTY(Transparency, material->GetTransparency(), materialNode, 1.0f);
+			AL_DESERIALIZE_PROPERTY(Transparency, targetMaterialAsset->GetTransparency(), materialNode, 1.0f)
 		}
 
 		AssetHandle albedoMap, normalMap, metalnessMap, roughnessMap;
-		AL_DESERIALIZE_PROPERTY(AlbedoMap, albedoMap, materialNode, (AssetHandle)0);
+		AL_DESERIALIZE_PROPERTY(AlbedoMap, albedoMap, materialNode, (AssetHandle)0)
 		if (!transparent)
 		{
-			AL_DESERIALIZE_PROPERTY(NormalMap, normalMap, materialNode, (AssetHandle)0);
-			AL_DESERIALIZE_PROPERTY(MetalnessMap, metalnessMap, materialNode, (AssetHandle)0);
-			AL_DESERIALIZE_PROPERTY(RoughnessMap, roughnessMap, materialNode, (AssetHandle)0);
+			AL_DESERIALIZE_PROPERTY(NormalMap, normalMap, materialNode, (AssetHandle)0)
+			AL_DESERIALIZE_PROPERTY(MetalnessMap, metalnessMap, materialNode, (AssetHandle)0)
+			AL_DESERIALIZE_PROPERTY(RoughnessMap, roughnessMap, materialNode, (AssetHandle)0)
 		}
 		if (albedoMap)
 		{
 			if (AssetManager::IsAssetHandleValid(albedoMap))
 			{
-				material->SetAlbedoMap(AssetManager::GetAsset<Texture2D>(albedoMap));
+				targetMaterialAsset->SetAlbedoMap(AssetManager::GetAsset<Texture2D>(albedoMap));
 			}
 		}
 		if (normalMap)
 		{
 			if (AssetManager::IsAssetHandleValid(normalMap))
 			{
-				material->SetNormalMap(AssetManager::GetAsset<Texture2D>(normalMap));
+				targetMaterialAsset->SetNormalMap(AssetManager::GetAsset<Texture2D>(normalMap));
 			}
 		}
 		if (metalnessMap)
 		{
 			if (AssetManager::IsAssetHandleValid(metalnessMap))
 			{
-				material->SetMetalnessMap(AssetManager::GetAsset<Texture2D>(metalnessMap));
+				targetMaterialAsset->SetMetalnessMap(AssetManager::GetAsset<Texture2D>(metalnessMap));
 			}
 		}
 		if (roughnessMap)
 		{
 			if (AssetManager::IsAssetHandleValid(roughnessMap))
 			{
-				material->SetRoughnessMap(AssetManager::GetAsset<Texture2D>(roughnessMap));
+				targetMaterialAsset->SetRoughnessMap(AssetManager::GetAsset<Texture2D>(roughnessMap));
 			}
 		}
 
 		AL_DESERIALIZE_PROPERTY(MaterialFlags, roughnessMap, materialNode, (AssetHandle)0);
 		if (materialNode["MaterialFlags"])
 		{
-			material->GetMaterial()->SetFlags(materialNode["MaterialFlags"].as<uint32_t>());
+			targetMaterialAsset->GetMaterial()->SetFlags(materialNode["MaterialFlags"].as<uint32_t>());
 		}
-
-		asset = material;
-		asset->Handle = metadata.Handle;
 
 		return true;
 	}
 
+	//////////////////////////////////////////////////////////////////////////////////
+	// EnvironmentSerializer
+	//////////////////////////////////////////////////////////////////////////////////
+
 	bool EnvironmentSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
 	{
-		auto [radiance, irradiance] = Renderer::CreateEnvironmentMap(AssetManager::GetFileSystemPathString(metadata));
+		auto [radiance, irradiance] = Renderer::CreateEnvironmentMap(Library::GetEditorAssetManager()->GetFileSystemPathString(metadata));
 
 		if (!radiance || !irradiance) return false;
 
 		asset = Ref<Environment>::Create(radiance, irradiance);
 		asset->Handle = metadata.Handle;
-
 		return true;
 	}
 
-	void PhysicsMaterialSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
+	bool EnvironmentSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
 	{
-		Ref<PhysicsMaterial> material = asset.As<PhysicsMaterial>();
+		outInfo.Offset = stream.GetStreamPosition();
 
-		YAML::Emitter out;
+		Ref<Environment> environment = AssetManager::GetAsset<Environment>(handle);
+		uint64_t size = TextureRuntimeSerializer::SerializeToFile(environment->RadianceMap, stream);
+		size = TextureRuntimeSerializer::SerializeToFile(environment->IrradianceMap, stream);
 
-		out << YAML::BeginMap;
-		out << YAML::Key << "StaticFriction" << material->StaticFriction;
-		out << YAML::Key << "DynamicFriction" << material->DynamicFriction;
-		out << YAML::Key << "Bounciness" << material->Bounciness;
-		out << YAML::EndMap;
+		// Serialize as just generic TextureCube maybe?
+		struct EnvironmentMapMetadata
+		{
+			uint64_t RadianceMapOffset, RadianceMapSize;
+			uint64_t IrradianceMapOffset, IrradianceMapSize;
+		};
 
-		std::ofstream fout(AssetManager::GetFileSystemPath(metadata));
-		fout << out.c_str();
-	}
-
-	bool PhysicsMaterialSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
-	{
-		const std::ifstream stream(AssetManager::GetFileSystemPath(metadata));
-		if (!stream.is_open()) return false;
-
-		std::stringstream strStream;
-		strStream << stream.rdbuf();
-
-		YAML::Node data = YAML::Load(strStream.str());
-
-		float staticFriction = data["StaticFriction"] ? data["StaticFriction"].as<float>() : 0.6f;
-		float dynamicFriction = data["DynamicFriction"] ? data["DynamicFriction"].as<float>() : 0.6f;
-		float bounciness = data["Bounciness"] ? data["Bounciness"].as<float>() : 0.0f;
-
-		asset = Ref<PhysicsMaterial>::Create(staticFriction, dynamicFriction, bounciness);
-		asset->Handle = metadata.Handle;
-
+		outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
 		return true;
 	}
+
+	Ref<Asset> EnvironmentSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		stream.SetStreamPosition(assetInfo.PackedOffset);
+		Ref<TextureCube> radianceMap = TextureRuntimeSerializer::DeserializeTextureCube(stream);
+		Ref<TextureCube> irradianceMap = TextureRuntimeSerializer::DeserializeTextureCube(stream);
+		return Ref<Environment>::Create(radianceMap, irradianceMap);
+	}
+
+	//////////////////////////////////////////////////////////////////////////////////
+	// AudioFileSourceSerializer
+	//////////////////////////////////////////////////////////////////////////////////
 
 	void AudioFileSourceSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
 	{
@@ -269,14 +360,115 @@ namespace Almond
 		}
 
 		asset->Handle = metadata.Handle;
-
 		return true;
 	}
 
+	bool AudioFileSourceSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
+	{
+		//? JP. Disabled as we don't use filepaths for lookup anymore. No idea if this serialization is till needed for the runtime, maybe in the future.
+#if 0 
+		outInfo.Offset = stream.GetStreamPosition();
+
+		Ref<AudioFile> audioFile = AssetManager::GetAsset<AudioFile>(handle);
+		auto path = Library::GetEditorAssetManager()->GetFileSystemPath(handle);
+		auto relativePath = std::filesystem::relative(path, Library::GetAssetDirectory());
+		if (relativePath.empty())
+			audioFile->FilePath = path.string();
+		else
+			audioFile->FilePath = relativePath.string();
+
+		stream.WriteString(audioFile->FilePath);
+
+		outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
+#endif
+		return true;
+	}
+
+	Ref<Asset> AudioFileSourceSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		//? JP. Disabled as we don't use filepaths for lookup anymore. No idea if this serialization is till needed for the runtime, maybe in the future.
+#if 0
+		stream.SetStreamPosition(assetInfo.PackedOffset);
+		Ref<AudioFile> audioFile = Ref<AudioFile>::Create();
+		stream.ReadString(audioFile->FilePath);
+#endif
+		return Ref<AudioFile>::Create();
+	}
+
+	//////////////////////////////////////////////////////////////////////////////////
+	// SoundConfigSerializer
+	//////////////////////////////////////////////////////////////////////////////////
+
 	void SoundConfigSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
 	{
-		Ref<SoundConfig> soundConfig = asset.As<SoundConfig>();
+		const Ref<SoundConfig> soundConfig = asset.As<SoundConfig>();
 
+		const std::string yamlString = SerializeToYAML(soundConfig);
+
+		std::ofstream fout(Library::GetEditorAssetManager()->GetFileSystemPath(metadata));
+		fout << yamlString;
+	}
+
+	bool SoundConfigSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
+	{
+		const std::ifstream stream(Library::GetEditorAssetManager()->GetFileSystemPath(metadata));
+		if (!stream.is_open()) return false;
+
+		std::stringstream strStream;
+		strStream << stream.rdbuf();
+
+		Ref<SoundConfig> soundConfig = nullptr;
+
+		// TODO: JP to Yan: Maybe we should make a cleaner intefrace to reuse with other asset types as well?
+		// Reference to existing asset may be in use somewhere,
+		// we don't want to invalidate it every time we make a change to the asset.
+		if (Library::GetAssetManager()->IsAssetLoaded(metadata.Handle))
+		{
+			auto existingAsset = Library::GetAssetManager()->GetAsset(metadata.Handle);
+			if (existingAsset && existingAsset->GetAssetType() == AssetType::SoundConfig)
+			{
+				soundConfig = existingAsset.As<SoundConfig>();
+			}
+		}
+		else
+		{
+			soundConfig = Ref<SoundConfig>::Create();
+		}
+
+		const bool success = DeserializeFromYAML(strStream.str(), soundConfig);
+		if (!success) return false;
+
+		asset = soundConfig;
+		asset->Handle = metadata.Handle;
+		return true;
+	}
+
+	bool SoundConfigSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
+	{
+		const Ref<SoundConfig> soundConfig = AssetManager::GetAsset<SoundConfig>(handle);
+
+		const std::string yamlString = SerializeToYAML(soundConfig);
+		outInfo.Offset = stream.GetStreamPosition();
+		stream.WriteString(yamlString);
+		outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
+		return true;
+	}
+
+	Ref<Asset> SoundConfigSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		stream.SetStreamPosition(assetInfo.PackedOffset);
+		std::string yamlString;
+		stream.ReadString(yamlString);
+
+		Ref<SoundConfig> soundConfig = Ref<SoundConfig>::Create();
+		const bool result = DeserializeFromYAML(yamlString, soundConfig);
+		if (!result) return nullptr;
+
+		return soundConfig;
+	}
+
+	std::string SoundConfigSerializer::SerializeToYAML(Ref<SoundConfig> soundConfig) const
+	{
 		YAML::Emitter out;
 
 		out << YAML::BeginMap; // SoundConfig
@@ -285,7 +477,7 @@ namespace Almond
 			AL_SERIALIZE_PROPERTY(AssetID, soundConfig->DataSourceAsset, out);
 		}
 
-		AL_SERIALIZE_PROPERTY(IsLooping, (bool)soundConfig->bLooping, out);
+		AL_SERIALIZE_PROPERTY(IsLooping, soundConfig->bLooping, out);
 		AL_SERIALIZE_PROPERTY(VolumeMultiplier, soundConfig->VolumeMultiplier, out);
 		AL_SERIALIZE_PROPERTY(PitchMultiplier, soundConfig->PitchMultiplier, out);
 		AL_SERIALIZE_PROPERTY(MasterReverbSend, soundConfig->MasterReverbSend, out);
@@ -317,96 +509,195 @@ namespace Almond
 		out << YAML::EndMap; // Spatialization
 		out << YAML::EndMap; // SoundConfig
 
-		std::ofstream fout(AssetManager::GetFileSystemPath(metadata));
-		fout << out.c_str();
+		return std::string(out.c_str());
 	}
 
-	bool SoundConfigSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
+	bool SoundConfigSerializer::DeserializeFromYAML(const std::string& yamlString, Ref<SoundConfig> targetSoundConfig) const
 	{
-		std::ifstream stream(AssetManager::GetFileSystemPath(metadata));
-		if (!stream.is_open()) return false;
-
-
-		std::stringstream strStream;
-		strStream << stream.rdbuf();
-
-		YAML::Node data = YAML::Load(strStream.str());
-
-		auto soundConfig = Ref<SoundConfig>::Create();
-
+		YAML::Node data = YAML::Load(yamlString);
 
 		AssetHandle assetHandle = data["AssetID"] ? data["AssetID"].as<uint64_t>() : 0;
 
-		if (AssetManager::IsAssetHandleValid(assetHandle))
+		bool valid = true;
+		if (Application::IsRuntime())
 		{
-			soundConfig->DataSourceAsset = assetHandle;
+			AssetType type = AssetManager::GetAssetType(assetHandle);
+
+			if (type == AssetType::Audio)
+			{
+				// If actual audio file, check if it exists in SoundBank
+				Ref<SoundBank> soundBank = MiniAudioEngine::Get().GetResourceManager()->GetSoundBank();
+				AL_CORE_VERIFY(soundBank, "SoundBank is not loaded!")
+
+				valid = soundBank->Contains(assetHandle);
+			}
 		}
-		else if (assetHandle != 0)
+		else
 		{
-			AL_CORE_ERROR("Tried to load invalid Audio File asset in SoundConfig: {0}", metadata.FilePath);
+			valid = AssetManager::IsAssetHandleValid(assetHandle);
 		}
 
-		AL_DESERIALIZE_PROPERTY(IsLooping, soundConfig->bLooping, data, false);
-		AL_DESERIALIZE_PROPERTY(VolumeMultiplier, soundConfig->VolumeMultiplier, data, 1.0f);
-		AL_DESERIALIZE_PROPERTY(PitchMultiplier, soundConfig->PitchMultiplier, data, 1.0f);
-		AL_DESERIALIZE_PROPERTY(MasterReverbSend, soundConfig->MasterReverbSend, data, 0.0f);
-		AL_DESERIALIZE_PROPERTY(LPFilterValue, soundConfig->LPFilterValue, data, 20000.0f);
-		AL_DESERIALIZE_PROPERTY(HPFilterValue, soundConfig->HPFilterValue, data, 0.0f);
+		if (valid)
+		{
+			targetSoundConfig->DataSourceAsset = assetHandle;
+		}
+		else
+		{
+			if (Application::IsRuntime())
+			{
+				AL_CORE_ERROR("Tried to load invalid audio source asset (UUID {0}) in SoundConfig: {1}",
+					assetHandle, targetSoundConfig->Handle);
+			}
+			else
+			{
+				AL_CORE_ERROR("Tried to load invalid audio source asset (UUID {0}) in SoundConfig: {1}",
+					assetHandle, Library::GetEditorAssetManager()->GetFileSystemPath(targetSoundConfig->Handle).string());
+			}
+		}
+
+		AL_DESERIALIZE_PROPERTY(IsLooping, targetSoundConfig->bLooping, data, false)
+		AL_DESERIALIZE_PROPERTY(VolumeMultiplier, targetSoundConfig->VolumeMultiplier, data, 1.0f)
+		AL_DESERIALIZE_PROPERTY(PitchMultiplier, targetSoundConfig->PitchMultiplier, data, 1.0f)
+		AL_DESERIALIZE_PROPERTY(MasterReverbSend, targetSoundConfig->MasterReverbSend, data, 0.0f)
+		AL_DESERIALIZE_PROPERTY(LPFilterValue, targetSoundConfig->LPFilterValue, data, 20000.0f)
+		AL_DESERIALIZE_PROPERTY(HPFilterValue, targetSoundConfig->HPFilterValue, data, 0.0f)
 
 		if (auto spConfigData = data["Spatialization"])
 		{
-			soundConfig->bSpatializationEnabled = spConfigData["Enabled"] ? spConfigData["Enabled"].as<bool>() : false;
+			targetSoundConfig->bSpatializationEnabled = spConfigData["Enabled"] ? spConfigData["Enabled"].as<bool>() : false;
 
-			auto& spatialConfig = soundConfig->Spatialization;
+			auto& spatialConfig = targetSoundConfig->Spatialization;
 
-			AL_DESERIALIZE_PROPERTY(Enabled, soundConfig->bSpatializationEnabled, spConfigData, false);
+			AL_DESERIALIZE_PROPERTY(Enabled, targetSoundConfig->bSpatializationEnabled, spConfigData, false)
 			spatialConfig->AttenuationMod = spConfigData["AttenuationModel"] ? static_cast<AttenuationModel>(spConfigData["AttenuationModel"].as<int>())
 				: AttenuationModel::Inverse;
 
-			AL_DESERIALIZE_PROPERTY(MinGain, spatialConfig->MinGain, spConfigData, 0.0f);
-			AL_DESERIALIZE_PROPERTY(MaxGain, spatialConfig->MaxGain, spConfigData, 1.0f);
-			AL_DESERIALIZE_PROPERTY(MinDistance, spatialConfig->MinDistance, spConfigData, 1.0f);
-			AL_DESERIALIZE_PROPERTY(MaxDistance, spatialConfig->MaxDistance, spConfigData, 1000.0f);
-			AL_DESERIALIZE_PROPERTY(ConeInnerAngle, spatialConfig->ConeInnerAngleInRadians, spConfigData, 6.283185f);
-			AL_DESERIALIZE_PROPERTY(ConeOuterAngle, spatialConfig->ConeOuterAngleInRadians, spConfigData, 6.283185f);
-			AL_DESERIALIZE_PROPERTY(ConeOuterGain, spatialConfig->ConeOuterGain, spConfigData, 0.0f);
-			AL_DESERIALIZE_PROPERTY(DopplerFactor, spatialConfig->DopplerFactor, spConfigData, 1.0f);
-			AL_DESERIALIZE_PROPERTY(Rollor, spatialConfig->Rolloff, spConfigData, 1.0f);
-			AL_DESERIALIZE_PROPERTY(AirAbsorptionEnabled, spatialConfig->bAirAbsorptionEnabled, spConfigData, true);
-			AL_DESERIALIZE_PROPERTY(SpreadFromSourceSize, spatialConfig->bSpreadFromSourceSize, spConfigData, true);
-			AL_DESERIALIZE_PROPERTY(SourceSize, spatialConfig->SourceSize, spConfigData, 1.0f);
-			AL_DESERIALIZE_PROPERTY(Spread, spatialConfig->Spread, spConfigData, 1.0f);
-			AL_DESERIALIZE_PROPERTY(Focus, spatialConfig->Focus, spConfigData, 1.0f);
+			AL_DESERIALIZE_PROPERTY(MinGain, spatialConfig->MinGain, spConfigData, 0.0f)
+			AL_DESERIALIZE_PROPERTY(MaxGain, spatialConfig->MaxGain, spConfigData, 1.0f)
+			AL_DESERIALIZE_PROPERTY(MinDistance, spatialConfig->MinDistance, spConfigData, 1.0f)
+			AL_DESERIALIZE_PROPERTY(MaxDistance, spatialConfig->MaxDistance, spConfigData, 1000.0f)
+			AL_DESERIALIZE_PROPERTY(ConeInnerAngle, spatialConfig->ConeInnerAngleInRadians, spConfigData, 6.283185f)
+			AL_DESERIALIZE_PROPERTY(ConeOuterAngle, spatialConfig->ConeOuterAngleInRadians, spConfigData, 6.283185f)
+			AL_DESERIALIZE_PROPERTY(ConeOuterGain, spatialConfig->ConeOuterGain, spConfigData, 0.0f)
+			AL_DESERIALIZE_PROPERTY(DopplerFactor, spatialConfig->DopplerFactor, spConfigData, 1.0f)
+			AL_DESERIALIZE_PROPERTY(Rollor, spatialConfig->Rolloff, spConfigData, 1.0f)
+			AL_DESERIALIZE_PROPERTY(AirAbsorptionEnabled, spatialConfig->bAirAbsorptionEnabled, spConfigData, true)
+			AL_DESERIALIZE_PROPERTY(SpreadFromSourceSize, spatialConfig->bSpreadFromSourceSize, spConfigData, true)
+			AL_DESERIALIZE_PROPERTY(SourceSize, spatialConfig->SourceSize, spConfigData, 1.0f)
+			AL_DESERIALIZE_PROPERTY(Spread, spatialConfig->Spread, spConfigData, 1.0f)
+			AL_DESERIALIZE_PROPERTY(Focus, spatialConfig->Focus, spConfigData, 1.0f)
 		}
-
-		asset = soundConfig;
-		asset->Handle = metadata.Handle;
 
 		return true;
 	}
+	
+	//////////////////////////////////////////////////////////////////////////////////
+	// SceneAssetSerializer
+	//////////////////////////////////////////////////////////////////////////////////
 
 	void SceneAssetSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
 	{
 		SceneSerializer serializer(asset.As<Scene>());
-		serializer.Serialize(AssetManager::GetFileSystemPath(metadata).string());
+		serializer.Serialize(Library::GetEditorAssetManager()->GetFileSystemPath(metadata).string());
 	}
 
 	bool SceneAssetSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
 	{
-		asset = Ref<Asset>::Create();
+		asset = Ref<Scene>::Create("SceneAsset", false, false);
 		asset->Handle = metadata.Handle;
 		return true;
 	}
 
+	bool SceneAssetSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
+	{
+		const Ref<Scene> scene = Ref<Scene>::Create("AssetPackTemp", true, false);
+		const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(handle);
+		SceneSerializer serializer(scene);
+		if (serializer.Deserialize(Library::GetAssetDirectory() / metadata.FilePath))
+		{
+			return serializer.SerializeToAssetPack(stream, outInfo);
+		}
+		return false;
+	}
+
+	Ref<Asset> SceneAssetSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		AL_CORE_VERIFY(false) // Not implemented
+		return nullptr;
+	}
+
+	Ref<Scene> SceneAssetSerializer::DeserializeSceneFromAssetPack(FileStreamReader& stream, const AssetPackFile::SceneInfo& sceneInfo) const
+	{
+		Ref<Scene> scene = Ref<Scene>::Create();
+		SceneSerializer serializer(scene);
+		if (serializer.DeserializeFromAssetPack(stream, sceneInfo)) return scene;
+
+		return nullptr;
+	}
+
+	//////////////////////////////////////////////////////////////////////////////////
+	// MeshColliderSerializer
+	//////////////////////////////////////////////////////////////////////////////////
+
 	void MeshColliderSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
 	{
-		Ref<MeshColliderAsset> meshCollider = asset.As<MeshColliderAsset>();
+		const Ref<MeshColliderAsset> meshCollider = asset.As<MeshColliderAsset>();
 
+		const std::string yamlString = SerializeToYAML(meshCollider);
+
+		std::ofstream fout(Library::GetEditorAssetManager()->GetFileSystemPath(metadata));
+		fout << yamlString;
+	}
+
+	bool MeshColliderSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
+	{
+		const std::ifstream stream(Library::GetEditorAssetManager()->GetFileSystemPath(metadata));
+		if (!stream.is_open()) return false;
+
+		std::stringstream strStream;
+		strStream << stream.rdbuf();
+
+		if (strStream.rdbuf()->in_avail() == 0) return false;
+
+		const Ref<MeshColliderAsset> meshCollider = Ref<MeshColliderAsset>::Create();
+		const bool result = DeserializeFromYAML(strStream.str(), meshCollider);
+		if (!result) return false;
+
+		asset = meshCollider;
+		asset->Handle = metadata.Handle;
+		return true;
+	}
+
+	bool MeshColliderSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
+	{
+		const Ref<MeshColliderAsset> meshCollider = AssetManager::GetAsset<MeshColliderAsset>(handle);
+
+		const std::string yamlString = SerializeToYAML(meshCollider);
+		outInfo.Offset = stream.GetStreamPosition();
+		stream.WriteString(yamlString);
+		outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
+		return true;
+	}
+
+	Ref<Asset> MeshColliderSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		stream.SetStreamPosition(assetInfo.PackedOffset);
+		std::string yamlString;
+		stream.ReadString(yamlString);
+
+		Ref<MeshColliderAsset> meshCollider = Ref<MeshColliderAsset>::Create();
+		const bool result = DeserializeFromYAML(yamlString, meshCollider);
+		if (!result) return nullptr;
+
+		return meshCollider;
+	}
+
+	std::string MeshColliderSerializer::SerializeToYAML(Ref<MeshColliderAsset> meshCollider) const
+	{
 		YAML::Emitter out;
 
 		out << YAML::BeginMap;
 		out << YAML::Key << "ColliderMesh" << YAML::Value << meshCollider->ColliderMesh;
-		out << YAML::Key << "Material" << YAML::Value << meshCollider->Material;
 		out << YAML::Key << "EnableVertexWelding" << YAML::Value << meshCollider->EnableVertexWelding;
 		out << YAML::Key << "VertexWeldTolerance" << YAML::Value << meshCollider->VertexWeldTolerance;
 		out << YAML::Key << "FlipNormals" << YAML::Value << meshCollider->FlipNormals;
@@ -417,40 +708,35 @@ namespace Almond
 		out << YAML::Key << "CollisionComplexity" << YAML::Value << static_cast<uint8_t>(meshCollider->CollisionComplexity);
 		out << YAML::Key << "ColliderScale" << YAML::Value << meshCollider->ColliderScale;
 		out << YAML::Key << "PreviewScale" << YAML::Value << meshCollider->PreviewScale;
+
+		out << YAML::Key << "ColliderMaterial" << YAML::BeginMap;
+		out << YAML::Key << "Friction" << YAML::Value << meshCollider->Material.Friction;
+		out << YAML::Key << "Restitution" << YAML::Value << meshCollider->Material.Restitution;
 		out << YAML::EndMap;
 
-		std::ofstream fout(AssetManager::GetFileSystemPath(metadata));
-		fout << out.c_str();
+		out << YAML::EndMap;
+
+		return {out.c_str()};
 	}
 
-	bool MeshColliderSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
+	bool MeshColliderSerializer::DeserializeFromYAML(const std::string& yamlString, Ref<MeshColliderAsset> targetMeshCollider) const
 	{
-		const std::ifstream stream(AssetManager::GetFileSystemPath(metadata));
-		if (!stream.is_open()) return false;
+		YAML::Node data = YAML::Load(yamlString);
 
-		std::stringstream strStream;
-		strStream << stream.rdbuf();
+		targetMeshCollider->ColliderMesh = data["ColliderMesh"].as<AssetHandle>(0);
+		targetMeshCollider->Material.Friction = data["ColliderMaterial"]["Friction"].as<float>(0.1f);
+		targetMeshCollider->Material.Restitution = data["ColliderMaterial"]["Restitution"].as<float>(0.05f);
+		targetMeshCollider->EnableVertexWelding = data["EnableVertexWelding"].as<bool>(true);
+		targetMeshCollider->VertexWeldTolerance = glm::clamp<float>(data["VertexWeldTolerance"].as<float>(0.1f), 0.05f, 1.0f);
+		targetMeshCollider->FlipNormals = data["FlipNormals"].as<bool>(false);
+		targetMeshCollider->CheckZeroAreaTriangles = data["CheckZeroAreaTriangles"].as<bool>(false);
+		targetMeshCollider->AreaTestEpsilon = glm::max(0.06f, data["AreaTestEpsilon"].as<float>(0.06f));
+		targetMeshCollider->ShiftVerticesToOrigin = data["ShiftVerticesToOrigin"].as<bool>(false);
+		targetMeshCollider->AlwaysShareShape = data["AlwaysShareShape"].as<bool>(false);
+		targetMeshCollider->CollisionComplexity = static_cast<ECollisionComplexity>(data["CollisionComplexity"].as<uint8_t>(0));
+		targetMeshCollider->ColliderScale = data["ColliderScale"].as<glm::vec3>(glm::vec3(1.0f));
+		targetMeshCollider->PreviewScale = data["PreviewScale"].as<glm::vec3>(glm::vec3(1.0f));
 
-		if (strStream.rdbuf()->in_avail() == 0) return false;
-
-		YAML::Node data = YAML::Load(strStream.str());
-
-		Ref<MeshColliderAsset> meshCollider = Ref<MeshColliderAsset>::Create();
-		meshCollider->ColliderMesh = data["ColliderMesh"].as<AssetHandle>(0);
-		meshCollider->Material = data["Material"].as<AssetHandle>(0);
-		meshCollider->EnableVertexWelding = data["EnableVertexWelding"].as<bool>(true);
-		meshCollider->VertexWeldTolerance = glm::clamp<float>(data["VertexWeldTolerance"].as<float>(0.1f), 0.05f, 1.0f);
-		meshCollider->FlipNormals = data["FlipNormals"].as<bool>(false);
-		meshCollider->CheckZeroAreaTriangles = data["CheckZeroAreaTriangles"].as<bool>(false);
-		meshCollider->AreaTestEpsilon = glm::max(0.06f, data["AreaTestEpsilon"].as<float>(0.06f));
-		meshCollider->ShiftVerticesToOrigin = data["ShiftVerticesToOrigin"].as<bool>(false);
-		meshCollider->AlwaysShareShape = data["AlwaysShareShape"].as<bool>(false);
-		meshCollider->CollisionComplexity = static_cast<ECollisionComplexity>(data["CollisionComplexity"].as<uint8_t>(0));
-		meshCollider->ColliderScale = data["ColliderScale"].as<glm::vec3>(glm::vec3(1.0f));
-		meshCollider->PreviewScale = data["PreviewScale"].as<glm::vec3>(glm::vec3(1.0f));
-
-		asset = meshCollider;
-		asset->Handle = metadata.Handle;
 		return true;
 	}
 }

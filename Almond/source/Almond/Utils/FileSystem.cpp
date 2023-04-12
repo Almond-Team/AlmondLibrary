@@ -1,9 +1,12 @@
 #include "alpch.h"
 #include "FileSystem.h"
+#include "StringUtils.h"
 
-using namespace Almond;
+#include <nfd.hpp>
 
-bool FileSystem::CreateDirectory(const std::filesystem::path& directory)
+namespace Almond
+{
+	bool FileSystem::CreateDirectory(const std::filesystem::path& directory)
 	{
 		return std::filesystem::create_directories(directory);
 	}
@@ -46,7 +49,7 @@ bool FileSystem::CreateDirectory(const std::filesystem::path& directory)
 
 	bool FileSystem::RenameFilename(const std::filesystem::path& oldFilepath, const std::string& newName)
 	{
-		const std::filesystem::path newPath = fmt::format("{0}\\{1}{2}", oldFilepath.parent_path().string(), newName, oldFilepath.extension().string());
+		const std::filesystem::path newPath = oldFilepath.parent_path() / std::filesystem::path(newName + oldFilepath.extension().string());
 		return Rename(oldFilepath, newPath);
 	}
 
@@ -71,6 +74,12 @@ bool FileSystem::CreateDirectory(const std::filesystem::path& directory)
 	bool FileSystem::IsDirectory(const std::filesystem::path& filepath)
 	{
 		return std::filesystem::is_directory(filepath);
+	}
+
+	// returns true <=> fileA was last modified more recently than fileB
+	bool FileSystem::IsNewer(const std::filesystem::path& fileA, const std::filesystem::path& fileB)
+	{
+		return std::filesystem::last_write_time(fileA) > std::filesystem::last_write_time(fileB);
 	}
 
 	bool FileSystem::ShowFileInExplorer(const std::filesystem::path& path)
@@ -100,3 +109,79 @@ bool FileSystem::CreateDirectory(const std::filesystem::path& directory)
 		ShellExecute(nullptr, L"open", absolutePath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 		return true;
 	}
+
+	std::filesystem::path FileSystem::GetUniqueFileName(const std::filesystem::path& filepath)
+	{
+		if (!FileSystem::Exists(filepath)) return filepath;
+
+		int counter = 0;
+		auto checkID = [&counter, filepath](auto checkID) -> std::filesystem::path
+		{
+			++counter;
+			const std::string counterStr = [&counter] {
+				if (counter < 10) return "0" + std::to_string(counter);
+				return std::to_string(counter);
+			}();  // Pad with 0 if < 10;
+
+			std::string newFileName = fmt::format("{} ({})", Utils::RemoveExtension(filepath.filename().string()), counterStr);
+
+			if (filepath.has_extension())
+			{
+				newFileName = fmt::format("{}{}", newFileName, filepath.extension().string());
+			}
+
+			if (std::filesystem::exists(filepath.parent_path() / newFileName)) return checkID(checkID);
+			return filepath.parent_path() / newFileName;
+		};
+
+		return checkID(checkID);
+	}
+
+	std::filesystem::path FileSystem::OpenFileDialog(const std::initializer_list<FileDialogFilterItem> inFilters)
+	{
+		NFD::UniquePath filePath;
+
+		switch (NFD::OpenDialog(filePath, reinterpret_cast<const nfdfilteritem_t*>(inFilters.begin()), inFilters.size()))
+		{
+			case NFD_OKAY: return filePath.get();
+			case NFD_CANCEL: return "";
+			case NFD_ERROR:
+			{
+				AL_CORE_VERIFY(false, "NFD-Extended threw an error: {}", NFD::GetError());
+				return "";
+			}
+		}
+	}
+
+	std::filesystem::path FileSystem::OpenFolderDialog(const char* initialFolder)
+	{
+		NFD::UniquePath filePath;
+
+		switch (NFD::PickFolder(filePath, initialFolder))
+		{
+			case NFD_OKAY: return filePath.get();
+			case NFD_CANCEL: return "";
+			case NFD_ERROR:
+			{
+				AL_CORE_VERIFY(false, "NFD-Extended threw an error: {}", NFD::GetError());
+				return "";
+			}
+		}
+	}
+
+	std::filesystem::path FileSystem::SaveFileDialog(const std::initializer_list<FileDialogFilterItem> inFilters)
+	{
+		NFD::UniquePath filePath;
+
+		switch (NFD::SaveDialog(filePath, reinterpret_cast<const nfdfilteritem_t*>(inFilters.begin()), inFilters.size()))
+		{
+			case NFD_OKAY: return filePath.get();
+			case NFD_CANCEL: return "";
+			case NFD_ERROR:
+			{
+				AL_CORE_VERIFY(false, "NFD-Extended threw an error: {}", NFD::GetError());
+				return "";
+			}
+		}
+	}
+}

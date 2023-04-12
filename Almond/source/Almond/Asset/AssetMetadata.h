@@ -15,6 +15,6 @@ namespace Almond {
 		bool IsDataLoaded = false;
 		bool IsMemoryAsset = false;
 
-		[[nodiscard]] bool IsValid() const { return Handle != 0 && !IsMemoryAsset; }
+		bool IsValid() const { return Handle != 0 && !IsMemoryAsset; }
 	};
 }

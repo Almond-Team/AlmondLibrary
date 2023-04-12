@@ -1,6 +1,5 @@
 ﻿#include "alpch.h"
 #include "ApplicationSettings.h"
-
 #include "Almond/Utils/FileSystem.h"
 
 #include <yaml-cpp/yaml.h>
@@ -8,10 +7,10 @@
 #include <sstream>
 #include <filesystem>
 
-namespace Almond 
+namespace Almond
 {
 	static std::filesystem::path s_EditorSettingsPath;
-
+	
 	ApplicationSettings& ApplicationSettings::Get()
 	{
 		static ApplicationSettings s_Settings;
@@ -44,7 +43,7 @@ namespace Almond
 		}
 
 		std::ifstream stream(s_EditorSettingsPath);
-		AL_CORE_VERIFY(stream);
+		AL_CORE_VERIFY(stream)
 		std::stringstream ss;
 		ss << stream.rdbuf();
 
@@ -56,7 +55,12 @@ namespace Almond
 
 		auto& settings = ApplicationSettings::Get();
 
-		AL_ENTER_GROUP("ContentBrowser");
+		AL_ENTER_GROUP("Almond Library")
+		{
+			AL_READ_VALUE("AdvancedMode", bool, settings.AdvancedMode, false);
+		}
+
+		AL_ENTER_GROUP("ContentBrowser")
 		{
 			AL_READ_VALUE("ShowAssetTypes", bool, settings.ContentBrowserShowAssetTypes, true);
 			AL_READ_VALUE("ThumbnailSize", int, settings.ContentBrowserThumbnailSize, 128);
@@ -77,18 +81,22 @@ namespace Almond
 
 		YAML::Emitter out;
 		out << YAML::BeginMap;
-		AL_BEGIN_GROUP("ApplicationSettings");
+		AL_BEGIN_GROUP("ApplicationSettings")
 		{
-			AL_END_GROUP();
-
-			AL_BEGIN_GROUP("ContentBrowser");
+			AL_BEGIN_GROUP("Almond Library")
 			{
-				AL_SERIALIZE_VALUE("ShowAssetTypes", settings.ContentBrowserShowAssetTypes);
-				AL_SERIALIZE_VALUE("ThumbnailSize", settings.ContentBrowserThumbnailSize);
+				AL_SERIALIZE_VALUE("AdvancedMode", settings.AdvancedMode)
 			}
-			AL_END_GROUP();
+			AL_END_GROUP()
+
+			AL_BEGIN_GROUP("ContentBrowser")
+			{
+				AL_SERIALIZE_VALUE("ShowAssetTypes", settings.ContentBrowserShowAssetTypes)
+				AL_SERIALIZE_VALUE("ThumbnailSize", settings.ContentBrowserThumbnailSize)
+			}
+			AL_END_GROUP()
 		}
-		AL_END_GROUP();
+		AL_END_GROUP()
 		out << YAML::EndMap;
 
 		std::ofstream fout(s_EditorSettingsPath);

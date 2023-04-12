@@ -33,13 +33,13 @@ namespace Almond
         //==============================================================================
         /// Audio Callback Interface
         bool Init(uint32_t sampleRate, uint32_t maxBlockSize, const BusConfig& config);
-        void ProcessBlock(const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut);
+        void ProcessBlock(const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, const ma_uint32* pFrameCountOut);
         void ReleaseResources() final;
 
         void SuspendProcessing(bool shouldBeSuspended) override;
         bool IsSuspended() override { return m_Suspended.load(); }
 
-		bool IsFinished() const noexcept { return bIsFinished; }
+		bool IsFinished() const noexcept { return bIsFinished && !m_IsPlaying; }
 
         //==============================================================================
         /// Audio Update thread
@@ -68,16 +68,17 @@ namespace Almond
             @return             'true' if parameter of supported type has been found
                                 and set to new value.
         */
-        bool SetParameter(std::string_view parameter, choc::value::ValueView value);
+        bool SetParameter(std::string_view parameter, const choc::value::ValueView& value);
 
         /** Set graph parameter value.
         
+            @param parameterID
             @param parameter    - parameter to change the value of.
             @param value        - must be of suppoerted value type.
             @return             'true' if parameter of supported type has been found
                                 and set to new value.
         */
-        bool SetParameter(uint32_t parameterID, choc::value::ValueView value);
+        bool SetParameter(uint32_t parameterID, const choc::value::ValueView& value);
 
         /** Apply new preset to SoundGraph. This will first parse PropertySet
             to SoundGraphPatchPreset and then apply each parameter to SoundGraph
@@ -100,7 +101,7 @@ namespace Almond
                 fn(frameIndex, endpointID, eventData);*/
 
 			auto* owner = static_cast<SoundGraphSource*>(context);
-			owner->m_GraphOutgoingEvents.push({ [=]
+			owner->m_GraphOutgoingEvents.push({ [=]					//? this is bad, this is going probably to allocate and is called inside of audio Process Block
 			{
 				owner->m_HandleOutgoingEvent(frameIndex, endpointID, eventData);
 			} });
@@ -124,13 +125,13 @@ namespace Almond
 
         //==============================================================================
         /// Playback Interface
+		int GetNumDataSources() const;
         bool AreAllDataSourcesAtEnd();
         bool IsAnyDataSourceReading() { return !AreAllDataSourcesAtEnd(); }
 
         bool SendPlayEvent();
-        bool SendStopEvent();
 
-        uint64_t GetCurrentFrame() const { return m_CurrentFrame.load(); }
+        uint64_t GetCurrentFrame() { return m_CurrentFrame.load(); }
 
     private:
         /** Called after SoundGraph has been reset to collect endpoint handles
@@ -150,12 +151,14 @@ namespace Almond
         //============================================
         /// Audio Callback data
         std::atomic<bool> m_Suspended = false;
+		AtomicFlag flag_SuspendProcessing;
         uint32_t m_SampleRate = 0;
         uint32_t m_BlockSize = 0;
 
         std::atomic<bool> m_IsPlaying = false;
-        std::atomic<uint64_t> m_CurrentFrame = 0.0f;
+        std::atomic<uint64_t> m_CurrentFrame = 0;
 
+		// Has played and finished
 		bool bIsFinished = false;
 
         //============================================
@@ -187,7 +190,6 @@ namespace Almond
 
 		AtomicFlag flag_PresetUpToDate;
         AtomicFlag flag_PlayRequested;
-        AtomicFlag flag_StopRequested;
 
         //============================================
         /// Audio render thread player specific data
@@ -208,4 +210,3 @@ namespace Almond
 		choc::fifo::SingleReaderSingleWriterFIFO<std::function<void()>> m_GraphOutgoingMessages;
     };
 }
-

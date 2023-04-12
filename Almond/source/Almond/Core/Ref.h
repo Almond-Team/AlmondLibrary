@@ -6,7 +6,6 @@
 
 namespace Almond
 {
-	// All subclasses of RefCounted must have declared constructor and destructor (cannot be "= default")
 	class RefCounted
 	{
 	public:
@@ -20,12 +19,13 @@ namespace Almond
 		}
 
 		uint32_t GetRefCount() const { return m_RefCount.load(); }
-
+		
 	private:
 		mutable std::atomic<uint32_t> m_RefCount = 0;
 	};
 
-	namespace RefUtils {
+	namespace RefUtils
+	{
 		void AddToLiveReferences(void* instance);
 		void RemoveFromLiveReferences(void* instance);
 		bool IsLive(void* instance);
@@ -39,7 +39,7 @@ namespace Almond
 			: m_Instance(nullptr)
 		{
 		}
-
+		
 		Ref(std::nullptr_t n)
 			: m_Instance(nullptr)
 		{
@@ -148,7 +148,7 @@ namespace Almond
 		template<typename... Args>
 		static Ref<T> Create(Args&&... args)
 		{
-#if AL_TRACK_MEMORY
+#if AL_TRACK_MEMORY && defined(AL_PLATFORM_WINDOWS)
 			return Ref<T>(new(typeid(T).name()) T(std::forward<Args>(args)...));
 #else
 			return Ref<T>(new T(std::forward<Args>(args)...));
@@ -167,9 +167,8 @@ namespace Almond
 
 		bool EqualsObject(const Ref<T>& other)
 		{
-			if (!m_Instance || !other.m_Instance)
-				return false;
-
+			if (!m_Instance || !other.m_Instance) return false;
+			
 			return *m_Instance == *other.m_Instance;
 		}
 	private:
@@ -200,7 +199,7 @@ namespace Almond
 		friend class Ref;
 		mutable T* m_Instance;
 	};
-
+	
 	template<typename T>
 	class WeakRef
 	{
@@ -223,8 +222,14 @@ namespace Almond
 		T& operator*() { return *m_Instance; }
 		const T& operator*() const { return *m_Instance; }
 
-		[[nodiscard]] bool IsValid() const { return m_Instance ? RefUtils::IsLive(m_Instance) : false; }
+		bool IsValid() const { return m_Instance ? RefUtils::IsLive(m_Instance) : false; }
 		operator bool() const { return IsValid(); }
+
+		template<typename T2>
+		WeakRef<T2> As() const
+		{
+			return WeakRef<T2>(dynamic_cast<T2*>(m_Instance));
+		}
 	private:
 		T* m_Instance = nullptr;
 	};

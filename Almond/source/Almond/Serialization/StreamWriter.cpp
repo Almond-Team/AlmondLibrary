@@ -26,7 +26,7 @@ namespace Almond
     {
         size_t size = string.size();
         WriteData(reinterpret_cast<char*>(&size), sizeof(size_t));
-        WriteData(string.data(), sizeof(char) * string.size());
+        WriteData((char*)string.data(), sizeof(char) * string.size());
     }
 
 }

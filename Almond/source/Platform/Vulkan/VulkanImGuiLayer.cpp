@@ -12,12 +12,14 @@
 #include "Almond/Core/Application.h"
 #include <GLFW/glfw3.h>
 
+#include "Almond/Editor/FontAwesome.h"
+
 #include "Almond/Renderer/Renderer.h"
 
 #include "Platform/Vulkan/VulkanContext.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	static std::vector<VkCommandBuffer> s_ImGuiCommandBuffers;
 
 	VulkanImGuiLayer::VulkanImGuiLayer()
@@ -43,20 +45,52 @@ namespace Almond {
 		//io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
 		io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;           // Enable Docking
 		io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;         // Enable Multi-Viewport / Platform Windows
-		//io.ConfigViewportsNoDecoration = false;
-		//io.ConfigViewportsNoAutoMerge = true;
-		//io.ConfigViewportsNoTaskBarIcon = true;
 
-		UI::Fonts::Add("Bold", "Resources/Fonts/Roboto/Roboto-Bold.ttf", 18.0f);
-		UI::Fonts::Add("Large", "Resources/Fonts/Roboto/Roboto-Regular.ttf", 24.0f);
-		UI::Fonts::Add("Default", "Resources/Fonts/Roboto/Roboto-SemiMedium.ttf", 15.0f, true);
+		// Configure Fonts
+		{
+			UI::FontConfiguration robotoBold;
+			robotoBold.FontName = "Bold";
+			robotoBold.FilePath = "Resources/Fonts/Roboto/Roboto-Bold.ttf";
+			robotoBold.Size = 18.0f;
+			UI::Fonts::Add(robotoBold);
 
+			UI::FontConfiguration robotoLarge;
+			robotoLarge.FontName = "Large";
+			robotoLarge.FilePath = "Resources/Fonts/Roboto/Roboto-Regular.ttf";
+			robotoLarge.Size = 24.0f;
+			UI::Fonts::Add(robotoLarge);
+
+			UI::FontConfiguration robotoDefault;
+			robotoDefault.FontName = "Default";
+			robotoDefault.FilePath = "Resources/Fonts/Roboto/Roboto-SemiMedium.ttf";
+			robotoDefault.Size = 15.0f;
+			UI::Fonts::Add(robotoDefault, true);
+
+			static constexpr ImWchar s_FontAwesomeRanges[] = { AL_ICON_MIN, AL_ICON_MAX, 0 };
+			UI::FontConfiguration fontAwesome;
+			fontAwesome.FontName = "FontAwesome";
+			fontAwesome.FilePath = "Resources/Fonts/FontAwesome/fontawesome-webfont.ttf";
+			fontAwesome.Size = 16.0f;
+			fontAwesome.GlyphRanges = s_FontAwesomeRanges;
+			fontAwesome.MergeWithLast = true;
+			UI::Fonts::Add(fontAwesome);
+
+			UI::FontConfiguration robotoSmall;
+			robotoSmall.FontName = "Small";
+			robotoSmall.FilePath = "Resources/Fonts/Roboto/Roboto-SemiMedium.ttf";
+			robotoSmall.Size = 12.0f;
+			UI::Fonts::Add(robotoSmall);
+
+			UI::FontConfiguration robotoExtraSmall;
+			robotoExtraSmall.FontName = "ExtraSmall";
+			robotoExtraSmall.FilePath = "Resources/Fonts/Roboto/Roboto-SemiMedium.ttf";
+			robotoExtraSmall.Size = 10.0f;
+			UI::Fonts::Add(robotoExtraSmall);
+		}
 
 		// Setup Dear ImGui style
 		ImGui::StyleColorsDark();
-		//SetDarkThemeColors();
 		SetDarkThemeV2Colors();
-		//ImGui::StyleColorsClassic();
 
 		// When viewports are enabled we tweak WindowRounding/WindowBg so platform windows can look identical to regular ones.
 		ImGuiStyle& style = ImGui::GetStyle();
@@ -70,7 +104,7 @@ namespace Almond {
 		VulkanImGuiLayer* instance = this;
 		Renderer::Submit([instance]()
 		{
-			const Application& app = Application::Get();
+			Application& app = Application::Get();
 			auto* window = static_cast<GLFWwindow*>(app.GetWindow().GetNativeWindow());
 
 			auto vulkanContext = VulkanContext::Get();
@@ -99,7 +133,7 @@ namespace Almond {
 			pool_info.maxSets = 100 * IM_ARRAYSIZE(pool_sizes);
 			pool_info.poolSizeCount = static_cast<uint32_t>(IM_ARRAYSIZE(pool_sizes));
 			pool_info.pPoolSizes = pool_sizes;
-			VK_CHECK_RESULT(vkCreateDescriptorPool(device, &pool_info, nullptr, &descriptorPool));
+			VK_CHECK_RESULT(vkCreateDescriptorPool(device, &pool_info, nullptr, &descriptorPool))
 
 			// Setup Platform/Renderer bindings
 			ImGui_ImplGlfw_InitForVulkan(window, true);
@@ -113,25 +147,10 @@ namespace Almond {
 			init_info.DescriptorPool = descriptorPool;
 			init_info.Allocator = nullptr;
 			init_info.MinImageCount = 2;
-			const VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
+			VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
 			init_info.ImageCount = swapChain.GetImageCount();
 			init_info.CheckVkResultFn = Utils::VulkanCheckResult;
 			ImGui_ImplVulkan_Init(&init_info, swapChain.GetRenderPass());
-
-			// Load Fonts
-			// - If no fonts are loaded, dear imgui will use the default font. You can also load multiple fonts and use ImGui::PushFont()/PopFont() to select them.
-			// - AddFontFromFileTTF() will return the ImFont* so you can store it if you need to select the font among multiple.
-			// - If the file cannot be loaded, the function will return NULL. Please handle those errors in your application (e.g. use an assertion, or display an error and quit).
-			// - The fonts will be rasterized at a given size (w/ oversampling) and stored into a texture when calling ImFontAtlas::Build()/GetTexDataAsXXXX(), which ImGui_ImplXXXX_NewFrame below will call.
-			// - Read 'docs/FONTS.md' for more instructions and details.
-			// - Remember that in C/C++ if you want to include a backslash \ in a string literal you need to write a double backslash \\ !
-			//io.Fonts->AddFontDefault();
-			//io.Fonts->AddFontFromFileTTF("../../misc/fonts/Roboto-Medium.ttf", 16.0f);
-			//io.Fonts->AddFontFromFileTTF("../../misc/fonts/Cousine-Regular.ttf", 15.0f);
-			//io.Fonts->AddFontFromFileTTF("../../misc/fonts/DroidSans.ttf", 16.0f);
-			//io.Fonts->AddFontFromFileTTF("../../misc/fonts/ProggyTiny.ttf", 10.0f);
-			//ImFont* font = io.Fonts->AddFontFromFileTTF("c:\\Windows\\Fonts\\ArialUni.ttf", 18.0f, NULL, io.Fonts->GetGlyphRangesJapanese());
-			//IM_ASSERT(font != NULL);
 
 			// Upload Fonts
 			{
@@ -141,7 +160,7 @@ namespace Almond {
 				ImGui_ImplVulkan_CreateFontsTexture(commandBuffer);
 				vulkanContext->GetCurrentDevice()->FlushCommandBuffer(commandBuffer);
 
-				VK_CHECK_RESULT(vkDeviceWaitIdle(device));
+				VK_CHECK_RESULT(vkDeviceWaitIdle(device))
 				ImGui_ImplVulkan_DestroyFontUploadObjects();
 			}
 
@@ -160,7 +179,7 @@ namespace Almond {
 		{
 			const auto device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
 
-			VK_CHECK_RESULT(vkDeviceWaitIdle(device));
+			VK_CHECK_RESULT(vkDeviceWaitIdle(device))
 			ImGui_ImplVulkan_Shutdown();
 			ImGui_ImplGlfw_Shutdown();
 			ImGui::DestroyContext();
@@ -178,7 +197,7 @@ namespace Almond {
 	{
 		ImGui::Render();
 
-		const VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
+		VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
 
 		VkClearValue clearValues[2];
 		clearValues[0].color = { {0.1f, 0.1f,0.1f, 1.0f} };
@@ -195,9 +214,9 @@ namespace Almond {
 		drawCmdBufInfo.pNext = nullptr;
 
 		const VkCommandBuffer drawCommandBuffer = swapChain.GetCurrentDrawCommandBuffer();
-		VK_CHECK_RESULT(vkBeginCommandBuffer(drawCommandBuffer, &drawCmdBufInfo));
+		VK_CHECK_RESULT(vkBeginCommandBuffer(drawCommandBuffer, &drawCmdBufInfo))
 
-		VkRenderPassBeginInfo renderPassBeginInfo;
+		VkRenderPassBeginInfo renderPassBeginInfo = {};
 		renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 		renderPassBeginInfo.pNext = nullptr;
 		renderPassBeginInfo.renderPass = swapChain.GetRenderPass();
@@ -221,9 +240,9 @@ namespace Almond {
 		cmdBufInfo.flags = VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT;
 		cmdBufInfo.pInheritanceInfo = &inheritanceInfo;
 
-		VK_CHECK_RESULT(vkBeginCommandBuffer(s_ImGuiCommandBuffers[commandBufferIndex], &cmdBufInfo));
+		VK_CHECK_RESULT(vkBeginCommandBuffer(s_ImGuiCommandBuffers[commandBufferIndex], &cmdBufInfo))
 
-		VkViewport viewport;
+		VkViewport viewport = {};
 		viewport.x = 0.0f;
 		viewport.y = static_cast<float>(height);
 		viewport.height = -static_cast<float>(height);
@@ -232,7 +251,7 @@ namespace Almond {
 		viewport.maxDepth = 1.0f;
 		vkCmdSetViewport(s_ImGuiCommandBuffers[commandBufferIndex], 0, 1, &viewport);
 
-		VkRect2D scissor;
+		VkRect2D scissor = {};
 		scissor.extent.width = width;
 		scissor.extent.height = height;
 		scissor.offset.x = 0;
@@ -242,7 +261,7 @@ namespace Almond {
 		ImDrawData* main_draw_data = ImGui::GetDrawData();
 		ImGui_ImplVulkan_RenderDrawData(main_draw_data, s_ImGuiCommandBuffers[commandBufferIndex]);
 
-		VK_CHECK_RESULT(vkEndCommandBuffer(s_ImGuiCommandBuffers[commandBufferIndex]));
+		VK_CHECK_RESULT(vkEndCommandBuffer(s_ImGuiCommandBuffers[commandBufferIndex]))
 
 		std::vector<VkCommandBuffer> commandBuffers;
 		commandBuffers.push_back(s_ImGuiCommandBuffers[commandBufferIndex]);
@@ -251,7 +270,7 @@ namespace Almond {
 
 		vkCmdEndRenderPass(drawCommandBuffer);
 
-		VK_CHECK_RESULT(vkEndCommandBuffer(drawCommandBuffer));
+		VK_CHECK_RESULT(vkEndCommandBuffer(drawCommandBuffer))
 
 		const ImGuiIO& io = ImGui::GetIO(); (void)io;
 		// Update and Render additional Platform Windows
@@ -265,5 +284,4 @@ namespace Almond {
 	void VulkanImGuiLayer::OnImGuiRender()
 	{
 	}
-
 }

@@ -13,8 +13,8 @@
 struct IDxcCompiler3;
 struct IDxcUtils;
 
-namespace Almond {
-
+namespace Almond
+{
 	struct DxcInstances
 	{
 		inline static IDxcCompiler3* Compiler = nullptr;
@@ -37,8 +37,8 @@ namespace Almond {
 
 		bool Reload(bool forceCompile = false);
 
-		[[nodiscard]] const std::map<VkShaderStageFlagBits, std::vector<uint32_t>>& GetSPIRVData() const { return m_SPIRVData; }
-		[[nodiscard]] const std::unordered_set<std::string>& GetAcknowledgedMacros() const { return m_AcknowledgedMacros; }
+		const std::map<VkShaderStageFlagBits, std::vector<uint32_t>>& GetSPIRVData() const { return m_SPIRVData; }
+		const std::unordered_set<std::string>& GetAcknowledgedMacros() const { return m_AcknowledgedMacros; }
 
 		static void ClearUniformBuffers();
 
@@ -72,22 +72,21 @@ namespace Almond {
 		std::filesystem::path m_ShaderSourcePath;
 		bool m_DisableOptimization = false;
 
-		std::map<VkShaderStageFlagBits, std::string> m_ShaderSource{};
-		std::map<VkShaderStageFlagBits, std::vector<uint32_t>> m_SPIRVDebugData{}, m_SPIRVData{};
+		std::map<VkShaderStageFlagBits, std::string> m_ShaderSource;
+		std::map<VkShaderStageFlagBits, std::vector<uint32_t>> m_SPIRVDebugData, m_SPIRVData;
 
 		// Reflection info
 		VulkanShader::ReflectionData m_ReflectionData;
 
 		// Names of macros that are parsed from shader.
-		// These are used to reliably get information about what shaders need what macros
-		std::unordered_set<std::string> m_AcknowledgedMacros{};
+		// These are used to reliably get informattion about what shaders need what macros
+		std::unordered_set<std::string> m_AcknowledgedMacros;
 		ShaderUtils::SourceLang m_Language;
 
-		std::map<VkShaderStageFlagBits, StageData> m_StagesMetadata{};
+		std::map<VkShaderStageFlagBits, StageData> m_StagesMetadata;
 		
 		friend class VulkanShader;
 		friend class VulkanShaderCache;
 		friend class ShaderPack;
 	};
-
 }

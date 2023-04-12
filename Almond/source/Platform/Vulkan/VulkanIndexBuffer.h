@@ -6,8 +6,8 @@
 
 #include "VulkanAllocator.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	class VulkanIndexBuffer : public IndexBuffer
 	{
 	public:
@@ -23,7 +23,7 @@ namespace Almond {
 		virtual uint32_t GetSize() const override { return m_Size; }
 		virtual RendererID GetRendererID() const override;
 
-		[[nodiscard]] VkBuffer GetVulkanBuffer() const { return m_VulkanBuffer; }
+		VkBuffer GetVulkanBuffer() { return m_VulkanBuffer; }
 	private:
 		uint32_t m_Size = 0;
 		Buffer m_LocalData;
@@ -32,5 +32,4 @@ namespace Almond {
 		VmaAllocation m_MemoryAllocation;
 		
 	};
-
 }

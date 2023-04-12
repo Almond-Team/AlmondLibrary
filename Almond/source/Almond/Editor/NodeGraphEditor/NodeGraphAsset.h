@@ -9,17 +9,23 @@
 #include <filesystem>
 
 namespace Almond
-{
+{    
+    enum ESoundGraphPropertyType : uint8_t
+    {
+        Invalid = 0, Input, Output, LocalVariable
+    };
+
     // TODO: technically only the Prototype is needed for the runtime from SoundGraphAsset
     class SoundGraphAsset : public Asset
     {
     public:
-        std::vector<Node> Nodes;
+        std::vector<Node*> Nodes;
         std::vector<Link> Links;
         std::string GraphState; //? Should not have this in Runtime asset
 
         Utils::PropertySet GraphInputs;
         Utils::PropertySet GraphOutputs;
+        Utils::PropertySet LocalVariables;
 
         Ref<SoundGraph::Prototype> Prototype; // TODO: add serialization / caching
         std::filesystem::path CachedPrototype;
@@ -27,6 +33,10 @@ namespace Almond
         std::vector<UUID> WaveSources;
 
         SoundGraphAsset() = default;
+        virtual ~SoundGraphAsset()
+        {
+            for (const auto* node : Nodes) delete node;
+        }
 
         static AssetType GetStaticType() { return AssetType::SoundGraphSound; }
         virtual AssetType GetAssetType() const override { return GetStaticType(); }

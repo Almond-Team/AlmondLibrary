@@ -8,10 +8,8 @@ from pathlib import Path
 
 def DownloadFile(url, filepath):
     with open(filepath, 'wb') as f:
-        ua = UserAgent()
-        headers = {'User-Agent': ua.chrome}
         print('Waiting for response...')
-        response = requests.get(url, headers=headers, stream=True)
+        response = requests.get(url, stream=True)
         total = response.headers.get('content-length')
         print('Downloading...')
         if total is None:

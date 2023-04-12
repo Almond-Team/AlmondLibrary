@@ -4,8 +4,8 @@
 
 #include "Framebuffer.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	struct RenderPassSpecification
 	{
 		Ref<Framebuffer> TargetFramebuffer;

@@ -8,7 +8,7 @@
 
 namespace Almond
 {
-	void SelectionManager::Select(SelectionContext contextID, UUID selectionID)
+	void SelectionManager::Select(SelectionContext contextID, const UUID& selectionID)
 	{
 		auto& contextSelections = s_Contexts[contextID];
 		if (std::ranges::find(contextSelections, selectionID) != contextSelections.end()) return;
@@ -19,8 +19,13 @@ namespace Almond
 		Application::Get().DispatchEvent<SelectionChangedEvent>(contextID, selectionID, true);
 	}
 	
-	bool SelectionManager::IsSelected(UUID selectionID)
+	bool SelectionManager::IsSelected(const UUID& selectionID)
 	{
+		return std::ranges::any_of(s_Contexts, [&](const auto& contextSelections)
+		{
+			return std::ranges::find(contextSelections.second, selectionID) != contextSelections.second.end();
+		});
+		
 		for (const auto& contextSelections : s_Contexts | std::views::values)
 		{
 			if (std::ranges::find(contextSelections, selectionID) != contextSelections.end()) return true;
@@ -29,13 +34,35 @@ namespace Almond
 		return false;
 	}
 	
-	bool SelectionManager::IsSelected(SelectionContext contextID, UUID selectionID)
+	bool SelectionManager::IsSelected(SelectionContext contextID, const UUID& selectionID)
 	{
 		const auto& contextSelections = s_Contexts[contextID];
 		return std::ranges::find(contextSelections, selectionID) != contextSelections.end();
 	}
 	
-	void SelectionManager::Deselect(UUID selectionID)
+	bool SelectionManager::IsEntityOrAncestorSelected(const Entity entity)
+	{
+		Entity e = entity;
+		while (e)
+		{
+			if (IsSelected(e.GetUUID())) return true;
+			e = e.GetParent();
+		}
+		return false;
+	}
+
+	bool SelectionManager::IsEntityOrAncestorSelected(SelectionContext contextID, const Entity entity)
+	{
+		Entity e = entity;
+		while (e)
+		{
+			if (IsSelected(contextID, e.GetUUID())) return true;
+			e = e.GetParent();
+		}
+		return false;
+	}
+
+	void SelectionManager::Deselect(const UUID& selectionID)
 	{
 		for (auto& [contextID, contextSelections] : s_Contexts)
 		{
@@ -48,7 +75,7 @@ namespace Almond
 		}
 	}
 	
-	void SelectionManager::Deselect(SelectionContext contextID, UUID selectionID)
+	void SelectionManager::Deselect(SelectionContext contextID, const UUID& selectionID)
 	{
 		auto& contextSelections = s_Contexts[contextID];
 		const auto it = std::ranges::find(contextSelections, selectionID);

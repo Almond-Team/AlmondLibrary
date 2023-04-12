@@ -2,20 +2,22 @@
 
 #include "Asset.h"
 
+#include "Almond/Physics/ColliderMaterial.h"
+
 namespace Almond
 {
 	enum class ECollisionComplexity : uint8_t
 	{
-		Default = 0, // Use simple for collision and complex for scene queries
+		Default = 0,			// Use simple for collision and complex for scene queries
 		UseComplexAsSimple = 1, // Use complex for collision AND scene queries
-		UseSimpleAsComplex = 2 // Use simple for collision AND scene queries
+		UseSimpleAsComplex = 2  // Use simple for collision AND scene queries
 	};
 
 	class MeshColliderAsset : public Asset
 	{
 	public:
 		AssetHandle ColliderMesh = 0;
-		AssetHandle Material = 0;
+		ColliderMaterial Material;
 		bool EnableVertexWelding = true;
 		float VertexWeldTolerance = 0.1f;
 		bool FlipNormals = false;

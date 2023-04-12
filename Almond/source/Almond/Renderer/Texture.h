@@ -5,8 +5,27 @@
 #include "Almond/Asset/Asset.h"
 #include "Almond/Renderer/Image/Image.h"
 
+#include <filesystem>
+
 namespace Almond
 {
+	struct TextureSpecification
+	{
+		ImageFormat Format = ImageFormat::RGBA;
+		uint32_t Width = 1;
+		uint32_t Height = 1;
+		TextureWrap SamplerWrap = TextureWrap::Repeat;
+		TextureFilter SamplerFilter = TextureFilter::Linear;
+		
+		bool GenerateMips = true;
+		bool SRGB = false;
+		bool Storage = false;
+		bool StoreLocally = false;
+
+		std::string DebugName;
+	};
+
+
 	class Texture : public Asset
 	{
 	public:
@@ -30,11 +49,12 @@ namespace Almond
 	class Texture2D : public Texture
 	{
 	public:
-		static Ref<Texture2D> Create(ImageFormat format, uint32_t width, uint32_t height, const void* data = nullptr, const TextureProperties& properties = TextureProperties());
-		static Ref<Texture2D> Create(const std::string& path, const TextureProperties& properties = TextureProperties());
+		static Ref<Texture2D> Create(const TextureSpecification& specification);
+		static Ref<Texture2D> Create(const TextureSpecification& specification, const std::filesystem::path& filepath);
+		static Ref<Texture2D> Create(const TextureSpecification& specification, Buffer imageData);
 
 		virtual void Resize(const glm::uvec2& size) = 0;
-		virtual void Resize(uint32_t width, uint32_t height) = 0;
+		virtual void Resize(const uint32_t width, const uint32_t height) = 0;
 
 		virtual Ref<Image2D> GetImage() const = 0;
 
@@ -45,7 +65,7 @@ namespace Almond
 
 		virtual bool Loaded() const = 0;
 
-		virtual const std::string& GetPath() const = 0;
+		virtual const std::filesystem::path& GetPath() const = 0;
 
 		virtual TextureType GetType() const override { return TextureType::Texture2D; }
 
@@ -56,11 +76,8 @@ namespace Almond
 	class TextureCube : public Texture
 	{
 	public:
-		static Ref<TextureCube> Create(ImageFormat format, uint32_t width, uint32_t height, const void* data = nullptr, const TextureProperties& properties = TextureProperties());
-		static Ref<TextureCube> Create(const std::string& path, const TextureProperties& properties = TextureProperties());
-#if NEEDED
-		virtual const std::string& GetPath() const = 0;
-#endif
+		static Ref<TextureCube> Create(const TextureSpecification& specification, Buffer imageData = Buffer());
+
 		virtual TextureType GetType() const override { return TextureType::TextureCube; }
 
 		static AssetType GetStaticType() { return AssetType::EnvMap; }

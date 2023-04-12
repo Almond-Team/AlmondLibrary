@@ -5,8 +5,8 @@
 
 #include "Almond/Renderer/Renderer.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	VulkanIndexBuffer::VulkanIndexBuffer(uint32_t size)
 		: m_Size(size)
 	{
@@ -17,7 +17,7 @@ namespace Almond {
 	{
 		m_LocalData = Buffer::Copy(data, size);
 
-		Ref<VulkanIndexBuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance]() mutable
 		{
 			auto device = VulkanContext::GetCurrentDevice();
@@ -97,5 +97,4 @@ namespace Almond {
 	{
 		return 0;
 	}
-
 }

@@ -1,11 +1,15 @@
-﻿#include "alpch.h"
+﻿#include <alpch.h>
 #include "AudioPlayback.h"
 
 #include "AudioEngine.h"
+#include "SourceManager.h"
+#include "AudioComponent.h"
+#include "ResourceManager.h"
 #include "Almond/Scene/Components.h"
 #include "Almond/Audio/AudioEvents/AudioCommandRegistry.h"
 
 #include "Almond/Scene/Scene.h"
+#include "Almond/Scene/Entity.h"
 
 #include "Almond/Debug/Profiler.h"
 
@@ -16,251 +20,278 @@ namespace Almond
     // TODO: in the future get active instance of AudioEngine from "World", or from a Game Instance,
     //       get "World" or a Game Instance from passed in Entity / caller
 
-    bool AudioPlayback::Play(uint64_t audioComponentID, float startTime)
-    {
-        AL_PROFILE_FUNC();
+bool AudioPlayback::Play(uint64_t audioEntityID, float startTime)
+{
+	AL_PROFILE_FUNC()
 
-        auto& engine = MiniAudioEngine::Get();
-        return engine.SubmitSoundToPlay(audioComponentID);
-    }
+    auto& engine = MiniAudioEngine::Get();
+    return engine.SubmitStartPlayback(audioEntityID);
+}
 
-    bool AudioPlayback::StopActiveSound(uint64_t audioComponentID)
-    {
-        AL_PROFILE_FUNC();
+bool AudioPlayback::StopActiveSound(uint64_t audioEntityID)
+{
+	AL_PROFILE_FUNC()
 
-        auto& engine = MiniAudioEngine::Get();
-        return engine.StopActiveSoundSource(audioComponentID);
-    }
+    auto& engine = MiniAudioEngine::Get();
+    return engine.StopActiveSoundSource(audioEntityID);
+}
 
-    bool AudioPlayback::PauseActiveSound(uint64_t audioComponentID)
-    {
-        AL_PROFILE_FUNC();
+bool AudioPlayback::PauseActiveSound(uint64_t audioEntityID)
+{
+	AL_PROFILE_FUNC()
 
-        auto& engine = MiniAudioEngine::Get();
-        return engine.PauseActiveSoundSource(audioComponentID);
-    }
+    auto& engine = MiniAudioEngine::Get();
+    return engine.PauseActiveSoundSource(audioEntityID);
+}
 
-    bool AudioPlayback::Resume(uint64_t audioComponentID)
-    {
-        AL_PROFILE_FUNC();
+bool AudioPlayback::Resume(uint64_t audioEntityID)
+{
+    AL_PROFILE_FUNC()
 
-        auto& engine = MiniAudioEngine::Get();
-        return engine.ResumeActiveSoundSource(audioComponentID);
-    }
+    auto& engine = MiniAudioEngine::Get();
+    return engine.ResumeActiveSoundSource(audioEntityID);
+}
 
-    bool AudioPlayback::IsPlaying(uint64_t audioComponentID)
-    {
-        AL_PROFILE_FUNC();
+bool AudioPlayback::IsPlaying(uint64_t audioEntityID)
+{
+	AL_PROFILE_FUNC()
 
-        auto& engine = MiniAudioEngine::Get();
-        return engine.IsSoundForComponentPlaying(audioComponentID);
-    }
+    auto& engine = MiniAudioEngine::Get();
+    return engine.HasActiveEvents(audioEntityID);
+}
 
 #if OLD_API
-    void AudioPlayback::SetMasterReverbSend(uint64_t audioComponetnID, float sendLevel)
+void AudioPlayback::SetMasterReverbSend(uint64_t audioComponetnID, float sendLevel)
+{
+	AL_PROFILE_FUNC();
+
+    auto& engine = MiniAudioEngine::Get();
+
+    if (auto* sound = engine.GetSoundForAudioComponent(audioComponetnID))
     {
-        AL_PROFILE_FUNC();
-
-        auto& engine = MiniAudioEngine::Get();
-
-        if (auto* sound = engine.GetSoundForAudioComponent(audioComponetnID))
-        {
-            SourceManager::SetMasterReverbSendForSource(sound, sendLevel);
+        SourceManager::SetMasterReverbSendForSource(sound, sendLevel);
     
-            //? Don't need to change anything for the Ref<SoundConfig> at runtime
-            //if (auto* audioComponent = engine.GetAudioComponentFromID(engine.m_CurrentSceneID, audioComponetnID))
+        //? Don't need to change anything for the Ref<SoundConfig> at runtime
+        //if (auto* audioComponent = engine.GetAudioComponentFromID(engine.m_CurrentSceneID, audioComponetnID))
             //audioComponent->SoundConfig.MasterReverbSend = sendLevel;
-        }
     }
+}
 
-    float AudioPlayback::GetMasterReverbSend(uint64_t audioComponetnID)
+float AudioPlayback::GetMasterReverbSend(uint64_t audioComponetnID)
+{
+	AL_PROFILE_FUNC();
+
+    auto& engine = MiniAudioEngine::Get();
+    if (auto* sound = engine.GetSoundForAudioComponent(audioComponetnID))
     {
-        AL_PROFILE_FUNC();
+        return SourceManager::GetMasterReverbSendForSource(sound);
 
-        auto& engine = MiniAudioEngine::Get();
-        if (auto* sound = engine.GetSoundForAudioComponent(audioComponetnID))
-        {
-            return SourceManager::GetMasterReverbSendForSource(sound);
-
-            //if (auto* audioComponent = engine.GetAudioComponentFromID(engine.m_CurrentSceneID, audioComponetnID))
+        //if (auto* audioComponent = engine.GetAudioComponentFromID(engine.m_CurrentSceneID, audioComponetnID))
             //return audioComponent->SoundConfig.MasterReverbSend;
-        }
-
-        return -1.0f;
     }
+
+    return -1.0f;
+}
 #endif
 
-    uint32_t AudioPlayback::PostTrigger(CommandID triggerCommandID, uint64_t audioObjectID)
-    {
-        if (AudioCommandRegistry::DoesCommandExist<TriggerCommand>(triggerCommandID))
-        {
-            auto& engine = MiniAudioEngine::Get();
-        
-            return engine.PostTrigger(triggerCommandID, audioObjectID);
-        }
-    
-        AL_CORE_ERROR("Audio command with ID {0} does not exist!", triggerCommandID);
-        return 0;
-    }
+uint32_t AudioPlayback::PostTrigger(CommandID triggerCommandID, uint64_t audioEntityID)
+{
+	if (AudioCommandRegistry::DoesCommandExist<TriggerCommand>(triggerCommandID))
+	{
+		auto& engine = MiniAudioEngine::Get();
+		return engine.PostTrigger(triggerCommandID, audioEntityID);
+	}
+	AL_CORE_ERROR("Audio command with ID {0} does not exist!", triggerCommandID);
+	return EventID::INVALID;
+}
 
-    uint32_t AudioPlayback::PostTriggerFromAC(Audio::CommandID triggerCommandID, uint64_t audioComponentID)
-    {
-        if (AudioCommandRegistry::DoesCommandExist<TriggerCommand>(triggerCommandID))
-        {
-            auto& engine = MiniAudioEngine::Get();
-        
-            UUID objectID = engine.GetAudioObjectOfComponent(audioComponentID);
+uint32_t AudioPlayback::PostTriggerFromAC(Audio::CommandID triggerCommandID, uint64_t audioEntityID)
+{
+	if (AudioCommandRegistry::DoesCommandExist<TriggerCommand>(triggerCommandID))
+	{
+		if (audioEntityID == 0)
+		{
+			auto& engine = MiniAudioEngine::Get();
+			return engine.PostTrigger(triggerCommandID, audioEntityID);
+		}
+		AL_CORE_ERROR_TAG("Audio", "Invalid Entity ID {0}!", audioEntityID);
+		return EventID::INVALID;
+	}
+	AL_CORE_ERROR("Audio command with ID {0} does not exist!", triggerCommandID);
+	return EventID::INVALID;
+}
 
-            if(objectID == 0)
-            {
-                AL_CORE_ERROR("Object for AudioComponent ID {0} does not exist!", audioComponentID);
-                return 0;
-            }
+uint32_t AudioPlayback::PostTriggerAtLocation(Audio::CommandID triggerID, const glm::vec3& position, const glm::vec3& rotation, const glm::vec3& scale)
+{
+	if (AudioCommandRegistry::DoesCommandExist<TriggerCommand>(triggerID))
+	{
+		auto& engine = MiniAudioEngine::Get();
 
-            return engine.PostTrigger(triggerCommandID, objectID);
-        }
+		// Create Audible Entity.
+		Entity newAudioEntity = engine.GetCurrentSceneContext()->CreateEntity("Ambient Sound");
 
-        AL_CORE_ERROR("Audio command with ID {0} does not exist!", triggerCommandID);
-        return 0;
-    }
+		const UUID audioEntityID = newAudioEntity.GetUUID();
+		//engine.InitTransform(audioEntityID, location);
 
-    uint32_t AudioPlayback::PostTriggerAtLocation(Audio::CommandID triggerID, const Audio::Transform& location)
-    {
-        if (AudioCommandRegistry::DoesCommandExist<TriggerCommand>(triggerID))
-        {
-            auto& engine = MiniAudioEngine::Get();
+		// Set flag to destroy Entity when audio finishes.
+		auto& audioComponent = newAudioEntity.AddComponent<AudioComponent>();
+		audioComponent.bAutoDestroy = true;
 
-            const auto objectID = UUID();
-            engine.InitializeAudioObject(objectID, "One-Shot 3D", location);
+		// Set initial position of the Entity
+		auto& transformComponent = newAudioEntity.GetComponent<TransformComponent>();
+		transformComponent.Translation = position;
+		transformComponent.SetRotationEuler(rotation);
+		transformComponent.Scale = scale;
 
-            const uint32_t eventID = engine.PostTrigger(triggerID, objectID);
+		// Post trigger on the AudioComponent.
+		return engine.PostTrigger(triggerID, audioEntityID);
+	}
+	return EventID::INVALID;
+}
 
-            engine.ReleaseAudioObject(objectID);
+void AudioPlayback::SetParameterFloat(Audio::CommandID parameterID, uint64_t audioEntityID, float value)
+{
+	auto& engine = MiniAudioEngine::Get();
+	engine.SetParameterFloat(parameterID, audioEntityID, value);
+}
 
-            return eventID;
-        }
+void AudioPlayback::SetParameterInt(Audio::CommandID parameterID, uint64_t audioEntityID, int value)
+{
+	auto& engine = MiniAudioEngine::Get();
+	engine.SetParameterInt(parameterID, audioEntityID, value);
+}
 
-        return 0;
-    }
+void AudioPlayback::SetParameterBool(Audio::CommandID parameterID, uint64_t audioEntityID, bool value)
+{
+	auto& engine = MiniAudioEngine::Get();
+	engine.SetParameterBool(parameterID, audioEntityID, value);
+}
 
-    void AudioPlayback::SetParameterFloat(Audio::CommandID parameterID, uint64_t audioObjectID, float value)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        engine.SetParameterFloat(parameterID, audioObjectID, value);
-    }
+void AudioPlayback::SetParameterFloatForAC(Audio::CommandID parameterID, uint64_t audioEntityID, float value)
+{
+	if (audioEntityID)
+	{
+		auto& engine = MiniAudioEngine::Get();
+		return engine.SetParameterFloat(parameterID, audioEntityID, value);
+	}
+	AL_CORE_ERROR_TAG("Audio", "Invalid Entity ID {0}!", audioEntityID);
+	return;
+}
 
-    void AudioPlayback::SetParameterInt(Audio::CommandID parameterID, uint64_t audioObjectID, int value)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        engine.SetParameterInt(parameterID, audioObjectID, value);
-    }
+void AudioPlayback::SetParameterIntForAC(Audio::CommandID parameterID, uint64_t audioEntityID, int value)
+{
+	if (audioEntityID)
+	{
+		auto& engine = MiniAudioEngine::Get();
+		return engine.SetParameterInt(parameterID, audioEntityID, value);
+	}
+	AL_CORE_ERROR_TAG("Audio", "Invalid Entity ID {0}!", audioEntityID);
+	return;
+}
 
-    void AudioPlayback::SetParameterBool(Audio::CommandID parameterID, uint64_t audioObjectID, bool value)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        engine.SetParameterBool(parameterID, audioObjectID, value);
-    }
+void AudioPlayback::SetParameterBoolForAC(Audio::CommandID parameterID, uint64_t audioEntityID, bool value)
+{
+	if (audioEntityID)
+	{
+		auto& engine = MiniAudioEngine::Get();
+		return engine.SetParameterBool(parameterID, audioEntityID, value);
+	}
+	AL_CORE_ERROR_TAG("Audio", "Invalid Entity ID {0}!", audioEntityID);
+	return;
+}
 
-    void AudioPlayback::SetParameterFloatForAC(Audio::CommandID parameterID, uint64_t audioComponentID, float value)
-    {
-        auto& engine = MiniAudioEngine::Get();
+void AudioPlayback::SetParameterFloat(Audio::CommandID parameterID, uint32_t eventID, float value)
+{
+	auto& engine = MiniAudioEngine::Get();
+	engine.SetParameterFloat(parameterID, static_cast<Audio::EventID>(eventID), value);
+}
 
-        UUID objectID = engine.GetAudioObjectOfComponent(audioComponentID);
+void AudioPlayback::SetParameterInt(Audio::CommandID parameterID, uint32_t eventID, int value)
+{
+	auto& engine = MiniAudioEngine::Get();
+	engine.SetParameterInt(parameterID, static_cast<Audio::EventID>(eventID), value);
+}
 
-        if (objectID == 0)
-        {
-            AL_CORE_ERROR("Object for AudioComponent ID {0} does not exist!", audioComponentID);
-            return;
-        }
+void AudioPlayback::SetParameterBool(Audio::CommandID parameterID, uint32_t eventID, bool value)
+{
+	auto& engine = MiniAudioEngine::Get();
+	engine.SetParameterBool(parameterID, static_cast<Audio::EventID>(eventID), value);
+}
 
-        return engine.SetParameterFloat(parameterID, objectID, value);
-    }
+bool AudioPlayback::StopEventID(uint32_t playingEvent)
+{
+	auto& engine = MiniAudioEngine::Get();
+	return engine.StopEventID(playingEvent);
+}
 
-    void AudioPlayback::SetParameterIntForAC(Audio::CommandID parameterID, uint64_t audioComponentID, int value)
-    {
-        auto& engine = MiniAudioEngine::Get();
+bool AudioPlayback::PauseEventID(uint32_t playingEvent)
+{
+	auto& engine = MiniAudioEngine::Get();
+	return engine.PauseEventID(playingEvent);
+}
 
-        UUID objectID = engine.GetAudioObjectOfComponent(audioComponentID);
+bool AudioPlayback::ResumeEventID(uint32_t playingEvent)
+{
+	auto& engine = MiniAudioEngine::Get();
+	return engine.ResumeEventID(playingEvent);
+}
 
-        if (objectID == 0)
-        {
-            AL_CORE_ERROR("Object for AudioComponent ID {0} does not exist!", audioComponentID);
-            return;
-        }
+void AudioPlayback::PreloadEventSources(Audio::CommandID eventID)
+{
+	MiniAudioEngine::ExecuteOnAudioThread([eventID] { MiniAudioEngine::Get().GetResourceManager()->PreloadEventSources(eventID); });
+}
+void AudioPlayback::UnloadEventSources(Audio::CommandID eventID)
+{
+	MiniAudioEngine::ExecuteOnAudioThread([eventID] { MiniAudioEngine::Get().GetResourceManager()->UnloadEventSources(eventID); });
+}
 
-        return engine.SetParameterInt(parameterID, objectID, value);
-    }
 
-    void AudioPlayback::SetParameterBoolForAC(Audio::CommandID parameterID, uint64_t audioComponentID, bool value)
-    {
-        auto& engine = MiniAudioEngine::Get();
+void AudioPlayback::SetLowPassFilterValueObj(uint64_t audioEntityID, float value)
+{
+	MiniAudioEngine::Get().SetLowPassFilterValueObj(audioEntityID, value);
+}
 
-        UUID objectID = engine.GetAudioObjectOfComponent(audioComponentID);
+void AudioPlayback::SetHighPassFilterValueObj(uint64_t audioEntityID, float value)
+{
+	MiniAudioEngine::Get().SetLowPassFilterValueObj(audioEntityID, value);
+}
 
-        if (objectID == 0)
-        {
-            AL_CORE_ERROR("Object for AudioComponent ID {0} does not exist!", audioComponentID);
-            return;
-        }
+void AudioPlayback::SetLowPassFilterValue(uint32_t eventID, float value)
+{
+	MiniAudioEngine::Get().SetLowPassFilterValue(eventID, value);
+}
 
-        return engine.SetParameterBool(parameterID, objectID, value);
-    }
+void AudioPlayback::SetHighPassFilterValue(uint32_t eventID, float value)
+{
+	MiniAudioEngine::Get().SetHighPassFilterValue(eventID, value);
+}
 
-    void AudioPlayback::SetParameterFloat(Audio::CommandID parameterID, uint32_t eventID, float value)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        engine.SetParameterFloat(parameterID, static_cast<Audio::EventID>(eventID), value);
-    }
+void AudioPlayback::SetLowPassFilterValueAC(uint64_t audioEntityID, float value)
+{
+	if (audioEntityID)
+	{
+		auto& engine = MiniAudioEngine::Get();
+		engine.SetLowPassFilterValueObj(audioEntityID, value);
+	}
+	else
+	{
+		AL_CORE_ERROR_TAG("Audio", "Invalid Entity ID {0}!", audioEntityID);
+		return;
+	}
+}
 
-    void AudioPlayback::SetParameterInt(Audio::CommandID parameterID, uint32_t eventID, int value)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        engine.SetParameterFloat(parameterID, static_cast<Audio::EventID>(eventID), value);
-    }
+void AudioPlayback::SetHighPassFilterValueAC(uint64_t audioEntityID, float value)
+{
+	if (audioEntityID)
+	{
+		auto& engine = MiniAudioEngine::Get();
+		engine.SetLowPassFilterValueObj(audioEntityID, value);
+	}
+	else
+	{
+		AL_CORE_ERROR_TAG("Audio", "Invalid Entity ID {0}!", audioEntityID);
+		return;
+	}
+}
 
-    void AudioPlayback::SetParameterBool(Audio::CommandID parameterID, uint32_t eventID, bool value)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        engine.SetParameterFloat(parameterID, static_cast<Audio::EventID>(eventID), value);
-    }
-
-    uint64_t AudioPlayback::InitializeAudioObject(const std::string& debugName, const Audio::Transform& objectPosition)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        return engine.InitializeAudioObject(UUID(), debugName, objectPosition);
-    }
-
-    void AudioPlayback::ReleaseAudioObject(uint64_t objectID)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        engine.ReleaseAudioObject(objectID);
-    }
-
-    std::optional<std::string> AudioPlayback::FindObject(uint64_t objectID)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        if (const auto* object = engine.GetAudioObject(objectID).value_or(nullptr))
-        {
-            return object->GetDebugName();
-        }
-        return std::optional<std::string>();
-    }
-
-    bool AudioPlayback::StopEventID(uint32_t playingEvent)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        return engine.StopEventID(playingEvent);
-    }
-
-    bool AudioPlayback::PauseEventID(uint32_t playingEvent)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        return engine.PauseEventID(playingEvent);
-    }
-
-    bool AudioPlayback::ResumeEventID(uint32_t playingEvent)
-    {
-        auto& engine = MiniAudioEngine::Get();
-        return engine.ResumeEventID(playingEvent);
-    }
 }

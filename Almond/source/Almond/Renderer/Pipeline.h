@@ -38,6 +38,7 @@ namespace Almond {
 		Ref<Shader> Shader;
 		VertexBufferLayout Layout;
 		VertexBufferLayout InstanceLayout;
+		VertexBufferLayout BoneInfluenceLayout;
 		Ref<RenderPass> RenderPass;
 		PrimitiveTopology Topology = PrimitiveTopology::Triangles;
 		DepthCompareOperator DepthOperator = DepthCompareOperator::GreaterOrEqual;
@@ -59,7 +60,7 @@ namespace Almond {
 		uint64_t ClippingPrimitives = 0;
 		uint64_t FragmentShaderInvocations = 0;
 		uint64_t ComputeShaderInvocations = 0;
-
+		
 		// TODO(Yan): tesselation shader stats when we have them
 	};
 
@@ -79,6 +80,5 @@ namespace Almond {
 
 		static Ref<Pipeline> Create(const PipelineSpecification& spec);
 	};
-
 }
 

@@ -1,18 +1,19 @@
 ﻿#include "alpch.h"
 #include "LibrarySerializer.h"
-
-#include "Almond/Physics/3D/PhysicsSystem.h"
-#include "Almond/Physics/3D/PhysicsLayer.h"
+#include "Almond/Physics/PhysicsSystem.h"
+#include "Almond/Physics/PhysicsLayer.h"
+#include "Almond/Audio/AudioEngine.h"
 
 #include "Almond/Utils/YAMLSerializationHelpers.h"
+#include "Almond/Utils/SerializationMacros.h"
 
 #include "yaml-cpp/yaml.h"
 
 #include <filesystem>
 
-namespace Almond
-{
-	LibrarySerializer::LibrarySerializer(Ref<Library> library)
+namespace Almond {
+
+	LibrarySerializer::LibrarySerializer(const Ref<Library>& library)
 		: m_Library(library)
 	{
 	}
@@ -30,9 +31,21 @@ namespace Almond
 			out << YAML::Key << "AudioCommandsRegistryPath" << YAML::Value << m_Library->m_Config.AudioCommandsRegistryPath;
 			out << YAML::Key << "MeshPath" << YAML::Value << m_Library->m_Config.MeshPath;
 			out << YAML::Key << "MeshSourcePath" << YAML::Value << m_Library->m_Config.MeshSourcePath;
+			out << YAML::Key << "AnimationPath" << YAML::Value << m_Library->m_Config.AnimationPath;
+
+			out << YAML::Key << "DefaultNamespace" << YAML::Value << m_Library->m_Config.DefaultNamespace;
+
 			out << YAML::Key << "StartScene" << YAML::Value << m_Library->m_Config.StartScene;
 			out << YAML::Key << "AutoSave" << YAML::Value << m_Library->m_Config.EnableAutoSave;
 			out << YAML::Key << "AutoSaveInterval" << YAML::Value << m_Library->m_Config.AutoSaveIntervalSeconds;
+
+			out << YAML::Key << "Audio" << YAML::Value;
+			{
+				out << YAML::BeginMap;
+				const auto userConfig = MiniAudioEngine::Get().GetUserConfiguration();
+				AL_SERIALIZE_PROPERTY(FileStreamingDurationThreshold, userConfig.FileStreamingDurationThreshold, out);
+				out << YAML::EndMap;
+			}
 
 			out << YAML::Key << "Physics" << YAML::Value;
 			{
@@ -42,21 +55,12 @@ namespace Almond
 
 				out << YAML::Key << "FixedTimestep" << YAML::Value << physicsSettings.FixedTimestep;
 				out << YAML::Key << "Gravity" << YAML::Value << physicsSettings.Gravity;
-				out << YAML::Key << "BroadphaseAlgorithm" << YAML::Value << static_cast<uint32_t>(physicsSettings.BroadphaseAlgorithm);
-				if (physicsSettings.BroadphaseAlgorithm != BroadphaseType::AutomaticBoxPrune)
-				{
-					out << YAML::Key << "WorldBoundsMin" << YAML::Value << physicsSettings.WorldBoundsMin;
-					out << YAML::Key << "WorldBoundsMax" << YAML::Value << physicsSettings.WorldBoundsMax;
-					out << YAML::Key << "WorldBoundsSubdivisions" << YAML::Value << physicsSettings.WorldBoundsSubdivisions;
-				}
-				out << YAML::Key << "FrictionModel" << YAML::Value << static_cast<int>(physicsSettings.FrictionModel);
-				out << YAML::Key << "SolverPositionIterations" << YAML::Value << physicsSettings.SolverIterations;
-				out << YAML::Key << "SolverVelocityIterations" << YAML::Value << physicsSettings.SolverVelocityIterations;
+				out << YAML::Key << "SolverPositionIterations" << YAML::Value << physicsSettings.PositionSolverIterations;
+				out << YAML::Key << "SolverVelocityIterations" << YAML::Value << physicsSettings.VelocitySolverIterations;
+				out << YAML::Key << "MaxBodies" << YAML::Value << physicsSettings.MaxBodies;
 
-#ifdef AL_DEBUG
-				out << YAML::Key << "DebugOnPlay" << YAML::Value << physicsSettings.DebugOnPlay;
-				out << YAML::Key << "DebugType" << YAML::Value << static_cast<int>(physicsSettings.DebugType);
-#endif
+				out << YAML::Key << "CaptureOnPlay" << YAML::Value << physicsSettings.CaptureOnPlay;
+				out << YAML::Key << "CaptureMethod" << YAML::Value << static_cast<int>(physicsSettings.CaptureMethod);
 
 				// > 1 because of the Default layer
 				if (PhysicsLayerManager::GetLayerCount() > 1)
@@ -115,6 +119,8 @@ namespace Almond
 
 		std::ofstream fout(filepath);
 		fout << out.c_str();
+
+		m_Library->OnSerialized();
 	}
 
 	bool LibrarySerializer::Deserialize(const std::filesystem::path& filepath)
@@ -139,52 +145,56 @@ namespace Almond
 		config.AssetDirectory = rootNode["AssetDirectory"].as<std::string>();
 		config.AssetRegistryPath = rootNode["AssetRegistry"].as<std::string>();
 
+		std::filesystem::path LibraryPath = filepath;
+		config.LibraryFileName = LibraryPath.filename().string();
+		config.LibraryDirectory = LibraryPath.parent_path().string();
+
 		if (rootNode["AudioCommandsRegistryPath"])
 		{
 			config.AudioCommandsRegistryPath = rootNode["AudioCommandsRegistryPath"].as<std::string>();
 		}
 
+		config.StartScene = rootNode["StartScene"].as<std::string>("");
+
 		config.MeshPath = rootNode["MeshPath"].as<std::string>();
 		config.MeshSourcePath = rootNode["MeshSourcePath"].as<std::string>();
 
-		config.DefaultNamespace = rootNode["DefaultNamespace"] ? rootNode["DefaultNamespace"].as<std::string>() : config.Name;
-		config.StartScene = rootNode["StartScene"] ? rootNode["StartScene"].as<std::string>() : "";
-		
+		config.AnimationPath = rootNode["AnimationPath"].as<std::string>("Assets/Animation");
+
+
+		config.DefaultNamespace = rootNode["DefaultNamespace"].as<std::string>(config.Name);
+
 		config.EnableAutoSave = rootNode["AutoSave"].as<bool>(false);
 		config.AutoSaveIntervalSeconds = rootNode["AutoSaveInterval"].as<int>(300);
 
-		std::filesystem::path LibraryPath = filepath;
-		config.LibraryFileName = LibraryPath.filename().string();
-		config.LibraryDirectory = LibraryPath.parent_path().string();
+		// Audio
+		if (auto audioNode = rootNode["Audio"])
+		{
+			auto userConfig = MiniAudioEngine::Get().GetUserConfiguration();
+			AL_DESERIALIZE_PROPERTY(FileStreamingDurationThreshold, userConfig.FileStreamingDurationThreshold, audioNode, userConfig.FileStreamingDurationThreshold);
+			MiniAudioEngine::Get().SetUserConfiguration(userConfig);
+		}
 
 		// Physics
 		if (auto physicsNode = rootNode["Physics"])
 		{
 			auto& physicsSettings = PhysicsSystem::GetSettings();
 
-			physicsSettings.FixedTimestep = physicsNode["FixedTimestep"] ? physicsNode["FixedTimestep"].as<float>() : 1.0f / 100.0f;
-			physicsSettings.Gravity = physicsNode["Gravity"] ? physicsNode["Gravity"].as<glm::vec3>() : glm::vec3{ 0.0f, -9.81f, 0.0f };
-			physicsSettings.BroadphaseAlgorithm = physicsNode["BroadphaseAlgorithm"] ? static_cast<BroadphaseType>(physicsNode["BroadphaseAlgorithm"].as<uint32_t>()) : BroadphaseType::AutomaticBoxPrune;
-			if (physicsSettings.BroadphaseAlgorithm != BroadphaseType::AutomaticBoxPrune)
-			{
-				physicsSettings.WorldBoundsMin = physicsNode["WorldBoundsMin"] ? physicsNode["WorldBoundsMin"].as<glm::vec3>() : glm::vec3(-100.0f);
-				physicsSettings.WorldBoundsMax = physicsNode["WorldBoundsMax"] ? physicsNode["WorldBoundsMax"].as<glm::vec3>() : glm::vec3(100.0f);
-				physicsSettings.WorldBoundsSubdivisions = physicsNode["WorldBoundsSubdivisions"] ? physicsNode["WorldBoundsSubdivisions"].as<uint32_t>() : 2;
-			}
-			physicsSettings.FrictionModel = physicsNode["FrictionModel"] ? static_cast<FrictionType>(physicsNode["FrictionModel"].as<int>()) : FrictionType::Patch;
-			physicsSettings.SolverIterations = physicsNode["SolverPositionIterations"] ? physicsNode["SolverPositionIterations"].as<uint32_t>() : 8;
-			physicsSettings.SolverVelocityIterations = physicsNode["SolverVelocityIterations"] ? physicsNode["SolverVelocityIterations"].as<uint32_t>() : 2;
+			physicsSettings.FixedTimestep = physicsNode["FixedTimestep"].as<float>(1.0f / 60.0f);
+			physicsSettings.Gravity = physicsNode["Gravity"].as<glm::vec3>(glm::vec3(0.0f, -9.81f, 0.0f));
+			physicsSettings.PositionSolverIterations = physicsNode["SolverPositionIterations"].as<uint32_t>(8);
+			physicsSettings.VelocitySolverIterations = physicsNode["SolverVelocityIterations"].as<uint32_t>(2);
 
-#ifdef AL_DEBUG
-			physicsSettings.DebugOnPlay = physicsNode["DebugOnPlay"] ? physicsNode["DebugOnPlay"].as<bool>() : true;
-			physicsSettings.DebugType = physicsNode["DebugType"] ? static_cast<PhysicsDebugType>(physicsNode["DebugType"].as<int>()) : PhysicsDebugType::LiveDebug;
-#endif
+			physicsSettings.MaxBodies = physicsNode["MaxBodies"].as<uint32_t>(1000);
+
+			physicsSettings.CaptureOnPlay = physicsNode["CaptureOnPlay"].as<bool>(true);
+			physicsSettings.CaptureMethod = static_cast<PhysicsDebugType>(physicsNode["CaptureMethod"].as<int>(static_cast<int>(PhysicsDebugType::LiveDebug)));
 
 			auto physicsLayers = physicsNode["Layers"];
 
 			if (!physicsLayers)
 			{
-				physicsLayers = physicsNode["PhysicsLayers"]; // Temporary fix since I accidentially serialized physics layers under the wrong name until now... Will remove this in a month or so once most Libraries have been changed to the proper name
+				physicsLayers = physicsNode["PhysicsLayers"]; // Temporary fix since I accidentially serialized physics layers under the wrong name until now... Will remove this in a month or so once most libraries have been changed to the proper name
 			}
 
 			if (physicsLayers)

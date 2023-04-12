@@ -37,7 +37,6 @@
 // ---------------------------------------------------
 
 // Scenes
-#include "Almond/Scene/Entity.h"
 #include "Almond/Scene/Scene.h"
 #include "Almond/Scene/SceneSerializer.h"
 #include "Almond/Scene/Components.h"

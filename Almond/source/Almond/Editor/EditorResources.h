@@ -18,14 +18,31 @@ namespace Almond {
 		inline static Ref<Texture2D> SearchIcon = nullptr;
 		inline static Ref<Texture2D> ClearIcon = nullptr;
 		inline static Ref<Texture2D> SaveIcon = nullptr;
-		inline static Ref<Texture2D> InfoIcon = nullptr;
-		inline static Ref<Texture2D> WarningIcon = nullptr;
-		inline static Ref<Texture2D> ErrorIcon = nullptr;
+
 
 		// Icons
-		inline static Ref<Texture2D> PointLightIcon = nullptr;
-		inline static Ref<Texture2D> CameraIcon = nullptr;
+		inline static Ref<Texture2D> AnimationIcon = nullptr;
 		inline static Ref<Texture2D> AssetIcon = nullptr;
+		inline static Ref<Texture2D> AudioIcon = nullptr;
+		inline static Ref<Texture2D> AudioListenerIcon = nullptr;
+		inline static Ref<Texture2D> BoxColliderIcon = nullptr;
+		inline static Ref<Texture2D> CameraIcon = nullptr;
+		inline static Ref<Texture2D> CapsuleColliderIcon = nullptr;
+		inline static Ref<Texture2D> CharacterControllerIcon = nullptr;
+		inline static Ref<Texture2D> DirectionalLightIcon = nullptr;
+		inline static Ref<Texture2D> FixedJointIcon = nullptr;
+		inline static Ref<Texture2D> MeshIcon = nullptr;
+		inline static Ref<Texture2D> MeshColliderIcon = nullptr;
+		inline static Ref<Texture2D> PointLightIcon = nullptr;
+		inline static Ref<Texture2D> RigidBodyIcon = nullptr;
+		inline static Ref<Texture2D> SpriteIcon = nullptr;
+		inline static Ref<Texture2D> SkyLightIcon = nullptr;
+		inline static Ref<Texture2D> CompoundColliderIcon = nullptr;
+		inline static Ref<Texture2D> SphereColliderIcon = nullptr;
+		inline static Ref<Texture2D> SpotLightIcon = nullptr;
+		inline static Ref<Texture2D> StaticMeshIcon = nullptr;
+		inline static Ref<Texture2D> TextIcon = nullptr;
+		inline static Ref<Texture2D> TransformIcon = nullptr;
 
 		// Viewport
 		inline static Ref<Texture2D> PlayIcon = nullptr;
@@ -47,13 +64,26 @@ namespace Almond {
 		inline static Ref<Texture2D> FileIcon = nullptr;
 		inline static Ref<Texture2D> FBXFileIcon = nullptr;
 		inline static Ref<Texture2D> OBJFileIcon = nullptr;
+		inline static Ref<Texture2D> GLTFFileIcon = nullptr;
+		inline static Ref<Texture2D> GLBFileIcon = nullptr;
 		inline static Ref<Texture2D> WAVFileIcon = nullptr;
-		//inline static Ref<Texture2D> CSFileIcon = nullptr;
+		inline static Ref<Texture2D> MP3FileIcon = nullptr;
+		inline static Ref<Texture2D> OGGFileIcon = nullptr;
+		inline static Ref<Texture2D> CSFileIcon = nullptr;
 		inline static Ref<Texture2D> PNGFileIcon = nullptr;
+		inline static Ref<Texture2D> JPGFileIcon = nullptr;
 		inline static Ref<Texture2D> MaterialFileIcon = nullptr;
 		inline static Ref<Texture2D> SceneFileIcon = nullptr;
-		inline static Ref<Texture2D> PrefabFileIcon = nullptr;
 		inline static Ref<Texture2D> FontFileIcon = nullptr;
+		inline static Ref<Texture2D> AnimationFileIcon = nullptr;
+		inline static Ref<Texture2D> AnimationControllerFileIcon = nullptr;
+		inline static Ref<Texture2D> MeshFileIcon = nullptr;
+		inline static Ref<Texture2D> StaticMeshFileIcon = nullptr;
+		inline static Ref<Texture2D> MeshColliderFileIcon = nullptr;
+		inline static Ref<Texture2D> PhysicsMaterialFileIcon = nullptr;
+		inline static Ref<Texture2D> SkeletonFileIcon = nullptr;
+		inline static Ref<Texture2D> SoundConfigFileIcon = nullptr;
+		inline static Ref<Texture2D> SoundGraphFileIcon = nullptr;
 
 		// Node Graph Editor
 		inline static Ref<Texture2D> CompileIcon = nullptr;
@@ -72,52 +102,84 @@ namespace Almond {
 
 		static void Init()
 		{
+			TextureSpecification spec;
+			spec.SamplerWrap = TextureWrap::Clamp;
+
 			// Generic
-			GearIcon = LoadTexture("Generic/Gear.png", { "GearIcon", TextureWrap::Clamp });
-			PlusIcon = LoadTexture("Generic/Plus.png", { "PlusIcon", TextureWrap::Clamp });
-			PencilIcon = LoadTexture("Generic/Pencil.png", { "PencilIcon", TextureWrap::Clamp });
-			ForwardIcon = LoadTexture("Generic/Forward.png", { "ForwardIcon", TextureWrap::Clamp });
-			BackIcon = LoadTexture("Generic/Back.png", { "BackIcon", TextureWrap::Clamp });
-			PointerIcon = LoadTexture("Generic/Pointer.png", { "PointerIcon", TextureWrap::Clamp });
-			SearchIcon = LoadTexture("Generic/Search.png", { "SearchIcon", TextureWrap::Clamp });
-			ClearIcon = LoadTexture("Generic/Clear.png", { "ClearIcon", TextureWrap::Clamp });
-			SaveIcon = LoadTexture("Generic/Save.png", { "ClearIcon", TextureWrap::Clamp });
-			InfoIcon = LoadTexture("Generic/Info.png", { "InfoIcon", TextureWrap::Clamp });
-			WarningIcon = LoadTexture("Generic/Warning.png", { "WarningIcon", TextureWrap::Clamp });
-			ErrorIcon = LoadTexture("Generic/Error.png", { "ErrorIcon", TextureWrap::Clamp });
+			GearIcon = LoadTexture("Generic/Gear.png", "GearIcon", spec);
+			PlusIcon = LoadTexture("Generic/Plus.png", "PlusIcon", spec);
+			PencilIcon = LoadTexture("Generic/Pencil.png", "PencilIcon", spec);
+			ForwardIcon = LoadTexture("Generic/Forward.png", "ForwardIcon", spec);
+			BackIcon = LoadTexture("Generic/Back.png", "BackIcon", spec);
+			PointerIcon = LoadTexture("Generic/Pointer.png", "PointerIcon", spec);
+			SearchIcon = LoadTexture("Generic/Search.png", "SearchIcon", spec);
+			ClearIcon = LoadTexture("Generic/Clear.png", "ClearIcon", spec);
+			SaveIcon = LoadTexture("Generic/Save.png", "ClearIcon", spec);
 
 			// Icons
-			PointLightIcon = LoadTexture("Icons/PointLight.png", { "PointLightIcon", TextureWrap::Clamp });
-			CameraIcon = LoadTexture("Icons/Camera.png", { "CameraIcon", TextureWrap::Clamp });
-			AssetIcon = LoadTexture("Icons/Generic.png", { "GenericIcon", TextureWrap::Clamp });
+			AnimationIcon = LoadTexture("Icons/Animation.png", "AnimationIcon", spec);
+			AssetIcon = LoadTexture("Icons/Generic.png", "GenericIcon", spec);
+			AudioIcon = LoadTexture("Icons/Audio.png", "AudioIcon", spec);
+			AudioListenerIcon = LoadTexture("Icons/AudioListener.png", "AudioListenerIcon", spec);
+			BoxColliderIcon = LoadTexture("Icons/BoxCollider.png", "BoxColliderIcon", spec);
+			CameraIcon = LoadTexture("Icons/Camera.png", "CameraIcon", spec);
+			CapsuleColliderIcon = LoadTexture("Icons/CapsuleCollider.png", "CapsuleColliderIcon", spec);
+			CharacterControllerIcon = LoadTexture("Icons/CharacterController.png", "CharacterControllerIcon", spec);
+			DirectionalLightIcon = LoadTexture("Icons/DirectionalLight.png", "DirectionalLightIcon", spec);
+			FixedJointIcon = LoadTexture("Icons/FixedJoint.png", "FixedJointIcon", spec);
+			MeshIcon = LoadTexture("Icons/Mesh.png", "MeshIcon", spec);
+			MeshColliderIcon = LoadTexture("Icons/MeshCollider.png", "MeshColliderIcon", spec);
+			PointLightIcon = LoadTexture("Icons/PointLight.png", "PointLightIcon", spec);
+			RigidBodyIcon = LoadTexture("Icons/RigidBody.png", "RigidBodyIcon", spec);
+			SpriteIcon = LoadTexture("Icons/SpriteRenderer.png", "SpriteIcon", spec);
+			SkyLightIcon = LoadTexture("Icons/SkyLight.png", "SkyLightIcon", spec);
+			CompoundColliderIcon = LoadTexture("Icons/CompoundCollider.png", "CompoundColliderIcon", spec);
+			SphereColliderIcon = LoadTexture("Icons/SphereCollider.png", "SphereColliderIcon", spec);
+			SpotLightIcon = LoadTexture("Icons/SpotLight.png", "SpotLightIcon", spec);
+			StaticMeshIcon = LoadTexture("Icons/StaticMesh.png", "StaticMeshIcon", spec);
+			TextIcon = LoadTexture("Icons/Text.png", "TextIcon", spec);
+			TransformIcon = LoadTexture("Icons/Transform.png", "TransformIcon", spec);
 
 			// Viewport
-			PlayIcon = LoadTexture("Viewport/Play.png", { "PlayIcon", TextureWrap::Clamp });
-			PauseIcon = LoadTexture("Viewport/Pause.png", { "PauseIcon", TextureWrap::Clamp });
-			StopIcon = LoadTexture("Viewport/Stop.png", { "StopIcon", TextureWrap::Clamp });
-			SimulateIcon = LoadTexture("Viewport/Simulate.png", { "SimulateIcon", TextureWrap::Clamp });
-			MoveIcon = LoadTexture("Viewport/MoveTool.png", { "MoveIcon", TextureWrap::Clamp });
-			RotateIcon = LoadTexture("Viewport/RotateTool.png", { "RotateIcon", TextureWrap::Clamp });
-			ScaleIcon = LoadTexture("Viewport/ScaleTool.png", { "ScaleIcon", TextureWrap::Clamp });
+			PlayIcon = LoadTexture("Viewport/Play.png", "PlayIcon", spec);
+			PauseIcon = LoadTexture("Viewport/Pause.png", "PauseIcon", spec);
+			StopIcon = LoadTexture("Viewport/Stop.png", "StopIcon", spec);
+			SimulateIcon = LoadTexture("Viewport/Simulate.png", "SimulateIcon", spec);
+			MoveIcon = LoadTexture("Viewport/MoveTool.png", "MoveIcon", spec);
+			RotateIcon = LoadTexture("Viewport/RotateTool.png", "RotateIcon", spec);
+			ScaleIcon = LoadTexture("Viewport/ScaleTool.png", "ScaleIcon", spec);
 
 			// Window
-			MinimizeIcon = LoadTexture("Window/Minimize.png", { "MinimizeIcon", TextureWrap::Clamp });
-			MaximizeIcon = LoadTexture("Window/Maximize.png", { "MaximizeIcon", TextureWrap::Clamp });
-			RestoreIcon = LoadTexture("Window/Restore.png", { "RestoreIcon", TextureWrap::Clamp });
-			CloseIcon = LoadTexture("Window/Close.png", { "CloseIcon", TextureWrap::Clamp });
+			MinimizeIcon = LoadTexture("Window/Minimize.png", "MinimizeIcon", spec);
+			MaximizeIcon = LoadTexture("Window/Maximize.png", "MaximizeIcon", spec);
+			RestoreIcon = LoadTexture("Window/Restore.png", "RestoreIcon", spec);
+			CloseIcon = LoadTexture("Window/Close.png", "CloseIcon", spec);
 
 			// Content Browser
-			FolderIcon = LoadTexture("ContentBrowser/Folder.png", { "FolderIcon", TextureWrap::Clamp });
-			FileIcon = LoadTexture("ContentBrowser/File.png", { "FileIcon", TextureWrap::Clamp });
-			FBXFileIcon = LoadTexture("ContentBrowser/FBX.png", { "FBXFileIcon", TextureWrap::Clamp });
-			OBJFileIcon = LoadTexture("ContentBrowser/OBJ.png", { "OBJFileIcon", TextureWrap::Clamp });
-			WAVFileIcon = LoadTexture("ContentBrowser/WAV.png", { "WAVFileIcon", TextureWrap::Clamp });
-			//CSFileIcon = LoadTexture("ContentBrowser/csc.png", { "CSFileIcon", TextureWrap::Clamp });
-			PNGFileIcon = LoadTexture("ContentBrowser/PNG.png", { "PNGFileIcon", TextureWrap::Clamp });
-			MaterialFileIcon = LoadTexture("ContentBrowser/Material.png", { "MaterialFileIcon", TextureWrap::Clamp });
-			SceneFileIcon = LoadTexture("almond.png", { "SceneFileIcon", TextureWrap::Clamp });
-			PrefabFileIcon = LoadTexture("ContentBrowser/Prefab.png", { "PrefabFileIcon", TextureWrap::Clamp });
-			FontFileIcon = LoadTexture("ContentBrowser/Font.png", { "FontFileIcon", TextureWrap::Clamp });
+			FolderIcon = LoadTexture("ContentBrowser/Folder.png", "FolderIcon", spec);
+			FileIcon = LoadTexture("ContentBrowser/File.png", "FileIcon", spec);
+			FBXFileIcon = LoadTexture("ContentBrowser/FBX.png", "FBXFileIcon", spec);
+			OBJFileIcon = LoadTexture("ContentBrowser/OBJ.png", "OBJFileIcon", spec);
+			GLTFFileIcon = LoadTexture("ContentBrowser/GLTF.png", "GLTFFileIcon", spec);
+			GLBFileIcon = LoadTexture("ContentBrowser/GLB.png", "GLBFileIcon", spec);
+			WAVFileIcon = LoadTexture("ContentBrowser/WAV.png", "WAVFileIcon", spec);
+			MP3FileIcon = LoadTexture("ContentBrowser/MP3.png", "MP3FileIcon", spec);
+			OGGFileIcon = LoadTexture("ContentBrowser/OGG.png", "OGGFileIcon", spec);
+			CSFileIcon = LoadTexture("ContentBrowser/CS.png", "CSFileIcon", spec);
+			PNGFileIcon = LoadTexture("ContentBrowser/PNG.png", "PNGFileIcon", spec);
+			JPGFileIcon = LoadTexture("ContentBrowser/JPG.png", "JPGFileIcon", spec);
+			MaterialFileIcon = LoadTexture("ContentBrowser/Material.png", "MaterialFileIcon", spec);
+			SceneFileIcon = LoadTexture("almond.png", "SceneFileIcon", spec);
+			FontFileIcon = LoadTexture("ContentBrowser/Font.png", "FontFileIcon", spec);
+			AnimationFileIcon = LoadTexture("ContentBrowser/Animation.png", "AnimationFileIcon", spec);
+			AnimationControllerFileIcon = LoadTexture("ContentBrowser/AnimationController.png", "AnimationControllerFileIcon", spec);
+			MeshFileIcon = LoadTexture("ContentBrowser/Mesh.png", "MeshFileIcon", spec);
+			StaticMeshFileIcon = LoadTexture("ContentBrowser/StaticMesh.png", "StaticMeshFileIcon", spec);
+			MeshColliderFileIcon = LoadTexture("ContentBrowser/MeshCollider.png", "MeshColliderFileIcon", spec);
+			PhysicsMaterialFileIcon = LoadTexture("ContentBrowser/PhysicsMaterial.png", "PhysicsMaterialFileIcon", spec);
+			SkeletonFileIcon = LoadTexture("ContentBrowser/Skeleton.png", "SkeletonFileIcon", spec);
+			SoundConfigFileIcon = LoadTexture("ContentBrowser/SoundConfig.png", "SoundConfigFileIcon", spec);
+			SoundGraphFileIcon = LoadTexture("ContentBrowser/SoundGraph.png", "SoundGraphFileIcon", spec);
 
 			// Node Graph
 			CompileIcon = LoadTexture("NodeGraph/Compile.png");
@@ -131,8 +193,8 @@ namespace Almond {
 			// Textures
 			AlmondLogoTexture = LoadTexture("A_logo.png");
 			CheckerboardTexture = LoadTexture("Checkerboard.tga");
-			ShadowTexture = LoadTexture("Panels/Shadow.png", { "ShadowTexture", TextureWrap::Clamp });
-			TranslucencyTexture = LoadTexture("Panels/Translucency.png", { "TranslucencyTexture", TextureWrap::Clamp });
+			ShadowTexture = LoadTexture("Panels/Shadow.png", "ShadowTexture", spec);
+			TranslucencyTexture = LoadTexture("Panels/Translucency.png", "TranslucencyTexture", spec);
 		}
 
 		static void Shutdown()
@@ -147,14 +209,29 @@ namespace Almond {
 			SearchIcon.Reset();
 			ClearIcon.Reset();
 			SaveIcon.Reset();
-			InfoIcon.Reset();
-			WarningIcon.Reset();
-			ErrorIcon.Reset();
 
 			// Icons
-			PointLightIcon.Reset();
-			CameraIcon.Reset();
+			AnimationIcon.Reset();
 			AssetIcon.Reset();
+			AudioIcon.Reset();
+			AudioListenerIcon.Reset();
+			BoxColliderIcon.Reset();
+			CameraIcon.Reset();
+			CapsuleColliderIcon.Reset();
+			DirectionalLightIcon.Reset();
+			FixedJointIcon.Reset();
+			MeshIcon.Reset();
+			MeshColliderIcon.Reset();
+			PointLightIcon.Reset();
+			RigidBodyIcon.Reset();
+			SpriteIcon.Reset();
+			SkyLightIcon.Reset();
+			CompoundColliderIcon.Reset();
+			SphereColliderIcon.Reset();
+			SpotLightIcon.Reset();
+			StaticMeshIcon.Reset();
+			TextIcon.Reset();
+			TransformIcon.Reset();
 
 			// Viewport
 			PlayIcon.Reset();
@@ -176,13 +253,26 @@ namespace Almond {
 			FileIcon.Reset();
 			FBXFileIcon.Reset();
 			OBJFileIcon.Reset();
+			GLTFFileIcon.Reset();
+			GLBFileIcon.Reset();
 			WAVFileIcon.Reset();
-			//CSFileIcon.Reset();
+			MP3FileIcon.Reset();
+			OGGFileIcon.Reset();
+			CSFileIcon.Reset();
 			PNGFileIcon.Reset();
+			JPGFileIcon.Reset();
 			MaterialFileIcon.Reset();
 			SceneFileIcon.Reset();
-			PrefabFileIcon.Reset();
 			FontFileIcon.Reset();
+			AnimationFileIcon.Reset();
+			AnimationControllerFileIcon.Reset();
+			MeshFileIcon.Reset();
+			StaticMeshFileIcon.Reset();
+			MeshColliderFileIcon.Reset();
+			PhysicsMaterialFileIcon.Reset();
+			SkeletonFileIcon.Reset();
+			SoundConfigFileIcon.Reset();
+			SoundGraphFileIcon.Reset();
 
 			// Node Graph
 			CompileIcon.Reset();
@@ -201,10 +291,17 @@ namespace Almond {
 		}
 
 	private:
-		static Ref<Texture2D> LoadTexture(const std::filesystem::path& relativePath, const TextureProperties& properties = TextureProperties())
+		static Ref<Texture2D> LoadTexture(const std::filesystem::path& relativePath, TextureSpecification specification = TextureSpecification())
 		{
-			const std::filesystem::path path = std::filesystem::path("Resources") / "Editor" / relativePath;
+			return LoadTexture(relativePath, "", specification);
+		}
 
+		static Ref<Texture2D> LoadTexture(const std::filesystem::path& relativePath, const std::string& name, TextureSpecification specification)
+		{
+			specification.DebugName = name;
+
+			const std::filesystem::path path = std::filesystem::path("Resources") / "Editor" / relativePath;
+			
 			if (!FileSystem::Exists(path))
 			{
 				AL_CORE_FATAL("Failed to load icon {0}! The file doesn't exist.", path.string());
@@ -212,7 +309,7 @@ namespace Almond {
 				return nullptr;
 			}
 
-			return Texture2D::Create(path.string(), properties);
+			return Texture2D::Create(specification, path.string());
 		}
 	};
 

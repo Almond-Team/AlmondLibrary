@@ -3,8 +3,8 @@
 
 #include "Almond/Renderer/Renderer.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	static const std::string s_AlbedoColorUniform = "u_MaterialUniforms.AlbedoColor";
 	static const std::string s_UseNormalMapUniform = "u_MaterialUniforms.UseNormalMap";
 	static const std::string s_MetalnessUniform = "u_MaterialUniforms.Metalness";
@@ -20,14 +20,28 @@ namespace Almond {
 	MaterialAsset::MaterialAsset(bool transparent)
 		: m_Transparent(transparent)
 	{
-		m_Material = Material::Create(Renderer::GetShaderLibrary()->Get(transparent ? "AlmondPBR_Transparent" : "AlmondPBR_Static"));
+		Handle = {};
 		
+		if (transparent)
+		{
+			m_Material = Material::Create(Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent"));
+		}
+		else
+		{
+			m_Material = Material::Create(Renderer::GetShaderLibrary()->Get("AlmondPBR_Static"));
+		}
+
 		SetDefaults();
 	}
 
-	MaterialAsset::MaterialAsset(Ref<Material> material)
+	MaterialAsset::MaterialAsset(const Ref<Material>& material)
 	{
+		Handle = {};
 		m_Material = Material::Copy(material);
+	}
+
+	MaterialAsset::~MaterialAsset()
+	{
 	}
 
 	glm::vec3& MaterialAsset::GetAlbedoColor()
@@ -75,7 +89,7 @@ namespace Almond {
 		return m_Material->TryGetTexture2D(s_AlbedoMapUniform);
 	}
 
-	void MaterialAsset::SetAlbedoMap(Ref<Texture2D> texture)
+	void MaterialAsset::SetAlbedoMap(const Ref<Texture2D>& texture)
 	{
 		m_Material->Set(s_AlbedoMapUniform, texture);
 	}
@@ -90,7 +104,7 @@ namespace Almond {
 		return m_Material->TryGetTexture2D(s_NormalMapUniform);
 	}
 
-	void MaterialAsset::SetNormalMap(Ref<Texture2D> texture)
+	void MaterialAsset::SetNormalMap(const Ref<Texture2D>& texture)
 	{
 		m_Material->Set(s_NormalMapUniform, texture);
 	}
@@ -115,7 +129,7 @@ namespace Almond {
 		return m_Material->TryGetTexture2D(s_MetalnessMapUniform);
 	}
 
-	void MaterialAsset::SetMetalnessMap(Ref<Texture2D> texture)
+	void MaterialAsset::SetMetalnessMap(const Ref<Texture2D>& texture)
 	{
 		m_Material->Set(s_MetalnessMapUniform, texture);
 	}
@@ -130,7 +144,7 @@ namespace Almond {
 		return m_Material->TryGetTexture2D(s_RoughnessMapUniform);
 	}
 
-	void MaterialAsset::SetRoughnessMap(Ref<Texture2D> texture)
+	void MaterialAsset::SetRoughnessMap(const Ref<Texture2D>& texture)
 	{
 		m_Material->Set(s_RoughnessMapUniform, texture);
 	}
@@ -188,11 +202,12 @@ namespace Almond {
 		const auto& meshMaterials = other->GetMaterials();
 		for (auto[index, materialAsset] : meshMaterials)
 		{
+			//SetMaterial(index, Ref<MaterialAsset>::Create(materialAsset->GetMaterial()));
 			SetMaterial(index, materialAsset);
 		}
 	}
 
-	void MaterialTable::SetMaterial(uint32_t index, Ref<MaterialAsset> material)
+	void MaterialTable::SetMaterial(uint32_t index, const AssetHandle& material)
 	{
 		m_Materials[index] = material;
 		if (index >= m_MaterialCount)
@@ -215,5 +230,4 @@ namespace Almond {
 	{
 		m_Materials.clear();
 	}
-
 }

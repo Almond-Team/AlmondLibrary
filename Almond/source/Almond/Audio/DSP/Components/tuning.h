@@ -56,30 +56,30 @@ constexpr int allpasstuningR4	= 225+stereospread;
 
 // Different character
 /*
-const int combtuningL1 = 1557;
-const int combtuningR1 = 1557 + stereospread;
-const int combtuningL2 = 1617;
-const int combtuningR2 = 1617 + stereospread;
-const int combtuningL3 = 1491;					
-const int combtuningR3 = 1491 + stereospread;
-const int combtuningL4 = 1422;					
-const int combtuningR4 = 1422 + stereospread;
-const int combtuningL5 = 1277;					
-const int combtuningR5 = 1277 + stereospread;
-const int combtuningL6 = 1356;					
-const int combtuningR6 = 1356 + stereospread;
-const int combtuningL7 = 1188;					
-const int combtuningR7 = 1188 + stereospread;
-const int combtuningL8 = 1116;					
-const int combtuningR8 = 1116 + stereospread;
-const int allpasstuningL1 = 225;				
-const int allpasstuningR1 = 225 + stereospread;
-const int allpasstuningL2 = 556;				
-const int allpasstuningR2 = 556 + stereospread;
-const int allpasstuningL3 = 441;				
-const int allpasstuningR3 = 441 + stereospread;
-const int allpasstuningL4 = 341;				
-const int allpasstuningR4 = 341 + stereospread;
+constexpr int combtuningL1 = 1557;
+constexpr int combtuningR1 = 1557 + stereospread;
+constexpr int combtuningL2 = 1617;
+constexpr int combtuningR2 = 1617 + stereospread;
+constexpr int combtuningL3 = 1491;					
+constexpr int combtuningR3 = 1491 + stereospread;
+constexpr int combtuningL4 = 1422;					
+constexpr int combtuningR4 = 1422 + stereospread;
+constexpr int combtuningL5 = 1277;					
+constexpr int combtuningR5 = 1277 + stereospread;
+constexpr int combtuningL6 = 1356;					
+constexpr int combtuningR6 = 1356 + stereospread;
+constexpr int combtuningL7 = 1188;					
+constexpr int combtuningR7 = 1188 + stereospread;
+constexpr int combtuningL8 = 1116;					
+constexpr int combtuningR8 = 1116 + stereospread;
+constexpr int allpasstuningL1 = 225;				
+constexpr int allpasstuningR1 = 225 + stereospread;
+constexpr int allpasstuningL2 = 556;				
+constexpr int allpasstuningR2 = 556 + stereospread;
+constexpr int allpasstuningL3 = 441;				
+constexpr int allpasstuningR3 = 441 + stereospread;
+constexpr int allpasstuningL4 = 341;				
+constexpr int allpasstuningR4 = 341 + stereospread;
 */
 
 #endif//_tuning_

@@ -3,8 +3,8 @@
 #include "Almond/ImGui/ImGuiLayer.h"
 #include "Almond/Renderer/RenderCommandBuffer.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	class VulkanImGuiLayer : public ImGuiLayer
 	{
 	public:
@@ -22,5 +22,4 @@ namespace Almond {
 		Ref<RenderCommandBuffer> m_RenderCommandBuffer;
 		float m_Time = 0.0f;
 	};
-
 }

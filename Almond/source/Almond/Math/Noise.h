@@ -10,16 +10,16 @@ namespace Almond
         Noise(int seed = 8);
         ~Noise();
 		
-        float GetFrequency() const;
+        [[nodiscard]] float GetFrequency() const;
         void SetFrequency(float frequency);
 
-        int GetFractalOctaves() const;
+        [[nodiscard]] int GetFractalOctaves() const;
         void SetFractalOctaves(int octaves);
 
-        float GetFractalLacunarity() const;
+        [[nodiscard]] float GetFractalLacunarity() const;
         void SetFractalLacunarity(float lacunarity);
 
-        float GetFractalGain() const;
+        [[nodiscard]] float GetFractalGain() const;
         void SetFractalGain(float gain);
 
         float Get(float x, float y);

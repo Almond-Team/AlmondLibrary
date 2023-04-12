@@ -1,10 +1,11 @@
 ﻿#include "PhysicsStatsPanel.h"
 
-#include "Almond/ImGui/ImGui.h"
 #include "Almond/Debug/Profiler.h"
+#include "Almond/ImGui/ImGui.h"
 
 namespace Almond
 {
+	PhysicsStatsPanel::PhysicsStatsPanel() {}
 	PhysicsStatsPanel::~PhysicsStatsPanel()
 	{
 		m_PhysicsScene = nullptr;
@@ -26,9 +27,7 @@ namespace Almond
 	{
 		AL_PROFILE_FUNC();
 
-		if (!isOpen) return;
-
-		if (ImGui::Begin("Physics Stats", &isOpen) && m_PhysicsScene->IsValid())
+		/*if (ImGui::Begin("Physics Stats", &isOpen) && m_PhysicsScene->IsValid())
 		{
 			const auto& stats = m_PhysicsScene->GetSimulationStats();
 
@@ -42,9 +41,7 @@ namespace Almond
 				ImGui::Text("Kinematic Actors: %d", stats.nbKinematicBodies);
 
 				for (size_t i = 0; i < physx::PxGeometryType::eGEOMETRY_COUNT; i++)
-				{
-					ImGui::Text("%s Shapes: %d", PhysXUtils::PhysXGeometryTypeToString(static_cast<physx::PxGeometryType::Enum>(i)), stats.nbShapes[i]);
-				}
+					ImGui::Text("%s Shapes: %d", PhysXUtils::PhysXGeometryTypeToString((physx::PxGeometryType::Enum)i), stats.nbShapes[i]);
 
 				ImGui::Text("Aggregates: %d", stats.nbAggregates);
 				ImGui::Text("Articulations: %d", stats.nbArticulations);
@@ -72,7 +69,8 @@ namespace Almond
 			{
 				for (const auto& [entityID, actor] : actors)
 				{
-					if (actor->IsDynamic()) continue;
+					if (actor->IsDynamic())
+						continue;
 
 					const auto& tag = actor->GetEntity().GetComponent<TagComponent>().Tag;
 
@@ -80,7 +78,8 @@ namespace Almond
 					{
 						std::string searchBuffer = s_SearchBuffer;
 						Utils::String::ToLower(searchBuffer);
-						if (Utils::String::ToLowerCopy(tag).find(searchBuffer) == std::string::npos) continue;
+						if (Utils::String::ToLowerCopy(tag).find(searchBuffer) == std::string::npos)
+							continue;
 					}
 
 					std::string label = fmt::format("{0}##{1}", tag, entityID);
@@ -90,9 +89,10 @@ namespace Almond
 						UI::BeginPropertyGrid();
 						UI::BeginDisabled();
 						glm::vec3 translation = actor->GetTranslation();
-						glm::vec3 rotation = actor->GetRotation();
+						glm::quat rotation = actor->GetRotation();
+						glm::vec3 rotationEuler = glm::eulerAngles(rotation);
 						UI::Property("Translation", translation);
-						UI::Property("Rotation", rotation);
+						UI::Property("Rotation", rotationEuler);
 						UI::EndDisabled();
 						UI::EndPropertyGrid();
 
@@ -102,7 +102,8 @@ namespace Almond
 						for (const auto& shape : collisionShapes)
 						{
 							std::string shapeLabel = fmt::format("{0}##{1}", shape->GetShapeName(), entityID);
-							if (bool shapeOpen = UI::PropertyGridHeader(shapeLabel, false))
+							bool shapeOpen = UI::PropertyGridHeader(shapeLabel, false);
+							if (shapeOpen)
 							{
 								UI::BeginPropertyGrid();
 								UI::BeginDisabled();
@@ -139,7 +140,8 @@ namespace Almond
 			{
 				for (const auto& [entityID, actor] : actors)
 				{
-					if (!actor->IsDynamic()) continue;
+					if (!actor->IsDynamic())
+						continue;
 
 					const auto& tag = actor->GetEntity().GetComponent<TagComponent>().Tag;
 
@@ -147,7 +149,8 @@ namespace Almond
 					{
 						std::string searchBuffer = s_SearchBuffer;
 						Utils::String::ToLower(searchBuffer);
-						if (Utils::String::ToLowerCopy(tag).find(searchBuffer) == std::string::npos) continue;
+						if (Utils::String::ToLowerCopy(tag).find(searchBuffer) == std::string::npos)
+							continue;
 					}
 
 					std::string label = fmt::format("{0}##{1}", tag, entityID);
@@ -157,9 +160,10 @@ namespace Almond
 						UI::BeginDisabled();
 
 						glm::vec3 translation = actor->GetTranslation();
-						glm::vec3 rotation = actor->GetRotation();
+						glm::quat rotation = actor->GetRotation();
+						glm::vec3 rotationEuler = glm::eulerAngles(rotation);
 						UI::Property("Translation", translation);
-						UI::Property("Rotation", rotation);
+						UI::Property("Rotation", rotationEuler);
 
 						bool isKinematic = actor->IsKinematic();
 						UI::Property("Is Kinematic", isKinematic);
@@ -288,7 +292,6 @@ namespace Almond
 			}
 		}
 
-		ImGui::End();
+		ImGui::End();*/
 	}
 }
-

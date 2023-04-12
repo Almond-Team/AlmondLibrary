@@ -1,16 +1,16 @@
 ﻿#pragma once
 
-#include "Almond/Editor/AssetEditorPanel.h"
-
 #include "Nodes.h"
+#include "Almond/Editor/AssetEditorPanel.h"
+#include "imgui-node-editor/imgui_node_editor.h"
 
 namespace ax::NodeEditor
 {
 	struct Style;
 	struct EditorContext;
 
-	namespace Utilities
-	{
+	namespace Utilities {
+
 		struct BlueprintNodeBuilder; // TODO: rename it and rewrite it to use Almond::Texture2D
 	}
 }
@@ -19,10 +19,21 @@ namespace Almond
 {
 	class NodeEditorModel;
 
+	class NodeEditorDraw
+	{
+	public:
+		static bool PropertyBool(choc::value::Value& value);
+		static bool PropertyFloat(choc::value::Value& value);
+		static bool PropertyInt(choc::value::Value& value);
+		static bool PropertyString(choc::value::Value& value);
+		static bool PropertyObject(choc::value::Value& value, const Pin* inputPin, bool& openAssetPopup, const NodeEditorModel* model);
+		static bool PropertyEnum(int enumValue, const Pin* pin, bool& openEnumPopup, const std::function<choc::value::Value(int)>& constructValue = [](int selected) { return choc::value::createInt32(selected); });
+	};
+
 	class NodeGraphEditorBase : public AssetEditor
 	{
 	public:
-		NodeGraphEditorBase();
+		NodeGraphEditorBase(const char* id);
 		virtual ~NodeGraphEditorBase() = default;
 
 		// If you override this, make sure to call base class method from subclass.
@@ -31,9 +42,20 @@ namespace Almond
 
 		virtual void OnUpdate(Timestep ts) override {}
 		virtual void OnEvent(Event& e) override {}
+
+		[[nodiscard]] std::vector<UUID> GetSelectedNodes() const;
+
+		//==================================================================================
+		/// AssetHandle choc::Value utilities
+		static bool IsAssetHandle(const choc::value::ValueView& v) { return v.isInt64() || v.isObjectWithClassName(type::type_name<UUID>()); }
+		static bool IsAssetHandle(const choc::value::Type& t) { return t.isInt64() || t.isObjectWithClassName(type::type_name<UUID>()); }
+		static uint64_t GetAssetHandleValue(const choc::value::ValueView& v);
+		static void SetAssetHandleValue(choc::value::Value& v, uint64_t value);
+		static void SetAssetHandleValue(choc::value::ValueView& v, uint64_t value);
+
 	private:
 		bool InitializeEditor();
-		
+
 		void Render() override final;
 
 		// Called after drawing main Canvas
@@ -41,7 +63,7 @@ namespace Almond
 		// Called before ending "Canvas" window
 		virtual void OnRenderOnCanvas(ImVec2 min, ImVec2 max) {};
 
-		virtual void DrawPinIcon(const Pin& pin, bool connected, int alpha);
+		virtual void DrawPinIcon(const Pin* pin, bool connected, int alpha);
 		virtual void DrawNodes();
 
 		virtual void DrawNodeContextMenu(Node* node);
@@ -49,16 +71,27 @@ namespace Almond
 		virtual void DrawLinkContextMenu(Link* link);
 
 		virtual NodeEditorModel* GetModel() = 0;
-		virtual const char* GetIconForSimpleNode(const std::string& simpleNodeIdentifier) const { return nullptr; }
-	
-	protected:
-		// If you override this, make sure to call base class method from subclass.
-		void OnClose() override;
+		[[nodiscard]] virtual const NodeEditorModel* GetModel() const = 0;
+		[[nodiscard]] virtual const char* GetIconForSimpleNode(const std::string& simpleNodeIdentifier) const { return nullptr; }
 
-		virtual void InitializeEditorStyle(ax::NodeEditor::Style* style );
+	protected:
+		void OnOpen() override;
+		void OnClose() override; // If you override this, make sure to call base class method from subclass.
+
+		virtual void InitializeEditorStyle(ax::NodeEditor::Style& style);
 		virtual int GetPinIconSize() { return 24; }
 
-		bool IsPinAcceptingLink(const Pin& pin) { return m_AcceptingLinkPins.first == &pin || m_AcceptingLinkPins.second == &pin; }
+		struct PinPropertyContext
+		{
+			Pin* pin = nullptr;
+			NodeEditorModel* model = nullptr;
+			bool OpenAssetPopup = false;
+			bool OpenEnumPopup = false;
+		};
+		virtual bool DrawPinPropertyEdit(PinPropertyContext& context);
+
+		bool IsPinAcceptingLink(const Pin* pin) { return m_AcceptingLinkPins.first == pin || m_AcceptingLinkPins.second == pin; }
+		[[nodiscard]] ImColor GetIconColor(int pinTypeID) const;
 
 		ImGuiWindowClass* GetWindowClass() { return &m_WindowClass; }
 		void EnsureWindowIsDocked(ImGuiWindow* childWindow);
@@ -77,12 +110,24 @@ namespace Almond
 		std::pair<Pin*, Pin*> m_AcceptingLinkPins{ nullptr, nullptr };
 
 		// Render local states
-		struct ContextState;
+		struct ContextState
+		{
+			bool CreateNewNode = false;
+			UUID NewNodeLinkPinId = 0;
+			Pin* NewLinkPin = nullptr;
+			bool DraggingInputField = false;
+
+			ax::NodeEditor::NodeId ContextNodeId = 0;
+			ax::NodeEditor::LinkId ContextLinkId = 0;
+			ax::NodeEditor::PinId ContextPinId = 0;
+		};
+		
 		std::unique_ptr<ContextState> m_State = nullptr;
 
 		// For debugging
 		bool m_ShowNodeIDs = false;
-	
+		bool m_ShowSortIndices = false;
+
 	private:
 		ImGuiWindowClass m_WindowClass;
 		ImGuiID m_MainDockID;
@@ -90,34 +135,5 @@ namespace Almond
 
 		std::string m_GraphStatePath;
 	};
-
-
-	//==================================================================================
-	/// Demo Node Editor
-	class DemoNodeEditorModel;
-
-	class DemoNodeGraphEditor final : public NodeGraphEditorBase
-	{
-	public:
-		DemoNodeGraphEditor();
-		~DemoNodeGraphEditor();
-
-		virtual void SetAsset(const Ref<Asset>& asset) override;
-
-	private:
-		ImGuiWindowFlags GetWindowFlags() override;
-		void OnRender() override;
-
-		const char* GetIconForSimpleNode(const std::string& simpleNodeIdentifier) const override;
-
-		void DrawToolbar();
-		void DrawDetailsPanel();
-
-		NodeEditorModel* GetModel() override;
-
-	private:
-		std::unique_ptr<DemoNodeEditorModel> m_Model = nullptr;
-	};
 }
-
 

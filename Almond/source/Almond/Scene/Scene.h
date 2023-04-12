@@ -1,21 +1,25 @@
 #pragma once
 
-#include "Almond/Core/UUID.h"
-#include "Almond/Core/Timestep.h"
-#include "Almond/Events/Event.h"
+#include <unordered_set>
 
+#include "Almond/Animation/AnimationController.h"
+
+#include "Almond/Core/TimeStep.h"
+#include "Almond/Core/UUID.h"
+
+#include "Almond/Editor/EditorCamera.h"
+
+#include "Almond/Renderer/Mesh.h"
 #include "Almond/Renderer/SceneEnvironment.h"
 
-#include "Almond/Renderer/RenderCommandBuffer.h"
-#include "Almond/Renderer/Renderer2D.h"
-
-#include <entt/entt.hpp>
+#include "Entity.h"
 
 namespace Almond
 {
 	class SceneRenderer;
-	class EditorCamera;
-	class Entity;
+	class Renderer2D;
+	class Prefab;
+	class PhysicsScene;
 
 	struct DirLight
 	{
@@ -48,32 +52,56 @@ namespace Almond
 		char Padding[3]{ 0, 0, 0 };
 	};
 
-	struct LightEnvironment
+	struct SpotLight
 	{
-		DirectionalLight DirectionalLights[4];
-		std::vector<PointLight> PointLights{};
-		[[nodiscard]] uint32_t GetPointLightsSize() const { return static_cast<uint32_t>(PointLights.size() * sizeof PointLight); }
+		glm::vec3 Position = { 0.0f, 0.0f, 0.0f };
+		float Intensity = 0.0f;
+		glm::vec3 Direction = { 0.0f, 0.0f, 0.0f };
+		float AngleAttenuation = 0.0f;
+		glm::vec3 Radiance = { 0.0f, 0.0f, 0.0f };
+		float Range = 0.1f;
+		float Angle = 0.0f;
+		float Falloff = 1.0f;
+		bool SoftShadows = true;
+		char Padding0[3]{ 0, 0, 0 };
+		bool CastsShadows = true;
+		char Padding1[3]{ 0, 0, 0 };
 	};
 
+	struct LightEnvironment
+	{
+		static constexpr size_t MaxDirectionalLights = 4;
 
-	class Entity;
+		DirectionalLight DirectionalLights[MaxDirectionalLights];
+		std::vector<PointLight> PointLights;
+		std::vector<SpotLight> SpotLights;
+		[[nodiscard]] uint32_t GetPointLightsSize() const { return PointLights.size() * sizeof (PointLight); }
+		[[nodiscard]] uint32_t GetSpotLightsSize() const { return SpotLights.size() * sizeof (SpotLight); }
+	};
+
 	using EntityMap = std::unordered_map<UUID, Entity>;
 
-	struct TransformComponent;
-
 	class PhysicsScene;
+
+	struct SceneSpecification
+	{
+		std::string Name = "UntitledScene";
+		bool IsEditorScene = false;
+		bool Initialize = true;
+	};
 
 	class Scene : public Asset
 	{
 	public:
-		Scene(std::string name = "UntitledScene", bool isEditorScene = false, bool initialize = true);
-		virtual ~Scene() override;
-
+		Scene(const std::string& name = "UntitledScene", bool isEditorScene = false, bool initialize = true);
+		~Scene();
+		
 		void Init();
 
-		void OnUpdate(Timestep ts);
-		void OnRenderRuntime(Ref<SceneRenderer> renderer, Timestep ts, EditorCamera& editorCamera);
+		void OnUpdateRuntime(Timestep ts);
+		void OnUpdateEditor(Timestep ts);
 
+		void OnRenderRuntime(Ref<SceneRenderer> renderer, Timestep ts, EditorCamera& editorCamera);
 		void OnRenderEditor(Ref<SceneRenderer> renderer, Timestep ts, const EditorCamera& editorCamera);
 		void OnRenderSimulation(Ref<SceneRenderer> renderer, Timestep ts, const EditorCamera& editorCamera);
 
@@ -94,21 +122,27 @@ namespace Almond
 
 		DirLight& GetLight() { return m_Light; }
 		const DirLight& GetLight() const { return m_Light; }
-
+		
 		float& GetSkyboxLod() { return m_SkyboxLod; }
 		float GetSkyboxLod() const { return m_SkyboxLod; }
 
+		std::vector<UUID> GetAllChildren(Entity entity) const;
+
 		Entity CreateEntity(const std::string& name = "");
 		Entity CreateChildEntity(Entity parent, const std::string& name = "");
-		Entity CreateEntityWithID(const UUID& uuid, const std::string& name = "", bool runtimeMap = false);
+		Entity CreateEntityWithID(UUID uuid, const std::string& name = "", bool shouldSort = true);
 		void SubmitToDestroyEntity(Entity entity);
 		void DestroyEntity(Entity entity, bool excludeChildren = false, bool first = true);
+		void DestroyEntity(UUID entityID, bool excludeChildren = false, bool first = true);
 
 		void ResetTransformsToMesh(Entity entity, bool resetChildren);
 
 		Entity DuplicateEntity(Entity entity);
-
+		
 		Entity InstantiateMesh(Ref<Mesh> mesh, bool generateColliders);
+
+		std::vector<UUID> FindBoneEntityIds(Entity entity, Entity rootEntity, Ref<Mesh> mesh);
+		std::vector<UUID> FindBoneEntityIds(Entity entity, Entity rootEntity, Ref<AnimationController> anim);
 
 		template<typename... Components>
 		auto GetAllEntitiesWith()
@@ -125,9 +159,13 @@ namespace Almond
 		// return entity with tag as specified, or empty entity if cannot be found - caller must check
 		Entity TryGetEntityWithTag(const std::string& tag);
 
+		// return descendant entity with tag as specified, or empty entity if cannot be found - caller must check
+		// descendant could be immediate child, or deeper in the hierarchy
+		Entity TryGetDescendantEntityWithTag(Entity entity, const std::string& tag);
+
 		void ConvertToLocalSpace(Entity entity);
 		void ConvertToWorldSpace(Entity entity);
-		glm::mat4 GetWorldSpaceTransformMatrix(Entity entity, bool accountForActor = false);
+		glm::mat4 GetWorldSpaceTransformMatrix(Entity entity);
 		TransformComponent GetWorldSpaceTransform(Entity entity);
 
 		void ParentEntity(Entity entity, Entity parent);
@@ -144,7 +182,7 @@ namespace Almond
 
 		Ref<PhysicsScene> GetPhysicsScene() const;
 
-		void OnSceneTransition(const std::string& scene);
+		void OnSceneTransition(AssetHandle scene);
 
 		static AssetType GetStaticType() { return AssetType::Scene; }
 		virtual AssetType GetAssetType() const override { return GetStaticType(); }
@@ -152,18 +190,19 @@ namespace Almond
 		const std::string& GetName() const { return m_Name; }
 		void SetName(const std::string& name) { m_Name = name; }
 
-		void SetSceneTransitionCallback(const std::function<void(const std::string&)>& callback) { m_OnSceneTransitionCallback = callback; }
+		void SetSceneTransitionCallback(const std::function<void(AssetHandle)>& callback) { m_OnSceneTransitionCallback = callback; }
 		void SetEntityDestroyedCallback(const std::function<void(Entity)>& callback) { m_OnEntityDestroyedCallback = callback; }
 
 		uint32_t GetViewportWidth() const { return m_ViewportWidth; }
 		uint32_t GetViewportHeight() const { return m_ViewportHeight; }
 
 		const EntityMap& GetEntityMap() const { return m_EntityIDMap; }
+		std::unordered_set<AssetHandle> GetAssetList();
 
 		template<typename TComponent>
 		void CopyComponentIfExists(entt::entity dst, entt::registry& dstRegistry, entt::entity src)
 		{
-			if (m_Registry.all_of<TComponent>(src))
+			if (m_Registry.has<TComponent>(src))
 			{
 				auto& srcComponent = m_Registry.get<TComponent>(src);
 				dstRegistry.emplace_or_replace<TComponent>(dst, srcComponent);
@@ -171,17 +210,24 @@ namespace Almond
 		}
 
 		template<typename TComponent>
-		static void CopyComponentFromScene(Entity dst, Ref<Scene> dstScene, Entity src, Ref<Scene> srcScene);
+		static void CopyComponentFromScene(Entity dst, Ref<Scene> dstScene, Entity src, Ref<Scene> srcScene)
+		{
+			srcScene->CopyComponentIfExists<TComponent>(static_cast<entt::entity>(dst), dstScene->m_Registry, static_cast<entt::entity>(src));
+		}
 
+	public:
 		static Ref<Scene> CreateEmpty();
 
 	private:
 		void OnAudioComponentConstruct(entt::registry& registry, entt::entity entity);
-		void OnAudioComponentDestroy(entt::registry& registry, entt::entity entity);
+		void OnAudioComponentDestroy(entt::registry& registry, entt::entity entity);	
 		void OnMeshColliderComponentConstruct(entt::registry& registry, entt::entity entity);
 		void OnMeshColliderComponentDestroy(entt::registry& registry, entt::entity entity);
 
-		void BuildMeshEntityHierarchy(Entity parent, Ref<Mesh> mesh, const void* assimpScene, void* assimpNode, bool generateColliders);
+		void BuildMeshEntityHierarchy(Entity parent, Ref<Mesh> mesh, const MeshNode& node, bool generateColliders);
+		void BuildBoneEntityIds(const Entity& entity);
+		void BuildMeshBoneEntityIds(Entity entity, Entity rootEntity);
+		void BuildAnimationBoneEntityIds(Entity entity, const Entity& rootEntity);
 
 		void SortEntities();
 
@@ -190,12 +236,16 @@ namespace Almond
 		{
 			m_PostUpdateQueue.emplace_back(func);
 		}
+
+		std::vector<glm::mat4> GetModelSpaceBoneTransforms(const std::vector<UUID>& boneEntityIds, Ref<Mesh> mesh);
+		void UpdateAnimation(Timestep ts, bool isRuntime);
+
 	private:
 		UUID m_SceneID;
 		entt::entity m_SceneEntity = entt::null;
 		entt::registry m_Registry;
 
-		std::function<void(const std::string&)> m_OnSceneTransitionCallback;
+		std::function<void(AssetHandle)> m_OnSceneTransitionCallback;
 		std::function<void(Entity)> m_OnEntityDestroyedCallback;
 
 		std::string m_Name;
@@ -210,7 +260,7 @@ namespace Almond
 		LightEnvironment m_LightEnvironment;
 
 		Ref<Environment> m_Environment;
-		float m_EnvironmentIntensity = 1.0f;
+		float m_EnvironmentIntensity = 0.0f;
 
 		std::vector<std::function<void()>> m_PostUpdateQueue;
 
@@ -223,7 +273,10 @@ namespace Almond
 		friend class Physics2D;
 		friend class SceneRenderer;
 		friend class SceneSerializer;
+		friend class PrefabSerializer;
 		friend class SceneHierarchyPanel;
 		friend class ECSDebugPanel;
 	};
 }
+
+#include "EntityTemplates.h"

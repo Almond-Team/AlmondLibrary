@@ -1,10 +1,9 @@
 ﻿#pragma once
 
 #include "AssetEditorPanel.h"
-#include "EditorCamera.h"
 #include "Almond/Asset/MeshColliderAsset.h"
 #include "Almond/Renderer/SceneRenderer.h"
-#include "Almond/Physics/3D/PhysicsTypes.h"
+#include "Almond/Physics/PhysicsTypes.h"
 
 namespace Almond
 {
@@ -64,6 +63,7 @@ namespace Almond
 
 		virtual void SetAsset(const Ref<Asset>& asset) override;
 
+		virtual void OnOpen() override {}
 		virtual void Render() override {}
 		virtual void OnClose() override {}
 
@@ -90,8 +90,8 @@ namespace Almond
 		bool m_ShowCookingResults = true;
 		bool m_IsCookingResultsOpen = false;
 		std::shared_ptr<MeshColliderTabData> m_LastCookedTabData;
-		CookingResult m_LastSimpleCookingResult = CookingResult::None;
-		CookingResult m_LastComplexCookingResult = CookingResult::None;
+		ECookingResult m_LastSimpleCookingResult = ECookingResult::None;
+		ECookingResult m_LastComplexCookingResult = ECookingResult::None;
 
 		bool m_Maximized = false;
 		ImVec2 m_OldPosition, m_OldSize;

@@ -9,7 +9,10 @@
 
 #include "Almond/Asset/AssetManager.h"
 #include "Almond/Audio/AudioEngine.h"
-#include "Almond/Audio/AudioEvents/AudioCommandRegistry.h"
+
+#include "Input.h"
+
+#include "Almond/Physics/PhysicsSystem.h"
 
 #include "Platform/Vulkan/VulkanRenderer.h"
 #include "Platform/Vulkan/VulkanSwapChain.h"
@@ -20,22 +23,26 @@
 #include "Almond/Editor/ApplicationSettings.h"
 
 #include <filesystem>
+#include <nfd.hpp>
 
 #include "Memory.h"
 
 extern bool g_ApplicationRunning;
-extern ImGuiContext* GImGui;
+namespace Almond {
 
-namespace Almond
-{
 #define BIND_EVENT_FN(fn) std::bind(&Application::##fn, this, std::placeholders::_1)
 
 	Application* Application::s_Instance = nullptr;
 
+	static std::thread::id s_MainThreadID;
+
 	Application::Application(const ApplicationSpecification& specification)
-		: m_Specification(specification)
+		: m_Specification(specification), m_RenderThread(specification.CoreThreadingPolicy)
 	{
 		s_Instance = this;
+		s_MainThreadID = std::this_thread::get_id();
+
+		m_RenderThread.Run();
 
 		if (!specification.WorkingDirectory.empty())
 		{
@@ -56,6 +63,17 @@ namespace Almond
 		m_Window = std::unique_ptr<Window>(Window::Create(windowSpec));
 		m_Window->Init();
 		m_Window->SetEventCallback([this](Event& e) { OnEvent(e); });
+
+		// Load editor settings (will generate default settings if the file doesn't exist yet)
+		ApplicationSettingsSerializer::Init();
+
+		AL_CORE_VERIFY(NFD::Init() == NFD_OKAY);
+
+		// Init renderer and execute command queue to compile all shaders
+		Renderer::Init();
+		// Render one frame (TODO: maybe make a func called Pump or something)
+		m_RenderThread.Pump();
+
 		if (specification.StartMaximized)
 		{
 			m_Window->Maximize();
@@ -65,13 +83,6 @@ namespace Almond
 			m_Window->CenterWindow();
 		}
 		m_Window->SetResizable(specification.Resizable);
-
-		// Load editor settings (will generate default settings if the file doesn't exist yet)
-		ApplicationSettingsSerializer::Init();
-
-		// Init renderer and execute command queue to compile all shaders
-		Renderer::Init();
-		Renderer::WaitAndRender();
 		
 		if (m_Specification.EnableImGui)
 		{
@@ -79,15 +90,20 @@ namespace Almond
 			PushOverlay(m_ImGuiLayer);
 		}
 
+		//PhysicsSystem::Init();
 		MiniAudioEngine::Init();
 		Font::Init();
 	}
 
 	Application::~Application()
 	{
+		NFD::Quit();
+
 		ApplicationSettingsSerializer::SaveSettings();
 
 		m_Window->SetEventCallback([](Event& e) {});
+
+		m_RenderThread.Terminate();
 
 		for (Layer* layer : m_LayerStack)
 		{
@@ -95,12 +111,10 @@ namespace Almond
 			delete layer;
 		}
 
-		AudioCommandRegistry::Shutdown();
 		Library::SetActive(nullptr);
 		Font::Shutdown();
 		MiniAudioEngine::Shutdown();
 
-		Renderer::WaitAndRender();
 		Renderer::Shutdown();
 
 		delete m_Profiler;
@@ -133,8 +147,8 @@ namespace Almond
 	
 	void Application::RenderImGui()
 	{
-		AL_PROFILE_FUNC();
-		AL_SCOPE_PERF("Application::RenderImGui");
+		AL_PROFILE_FUNC()
+		AL_SCOPE_PERF("Application::RenderImGui")
 
 		m_ImGuiLayer->Begin();
 
@@ -149,18 +163,44 @@ namespace Almond
 		OnInit();
 		while (m_Running)
 		{
-			AL_PROFILE_FRAME("MainThread");
+			AL_PROFILE_FRAME("MainThread")
+
+			// Wait for render thread to finish frame
+			{
+				AL_PROFILE_FUNC("Wait")
+				Timer timer;
+
+				m_RenderThread.BlockUntilRenderComplete();
+
+				m_PerformanceTimers.MainThreadWaitTime = timer.ElapsedMillis();
+			}
 
 			static uint64_t frameCounter = 0;
 			//AL_CORE_INFO("-- BEGIN FRAME {0}", frameCounter);
-			ProcessEvents();
+			
+			ProcessEvents(); // Poll events when both threads are idle
+
+			m_ProfilerPreviousFrameData = m_Profiler->GetPerFrameData();
+			m_Profiler->Clear();
+
+			m_RenderThread.NextFrame();
+
+			// Start rendering previous frame
+			m_RenderThread.Kick();
 
 			if (!m_Minimized)
 			{
 				Timer cpuTimer;
+
+				// On Render thread
+				Renderer::Submit([&]()
+				{
+					m_Window->GetSwapChain().BeginFrame();
+				});
+
 				Renderer::BeginFrame();
 				{
-					AL_SCOPE_PERF("Application Layer::OnUpdate");
+					AL_SCOPE_PERF("Application Layer::OnUpdate")
 					for (Layer* layer : m_LayerStack)
 					{
 						layer->OnUpdate(m_TimeStep);
@@ -172,17 +212,23 @@ namespace Almond
 				if (m_Specification.EnableImGui)
 				{
 					Renderer::Submit([app]() { app->RenderImGui(); });
-					Renderer::Submit([app]() { app->m_Profiler->Clear(); });
 					Renderer::Submit([=]() { m_ImGuiLayer->End(); });
 				}
 				Renderer::EndFrame();
 
 				// On Render thread
-				m_Window->GetSwapChain().BeginFrame();
-				Renderer::WaitAndRender();
-				m_CPUTime = cpuTimer.ElapsedMillis();
-				m_Window->SwapBuffers();
+				Renderer::Submit([&]()
+				{
+					// m_Window->GetSwapChain().BeginFrame();
+					// Renderer::WaitAndRender();
+					m_Window->SwapBuffers();
+				});
+
+				m_CurrentFrameIndex = (m_CurrentFrameIndex + 1) % Renderer::GetConfig().FramesInFlight;
+				m_PerformanceTimers.MainThreadWorkTime = cpuTimer.ElapsedMillis();
 			}
+
+			Input::ClearReleasedKeys();
 
 			const float time = GetTime();
 			m_Frametime = time - m_LastFrameTime;
@@ -208,12 +254,15 @@ namespace Almond
 
 	void Application::ProcessEvents()
 	{
+		Input::TransitionPressedKeys();
+		Input::TransitionPressedButtons();
+
 		m_Window->ProcessEvents();
 
 		std::scoped_lock<std::mutex> lock(m_EventQueueMutex);
 
 		// Process custom event queue
-		while (m_EventQueue.size() > 0)
+		while (!m_EventQueue.empty())
 		{
 			auto& func = m_EventQueue.front();
 			func();
@@ -258,7 +307,11 @@ namespace Almond
 		}
 		//m_Minimized = false;
 		
-		m_Window->GetSwapChain().OnResize(width, height);
+		auto& window = m_Window;
+		Renderer::Submit([&window, width, height]() mutable
+		{
+			window->GetSwapChain().OnResize(width, height);
+		});
 
 		return false;
 	}
@@ -289,18 +342,20 @@ namespace Almond
 #elif defined(AL_DIST)
 		return "Dist";
 #else
-		#error Undefined configuration?
-		return nullptr;
+	#error Undefined configuration?
 #endif
 	}
 
 	const char* Application::GetPlatformName()
 	{
 #if defined(AL_PLATFORM_WINDOWS)
-		return "Windows x64";
+        return "Windows x64";
+#elif defined(AL_PLATFORM_LINUX)
+		return "Linux";
 #else
-		#error Undefined platform?
+        return "Unknown"
 #endif
 	}
-}
 
+	std::thread::id Application::GetMainThreadID() { return s_MainThreadID; }
+}

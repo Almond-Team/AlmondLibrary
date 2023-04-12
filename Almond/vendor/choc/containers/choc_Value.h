@@ -51,10 +51,9 @@ struct ElementTypeAndOffset;
 #endif
 
 //==============================================================================
-/** An exception object which is thrown by the Type, Value and ValueView classes when various
-    runtime checks fail.
-    @see Type, Value, ValueView
-*/
+/// An exception object which is thrown by the Type, Value and ValueView classes when various
+/// runtime checks fail.
+/// @see Type, Value, ValueView
 struct Error  : public std::exception
 {
     Error (const char* desc) : description (desc) {}
@@ -64,24 +63,33 @@ struct Error  : public std::exception
 };
 
 
-/** Throws an error exception.
-    Note that the message string is taken as a raw pointer and not copied, so must be a string literal.
-    This is used by the Type, Value and ValueView classes.
-    @see Type, Value, ValueView
-*/
+/// Throws an error exception.
+/// Note that the message string is taken as a raw pointer and not copied, so must be a string literal.
+/// This is used by the Type, Value and ValueView classes.
+/// @see Type, Value, ValueView
 [[noreturn]] static void throwError (const char* errorMessage)     { throw Error (errorMessage); }
 
-/** Throws an Error with the given message if the condition argument is false.
-    Note that the message string is taken as a raw pointer and not copied, so must be a string literal.
-    This is used by the Type, Value and ValueView classes.
-*/
+/// Throws an Error with the given message if the condition argument is false.
+/// Note that the message string is taken as a raw pointer and not copied, so must be a string literal.
+/// This is used by the Type, Value and ValueView classes.
 static void check (bool condition, const char* errorMessage)       { if (! condition) throwError (errorMessage); }
 
-/** Used by some deserialisation methods in Type, Value and StringDictionary */
+/// Used by some deserialisation methods in Type, Value and StringDictionary
 struct InputData
 {
     const uint8_t* start;
     const uint8_t* end;
+};
+
+/// This helper class holds a chunk of data that is a serialised Value or ValueView, and has
+/// a handy method to turn it back into a Value object.
+struct SerialisedData
+{
+    std::vector<uint8_t> data;
+
+    Value deserialise() const;
+    InputData getInputData() const;
+    void write (const void*, size_t);
 };
 
 /** A custom allocator class which can be used to replace the normal heap allocator
@@ -611,6 +619,11 @@ public:
     template <typename OutputStream>
     void serialise (OutputStream&) const;
 
+    /// Returns an object containing a serialised representation of this value. This is a helper
+    /// function to make it easier to call serialise() without needing to use your own output
+    /// stream class.
+    SerialisedData serialise() const;
+
     /// Recreates a temporary ValueView from serialised data that was created by the
     /// ValueView::serialise() method.
     /// If a ValueView is successfully deserialised from the data, the handler functor will be
@@ -871,6 +884,11 @@ public:
     template <typename OutputStream>
     void serialise (OutputStream&) const;
 
+    /// Returns an object containing a serialised representation of this value. This is a helper
+    /// function to make it easier to call serialise() without needing to use your own output
+    /// stream class.
+    SerialisedData serialise() const;
+
     /// Recreates a Value from serialised data that was created by the Value::serialise() method.
     /// Any errors while reading the data will cause an Error exception to be thrown.
     /// The InputData object will be left pointing to any remaining data after the value has been read.
@@ -939,6 +957,11 @@ static Value createArray (uint32_t numElements, const GetElementValue& getValueF
 /// location.
 template <typename GetElementValue>
 static Value createArray (uint32_t numArrayElements, uint32_t numVectorElements, const GetElementValue& getValueAt);
+
+/// Creates an array from an iterable container such as a std::vector. The container
+/// must contain either Values, or primitive elements which can be turned into Values.
+template <typename ContainerType>
+static Value createArray (const ContainerType&);
 
 /// Allocates a copy of a packed array of vector primitives.
 template <typename ElementType>
@@ -2316,6 +2339,16 @@ struct ValueView::Iterator
 inline ValueView::Iterator ValueView::begin() const   { return ValueView::Iterator (*this); }
 
 //==============================================================================
+inline Value SerialisedData::deserialise() const        { auto i = getInputData(); return Value::deserialise (i); }
+inline InputData SerialisedData::getInputData() const   { return { data.data(), data.data() + data.size() }; }
+
+inline void SerialisedData::write (const void* d, size_t num)
+{
+    auto src = static_cast<const uint8_t*> (d);
+    data.insert (data.end(), src, src + num);
+}
+
+//==============================================================================
 template <typename OutputStream>
 void ValueView::serialise (OutputStream& output) const
 {
@@ -2378,6 +2411,13 @@ void ValueView::serialise (OutputStream& output) const
         char nullTerm = 0;
         output.write (std::addressof (nullTerm), 1u);
     }
+}
+
+inline SerialisedData ValueView::serialise() const
+{
+    SerialisedData result;
+    serialise (result);
+    return result;
 }
 
 template <typename Handler>
@@ -2604,13 +2644,13 @@ inline Value createBool      (bool v)              { return Value (v); }
 inline Value createEmptyArray()                    { return Value (Type::createEmptyArray()); }
 
 template <typename ElementType>
-inline Value createVector (const ElementType* source, uint32_t numElements)
+Value createVector (const ElementType* source, uint32_t numElements)
 {
     return Value (Type::createVector<ElementType> (numElements), source, getTypeSize<ElementType>() * numElements);
 }
 
 template <typename GetElementValue>
-inline Value createVector (uint32_t numElements, const GetElementValue& getValueForIndex)
+Value createVector (uint32_t numElements, const GetElementValue& getValueForIndex)
 {
     using ElementType = decltype (getValueForIndex (0));
     static_assert (isPrimitiveType<ElementType>(), "The template type needs to be one of the supported primitive types");
@@ -2627,10 +2667,10 @@ inline Value createVector (uint32_t numElements, const GetElementValue& getValue
 }
 
 template <typename GetElementValue>
-inline Value createArray (uint32_t numElements, const GetElementValue& getValueForIndex)
+Value createArray (uint32_t numElements, const GetElementValue& getValueForIndex)
 {
     using ElementType = decltype (getValueForIndex (0));
-    static_assert (isPrimitiveType<ElementType>() || isValueType<ElementType>(),
+    static_assert (isPrimitiveType<ElementType>() || isValueType<ElementType>() || isStringType<ElementType>(),
                    "The functor needs to return either a supported primitive type, or a Value");
 
     if constexpr (isPrimitiveType<ElementType>())
@@ -2658,9 +2698,9 @@ inline Value createArray (uint32_t numElements, const GetElementValue& getValueF
 }
 
 template <typename GetElementValue>
-inline Value createArray (uint32_t numArrayElements, uint32_t numVectorElements, const GetElementValue& getValueAt)
+Value createArray (uint32_t numArrayElements, uint32_t numVectorElements, const GetElementValue& getValueAt)
 {
-    using ElementType = decltype (getValueAt (0, 0));
+    using ElementType = typename std::remove_const<typename std::remove_reference<decltype (getValueAt (0, 0))>::type>::type;
     static_assert (isPrimitiveType<ElementType>(), "The functor needs to return a supported primitive type");
 
     Value v (Type::createArray (Type::createVector<ElementType> (numVectorElements), numArrayElements));
@@ -2676,6 +2716,17 @@ inline Value createArray (uint32_t numArrayElements, uint32_t numVectorElements,
     }
 
     return v;
+}
+
+template <typename ContainerType>
+Value createArray (const ContainerType& container)
+{
+    using ElementType = typename std::remove_const<typename std::remove_reference<decltype (container[0])>::type>::type;
+    static_assert (isPrimitiveType<ElementType>() || isValueType<ElementType>() || isStringType<ElementType>(),
+                   "The container provided must have elements which can be converted to a Value");
+
+    return createArray (static_cast<uint32_t> (container.size()),
+                        [&] (uint32_t i) { return container[i]; });
 }
 
 template <typename ElementType>
@@ -2845,6 +2896,13 @@ template <typename OutputStream> void Value::serialise (OutputStream& o) const
             o.write (dictionary.strings.data(), stringDataSize);
         }
     }
+}
+
+inline SerialisedData Value::serialise() const
+{
+    SerialisedData result;
+    serialise (result);
+    return result;
 }
 
 inline Value Value::deserialise (InputData& input)

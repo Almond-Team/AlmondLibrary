@@ -1,12 +1,14 @@
 #pragma once
 
-#include "Almond/Core/Timestep.h"
+#include "Almond/Core/Base.h"
+#include "Almond/Core/TimeStep.h"
 #include "Almond/Core/Timer.h"
 #include "Almond/Core/Window.h"
 #include "Almond/Core/Layers/LayerStack.h"
 #include "Almond/Renderer/RendererConfig.h"
 
 #include "Almond/Events/ApplicationEvent.h"
+#include "Almond/Core/RenderThread.h"
 
 #include "Almond/ImGui/ImGuiLayer.h"
 #include <queue>
@@ -24,14 +26,22 @@ namespace Almond
 		bool StartMaximized = true;
 		bool Resizable = true;
 		bool EnableImGui = true;
-		// ScriptEngineConfig ScriptConfig;
-		RendererConfig RenderConfig{};
+		RendererConfig RenderConfig;
+		ThreadingPolicy CoreThreadingPolicy = ThreadingPolicy::MultiThreaded;
 	};
 
 	class Application
 	{
 		using EventCallbackFn = std::function<void(Event&)>;
-
+	public:
+		struct PerformanceTimers
+		{
+			float MainThreadWorkTime = 0.0f;
+			float MainThreadWaitTime = 0.0f;
+			float RenderThreadWorkTime = 0.0f;
+			float RenderThreadWaitTime = 0.0f;
+		};
+		
 	public:
 		Application(const ApplicationSpecification& specification);
 		virtual ~Application();
@@ -74,35 +84,44 @@ namespace Almond
 			}
 			else
 			{
-				std::scoped_lock<std::mutex> lock(m_EventQueueMutex);
-				m_EventQueue.push([event](){ Application::Get().OnEvent(*event); });
+				std::scoped_lock lock(m_EventQueueMutex);
+				m_EventQueue.push([event] { Get().OnEvent(*event); });
 			}
 		}
 
-
-		Window& GetWindow() const { return *m_Window; }
+		inline Window& GetWindow() { return *m_Window; }
 		
 		static inline Application& Get() { return *s_Instance; }
 
-		[[nodiscard]] Timestep GetTimestep() const { return m_TimeStep; }
-		[[nodiscard]] Timestep GetFrametime() const { return m_Frametime; }
-		[[nodiscard]] float GetTotalCPUTime() const { return m_CPUTime; }
-		[[nodiscard]] float GetTime() const; // TODO: This should be in "Platform"
+		Timestep GetTimestep() const { return m_TimeStep; }
+		Timestep GetFrametime() const { return m_Frametime; }
+		float GetTime() const; // TODO: This should be in "Platform"
+
+		static std::thread::id GetMainThreadID();
 
 		static const char* GetConfigurationName();
 		static const char* GetPlatformName();
 
-		[[nodiscard]] const ApplicationSpecification& GetSpecification() const { return m_Specification; }
+		const ApplicationSpecification& GetSpecification() const { return m_Specification; }
 
-		[[nodiscard]] PerformanceProfiler* GetPerformanceProfiler() const { return m_Profiler; }
+		PerformanceProfiler* GetPerformanceProfiler() const { return m_Profiler; }
 
-		ImGuiLayer* GetImGuiLayer() { return m_ImGuiLayer; }
+		ImGuiLayer* GetImGuiLayer() const { return m_ImGuiLayer; }
+
+		RenderThread& GetRenderThread() { return m_RenderThread; }
+		uint32_t GetCurrentFrameIndex() const { return m_CurrentFrameIndex; }
+		PerformanceTimers GetPerformanceTimers() const { return m_PerformanceTimers; }
+		const std::unordered_map<const char*, float>& GetProfilerPreviousFrameData() const { return m_ProfilerPreviousFrameData; }
+		
+		static bool IsRuntime() { return s_IsRuntime; }
+		
 	private:
 		void ProcessEvents();
 
 		bool OnWindowResize(WindowResizeEvent& e);
 		bool OnWindowMinimize(WindowMinimizeEvent& e);
 		bool OnWindowClose(WindowCloseEvent& e);
+		
 	private:
 		std::unique_ptr<Window> m_Window;
 		ApplicationSpecification m_Specification;
@@ -112,19 +131,28 @@ namespace Almond
 		Timestep m_Frametime;
 		Timestep m_TimeStep;
 		PerformanceProfiler* m_Profiler = nullptr; // TODO: Should be null in Dist
+		std::unordered_map<const char*, float> m_ProfilerPreviousFrameData;
 		bool m_ShowStats = true;
+
+		RenderThread m_RenderThread;
 
 		std::mutex m_EventQueueMutex;
 		std::queue<std::function<void()>> m_EventQueue;
 		std::vector<EventCallbackFn> m_EventCallbacks;
 
-		float m_CPUTime = 0.0f;
 		float m_LastFrameTime = 0.0f;
+		uint32_t m_CurrentFrameIndex = 0;
+
+		PerformanceTimers m_PerformanceTimers; // TODO(Yan): remove for Dist
 
 		static Application* s_Instance;
+
+		friend class Renderer;
+		
+	protected:
+		inline static bool s_IsRuntime = false;
 	};
 
 	// Implemented by CLIENT
 	Application* CreateApplication(int argc, char** argv);
 }
-

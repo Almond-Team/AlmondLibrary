@@ -2,8 +2,8 @@
 
 #include "Almond/Renderer/RenderPass.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	class VulkanRenderPass : public RenderPass
 	{
 	public:
@@ -15,5 +15,4 @@ namespace Almond {
 	private:
 		RenderPassSpecification m_Specification;
 	};
-
 }

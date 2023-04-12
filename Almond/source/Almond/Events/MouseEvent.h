@@ -95,4 +95,22 @@ namespace Almond
 
 		EVENT_CLASS_TYPE(MouseButtonReleased)
 	};
+
+	class MouseButtonDownEvent : public MouseButtonEvent
+	{
+	public:
+		MouseButtonDownEvent(MouseButton button)
+			: MouseButtonEvent(button)
+		{
+		}
+
+		[[nodiscard]] std::string ToString() const override
+		{
+			std::stringstream ss;
+			ss << "MouseButtonDownEvent: " << m_Button;
+			return ss.str();
+		}
+
+		EVENT_CLASS_TYPE(MouseButtonDown)
+	};
 }

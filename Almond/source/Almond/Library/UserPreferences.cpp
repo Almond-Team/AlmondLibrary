@@ -25,18 +25,18 @@ namespace Almond
 
 			if (!m_Preferences->StartupLibrary.empty())
 			{
-				out << YAML::Key << "StartupProject" << YAML::Value << m_Preferences->StartupLibrary;
+				out << YAML::Key << "StartupLibrary" << YAML::Value << m_Preferences->StartupLibrary;
 			}
 
 			{
-				out << YAML::Key << "RecentProjects";
+				out << YAML::Key << "RecentLibrary";
 				out << YAML::Value << YAML::BeginSeq;
-				for (const auto& projectConfig : m_Preferences->RecentLibraries | std::views::values)
+				for (const auto& libraryConfig : m_Preferences->RecentLibraries | std::views::values)
 				{
 					out << YAML::BeginMap;
-					out << YAML::Key << "Name" << YAML::Value << projectConfig.Name;
-					out << YAML::Key << "ProjectPath" << YAML::Value << projectConfig.FilePath;
-					out << YAML::Key << "LastOpened" << YAML::Value << projectConfig.LastOpened;
+					out << YAML::Key << "Name" << YAML::Value << libraryConfig.Name;
+					out << YAML::Key << "LibraryPath" << YAML::Value << libraryConfig.FilePath;
+					out << YAML::Key << "LastOpened" << YAML::Value << libraryConfig.LastOpened;
 					out << YAML::EndMap;
 				}
 				out << YAML::EndSeq;
@@ -55,7 +55,7 @@ namespace Almond
 	void UserPreferencesSerializer::Deserialize(const std::filesystem::path& filepath)
 	{
 		std::ifstream stream(filepath);
-		AL_CORE_ASSERT(stream);
+		AL_CORE_ASSERT(stream)
 		std::stringstream strStream;
 		strStream << stream.rdbuf();
 
@@ -64,14 +64,14 @@ namespace Almond
 
 		YAML::Node rootNode = data["UserPrefs"];
 		m_Preferences->ShowWelcomeScreen = rootNode["ShowWelcomeScreen"].as<bool>();
-		m_Preferences->StartupLibrary = rootNode["StartupProject"] ? rootNode["StartupProject"].as<std::string>() : "";
+		m_Preferences->StartupLibrary = rootNode["StartupLibrary"] ? rootNode["StartupLibrary"].as<std::string>() : "";
 
-		for (auto recentProject : rootNode["RecentProjects"])
+		for (auto recentLibrary : rootNode["RecentLibrary"])
 		{
 			RecentLibrary entry;
-			entry.Name = recentProject["Name"].as<std::string>();
-			entry.FilePath = recentProject["ProjectPath"].as<std::string>();
-			entry.LastOpened = recentProject["LastOpened"] ? recentProject["LastOpened"].as<time_t>() : time(nullptr);
+			entry.Name = recentLibrary["Name"].as<std::string>();
+			entry.FilePath = recentLibrary["LibraryPath"].as<std::string>();
+			entry.LastOpened = recentLibrary["LastOpened"] ? recentLibrary["LastOpened"].as<time_t>() : time(nullptr);
 			m_Preferences->RecentLibraries[entry.LastOpened] = entry;
 		}
 

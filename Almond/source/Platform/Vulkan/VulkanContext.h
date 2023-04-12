@@ -21,7 +21,7 @@ namespace Almond
 
 		static VkInstance GetInstance() { return s_VulkanInstance; }
 
-		static Ref<VulkanContext> Get() { return { Renderer::GetContext() }; }
+		static Ref<VulkanContext> Get() { return Ref<VulkanContext>(Renderer::GetContext()); }
 		static Ref<VulkanDevice> GetCurrentDevice() { return Get()->GetDevice(); }
 	private:
 		// Devices

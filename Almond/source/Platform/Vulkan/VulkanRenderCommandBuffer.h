@@ -3,8 +3,8 @@
 #include "Almond/Renderer/RenderCommandBuffer.h"
 #include "vulkan/vulkan.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	class VulkanRenderCommandBuffer : public RenderCommandBuffer
 	{
 	public:
@@ -16,7 +16,7 @@ namespace Almond {
 		virtual void End() override;
 		virtual void Submit() override;
 
-		[[nodiscard]] virtual float GetExecutionGPUTime(uint32_t frameIndex, uint32_t queryIndex = 0) const override
+		virtual float GetExecutionGPUTime(uint32_t frameIndex, uint32_t queryIndex = 0) const override
 		{
 			if (queryIndex == UINT32_MAX || queryIndex / 2 >= m_TimestampNextAvailableQuery / 2)
 				return 0.0f;
@@ -24,18 +24,19 @@ namespace Almond {
 			return m_ExecutionGPUTimes[frameIndex][queryIndex / 2];
 		}
 
-		virtual const PipelineStatistics& GetPipelineStatistics(uint32_t frameIndex) const override { return m_PipelineStatisticsQueryResults[frameIndex]; }
+		virtual const PipelineStatistics& GetPipelineStatistics(uint32_t frameIndex) const { return m_PipelineStatisticsQueryResults[frameIndex]; }
 
 		virtual uint32_t BeginTimestampQuery() override;
 		virtual void EndTimestampQuery(uint32_t queryID) override;
 
-		[[nodiscard]] VkCommandBuffer GetActiveCommandBuffer() const { return m_ActiveCommandBuffer; }
+		VkCommandBuffer GetActiveCommandBuffer() const { return m_ActiveCommandBuffer; }
 
-		[[nodiscard]] VkCommandBuffer GetCommandBuffer(uint32_t frameIndex) const
+		VkCommandBuffer GetCommandBuffer(uint32_t frameIndex) const
 		{
 			AL_CORE_ASSERT(frameIndex < m_CommandBuffers.size());
 			return m_CommandBuffers[frameIndex];
 		}
+		
 	private:
 		std::string m_DebugName;
 		VkCommandPool m_CommandPool = nullptr;
@@ -55,5 +56,4 @@ namespace Almond {
 		uint32_t m_PipelineQueryCount = 0;
 		std::vector<PipelineStatistics> m_PipelineStatisticsQueryResults;
 	};
-
 }

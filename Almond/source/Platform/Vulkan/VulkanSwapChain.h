@@ -11,8 +11,8 @@
 
 struct GLFWwindow;
 
-namespace Almond {
-
+namespace Almond
+{
 	class VulkanSwapChain
 	{
 	public:
@@ -28,33 +28,33 @@ namespace Almond {
 		void BeginFrame();
 		void Present();
 
-		[[nodiscard]] uint32_t GetImageCount() const { return m_ImageCount; }
+		uint32_t GetImageCount() const { return m_ImageCount; }
 
-		[[nodiscard]] uint32_t GetWidth() const { return m_Width; }
-		[[nodiscard]] uint32_t GetHeight() const { return m_Height; }
+		uint32_t GetWidth() const { return m_Width; }
+		uint32_t GetHeight() const { return m_Height; }
 
-		[[nodiscard]] VkRenderPass GetRenderPass() const { return m_RenderPass; }
+		VkRenderPass GetRenderPass() { return m_RenderPass; }
 
-		[[nodiscard]] VkFramebuffer GetCurrentFramebuffer() const { return GetFramebuffer(m_CurrentImageIndex); }
-		[[nodiscard]] VkCommandBuffer GetCurrentDrawCommandBuffer() const { return GetDrawCommandBuffer(m_CurrentBufferIndex); }
+		VkFramebuffer GetCurrentFramebuffer() { return GetFramebuffer(m_CurrentImageIndex); }
+		VkCommandBuffer GetCurrentDrawCommandBuffer() { return GetDrawCommandBuffer(m_CurrentBufferIndex); }
 
-		[[nodiscard]] VkFormat GetColorFormat() const { return m_ColorFormat; }
+		VkFormat GetColorFormat() { return m_ColorFormat; }
 
-		[[nodiscard]] uint32_t GetCurrentBufferIndex() const { return m_CurrentBufferIndex; }
+		uint32_t GetCurrentBufferIndex() const { return m_CurrentBufferIndex; }
 
-		[[nodiscard]] VkFramebuffer GetFramebuffer(uint32_t index) const
+		VkFramebuffer GetFramebuffer(uint32_t index)
 		{
-			AL_CORE_ASSERT(index < m_Framebuffers.size());
+			AL_CORE_ASSERT(index < m_Framebuffers.size())
 			return m_Framebuffers[index];
 		}
 
-		[[nodiscard]] VkCommandBuffer GetDrawCommandBuffer(uint32_t index) const
+		VkCommandBuffer GetDrawCommandBuffer(uint32_t index)
 		{
-			AL_CORE_ASSERT(index < m_CommandBuffers.size());
+			AL_CORE_ASSERT(index < m_CommandBuffers.size())
 			return m_CommandBuffers[index].CommandBuffer;
 		}
 
-		[[nodiscard]] VkSemaphore GetRenderCompleteSemaphore() const { return m_Semaphores.RenderComplete; }
+		VkSemaphore GetRenderCompleteSemaphore() { return m_Semaphores.RenderComplete; }
 
 		void SetVSync(const bool enabled) { m_VSync = enabled; }
 
@@ -62,6 +62,7 @@ namespace Almond {
 		uint32_t AcquireNextImage();
 
 		void FindImageFormatAndColorSpace();
+		
 	private:
 		VkInstance m_Instance = nullptr;
 		Ref<VulkanDevice> m_Device;

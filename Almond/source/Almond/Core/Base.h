@@ -9,13 +9,28 @@ namespace Almond
 	void ShutdownCore();
 }
 
-#ifndef AL_PLATFORM_WINDOWS
-	#error Almond only supports Windows!
+#if !defined(AL_PLATFORM_WINDOWS) && !defined(AL_PLATFORM_LINUX)
+	#error Unknown platform.
 #endif
 
 #define BIT(x) (1u << x)
 
-#define AL_BIND_EVENT_FN(fn) std::bind(&##fn, this, std::placeholders::_1)
+#ifdef AL_COMPILER_MSVC
+	#define AL_BIND_EVENT_FN(fn) std::bind(&##fn, this, std::placeholders::_1)
+#else
+	#define AL_BIND_EVENT_FN(fn) std::bind(&fn, this, std::placeholders::_1)
+#endif
+
+#ifdef AL_COMPILER_MSVC
+	#define AL_FORCE_INLINE __forceinline
+#elif defined(AL_COMPILER_CLANG)
+	#define AL_FORCE_INLINE __attribute__((always_inline)) inline
+#else
+	#define AL_FORCE_INLINE inline
+#endif
+
+#include "Logger/Assert.h"
+#include "Logger/Log.h"
 
 namespace Almond
 {
@@ -30,22 +45,14 @@ namespace Almond
 
 	using byte = uint8_t;
 
-	// Decide if a template is complete type
-	template <class T, std::size_t = sizeof(T)>
-	std::true_type IsCompleteImpl(T*);
-	std::false_type IsCompleteImpl(...);
-
-	template <class T>
-	using IsCompleteType = decltype(IsCompleteImpl(std::declval<T*>()));
-
 	/** A simple wrapper for std::atomic_flag to avoid confusing
 		function names usage. The object owning it can still be
 		default copyable, but the copied flag is going to be reset.
 	*/
 	struct AtomicFlag
 	{
-		void SetDirty() { flag.clear(); }
-		bool CheckAndResetIfDirty() { return !flag.test_and_set(); }
+		AL_FORCE_INLINE void SetDirty() { flag.clear(); }
+		AL_FORCE_INLINE bool CheckAndResetIfDirty() { return !flag.test_and_set(); }
 
 		explicit AtomicFlag() noexcept { flag.test_and_set(); }
 		AtomicFlag(const AtomicFlag&) noexcept {}
@@ -59,19 +66,16 @@ namespace Almond
 
 	struct Flag
 	{
-		void SetDirty() noexcept { flag = true; }
-		bool CheckAndResetIfDirty() noexcept
+		AL_FORCE_INLINE void SetDirty() noexcept { flag = true; }
+		AL_FORCE_INLINE bool CheckAndResetIfDirty() noexcept
 		{
-			if (flag)	return !(flag = !flag);
-			else		return false;
+			if (flag) return !(flag = !flag);
+			return false;
 		}
 
-		[[nodiscard]] bool IsDirty() const noexcept { return flag; }
+		AL_FORCE_INLINE bool IsDirty() const noexcept { return flag; }
 
 	private:
 		bool flag = false;
 	};
 }
-
-#include "Almond/Core/Logger/Log.h"
-#include "Almond/Core/Logger/Assert.h"

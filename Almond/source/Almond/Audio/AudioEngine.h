@@ -6,7 +6,7 @@
 #include "Almond/Scene/Scene.h"
 
 #include "Audio.h"
-#include "SourceManager.h"
+#include "VFS.h"
 #include "Sound.h"
 #include "AudioObject.h"
 #include "EntityIDMaps.h"
@@ -14,12 +14,18 @@
 #include "AudioEvents/CommandID.h"
 #include "AudioComponent.h"
 #include "Almond/Scene/Components.h"
+#include "Almond/Audio/DSP/Reverb/Reverb.h"
+#include "Almond/Audio/DSP/Components/revmodel.hpp"
+#include "Almond/Audio/DSP/Components/DelayLine.h"
+#include "Almond/Audio/SoundGraph/Utils/SoundGraphCache.h"
+#include "Almond/Utils/ContainerUtils.h"
 
 #include "AudioPlayback.h"
 
 #include <optional>
 #include <queue>
 #include <shared_mutex>
+#include <thread>
 
 #include <glm/glm.hpp>
 
@@ -31,12 +37,17 @@ namespace YAML
 
 namespace Almond
 {
-
     class SourceManager;
     class Sound;
-    //class SoundSource;
     struct AudioComponent;
-    class AudioObject;
+    struct AudioObjectData;
+
+	namespace Audio
+	{
+		class ResourceManager;
+		struct VFS;
+		class AudioEventsManager;
+	}
 
     namespace Audio::DSP 
     {
@@ -50,7 +61,9 @@ namespace Almond
             Stats() = default;
             Stats(const Stats& other)
             {
-                std::shared_lock lock{ other.mutex };
+				// Locking should be handled by the client code
+                //std::shared_lock lock{ other.mutex };
+
                 AudioObjects = other.AudioObjects;
                 ActiveEvents = other.ActiveEvents;
                 NumActiveSounds = other.NumActiveSounds;
@@ -58,7 +71,6 @@ namespace Almond
                 MemEngine = other.MemEngine;
                 MemResManager = other.MemResManager;
                 FrameTime = other.FrameTime;
-                NumAudioComps = other.NumAudioComps;
             }
 
             uint32_t AudioObjects = 0;
@@ -68,7 +80,6 @@ namespace Almond
             uint64_t MemEngine = 0;
             uint64_t MemResManager = 0;
             float FrameTime = 0.0f;
-            uint64_t NumAudioComps = 0;
 
             mutable std::shared_mutex mutex;
         };
@@ -152,11 +163,8 @@ namespace Almond
 
         bool HasChanged(bool resetFlag) const 
         {
-            const bool changed = m_Changed.load();
-            if (resetFlag)
-            {
-                m_Changed.store(false);
-            }
+	        const bool changed = m_Changed.load();
+            if (resetFlag) m_Changed.store(false);
             return changed;
         }
     private:
@@ -199,7 +207,25 @@ namespace Almond
         void SerializeSceneAudio(YAML::Emitter& out, const Ref<Scene>& scene);
         void DeserializeSceneAudio(YAML::Node& data);
 
+		//==================================================================================
+		/** Play audio file for the preview. Used in editor only.
+		
+		    @param sourceFile - source audio file asset
+		*/
+		void PreviewAudioFile(AssetHandle sourceFile);
+		/** Stop any playing preview sounds. Used in editor only. */
+		void StopActiveAudioFilePreview();
+
+		//==================================================================================
+		/// Packaging
+		static bool BuildSoundBank();
+		static bool UnloadCurrentSoundBank();
+
+		//==================================================================================
         static Audio::Stats GetStats();
+
+		// NOTE(Peter): DON'T USE THIS! I ADDED THIS TO SOLVE WEIRD ACCESS DONE BY ALLOC CALLBACKS IN SourceManager.cpp!
+		static Audio::Stats& GetStatsReference();
 
 		/* Initializes AudioEngine and hardware. This is called from AudioEngine instance construct. 
             Executed on Audio Thread.
@@ -214,6 +240,8 @@ namespace Almond
 		*/
         bool Uninitialize();
 
+		/** Should be called when a new project is loaded. */
+		void OnLibraryLoaded();
 
         //==================================================================================
 
@@ -238,11 +266,20 @@ namespace Almond
             Paused
         } m_PlaybackState{ EPlaybackState::Playing }; // Could add in "Initialized" state as well in the future.
 
-        SourceManager& GetSourceManager() { return m_SourceManager; }
-        const SourceManager& GetSourceManager() const { return m_SourceManager; }
+        const SourceManager* GetSourceManager() { return m_SourceManager.get(); }
+        const SourceManager* GetSourceManager() const { return m_SourceManager.get(); }
+
+		Audio::ResourceManager* GetResourceManager() { return m_ResourceManager.get(); }
+		const Audio::ResourceManager* GetResourceManager() const { return m_ResourceManager.get(); }
 
         Audio::DSP::Reverb* GetMasterReverb() const { return m_MasterReverb.get(); }
 
+		struct UserConfig
+		{
+			double FileStreamingDurationThreshold = 30.0;
+		};
+		UserConfig GetUserConfiguration() const { std::scoped_lock sl(m_UserConfigLock); return m_UserConfig; }
+		void SetUserConfiguration(const UserConfig& newConfig) { std::scoped_lock sl(m_UserConfigLock); m_UserConfig = newConfig; }
 
         //==================================================================================
 
@@ -253,6 +290,11 @@ namespace Almond
 		   @param updateData - updated data submitted on scene update
 		*/
         void SubmitSourceUpdateData(std::vector<SoundSourceUpdateData> updateData);
+		
+		/**	Must be called by Game Thread to delete any Entities that were created
+			for one-shot Audio Events.
+		*/
+		std::unordered_set<UUID> GetInactiveEntities();
 
         /* Update Audio Listener position from game Entity owning active AudioListenerComponent.
             Called from Game Thread.
@@ -276,82 +318,96 @@ namespace Almond
 
         
         //==================================================================================
-
-        UUID InitializeAudioObject(UUID objectID, const std::string& debugName, const Audio::Transform& objectPosition = Audio::Transform());
-        void ReleaseAudioObject(UUID objectID);
-        std::optional<AudioObject*> GetAudioObject(uint64_t objectID);
-        std::string GetAudioObjectInfo(uint64_t objectID);
-        UUID GetAudioObjectOfComponent(uint64_t audioComponentID);
-
-        //? TEMP. This is not ideal, but thread safe
-        bool SetTransform(uint64_t objectID, const Audio::Transform& objectPosition);
-        std::optional<Audio::Transform> GetTransform(uint64_t objectID);
-
-        // TODO
-        void AttachObject(uint64_t audioComponentID, uint64_t audioObjectID, const glm::vec3& PositionOffset);
-
         Audio::EventID PostTrigger(Audio::CommandID triggerCommandID, UUID objectID);
 
         // TODO
         void SetSwitch(Audio::SwitchCommand switchCommand, Audio::CommandID valueID);
         void SetState(Audio::StateCommand switchCommand, Audio::CommandID valueID);
         void SetParameter(Audio::ParameterCommand parameter, double value);
-
         
         SoundObject* InitiateNewVoice(UUID objectID, Audio::EventID playbackID, const Ref<SoundConfig>& sourceConfig);
 
+    private:
+        //==================================================================================
+        // Internal utilities
+        template<typename Function>
+		void InvokeOnActiveSounds(uint64_t objectID, Function functionToInvoke);
+
+		template<typename Function>
+		void InvokeOnActiveSources(Audio::EventID playingEvent, Function functionToInvoke);
+
+    public:
         //==================================================================================
         /// Sound Object Parameter Interface
-    private:
-        // Utility
-        template<typename Function>
-        void InvokeOnActiveSounds(uint64_t objectID, Function functionToInvoke)
-        {
-            std::shared_lock lock{ m_ObjectsLock }; //? This is going to be a hot lock, try to remove the need for it
-            const auto audioObject = GetAudioObject(objectID);
-            if (!audioObject)
-            {
-                AL_CORE_ERROR("Audio: PostTrigger. Object with ID {0} does not exist.", objectID);
-                return;
-            }
-
-            if (const auto activeSoundIDs = m_ObjectSourceMap.GetActiveSounds(objectID))
-            {
-                for (auto& sourceID : *activeSoundIDs)
-                {
-                    auto* sound = m_SoundSources.at(sourceID);
-                    functionToInvoke(sound);
-                }
-            }
-        }
-        
-    public:
         void SetParameterFloat(Audio::CommandID parameterID, uint64_t objectID, float value);
         void SetParameterInt(Audio::CommandID parameterID, uint64_t objectID, int value);
         void SetParameterBool(Audio::CommandID parameterID, uint64_t objectID, bool value);
 
+		// TODO: move parameter storage/assignment to GameObject/AudioComponent?
         void SetParameterFloat(Audio::CommandID parameterID, Audio::EventID playingEvent, float value);
         void SetParameterInt(Audio::CommandID parameterID, Audio::EventID playingEvent, int value);
         void SetParameterBool(Audio::CommandID parameterID, Audio::EventID playingEvent, bool value);
+
+		void SetLowPassFilterValueObj(uint64_t objectID, float value);
+		void SetHighPassFilterValueObj(uint64_t objectID, float value);
+
+		void SetLowPassFilterValue(Audio::EventID playbackID, float value);
+		void SetHighPassFilterValue(Audio::EventID playbackID, float value);
 
         //==================================================================================
 
         // TODO: add blocking vs async versions
         /* Execute arbitrary function on Audio Thread. Used to synchronize updates between Game Thread and Audio Thread */
-        static void ExecuteOnAudioThread(Audio::AudioThreadCallbackFunction func, /*void* parameter, */const char* jobID = "NONE");
+        static void ExecuteOnAudioThread(Audio::AudioThreadCallbackFunction func, const char* jobID = "NONE");
 
-        /* Add AudioComponent to AudioComponentRegistry for easy access from AudioEngine. */
-        void RegisterAudioComponent(Entity entity);
+		enum EIfThisIsAudioThread
+		{
+			ExecuteNow,
+			ExecuteAsync // Add to the audio thread job queue
+		};
+        static void ExecuteOnAudioThread(EIfThisIsAudioThread policy, Audio::AudioThreadCallbackFunction func, const char* jobID = "NONE");
 
-        /* Remove AudioComponent from AudioComponentRegistry. */
-        void UnregisterAudioComponent(UUID sceneID, UUID entityID);
+		//==================================================================================
+        /** 	Callback from Game Thread when an AudioComponent has been created
+			(marking Entity as "audible" for our semantics)
+		*/
+        void OnAudibleEntityCreated(Entity entity);
+
+        /** Callback from Game Thread when an Entity with AudioComponent
+			is being destroyed.
+		*/
+        void OnAudibleEntityDestroy(Entity entity);
 
     private:
-        AudioComponent* GetAudioComponentFromID(UUID sceneID, uint64_t audioComponentID);
-
         /* Pre-initialize pool of Sound Sources */
         void CreateSources();
 
+		//==========================================================================
+		/// Used to flag update of stats at the end of the Update function, to not
+		/// have to lock the Stats object inside of potentially hot loops.
+		struct UpdateState
+		{
+			enum EFlags : int
+			{
+				Stats_ActiveSounds = BIT(0),
+				Stats_AudioObjects = BIT(1),
+				Stats_AudioComponents = BIT(2),
+				Stats_ActiveEvents = BIT(3),
+			};
+
+			void Set(int flag) { m_Flags |= flag; }
+			bool Has(EFlags flag) const { return (m_Flags & flag); }
+			bool HasAny() const { return static_cast<bool>(m_Flags); }
+			int GetFlags() const { return m_Flags; }
+			void Clear() { m_Flags = 0; }
+
+		private:
+			int m_Flags = 0;
+		} m_UpdateState;
+
+		void ProcessUpdateState();
+
+		//==========================================================================
         /* Release sources that finished their playback back into pool */
         void ReleaseFinishedSources();
 
@@ -361,50 +417,19 @@ namespace Almond
         /* Internal function call to update sound sources to new values recieved from Game Thread */
         void UpdateSources();
 
-#if OLD_API
-		/* This attempts to find ActiveSound for the AudioComponent.
-        
-            @returns nullptr - if there is no ActiveSound associated to supplied audioComponentID
-		*/
-        //? Should be deprected with new Events API
-        Sound* GetSoundForAudioComponent(uint64_t audioComponentID);
-
-		/* This attempts to find ActiveSound for the AudioComponent first. If failed, 
-            it attempts to initialize new sound source. When the sound source is obtaint, 
-            it is added to ActiveSounds list.
-
-            @param audioComponentID - AudioComponent to get sound for
-            @param sourceConfig - configuration to initialize new sound source from
-
-		   @returns nullptr - if there is no ActiveSound associated to supplied audioComponentID
-		*/
-        Sound* GetSoundForAudioComponent(uint64_t audioComponentID, const Ref<SoundConfig>& sourceConfig);
-
-#endif
-
         /* This is called when there is no free source available in pool for new playback start request. */
         SoundObject* FreeLowestPrioritySource();
 
 
         //==================================================================================
-        //=== Playback interface. In most cases these functions are called from Game Thread.
-
-#if OLD_API
-		/*  Internal version of "Play" command. Attempts to GetSoundForAudioComponent()
-		    and submit it for the playback.
-
-		    @param audioComponentID - AudioComponent to associate sound with
-		    @param sourceConfig - configuration to initialize new sound source from
-		*/
-        void SubmitSoundToPlay(uint64_t audioComponentID, const SoundConfig& sourceConfig);
-#endif
+        /// Playback interface. In most cases these functions are called from Game Thread.
 
 		/*  Internal version of "Play" command. Posts Audio Event assigned to AudioComponent.
 
 		    @param audioComponentID - AudioComponent to associate new sound with
 		    @returns false - if failed to find audioComponentID in AudioComponentRegistry
 		*/
-        bool SubmitSoundToPlay(uint64_t audioComponentID);
+        bool SubmitStartPlayback(uint64_t audioComponentID);
 
 		/*  Internal version of "Stop" command. Attempts to stop Active Sources
 		    initiated by playing events on AudioComponent.
@@ -428,28 +453,59 @@ namespace Almond
         bool ResumeActiveSoundSource(uint64_t audioComponentID);
         
         bool StopEventID(Audio::EventID playingEvent);
-        bool PauseEventID(const Audio::EventID& playingEvent);
-        bool ResumeEventID(const Audio::EventID& playingEvent);
+        bool PauseEventID(Audio::EventID playingEvent);
+        bool ResumeEventID(Audio::EventID playingEvent);
 
-        /*  Check if AudioComponent has Active Sources associated to active Events
+        /*  Check if AudioComponent has any Active Events associated to it
 
-		    @returns false - if there is no ActiveSound associated to the audioComponentID
+		    @returns false - if there are not Active Events associated to the entityID
 		*/
-        bool IsSoundForComponentPlaying(uint64_t audioComponentID);
+        bool HasActiveEvents(uint64_t entityID);
+		
+		//==================================================================================
+		/// Action Handler interface (these functions must be called from Audio Thread only)
+		// TODO: JP. move or wrap it in a nicer way
+		int Action_StartPlayback(UUID objectID, Audio::EventID playingEvent, Ref<SoundConfig> target);
+
+		bool Action_PauseVoicesOnAnObject(UUID objectID, Ref<SoundConfig> target);
+		void Action_PauseVoices(Ref<SoundConfig> target);
+
+		bool Action_ResumeVoicesOnAnObject(UUID objectID, Ref<SoundConfig> target);
+		bool Action_ResumeVoices(Ref<SoundConfig> target);
+
+		bool Action_StopVoicesOnAnObject(UUID objectID, Ref<SoundConfig> target);
+		void Action_StopVoices(Ref<SoundConfig> target);
+
+		void Action_StopAllOnObject(UUID objectID);
+		void Action_StopAll();
+
+		void Action_PauseAllOnObject(UUID objectID);
+		void Action_PauseAll();
+
+		bool Action_ResumeAllOnObject(UUID objectID);
+		bool Action_ResumeAll();
+
+		void Action_ExecuteOnSources(Audio::EActionTypeOnPlayingEvent action, const std::vector<Audio::SourceID>& sources);
 
     private:
         friend class SourceManager;
+        friend class Audio::ResourceManager;
         friend class Sound;
         friend class AudioPlayback;
 
         ma_engine m_Engine;
         ma_log m_maLog;
         bool bInitialized = false;
-        ma_sound m_TestSound;
+        ma_sound m_PreviewSound;
 
+		mutable std::mutex m_UserConfigLock;
+		UserConfig m_UserConfig;
         Scope<Audio::DSP::Reverb> m_MasterReverb = nullptr;
 
-        SourceManager m_SourceManager{ *this };
+		Scope<Audio::ResourceManager> m_ResourceManager = nullptr;
+		Scope<Audio::VFS> m_ResourceManagerVFS = nullptr;
+		Scope<SourceManager> m_SourceManager;
+		Scope<Audio::AudioEventsManager> m_EventsManager;
 
         AudioListener m_AudioListener;
         Ref<Scene> m_SceneContext;
@@ -463,24 +519,69 @@ namespace Almond
         std::vector<SoundObject*> m_ActiveSounds;
         std::vector<SoundObject*> m_SoundsToStart;
 
-        ////EntityIDMap<Sound*> m_ComponentSoundMap;
-        EntityIDMap<UUID> m_ComponentObjectMap;
-        AudioComponentRegistry m_AudioComponentRegistry;
-
+		//==============================================
         std::mutex m_UpdateSourcesLock;
+		AtomicFlag flag_SourcesUpdated;
         std::vector<SoundSourceUpdateData> m_SourceUpdateData;
+		
+		//==============================================
 
-        std::shared_mutex m_ObjectsLock;
-        std::unordered_map<UUID, AudioObject> m_AudioObjects;
+		struct VoiceData
+		{
+			float Pitch = 1.0f;
+			float Volume = 1.0f;
+		};
 
-        std::queue< std::pair<Audio::ECommandType, Audio::EventInfo> > m_CommandQueue;
+		struct VoiceHandle								//! never changes
+		{
+			Audio::SourceID ID;							// ID to access by
 
-        // Map of Objects and associated active Sources
-        Audio::ObjectSourceRegistry m_ObjectSourceMap;
-        // Map of all active Events
-        Audio::EventRegistry m_EventRegistry;
-        // Map of Events active on Objects
-        Audio::ObjectEventRegistry m_ObjectEventsRegistry;
+			UUID OwningEntity;
+			Audio::EventID InvokerEvent;
+		};
+
+		struct EventHandle
+		{
+			Audio::EventID ID;							// ID to access by
+
+		private:
+			friend bool operator==(const EventHandle& lhs, const EventHandle& rhs)
+			{
+				return lhs.ID == rhs.ID;
+			}
+		};
+
+		std::vector<VoiceData> m_VoiceData;	// Initialized with the pool of Sources (for now)
+		std::vector<VoiceHandle> m_VoiceHandles;
+		std::unordered_map<UUID, std::vector<EventHandle>> m_EventHandles;
+
+		std::unordered_map<UUID, AudioObjectData> m_ObjectData;	//! Audio Entity positions
+
+		std::mutex m_InvalidEntitiesLock;
+		std::unordered_set<UUID> m_InactiveEntities;
+
+		struct VoiceInterface
+		{
+			static void SetPropertyOnVoices(UUID entityID, float VoiceData::* prop, float value)
+			{
+				auto& engine = MiniAudioEngine::Get();
+
+				for (const auto& voice : engine.m_VoiceHandles)
+				{
+					if (voice.OwningEntity == entityID)
+					{
+						engine.m_VoiceData[voice.ID].*prop = value;
+					}
+				}
+			}
+
+			static void ReleaseVoiceHandle(Audio::SourceID id)
+			{
+				auto& engine = MiniAudioEngine::Get();
+				Utils::RemoveIf(engine.m_VoiceHandles, [id](const VoiceHandle& handle) { return handle.ID == id; });
+			}
+		};
+		friend struct VoiceInterface;
 
         //==============================================
         static MiniAudioEngine* s_Instance;
@@ -488,7 +589,7 @@ namespace Almond
         static Audio::Stats s_Stats;
         Audio::AllocationCallbackData m_EngineCallbackData{false, s_Stats};
         Audio::AllocationCallbackData m_RMCallbackData{true, s_Stats};
-
+		
+		Delegate<void(Audio::EventID, Audio::SourceID)> m_OnSourceFinished;
     };
 }
-

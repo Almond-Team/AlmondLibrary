@@ -12,164 +12,146 @@
 namespace Almond
 {
     class NodeEditorModel
-    {
-    public:
-        NodeEditorModel(const NodeEditorModel&) = delete;
-        NodeEditorModel operator=(const NodeEditorModel&) = delete;
+	{
+	public:
+		NodeEditorModel(const NodeEditorModel&) = delete;
+    	NodeEditorModel& operator=(const NodeEditorModel&) = delete;
 
-        NodeEditorModel() = default;
-        virtual ~NodeEditorModel() = default;
+		NodeEditorModel() = default;
+		virtual ~NodeEditorModel() = default;
 
-        //==================================================================================
-        /// Graph Model Interface
-        virtual std::vector<Node>& GetNodes() = 0;
-        virtual std::vector<Link>& GetLinks() = 0;
-        [[nodiscard]] virtual const std::vector<Node>& GetNodes() const = 0;
-        [[nodiscard]] virtual const std::vector<Link>& GetLinks() const = 0;
+		//==================================================================================
+		/// Graph Model Interface
+		virtual std::vector<Node*>& GetNodes() = 0;
+		virtual std::vector<Link>& GetLinks() = 0;
+		[[nodiscard]] virtual const std::vector<Node*>& GetNodes() const = 0;
+		[[nodiscard]] virtual const std::vector<Link>& GetLinks() const = 0;
 
-        [[nodiscard]] virtual const Nodes::Registry& GetNodeTypes() const = 0;
+		[[nodiscard]] virtual const Nodes::Registry& GetNodeTypes() const = 0;
 
-        //==================================================================================
-        /// Graph Model
-        [[nodiscard]] uintptr_t GetIDFromString(const std::string& idString) const;
+		//==================================================================================
+		/// Graph Model
+		[[nodiscard]] uintptr_t GetIDFromString(const std::string& idString) const;
 
-        Node* FindNode(const UUID& id);
-        Link* FindLink(const UUID& id);
-        Pin* FindPin(UUID id);
-        [[nodiscard]] const Node* FindNode(const UUID& id) const;
-        [[nodiscard]] const Link* FindLink(const UUID& id) const;
-        [[nodiscard]] const Pin* FindPin(UUID id)   const;
+		[[nodiscard]] ImColor GetIconColor(int pinTypeID) const { return GetNodeFactory()->GetIconColor(pinTypeID); }
 
-        Link* GetLinkConnectedToPin(const UUID& pinID);
-        [[nodiscard]] const Link* GetLinkConnectedToPin(UUID pinID) const;
-        [[nodiscard]] const Node* GetNodeForPin(UUID pinID) const;
-        bool IsPinLinked(const UUID& pinID);
+		Node* FindNode(const UUID& id);
+		Link* FindLink(const UUID& id);
+		Pin* FindPin(const UUID& id);
+		[[nodiscard]] const Node* FindNode(const UUID& id) const;
+		[[nodiscard]] const Link* FindLink(const UUID& id) const;
+		[[nodiscard]] const Pin* FindPin(const UUID& id)   const;
 
-        struct LinkQueryResult
-        {
-            enum
-            {
-                CanConnect,
-                InvalidStartPin,
-                InvalidEndPin,
-                IncompatiblePinKind,
-                IncompatibleStorageKind,
-                IncompatibleType,
-                SamePin,
-                SameNode
-            } Reason;
+		Link* GetLinkConnectedToPin(UUID pinID);
+		[[nodiscard]] const Link* GetLinkConnectedToPin(UUID pinID) const;
+		[[nodiscard]] const Node* GetNodeForPin(UUID pinID) const;
+		[[nodiscard]] const Node* GetNodeConnectedToPin(const UUID& pinID) const;	// Get node on the other side of the link
+		Node* GetNodeConnectedToPin(const UUID& pinID);				// Get node on the other side of the link
+		bool IsPinLinked(const UUID& pinID);
+		[[nodiscard]] bool IsPinLinked(const UUID& pinID) const;
 
-            LinkQueryResult(decltype(Reason) value) : Reason(value) {}
+		std::vector<Link*> GetAllLinksConnectedToPin(UUID pinID);
+		std::vector<UUID> GetAllLinkIDsConnectedToPin(UUID pinID);
 
-            explicit operator bool()
-            {
-                return Reason == LinkQueryResult::CanConnect;
-            }
-        };
-        LinkQueryResult CanCreateLink(Pin* startPin, Pin* endPin);
-        void CreateLink(const Pin* startPin, Pin* endPin);
-        void RemoveLink(UUID linkId);
+		struct LinkQueryResult
+		{
+			enum
+			{
+				CanConnect,
+				InvalidStartPin,
+				InvalidEndPin,
+				IncompatiblePinKind,
+				IncompatibleStorageKind,
+				IncompatibleType,
+				SamePin,
+				SameNode,
+				CausesLoop
+			} Reason;
 
-        Node* CreateNode(const std::string& category, const std::string& typeID);
-        void  RemoveNode(UUID nodeId);
-        void  RemoveNodes(const std::vector<UUID>& nodeIds);
+			LinkQueryResult(decltype(Reason) value) : Reason(value) {}
 
-        void SaveAll();
-        void LoadAll();
-        virtual bool SaveGraphState(const char* data, size_t size) = 0;
-        virtual const std::string& LoadGraphState() = 0;
+			explicit operator bool()
+			{
+				return Reason == LinkQueryResult::CanConnect;
+			}
+		};
+		virtual LinkQueryResult CanCreateLink(Pin* startPin, Pin* endPin);
+		void CreateLink(const Pin* startPin, Pin* endPin);
+		void RemoveLink(UUID linkId);
+		void RemoveLinks(const std::vector<UUID>& linkIds);
 
-        void CompileGraph();
+		Node* CreateNode(const std::string& category, const std::string& typeID);
+		void  RemoveNode(UUID nodeId);
+		void  RemoveNodes(const std::vector<UUID>& nodeIds);
 
-    private:
-        //==================================================================================
-        /// Internal
-        void AssignIds(Node* node);
-        void DeleteDeadLinks(UUID nodeId);
+		void SaveAll();
+		void LoadAll();
+		virtual bool SaveGraphState(const char* data, size_t size) = 0;
+		virtual const std::string& LoadGraphState() = 0;
 
-    protected:
-        // Adds node to the list of nodes
-        void OnNodeSpawned(Node* node);
-        // Assigns relationship between pins and nodes
-        void BuildNode(Node* node);
-        void BuildNodes();
+		void CompileGraph();
 
-        // Sort nodes in order that makes sense
-        virtual void Sort() {}
+	private:
+		//==================================================================================
+		/// Internal
+		void AssignIds(Node* node);
+		void DeleteDeadLinks(UUID nodeId);
 
-        //==================================================================================
-        /// Graph Model Interface
-    public:
-        using NodeID = UUID;
-        using PinID = UUID;
-        using LinkID = UUID;
+		// Used when deleting links to reassign some sort of valid default value
+		virtual void AssignSomeDefaultValue(Pin* pin);
 
-        std::function<void()> onNodeCreated = nullptr, onNodeDeleted = nullptr;
-        std::function<void(UUID linkID)> onLinkCreated = nullptr;
-        std::function<void()> onLinkDeleted = nullptr;
+	protected:
+		// Adds node to the list of nodes
+		void OnNodeSpawned(Node* node);
+		// Assigns relationship between pins and nodes
+		void BuildNode(Node* node);
+		void BuildNodes();
 
-        // This is called from the node graph editor
-        std::function<void(NodeID, PinID)> onPinValueChanged = nullptr;
+		// Sort nodes in order that makes sense
+		virtual bool Sort() { return false; }
 
-        std::function<bool(Ref<Asset>& graphAsset)> onCompile = nullptr;
-        std::function<void()> onPlay = nullptr, onStop = nullptr;
+		//==================================================================================
+		/// Graph Model Interface
+	public:
+		using NodeID = UUID;
+		using PinID = UUID;
+		using LinkID = UUID;
 
-    protected:
-        virtual void OnNodeCreated() { if (onNodeCreated) onNodeCreated(); }
-        virtual void OnNodeDeleted() { if (onNodeDeleted) onNodeDeleted(); }
-        virtual void OnLinkCreated(const UUID linkID) { if (onLinkCreated) onLinkCreated(linkID); }
-        virtual void OnLinkDeleted() { if (onLinkDeleted) onLinkDeleted(); }
+		std::function<void()> onNodeCreated = nullptr, onNodeDeleted = nullptr;
+		std::function<void(UUID linkID)> onLinkCreated = nullptr;
+		std::function<void()> onLinkDeleted = nullptr;
 
-        virtual void OnCompileGraph() {};
+		// This is called from the node graph editor
+		std::function<void(NodeID, PinID)> onPinValueChanged = nullptr;
 
-    private:
-        virtual void Serialize() = 0;
-        virtual void Deserialize() = 0;
+    	std::function<bool(Ref<Asset> graphAsset)> onCompile = nullptr;
+		std::function<void()> onPlay = nullptr;
+		std::function<void(bool onClose)> onStop = nullptr;
 
-        virtual Nodes::AbstractFactory* GetNodeFactory() = 0;
+	protected:
+		virtual void OnNodeCreated() { if (onNodeCreated) onNodeCreated(); }
+		virtual void OnNodeDeleted() { if (onNodeDeleted) onNodeDeleted(); }
+		virtual void OnLinkCreated(UUID linkID) { if (onLinkCreated) onLinkCreated(linkID); }
+		virtual void OnLinkDeleted() { if (onLinkDeleted) onLinkDeleted(); }
 
-    };
+		virtual void OnCompileGraph() {}
 
-    inline bool operator==(NodeEditorModel::LinkQueryResult a, NodeEditorModel::LinkQueryResult b)
-    {
-        return a.Reason == b.Reason;
-    }
+	private:
+		virtual void Serialize() = 0;
+		virtual void Deserialize() = 0;
 
-    inline bool operator!=(NodeEditorModel::LinkQueryResult a, NodeEditorModel::LinkQueryResult b)
-    {
-        return !(a == b);
-    }
+		[[nodiscard]] virtual const Nodes::AbstractFactory* GetNodeFactory() const = 0;
 
+	};
 
-    //==================================================================================
-    /// Demo Graph Editor Model
-    class DemoNodeEditorModel : public NodeEditorModel
-    {
-    public:
-        explicit DemoNodeEditorModel(const Ref<SoundGraphAsset>& graphAsset) : m_GraphAsset(graphAsset) { Deserialize(); }
-        ~DemoNodeEditorModel() = default;
+	inline bool operator==(NodeEditorModel::LinkQueryResult a, NodeEditorModel::LinkQueryResult b)
+	{
+		return a.Reason == b.Reason;
+	}
 
-        std::vector<Node>& GetNodes() override { return m_GraphAsset->Nodes; }
-        std::vector<Link>& GetLinks() override { return m_GraphAsset->Links; }
-        const std::vector<Node>& GetNodes() const override { return m_GraphAsset->Nodes; }
-        const std::vector<Link>& GetLinks() const override { return m_GraphAsset->Links; }
-
-        const Nodes::Registry& GetNodeTypes() const override { return m_NodeFactory.Registry; }
-
-    private:
-        void Serialize() override { AssetImporter::Serialize(m_GraphAsset); };
-        void Deserialize() override { BuildNodes(); };
-
-        bool SaveGraphState(const char* data, size_t size) override;
-        const std::string& LoadGraphState() override;
-
-        Nodes::AbstractFactory* GetNodeFactory() override { return &m_NodeFactory; }
-
-        void OnCompileGraph() override;
-
-    private:
-        Nodes::DemoFactory m_NodeFactory;
-        Ref<SoundGraphAsset> m_GraphAsset = nullptr;
-    };
+	inline bool operator!=(NodeEditorModel::LinkQueryResult a, NodeEditorModel::LinkQueryResult b)
+	{
+		return !(a == b);
+	}
 } 
 

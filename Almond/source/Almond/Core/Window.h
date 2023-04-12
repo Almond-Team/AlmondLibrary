@@ -1,15 +1,16 @@
 #pragma once
 
-#include <functional>
-
-#include "Almond/Core/Base.h"
 #include "Almond/Events/Event.h"
 #include "Almond/Renderer/RendererContext.h"
 
+#include <functional>
+
+#include <vulkan/vulkan.h> // NOTE(Emily): This ensures that the first inclusion of GLFW defines
+						   //			   Vulkan exclusive procs before include guards trip.
+#include <GLFW/glfw3.h>
+
 namespace Almond
 {
-	class VulkanSwapChain;
-
 	struct WindowSpecification
 	{
 		std::string Title = "Almond";
@@ -20,40 +21,65 @@ namespace Almond
 		bool VSync = true;
 	};
 
-	// Interface representing a desktop system based Window
-	class Window : public RefCounted
+	class VulkanSwapChain;
+
+	class Window
 	{
 	public:
 		using EventCallbackFn = std::function<void(Event&)>;
 
-		virtual ~Window() {}
+		Window(const WindowSpecification& specification);
+		virtual ~Window();
 
-		virtual void Init() = 0;
-		virtual void ProcessEvents() = 0;
-		virtual void SwapBuffers() = 0;
+		virtual void Init();
+		virtual void ProcessEvents();
+		virtual void SwapBuffers();
 
-		virtual uint32_t GetWidth() const = 0;
-		virtual uint32_t GetHeight() const = 0;
-		virtual std::pair<uint32_t, uint32_t> GetSize() const = 0;
-		virtual std::pair<float, float> GetWindowPos() const = 0;
+		virtual uint32_t GetWidth() const { return m_Data.Width; }
+		virtual uint32_t GetHeight() const { return m_Data.Height; }
 
-		virtual void Maximize() = 0;
-		virtual void CenterWindow() = 0;
+		virtual std::pair<uint32_t, uint32_t> GetSize() const { return { m_Data.Width, m_Data.Height }; }
+		virtual std::pair<float, float> GetWindowPos() const;
 
 		// Window attributes
-		virtual void SetEventCallback(const EventCallbackFn& callback) = 0;
-		virtual void SetVSync(bool enabled) = 0;
-		virtual bool IsVSync() const = 0;
-		virtual void SetResizable(bool resizable) const = 0;
+		virtual void SetEventCallback(const EventCallbackFn& callback) { m_Data.EventCallback = callback; }
+		virtual void SetVSync(bool enabled);
+		virtual bool IsVSync() const;
+		virtual void SetResizable(bool resizable) const;
 
-		virtual const std::string& GetTitle() const = 0;
-		virtual void SetTitle(const std::string& title) = 0;
+		virtual void Maximize();
+		virtual void CenterWindow();
 
-		virtual void* GetNativeWindow() const = 0;
+		virtual const std::string& GetTitle() const { return m_Data.Title; }
+		virtual void SetTitle(const std::string& title);
 
-		virtual Ref<RendererContext> GetRenderContext() = 0;
-		virtual VulkanSwapChain& GetSwapChain() = 0;
+		virtual void* GetNativeWindow() const { return m_Window; }
 
+		virtual Ref<RendererContext> GetRenderContext() { return m_RendererContext; }
+		virtual VulkanSwapChain& GetSwapChain();
+
+	public:
 		static Window* Create(const WindowSpecification& specification = WindowSpecification());
+
+	private:
+		virtual void Shutdown();
+		
+	private:
+		GLFWwindow* m_Window;
+		GLFWcursor* m_ImGuiMouseCursors[9] = { 0 };
+		WindowSpecification m_Specification;
+		struct WindowData
+		{
+			std::string Title;
+			uint32_t Width{}, Height{};
+
+			EventCallbackFn EventCallback;
+		};
+
+		WindowData m_Data;
+		float m_LastFrameTime = 0.0f;
+
+		Ref<RendererContext> m_RendererContext;
+		VulkanSwapChain* m_SwapChain;
 	};
 }

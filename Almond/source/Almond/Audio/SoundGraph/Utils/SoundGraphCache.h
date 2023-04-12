@@ -18,7 +18,7 @@ namespace Almond
 		SoundGraphCache(uint32_t maxNumFilesToCache);
 
 		void SetCacheDirectory(const std::filesystem::path& newCacheFolder);
-		const std::filesystem::path& GetCacheDirectory(const std::filesystem::path& newCacheFolder) const { return m_Folder; }
+		const std::filesystem::path& GetCacheDirectory(const std::filesystem::path& newCacheFolder) const { return m_Folder; };
 
 		std::string GetFilePrefix() const final { return "sound_graph_cache_"; }
 
@@ -65,16 +65,17 @@ namespace Almond
 				return 0;
 			}
 
-			if (destAddress == nullptr || destSize < fileSize)
-				return fileSize;
+			if (destAddress == nullptr || destSize < fileSize) return fileSize;
 
 			auto readEntireFile = [&]() -> bool
 			{
-				if (std::ifstream fin(file.c_str(), std::ios::binary | std::ios::ate); fin.good())
+				std::ifstream fin(file.c_str(), std::ios::binary | std::ios::ate);
+
+				if (fin.good())
 				{
-					const std::streampos end = fin.tellg();
+					const auto end = fin.tellg();
 					fin.seekg(0, std::ios::beg);
-					const uint32_t size = end - fin.tellg();
+					const auto size = end - fin.tellg();
 					AL_CORE_ASSERT(size != 0);
 
 					if (destSize != size)
@@ -83,19 +84,20 @@ namespace Almond
 						return false;
 					}
 
-					if (fin.read(static_cast<char*>(destAddress), destSize)) return true;
-
+					if (fin.read(static_cast<char*>(destAddress), destSize))
+					{
+						return true;
+					}
 					StoreCacheResult({ key, EError::FailedToReadFile });
 					return false;
 				}
-
 				StoreCacheResult({ key, EError::FailedToReadFile });
 				return false;
 			};
 
 			if (!readEntireFile()) return 0;
 
-			std::filesystem::last_write_time(file, std::filesystem::_File_time_clock::now());
+			std::filesystem::last_write_time(file, std::filesystem::file_time_type::clock::now());
 
 			return fileSize;
 		}
@@ -103,16 +105,16 @@ namespace Almond
 		bool PurgeOldestFiles(uint32_t maxNumFilesToRetain) const
 		{
 			using filepath = std::filesystem::path;
+			std::vector<filepath> files;
 
 			bool anyFailed = false;
 
 			{
-				std::vector<filepath> files;
 				std::scoped_lock sl(m_Lock);
 
 				for (const auto& dirEntry : std::filesystem::directory_iterator(m_Folder))
 				{
-					if (dirEntry.path().filename().string()._Starts_with(GetFilePrefix()))
+					if (dirEntry.path().filename().string().rfind(GetFilePrefix(), 0) == 0)
 					{
 						files.push_back(dirEntry.path());
 					}

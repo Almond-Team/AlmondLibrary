@@ -4,49 +4,40 @@
 #include "Almond/Debug/Profiler.h"
 
 #include <chrono>
+
 using namespace std::chrono_literals;
 
 namespace Almond::Audio
 {
-    std::thread* AudioThread::s_AudioThread = nullptr;
-    std::atomic<bool> AudioThread::s_ThreadActive = false;
-    std::atomic<std::thread::id> AudioThread::s_AudioThreadID = std::thread::id();
-
-    std::queue<AudioFunctionCallback*> AudioThread::s_AudioThreadJobs;
     static std::queue<AudioFunctionCallback*> s_AudioThreadJobsLocal;
-    std::mutex AudioThread::s_AudioThreadJobsLock;
 
-    std::function<void(Almond::Timestep)> AudioThread::onUpdateCallback = nullptr;
-    Almond::Timer AudioThread::s_Timer;
-    std::atomic<float> AudioThread::s_LastFrameTime = 0.0f;
-    Almond::Timestep AudioThread::s_TimeStep = 0.0f;
-
+	//==============================================================================
     bool AudioThread::Start()
     {
         if (s_ThreadActive) return false;
 
         s_ThreadActive = true;
         s_AudioThread = hnew std::thread([]
-        {
-            AL_PROFILE_THREAD("AudioThread");
+            {
+                AL_PROFILE_THREAD("AudioThread");
 #if defined(AL_PLATFORM_WINDOWS)
 
-            HRESULT r = SetThreadDescription(
-                GetCurrentThread(),
-                L"Almond Audio Thread"
-            );
+                HRESULT r = SetThreadDescription(
+	                GetCurrentThread(),
+	                L"Almond Audio Thread"
+                );
 #endif
-            
-            AL_CORE_INFO("Spinning up Audio Thread.");
-            while (s_ThreadActive)
-            {
-                OnUpdate();
-            }
-            AL_CORE_INFO("Audio Thread stopped.");
-        });
+                
+                AL_CORE_INFO_TAG("Audio", "Spinning up Audio Thread.");
+                while (s_ThreadActive)
+                {
+                    OnUpdate();
+                }
+                AL_CORE_INFO_TAG("Audio", "Audio Thread stopped.");
+            });
 
         s_AudioThreadID = s_AudioThread->get_id();
-        s_AudioThread->detach();
+        // s_AudioThread->detach();
 
         return true;
     }
@@ -56,6 +47,7 @@ namespace Almond::Audio
         if (!s_ThreadActive) return false;
 
         s_ThreadActive = false;
+    	s_AudioThread->join();
         return true;
     }
 
@@ -76,7 +68,7 @@ namespace Almond::Audio
 
     void AudioThread::AddTask(AudioFunctionCallback*&& funcCb)
     {
-		AL_PROFILE_FUNC();
+		AL_PROFILE_FUNC()
 
         std::scoped_lock lock(s_AudioThreadJobsLock);
         s_AudioThreadJobs.emplace(funcCb);
@@ -84,7 +76,7 @@ namespace Almond::Audio
 
     void AudioThread::OnUpdate()
     {
-        AL_PROFILE_FUNC();
+        AL_PROFILE_FUNC()
 
         s_Timer.Reset();
 
@@ -105,19 +97,19 @@ namespace Almond::Audio
                 // Should not run while jobs are not complete, instead re-add them to run on the next update loop
                 for (int i = static_cast<int>(jobs.size()) - 1; i >= 0; i--)
                 {
-                    const auto job = jobs.front();
+	                const auto job = jobs.front();
                     //AL_CONSOLE_LOG_INFO("AudioThread. Executing: {}", job->GetID());
                     job->Execute();
 
                     // TODO: check if job ran successfully, if not, notify and/or add back to the queue
                     jobs.pop();
-                    delete job; // TODO: replace with smart pointer :[
+                    delete job; // TODO: better allocation strategy
                 }
             }
         }
 
-        AL_CORE_ASSERT(onUpdateCallback != nullptr, "Update Function is not bound!");
-        onUpdateCallback(s_TimeStep);
+        AL_CORE_ASSERT(onUpdateCallback.IsBound(), "Update Function is not bound!");
+        onUpdateCallback.Invoke(s_TimeStep);
 
         // Sleeping to let at least a single audio block to render before next OnUpdate
         // This should ensure that we don't pass too many updates to render thread
@@ -128,5 +120,52 @@ namespace Almond::Audio
         s_TimeStep = s_Timer.Elapsed();
         s_LastFrameTime = s_TimeStep.GetMilliseconds();
     }
-}
 
+	//==============================================================================
+	AudioThreadFence::AudioThreadFence()
+	{
+		AL_CORE_ASSERT(!IsAudioThread())
+	}
+
+	AudioThreadFence::~AudioThreadFence()
+	{
+		AL_CORE_ASSERT(!IsAudioThread())
+
+		Wait();
+		delete m_Counter;
+	}
+
+	void AudioThreadFence::Begin()
+	{
+		AL_CORE_ASSERT(!IsAudioThread())
+
+		if (!AudioThread::IsRunning()) return;
+
+		Wait();
+
+		m_Counter->IncRefCount();
+
+		AudioThread::AddTask(new AudioFunctionCallback(
+			[counter = m_Counter]
+			{
+				counter->DecRefCount();
+			}
+		, "AudioThreadFence"));
+	}
+
+	void AudioThreadFence::BeginAndWait()
+	{
+		Begin();
+		Wait();
+	}
+
+	void AudioThreadFence::Wait() const
+	{
+		AL_CORE_ASSERT(!IsAudioThread())
+
+		while (!IsReady()) 
+		{
+		}
+	}
+
+}

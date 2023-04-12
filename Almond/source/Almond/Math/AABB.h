@@ -2,8 +2,8 @@
 
 #include <glm/glm.hpp>
 
-namespace Almond {
-
+namespace Almond
+{
     struct AABB
     {
         glm::vec3 Min, Max;

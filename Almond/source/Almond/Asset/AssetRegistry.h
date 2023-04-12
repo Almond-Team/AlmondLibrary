@@ -10,6 +10,7 @@ namespace Almond
 	{
 	public:
 		AssetMetadata& operator[](const AssetHandle& handle);
+		AssetMetadata& Get(const AssetHandle& handle);
 		[[nodiscard]] const AssetMetadata& Get(const AssetHandle& handle) const;
 
 		[[nodiscard]] size_t Count() const { return m_AssetRegistry.size(); }
@@ -19,8 +20,9 @@ namespace Almond
 
 		auto begin() { return m_AssetRegistry.begin(); }
 		auto end() { return m_AssetRegistry.end(); }
-		auto begin() const { return m_AssetRegistry.cbegin(); }
-		auto end() const { return m_AssetRegistry.cend(); }
+		[[nodiscard]] auto begin() const { return m_AssetRegistry.cbegin(); }
+		[[nodiscard]] auto end() const { return m_AssetRegistry.cend(); }
+		
 	private:
 		std::unordered_map<AssetHandle, AssetMetadata> m_AssetRegistry;
 	};

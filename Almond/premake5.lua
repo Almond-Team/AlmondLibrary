@@ -1,8 +1,5 @@
 project "Almond"
 	kind "StaticLib"
-	language "C++"
-	cppdialect "C++20"
-	staticruntime "off"
 
 	targetdir ("%{wks.location}/bin/" .. outputdir .. "/%{prj.name}")
 	objdir ("%{wks.location}/intermediate/" .. outputdir .. "/%{prj.name}")
@@ -27,142 +24,102 @@ project "Almond"
 		"vendor/VulkanMemoryAllocator/**.cpp",
 	}
 
-	defines
-	{
-		"PX_PHYSX_STATIC_LIB",
-		"GLM_FORCE_DEPTH_ZERO_TO_ONE"
-	}
-
 	includedirs
 	{
 		"source",
 		"vendor",
 
-		"vendor/spdlog/include",
-		"%{IncludeDir.Assimp}",
-		"%{IncludeDir.stb_image}",
-		"%{IncludeDir.Vulkan}",
-		"%{IncludeDir.VulkanSDK_LocalInclude}",
-		"%{IncludeDir.glm}",
-		"%{IncludeDir.entt}",
-		"%{IncludeDir.ImGui}",
-		"%{IncludeDir.ImGuiNodeEditor}",
-		"%{IncludeDir.FastNoise}",
-		"%{IncludeDir.PhysX}",
-		"%{IncludeDir.PhysX}/PhysX",
-		"%{IncludeDir.msdf_atlas_gen}",
-		"%{IncludeDir.msdfgen}",
-		"%{IncludeDir.VulkanSDK}",
-				
-		"%{IncludeDir.miniaudio}",
-		"%{IncludeDir.farbot}",
-		"%{IncludeDir.choc}",
-
-		"%{IncludeDir.GLFW}",
-		"%{IncludeDir.yaml_cpp}",
+		--"vendor/spdlog/include",
+		--"%{IncludeDir.Assimp}",
+		--"%{IncludeDir.stb}",
+		--"%{IncludeDir.yaml_cpp}",
+		--"%{IncludeDir.GLFW}",
+		--"%{IncludeDir.Vulkan}",
+		--"%{IncludeDir.VulkanSDK_LocalInclude}",
+		--"%{IncludeDir.glm}",
+		--"%{IncludeDir.ImGui}",
+		--"%{IncludeDir.ImGuiNodeEditor}",
+		--"%{IncludeDir.entt}",
+		--"%{IncludeDir.FastNoise}",
+		--"%{IncludeDir.NFD_Extended}",
+		--"%{IncludeDir.JoltPhysics}",
+		--"%{IncludeDir.JoltPhysics}/Jolt",
+		--"%{IncludeDir.msdf_atlas_gen}",
+		--"%{IncludeDir.msdfgen}",
+		--"%{IncludeDir.VulkanSDK}",
+		--"%{IncludeDir.miniaudio}",
+		--"%{IncludeDir.farbot}",
+		--"%{IncludeDir.choc}",
+		--"%{IncludeDir.magic_enum}",
 	}
 
-	links
-	{
-		"GLFW",
-		"ImGui",
-		"Optick",
-		"msdf-atlas-gen",
+	IncludeDependencies()
 
-		"%{Library.Vulkan}",
-		"%{Library.VulkanUtils}",
+	--links
+	--{
+	--	"GLFW",
+	--	"ImGui",
+	--	"Optick",
+	--	"msdf-atlas-gen",
+	--	"JoltPhysics",
+	--	"NFD-Extended",
+	--
+	--	"%{Library.Vulkan}",
+	--	"%{Library.VulkanUtils}",
+	--
+	--	-- "%{Library.PhysX}",
+	--	-- "%{Library.PhysXCharacterKinematic}",
+	--	-- "%{Library.PhysXCommon}",
+	--	-- "%{Library.PhysXCooking}",
+	--	-- "%{Library.PhysXExtensions}",
+	--	-- "%{Library.PhysXFoundation}",
+	--	-- "%{Library.PhysXPvd}",
+	--}
 
-		"%{Library.PhysX}",
-		"%{Library.PhysXCharacterKinematic}",
-		"%{Library.PhysXCommon}",
-		"%{Library.PhysXCooking}",
-		"%{Library.PhysXExtensions}",
-		"%{Library.PhysXFoundation}",
-		"%{Library.PhysXPvd}",
-	}
+	defines { "GLM_FORCE_DEPTH_ZERO_TO_ONE", }
 
 	filter "files:vendor/FastNoise/**.cpp or files:vendor/yaml-cpp/src/**.cpp"
-	flags { "NoPCH" }
+		flags { "NoPCH" }
 
 	filter "system:windows"
 		systemversion "latest"
-
-		defines
-		{
-			"AL_PLATFORM_WINDOWS",
-			"AL_BUILD_DLL"
-		}
-
+		defines { "AL_PLATFORM_WINDOWS", }
+	
+	filter "system:linux"
+		defines { "AL_PLATFORM_LINUX", "__EMULATE_UUID" }
+	
 	filter "configurations:Debug"
-		symbols "on"
-
-		includedirs
-		{
-			"%{IncludeDir.Optick}",
-			"%{IncludeDir.NvidiaAftermath}",
-			"%{IncludeDir.shaderc_util}",
-			"%{IncludeDir.shaderc_glslc}"
-		}
-
-		links
-		{
-			"%{Library.NvidiaAftermath}",
-			"%{Library.dxc}",
-
-			"%{Library.ShaderC_Debug}",
-			"%{Library.ShaderC_Utils_Debug}",
-			"%{Library.SPIRV_Cross_Debug}",
-			"%{Library.SPIRV_Cross_GLSL_Debug}",
-			"%{Library.SPIRV_Tools_Debug}",
-		}
-
+		symbols "On"
+		defines { "AL_DEBUG", "_DEBUG", }
+	
+	filter "configurations:Release"
+		optimize "On"
+		vectorextensions "AVX2"
+		isaextensions { "BMI", "POPCNT", "LZCNT", "F16C" }
+		defines { "AL_RELEASE", "NDEBUG", }
+	
+	filter { "configurations:Debug or configurations:Release" }
 		defines 
 		{
-			"AL_DEBUG",
-			"AL_TRACK_MEMORY"
-		}
-
-	filter "configurations:Release"
-		optimize "on"
-
-		includedirs
-		{
-			"%{IncludeDir.Optick}",
-			"%{IncludeDir.NvidiaAftermath}",
-			"%{IncludeDir.shaderc_util}",
-			"%{IncludeDir.shaderc_glslc}"
-		}
-
-		defines
-		{
-			"AL_RELEASE",
 			"AL_TRACK_MEMORY",
-			"NDEBUG" -- PhysX Requires This
+		
+			"JPH_DEBUG_RENDERER",
+			"JPH_FLOATING_POINT_EXCEPTIONS_ENABLED",
+			"JPH_EXTERNAL_PROFILE"
 		}
-
-		links
-		{
-			"%{Library.NvidiaAftermath}",
-			"%{Library.dxc}",
-
-			"%{Library.ShaderC_Release}",
-			"%{Library.ShaderC_Utils_Release}",
-			"%{Library.SPIRV_Cross_Release}",
-			"%{Library.SPIRV_Cross_GLSL_Release}",
-		}
-
+	
 	filter "configurations:Dist"
 		optimize "On"
 		symbols "Off"
-
-		defines
+		vectorextensions "AVX2"
+		isaextensions { "BMI", "POPCNT", "LZCNT", "F16C" }
+		defines { "AL_DIST" }
+	
+		removefiles 
 		{
-			"AL_DIST",
-			"NDEBUG" -- PhysX Requires This
-		}
-
-		removefiles
-		{
-			"source/Almond/Platform/Vulkan/ShaderCompiler/**.cpp",
-			"source/Almond/Platform/Vulkan/Debug/**.cpp"
+			"source/Platform/Vulkan/ShaderCompiler/**.cpp",
+			"source/Platform/Vulkan/Debug/**.cpp",
+		
+			"source/Almond/Animation/AnimationImporterAssimp.cpp",
+			"source/Almond/Asset/AssimpMeshImporter.cpp",
 		}

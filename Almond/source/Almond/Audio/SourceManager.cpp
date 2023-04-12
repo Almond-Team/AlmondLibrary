@@ -1,9 +1,11 @@
 ﻿#include "alpch.h"
 #include "SourceManager.h"
-
+#include "ResourceManager.h"
 #include "AudioEngine.h"
 #include "DSP/Reverb/Reverb.h"
 #include "DSP/Spatializer/Spatializer.h"
+
+#include "Almond/Serialization/FileStream.h"
 
 #include "SoundGraph/SoundGraphSound.h"
 #include "SoundGraph/SoundGraphSource.h"
@@ -12,16 +14,16 @@
 
 namespace Almond
 {
-    void SourceManager::AllocationCallback(uint64_t size)
+    void AllocationCallback(uint64_t size)
     {
-        auto& stats = MiniAudioEngine::Get().s_Stats;
+        auto& stats = MiniAudioEngine::GetStatsReference();
         std::scoped_lock lock{ stats.mutex };
         stats.MemResManager += size;
     }
 
-    void SourceManager::DeallocationCallback(uint64_t size)
+    void DeallocationCallback(uint64_t size)
     {
-        auto& stats = MiniAudioEngine::Get().s_Stats;
+        auto& stats = MiniAudioEngine::GetStatsReference();
         std::scoped_lock lock{ stats.mutex };
         stats.MemResManager -= size;
     }
@@ -30,8 +32,8 @@ namespace Almond
 
     //==================================================================================
 
-    SourceManager::SourceManager(MiniAudioEngine& audioEngine)
-        : m_AudioEngine(audioEngine)
+    SourceManager::SourceManager(MiniAudioEngine& audioEngine, Audio::ResourceManager& resourceManager)
+        : m_AudioEngine(audioEngine), m_ResourceManager(resourceManager)
     {
         m_Spatializer = CreateScope<Audio::DSP::Spatializer>();
 
@@ -61,13 +63,11 @@ namespace Almond
         // TODO: refactor this to use the same, or more common initialization interface
 
         // If sourceConfig is SoundGraphAsset, initialize SoundGraphSource
-        const auto& metadata = AssetManager::GetMetadata(sourceConfig->DataSourceAsset);
-
-        if (metadata.Type == AssetType::SoundGraphSound) // TODO: !!! Replace this with the new Sound Graph
+        const AssetType type = AssetManager::GetAssetType(sourceConfig->DataSourceAsset);
+        if (type == AssetType::SoundGraphSound) // TODO: !!! Replace this with the new Sound Graph
         {
 			//? If asset is not loaded, it's goint to attempt to load it here, this must be avoided!
-            auto graphAsset = AssetManager::GetAsset<SoundGraphAsset>(sourceConfig->DataSourceAsset);
-            SoundGraphSound* soundSource = static_cast<SoundGraphSound*>(m_AudioEngine.m_SoundSources.at(sourceID)->SetSound(CreateScope<SoundGraphSound>()));
+            auto graphAsset				= AssetManager::GetAsset<SoundGraphAsset>(sourceConfig->DataSourceAsset);
 
 			// Try to get prototype from cache if it's not loaded yet to this asset
 			//? This is wat too SLOW! Even if loaded when asset loads because first time it loads when it's needed to be used
@@ -82,14 +82,18 @@ namespace Almond
 
 				// TODO: this might be not the fastest thing ever, reading from disk at this stage might not be the best idea
 				//		Special "Runtime" Cache could solve this by preloading into memory / asset packs
-				const AssetMetadata& md = AssetManager::GetMetadata(graphAsset);
-				const std::string name = md.FilePath.stem().string();
-				graphAsset->Prototype = m_SoundGraphCache->ReadPrototype(name.c_str());
+				std::string name = graphAsset->CachedPrototype.stem().string();
+				if (name.find("sound_graph_cache_") != std::string::npos)
+                {
+                    name = name.substr(18);
+                }
+
+                graphAsset->Prototype = m_SoundGraphCache->ReadPrototype(name.c_str());
 			}
 
 			// TODO: get prototype from Asset Pack / runtime cache
 			//			Load from file first and then store in memory asset pack?
-			//			Or preload asset pack when starting scene?
+			//			Or preload asset pack when startign scene?
 
             Ref<SoundGraph::SoundGraph> graphInstance;
             if (graphAsset->Prototype)
@@ -98,10 +102,11 @@ namespace Almond
             }
             else
             {
-                AL_CORE_ERROR("SourceManager::InitializeSource. Failed to initialize source, SoundGraph is missing prototype.");
+				AL_CONSOLE_LOG_ERROR("SourceManager::InitializeSource. Failed to initialize source, SoundGraph has to be built.");
                 return false;
             }
 
+			SoundGraphSound* soundSource = static_cast<SoundGraphSound*>(m_AudioEngine.m_SoundSources.at(sourceID)->SetSound(CreateScope<SoundGraphSound>()));
             if (soundSource->InitializeDataSource(sourceConfig, &m_AudioEngine, graphInstance))
             {
                 auto* reverbNode = m_AudioEngine.GetMasterReverb()->GetNode();
@@ -110,7 +115,7 @@ namespace Almond
 
                 if (!node)
                 {
-                    AL_CORE_ASSERT(false, "Failed to initialize audio data source.");
+                    AL_CORE_ASSERT(false, "Failed to initialize audio data soruce.");
                     return false;
                 }
 
@@ -133,10 +138,13 @@ namespace Almond
 
                 return true;
             }
+
             AL_CORE_ASSERT(false, "Failed to initialize audio data soruce.");
         }
         else
         {
+			// TODO: JP. maybe completely remove this old non-SoundGraph API
+
             Sound* soundSource = static_cast<Sound*>(m_AudioEngine.m_SoundSources.at(sourceID)->SetSound(CreateScope<Sound>()));
 
             if (soundSource->InitializeDataSource(sourceConfig, &m_AudioEngine))
@@ -148,7 +156,6 @@ namespace Almond
                 {
                     m_Spatializer->InitSource(sourceID, &soundSource->m_Sound.engineNode, sourceConfig->Spatialization);
                 }
-
 
                 //--- Set up Master Reverb send for the new source ---
                 //----------------------------------------------------
@@ -223,4 +230,4 @@ namespace Almond
 
         return ma_node_get_output_bus_volume(&splitterNode, 1);
     }
-} 
+}

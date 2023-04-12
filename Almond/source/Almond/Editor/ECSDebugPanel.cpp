@@ -6,8 +6,8 @@
 
 namespace Almond
 {
-    ECSDebugPanel::ECSDebugPanel(Ref<Scene> context)
-        : m_Context(context)
+    ECSDebugPanel::ECSDebugPanel(const Ref<Scene>& context)
+         : m_Context(context)
     {
     }
 
@@ -17,13 +17,9 @@ namespace Almond
 
     void ECSDebugPanel::OnImGuiRender(bool& open)
     {
-        if (!open) return;
-
-        ImGui::Begin("ECS Debug", &open);
-
-        if (m_Context)
+        if (ImGui::Begin("ECS Debug", &open) && m_Context)
         {
-            for (auto e : m_Context->m_Registry.view<IDComponent>())
+            for (const auto e : m_Context->m_Registry.view<IDComponent>())
             {
                 Entity entity = { e, m_Context.Raw() };
                 const auto& name = entity.Name();
@@ -37,7 +33,7 @@ namespace Almond
                 }
             }
         }
-        
+
         ImGui::End();
     }
 }

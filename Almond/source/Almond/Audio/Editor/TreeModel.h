@@ -20,7 +20,7 @@ namespace Almond
         struct Node : RefCounted
         {
             Node() = default;
-            Node(const Node& other)
+            Node(const TreeModel<ValueType>::Node& other)
                 : Tree(other.Tree)
                 , Name(other.Name)
                 , Value(other.Value)
@@ -29,25 +29,27 @@ namespace Almond
             {
             }
 
-            Node(TreeModel* tree) : Tree(tree) {}
-            Node(TreeModel* tree, ValueType value) : Tree(tree), Value(value) {}
-            Node(TreeModel* tree, ValueType value, Node* parent) : Tree(tree), Value(value), Parent(parent) {}
-            Node(TreeModel* tree, std::optional<ValueType> optValue, Node* parent, const std::string& name) : Tree(tree), Name(name), Value(optValue), Parent(parent) {}
+            Node(TreeModel* tree) : Tree(tree)
+            {}
+            Node(TreeModel* tree, ValueType value) : Tree(tree), Value(value)
+            {}
+            Node(TreeModel* tree, ValueType value, Node* parent) : Tree(tree), Value(value), Parent(parent)
+            {}
+            Node(TreeModel* tree, std::optional<ValueType> optValue, Node* parent, const std::string& name) : Tree(tree), Name(name), Value(optValue), Parent(parent)
+            {}
 
 
             TreeModel* Tree = nullptr;
-            std::string Name{};
+            std::string Name;
 
             std::optional<ValueType> Value;
 
             Node* Parent = nullptr;
-            //OrderedVector<Almond::Ref<Node>> Children;
+            //OrderedVector<Ref<Node>> Children;
             std::map<std::string, Ref<Node>> Children;
         };
 
         Node RootNode{ this, std::nullopt, nullptr, "RootNode" };
     };
-
     // TODO: serialize / deserialize Tree
-
 }

@@ -1,14 +1,23 @@
 #pragma once
 
+#include "Almond/Core/Base.h"
+#include "Almond/Core/Logger/LogCustomFormatters.h"
+
 #include "spdlog/spdlog.h"
 #include "spdlog/fmt/ostr.h"
 
-#include <glm/glm.hpp>
-
 #include <map>
 
-namespace Almond
-{
+#define AL_ASSERT_MESSAGE_BOX (!AL_DIST && AL_PLATFORM_WINDOWS)
+
+#if AL_ASSERT_MESSAGE_BOX
+	#ifdef AL_PLATFORM_WINDOWS
+		#include <Windows.h>
+	#endif
+#endif
+
+namespace Almond {
+
 	class Log
 	{
 	public:
@@ -78,18 +87,6 @@ namespace Almond
 
 }
 
-template<typename OStream>
-OStream& operator<<(OStream& os, const glm::vec3& vec)
-{
-	return os << '(' << vec.x << ", " << vec.y << ", " << vec.z << ')';
-}
-
-template<typename OStream>
-OStream& operator<<(OStream& os, const glm::vec4& vec)
-{
-	return os << '(' << vec.x << ", " << vec.y << ", " << vec.z << ", " << vec.w << ')';
-}
-
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Tagged logs (prefer these!)                                                                                      //
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -130,6 +127,47 @@ OStream& operator<<(OStream& os, const glm::vec4& vec)
 #define AL_CONSOLE_LOG_WARN(...)    Almond::Log::GetEditorConsoleLogger()->warn(__VA_ARGS__)
 #define AL_CONSOLE_LOG_ERROR(...)   Almond::Log::GetEditorConsoleLogger()->error(__VA_ARGS__)
 #define AL_CONSOLE_LOG_FATAL(...)   Almond::Log::GetEditorConsoleLogger()->critical(__VA_ARGS__)
+
+
+
+
+
+
+// #define AL_CORE_TRACE_TAG(tag, ...)
+// #define AL_CORE_INFO_TAG(tag, ...) 
+// #define AL_CORE_WARN_TAG(tag, ...)  
+// #define AL_CORE_ERROR_TAG(tag, ...) 
+// #define AL_CORE_FATAL_TAG(tag, ...)
+//
+// // Client logging
+// #define AL_TRACE_TAG(tag, ...)
+// #define AL_INFO_TAG(tag, ...) 
+// #define AL_WARN_TAG(tag, ...) 
+// #define AL_ERROR_TAG(tag, ...) 
+// #define AL_FATAL_TAG(tag, ...) 
+//
+// #define AL_CORE_TRACE(...) 
+// #define AL_CORE_INFO(...)  
+// #define AL_CORE_WARN(...)   
+// #define AL_CORE_ERROR(...) 
+// #define AL_CORE_FATAL(...)  
+//
+// #define AL_TRACE(...)  
+// #define AL_INFO(...)    
+// #define AL_WARN(...)   
+// #define AL_ERROR(...)  
+// #define AL_FATAL(...)   
+//
+// #define AL_CONSOLE_LOG_TRACE(...)  
+// #define AL_CONSOLE_LOG_INFO(...)    
+// #define AL_CONSOLE_LOG_WARN(...)    
+// #define AL_CONSOLE_LOG_ERROR(...)   
+// #define AL_CONSOLE_LOG_FATAL(...)  
+
+
+
+
+
 
 namespace Almond
 {
@@ -172,11 +210,17 @@ namespace Almond
 		}
 	}
 
+
 	template<typename... Args>
 	void Log::PrintAssertMessage(Log::Type type, std::string_view prefix, Args&&... args)
 	{
 		const auto logger = (type == Type::Core) ? GetCoreLogger() : GetClientLogger();
 		logger->error("{0}: {1}", prefix, fmt::format(std::forward<Args>(args)...));
+
+#if AL_ASSERT_MESSAGE_BOX
+		const std::string message = fmt::format(std::forward<Args>(args)...);
+		MessageBoxA(nullptr, message.c_str(), "Almond Assert", MB_OK | MB_ICONERROR);
+#endif
 	}
 
 	template<>
@@ -184,5 +228,8 @@ namespace Almond
 	{
 		const auto logger = (type == Type::Core) ? GetCoreLogger() : GetClientLogger();
 		logger->error("{0}", prefix);
+#if AL_ASSERT_MESSAGE_BOX
+		MessageBoxA(nullptr, "No message :(", "Almond Assert", MB_OK | MB_ICONERROR);
+#endif
 	}
 }

@@ -9,6 +9,8 @@
 #include "DSP/Filters/FilterLowPass.h"
 #include "DSP/Filters/FilterHighPass.h"
 
+//#include "DSP/FilterAirAbsorption.h"
+
 namespace Almond
 {
     class MiniAudioEngine;
@@ -37,6 +39,9 @@ namespace Almond
 
         virtual float GetVolume() override;
         virtual float GetPitch() override;
+
+		virtual void SetLowPassFilter(float value) override { m_LowPass.SetCutoffFrequency(Audio::NormalizedToFrequency(value)); }
+		virtual void SetHighPassFilter(float value) override { m_HighPass.SetCutoffFrequency(Audio::NormalizedToFrequency(value)); }
 
         virtual bool FadeIn(const float duration, const float targetVolume) override;
         virtual bool FadeOut(const float duration, const float targetVolume) override;
@@ -109,7 +114,7 @@ namespace Almond
 		 
 		   @returns 1 ////ID of the sound source in pool
 		*/
-        virtual int StopNow(bool notifyPlaybackComplete = true, bool resetPlaybackPosition = true) override;
+        int StopNow(bool notifyPlaybackComplete = true, bool resetPlaybackPosition = true);
 
         void InitializeEffects(const Ref<SoundConfig>& config);
 
@@ -125,8 +130,8 @@ namespace Almond
         /* Data source. For now all we use is Miniaudio, 
             in the future SoundObject will access data source via SoundSource class.
          */
-        ma_sound m_Sound;
-        ma_splitter_node m_MasterSplitter;
+        ma_sound m_Sound{};
+        ma_splitter_node m_MasterSplitter{};
 
         bool bIsReadyToPlay = false;
 
@@ -140,11 +145,11 @@ namespace Almond
         float m_StoredFaderValue = 1.0f;
         float m_LastFadeOutDuration = 0.0f;
 
-        double m_Volume = 1.0;
-        double m_Pitch = 1.0;
+		float m_Volume = 1.0f;
+		float m_Pitch = 1.0f;
 
         /* Stop-fade counter. Used to stop the sound after "stopping-fade" has finished. */
-        double m_StopFadeTime = 0.0;
+		float m_StopFadeTime = 0.0f;
 
         Audio::DSP::LowPassFilter m_LowPass;
         Audio::DSP::HighPassFilter m_HighPass;

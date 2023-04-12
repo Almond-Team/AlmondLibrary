@@ -92,9 +92,38 @@ layout(std140, binding = 4) uniform PointLightData
 	PointLight Lights[1000];
 } u_PointLights;
 
+struct SpotLight
+{
+	vec3 Position;
+	float Multiplier;
+	vec3 Direction;
+	float AngleAttenuation;
+	vec3 Radiance;
+	float Range;
+	float Angle;
+	float Falloff;
+	bool SoftShadows;
+	bool CastsShadows;
+};
+
+layout(std140, binding = 19) uniform SpotLightData
+{
+	uint LightCount;
+	SpotLight Lights[1024];
+} u_SpotLights;
+
+layout(std140, binding = 20) uniform SpotShadowData
+{
+	mat4 Mats[1024];
+} u_SpotLightMatrices;
 
 layout(std430, binding = 14) buffer VisiblePointLightIndicesBuffer
 {
 	int Indices[];
 } s_VisiblePointLightIndicesBuffer;
+
+layout(std430, binding = 23) writeonly buffer VisibleSpotLightIndicesBuffer
+{
+	int Indices[];
+} s_VisibleSpotLightIndicesBuffer;
 

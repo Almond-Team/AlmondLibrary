@@ -3,18 +3,18 @@
 #include "EditorPanel.h"
 
 #include "Almond/Scene/Scene.h"
-#include "Almond/Scene/Entity.h"
 #include "Almond/Renderer/Mesh.h"
 #include "Almond/Editor/SelectionManager.h"
 #include "Almond/Editor/EditorResources.h"
-
+#include "Almond/ImGui/UICore.h"
 #include "Almond/ImGui/ImGui.h"
-
-#include <imgui.h>
-#include <imgui/imgui_internal.h>
+#include "Almond/ImGui/CustomTreeNode.h"
 
 namespace Almond
 {
+// NOTE(Peter): Stolen from imgui.h since IM_COL32 isn't available in this header
+#define COLOR32(R,G,B,A) (((ImU32)(A)<<24) | ((ImU32)(B)<<16) | ((ImU32)(G)<<8) | ((ImU32)(R)<<0))
+
 	enum class VectorAxis
 	{
 		X = BIT(0),
@@ -22,9 +22,6 @@ namespace Almond
 		Z = BIT(2),
 		W = BIT(3)
 	};
-	
-// NOTE(Peter): Stolen from imgui.h since IM_COL32 isn't available in this header
-#define COLOR32(R,G,B,A)    (((ImU32)(A)<<24) | ((ImU32)(B)<<16) | ((ImU32)(G)<<8) | ((ImU32)(R)<<0))
 
 	class SceneHierarchyPanel : public EditorPanel
 	{
@@ -38,6 +35,8 @@ namespace Almond
 		void SetEntityDeletedCallback(const std::function<void(Entity)>& func) { m_EntityDeletedCallback = func; }
 		void SetMeshAssetConvertCallback(const std::function<void(Entity, Ref<MeshSource>)>& func) { m_MeshAssetConvertCallback = func; }
 		void SetInvalidMetadataCallback(const std::function<void(Entity, AssetHandle)>& func) { m_InvalidMetadataCallback = func; }
+		
+		void AddEntityContextMenuPlugin(const std::function<void(Entity)>& func) { m_EntityContextMenuPlugins.push_back(func); }
 
 		virtual void OnImGuiRender(bool& isOpen) override;
 		virtual void OnEvent(Event& event) override;
@@ -87,8 +86,6 @@ namespace Almond
 						axes |= static_cast<uint32_t>(VectorAxis::W);
 					}
 				}
-
-				if (axes != 0) break;
 			}
 
 			return axes;
@@ -162,8 +159,10 @@ namespace Almond
 			for (size_t i = 1; i < entities.size(); i++)
 			{
 				Entity entity = m_Context->GetEntityWithUUID(entities[i]);
-				const auto& otherValue = func(entity.GetComponent<TComponent>());
 
+				if (!entity.HasComponent<TComponent>()) continue;
+
+				const auto& otherValue = func(entity.GetComponent<TComponent>());
 				if (otherValue != first) return true;
 			}
 
@@ -192,7 +191,7 @@ namespace Almond
 				}
 			}
 
-			if (!shouldDraw) return;
+			if (!shouldDraw || entities.empty()) return;
 
 			if (icon == nullptr)
 			{
@@ -205,9 +204,10 @@ namespace Almond
 			ImGui::PushID(reinterpret_cast<void*>(typeid(TComponent).hash_code()));
 			const ImVec2 contentRegionAvailable = ImGui::GetContentRegionAvail();
 
-			const bool open = UI::TreeNodeWithIcon(name, icon, { 20.0f, 20.0f });
+			const bool open = UI::TreeNodeWithIcon(name, icon, { 14.0f, 14.0f });
 			const bool right_clicked = ImGui::IsItemClicked(ImGuiMouseButton_Right);
 			const float lineHeight = ImGui::GetItemRectMax().y - ImGui::GetItemRectMin().y;
+			constexpr float itemPadding = 4.0f;
 
 			bool resetValues = false;
 			bool removeComponent = false;
@@ -225,6 +225,8 @@ namespace Almond
 
 			if (UI::BeginPopup("ComponentSettings"))
 			{
+				UI::ShiftCursorX(itemPadding);
+
 				Entity entity = m_Context->GetEntityWithUUID(entities[0]);
 				auto& component = entity.GetComponent<TComponent>();
 
@@ -233,6 +235,7 @@ namespace Almond
 					Scene::CopyComponentFromScene<TComponent>(m_ComponentCopyEntity, m_ComponentCopyScene, entity, m_Context);
 				}
 
+				UI::ShiftCursorX(itemPadding);
 				if (ImGui::MenuItem("Paste"))
 				{
 					for (const auto entityID : SelectionManager::GetSelections(s_ActiveSelectionContext))
@@ -242,11 +245,13 @@ namespace Almond
 					}
 				}
 
+				UI::ShiftCursorX(itemPadding);
 				if (ImGui::MenuItem("Reset"))
 				{
 					resetValues = true;
 				}
 
+				UI::ShiftCursorX(itemPadding);
 				if constexpr (!std::is_same_v<TComponent, TransformComponent>)
 				{
 					if (ImGui::MenuItem("Remove component"))
@@ -261,7 +266,7 @@ namespace Almond
 			if (open)
 			{
 				Entity entity = m_Context->GetEntityWithUUID(entities[0]);
-				TComponent& firstComponent = entity.GetComponent<TComponent>();
+				auto& firstComponent = entity.GetComponent<TComponent>();
 				const bool isMultiEdit = entities.size() > 1;
 				uiFunction(firstComponent, entities, isMultiEdit);
 				ImGui::TreePop();
@@ -308,14 +313,18 @@ namespace Almond
 		void OnExternalEntityDestroyed(Entity entity);
 
 		bool TagSearchRecursive(Entity entity, std::string_view searchFilter, uint32_t maxSearchDepth, uint32_t currentDepth = 1);
+
 	private:
 		Ref<Scene> m_Context;
 		bool m_IsWindow;
 		bool m_IsWindowFocused = false;
+		bool m_IsHierarchyOrPropertiesFocused = false;
+		bool m_ShiftSelectionRunning = false;
 
 		std::function<void(Entity)> m_EntityDeletedCallback;
 		std::function<void(Entity, Ref<MeshSource>)> m_MeshAssetConvertCallback;
 		std::function<void(Entity, AssetHandle)> m_InvalidMetadataCallback;
+		std::vector<std::function<void(Entity)>> m_EntityContextMenuPlugins;
 
 		SelectionContext m_SelectionContext;
 
@@ -328,4 +337,3 @@ namespace Almond
 		static SelectionContext s_ActiveSelectionContext;
 	};
 }
-

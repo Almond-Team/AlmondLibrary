@@ -17,6 +17,8 @@
 
 #include "Almond/Library/UserPreferences.h"
 
+#include <future>
+
 namespace Almond
 {
 	class LibraryLayer : public Layer
@@ -34,8 +36,9 @@ namespace Almond
 
 		void OnRender2D();
 		
-		void OnCreateMeshFromMeshSource(Entity entity, Ref<MeshSource> meshSource);
-		void SceneHierarchyInvalidMetadataCallback(Entity entity, AssetHandle handle);
+		void OnCreateMeshFromMeshSource(const Entity& entity, const Ref<MeshSource>& meshSource);
+		void SceneHierarchyInvalidMetadataCallback(Entity entity, const AssetHandle& handle);
+		void SceneHierarchySetEditorCameraTransform(Entity entity);
 
 	private:
 		bool OnKeyPressed(const KeyPressedEvent& e);
@@ -44,26 +47,25 @@ namespace Almond
 		void OpenLibrary();
 		void OpenLibrary(const std::filesystem::path& filepath);
 		void CreateLibrary(const std::filesystem::path& libraryPath);
+		void EmptyLibrary();
+		void UpdateCurrentLibrary();
 		void SaveLibrary();
 		void CloseLibrary(bool unloadLibrary = true);
 		void NewScene(const std::string& name = "UntitledScene");
-		void OpenScene();
-		void OpenScene(const std::filesystem::path& filepath);
-		void OpenScene(const AssetMetadata& assetMetadata);
+		bool OpenScene();
+		bool OpenScene(const std::filesystem::path& filepath, bool checkAutoSave);
+		bool OpenScene(const AssetMetadata& assetMetadata);
 		void SaveScene();
 		void SaveSceneAuto();
 		void SaveSceneAs();
 	
 	private:
-		Ref<Framebuffer> m_Framebuffer;
-
 		Ref<Scene> m_ActiveScene;
 		Ref<Scene> m_AnimScene;
 
 		EditorCamera m_EditorCamera;
 		EditorCamera m_SecondEditorCamera;
 
-		glm::vec2 m_ViewportSize = { 0.0f, 0.0f };
 		glm::vec2 m_ViewportBounds[2]{};
 		glm::vec2 m_SecondViewportBounds[2]{};
 
@@ -77,13 +79,7 @@ namespace Almond
 		// SceneHierarchyPanel m_SceneHierarchyPanel;
 		TreeContentBrowserPanel m_TreeContentBrowserPanel;
 		SettingsPanel m_SettingsPanel;
-
-		std::filesystem::path m_ViewingFilePath{};
-		Ref<Texture2D> m_ViewingImage;
-
-		// Editor resources
-		Ref<Texture2D> m_IconPlay, m_IconPause, m_IconStep, m_IconStop;
-
+	
 	private:
 		std::pair<float, float> GetMouseViewportSpace(bool primaryViewport);
 		std::pair<glm::vec3, glm::vec3> CastRay(const EditorCamera& camera, float mx, float my);
@@ -97,13 +93,13 @@ namespace Almond
 			float Distance = 0.0f;
 		};
 		
-		void OnEntityDeleted(Entity e);
+		void OnEntityDeleted(const Entity& e);
 		
 		void OnScenePlay();
 		void OnSceneStop();
 		void OnSceneStartSimulation();
 		void OnSceneStopSimulation();
-		void OnSceneTransition(const std::string& scene);
+		void OnSceneTransition(const AssetHandle& scene);
 
 		void UpdateWindowTitle(const std::string& sceneName);
 		
@@ -119,21 +115,28 @@ namespace Almond
 
 		// Popups
 		void UI_ShowNewLibraryPopup();
-		void UI_ShowNewScenePopup();
+		void UI_ShowLoadAutoSavePopup();
 		void UI_ShowCreateNewMeshPopup();
+		void UI_ShowInvalidAssetMetadataPopup();
+		void UI_ShowNoMeshPopup();
+		void UI_ShowNoSkeletonPopup();
+		void UI_ShowNoAnimationPopup();
+		void UI_ShowNewScenePopup();
 		void UI_ShowWelcomePopup();
 		void UI_ShowAboutPopup();
-		void UI_ShowInvalidAssetMetadataPopup();
+
+		void UI_BuildAssetPackDialog();
 
 		// Statistics Panel Rendering
 		void UI_StatisticsPanel();
 		
-		void DeleteEntity(Entity entity);
+		void DeleteEntity(const Entity& entity);
 
 		void UpdateSceneRendererSettings();
-		void QueueSceneTransition(const std::string& scene);
+		void QueueSceneTransition(const AssetHandle& scene);
 
 		void BuildShaderPack();
+		void BuildAssetPack();
 		
 	private:
 		Ref<UserPreferences> m_UserPreferences;
@@ -167,6 +170,8 @@ namespace Almond
 		bool m_ShowBoundingBoxSelectedMeshOnly = true;
 		bool m_ShowBoundingBoxSubmeshes = false;
 
+		bool m_StartedCameraClickInViewport = false;
+
 		bool m_ShowIcons = true;
 
 		bool m_ViewportPanelMouseOver = false;
@@ -178,10 +183,23 @@ namespace Almond
 
 		bool m_ShowSecondViewport = false;
 
+		bool m_EditorCameraInRuntime = false;
+
+		enum class TransformationTarget { MedianPoint, IndividualOrigins };
+		TransformationTarget m_MultiTransformTarget = TransformationTarget::MedianPoint;
+
+		struct LoadAutoSavePopupData
+		{
+			std::string FilePath;
+			std::string FilePathAuto;
+		} m_LoadAutoSavePopupData;
+
 		struct CreateNewMeshPopupData
 		{
 			Ref<MeshSource> MeshToCreate;
 			std::array<char, 256> CreateMeshFilenameBuffer;
+			std::array<char, 256> CreateSkeletonFilenameBuffer;
+			std::array<char, 256> CreateAnimationFilenameBuffer;
 			Entity TargetEntity;
 
 			CreateNewMeshPopupData()
@@ -206,5 +224,17 @@ namespace Almond
 		};
 
 		SelectionMode m_SelectionMode = SelectionMode::Entity;
+
+		float m_RequiredLibraryVersion = 0.0f;
+		bool m_LibraryUpdateNeeded = false;
+		bool m_ShowLibraryUpdatedPopup = false;
+
+		std::thread m_AssetPackThread;
+		std::future<void> m_AssetPackFuture;
+		std::atomic<bool> m_AssetPackBuildInProgress = false;
+		std::atomic<float> m_AssetPackBuildProgress = 0.0f;
+		bool m_OpenAssetPackDialog = false;
+
+		void SerializeEnvironmentMap();
 	};
 };

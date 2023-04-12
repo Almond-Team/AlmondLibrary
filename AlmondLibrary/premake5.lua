@@ -1,23 +1,9 @@
 project "AlmondLibrary"
 	kind "ConsoleApp"
-	language "C++"
-	cppdialect "C++20"
-	staticruntime "off"
 
 	targetdir ("%{wks.location}/bin/" .. outputdir .. "/%{prj.name}")
 	objdir ("%{wks.location}/intermediate/" .. outputdir .. "/%{prj.name}")
 
-<<<<<<< HEAD
-=======
-	files
-	{
-		"source/**.h", 
-		"source/**.c", 
-		"source/**.hpp", 
-		"srsourcec/**.cpp", 
-	}
-
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	links
 	{
 		"Almond"
@@ -28,114 +14,102 @@ project "AlmondLibrary"
 		"GLM_FORCE_DEPTH_ZERO_TO_ONE"
 	}
 
-<<<<<<< HEAD
 	files
 	{
 		"source/**.h", 
 		"source/**.c", 
 		"source/**.hpp", 
-		"source/**.cpp", 
+		"source/**.cpp",
+
+		-- Shaders
+		"Resources/Shaders/**.glsl",
+		"Resources/Shaders/**.glslh",
+		"Resources/Shaders/**.hlsl",
+		"Resources/Shaders/**.hlslh",
+		"Resources/Shaders/**.slh",
 	}
 
-=======
->>>>>>> 1379e9d436e80bd03b0ebfd06a949c6de98dc4a5
 	includedirs
 	{
 		"source",
 		"%{wks.location}/Almond/vendor/spdlog/include",
 		"%{wks.location}/Almond/source",
 		"%{wks.location}/Almond/vendor",
-		"%{IncludeDir.yaml_cpp}",
-		"%{IncludeDir.glm}",
-		"%{IncludeDir.entt}",
-		"%{IncludeDir.ImGui}",
-		"%{IncludeDir.ImGuiNodeEditor}",
-		"%{IncludeDir.PhysX}",
-		"%{IncludeDir.PhysX}/PhysX",
-		"%{IncludeDir.Vulkan}",
-		"%{IncludeDir.miniaudio}",
-		"%{IncludeDir.farbot}",
-		"%{IncludeDir.choc}",
-	}
-
-	postbuildcommands 
-	{
-		'{COPY} "../Almond/vendor/NvidiaAftermath/lib/x64/GFSDK_Aftermath_Lib.x64.dll" "%{cfg.targetdir}"'
+		
+		--"%{IncludeDir.yaml_cpp}",
+		--"%{IncludeDir.glm}",
+		--"%{IncludeDir.entt}",
+		--"%{IncludeDir.ImGui}",
+		--"%{IncludeDir.ImGuiNodeEditor}",
+		-- "%{IncludeDir.PhysX}",
+		-- "%{IncludeDir.PhysX}/PhysX",
+		--"%{IncludeDir.VulkanSDK}",
+		--"%{IncludeDir.miniaudio}",
+		--"%{IncludeDir.farbot}",
+		--"%{IncludeDir.choc}",
+		--"%{IncludeDir.magic_enum}",
 	}
 
 	filter "system:windows"
 		systemversion "latest"
-
-		defines 
-		{ 
-			"AL_PLATFORM_WINDOWS"
+	
+		defines { "AL_PLATFORM_WINDOWS" }
+	
+		postbuildcommands 
+		{
+			'{COPY} "../Almond/vendor/NvidiaAftermath/lib/x64/GFSDK_Aftermath_Lib.x64.dll" "%{cfg.targetdir}"',
 		}
-
+	
+	filter { "system:windows", "configurations:Debug" }
+		postbuildcommands 
+		{
+			'{COPY} "../Almond/vendor/assimp/bin/Debug/assimp-vc143-mtd.dll" "%{cfg.targetdir}"',
+		}
+	
+	filter { "system:windows", "configurations:Release or configurations:Dist" }
+		postbuildcommands 
+		{
+			'{COPY} "../Almond/vendor/assimp/bin/Release/assimp-vc143-mt.dll" "%{cfg.targetdir}"',
+		}
+	
+	filter "system:linux"
+		defines { "AL_PLATFORM_LINUX", "__EMULATE_UUID" }
+	
+		result, err = os.outputof("pkg-config --libs gtk+-3.0")
+		linkoptions { result }
+	
 	filter "configurations:Debug"
-		symbols "on"
-
-		includedirs
-		{
-			"%{IncludeDir.Optick}",
-		}
-
-		defines
-		{
-			"AL_DEBUG",
-			"AL_TRACK_MEMORY"
-		}
-
-		links
-		{
-			"%{Library.Assimp_Debug}"
-		}
-
-		postbuildcommands 
-		{
-			'{COPY} "%{Binaries.Assimp_Debug}" "%{cfg.targetdir}"',
-		}
-
+		symbols "On"
+		defines { "AL_DEBUG", }
+	
+		ProcessDependencies("Debug")
+	
 	filter "configurations:Release"
-		optimize "on"
-
-		includedirs
+		optimize "On"
+		vectorextensions "AVX2"
+		isaextensions { "BMI", "POPCNT", "LZCNT", "F16C" }
+		defines { "AL_RELEASE", }
+		
+		ProcessDependencies("Release")
+	
+	filter "configurations:Debug or configurations:Release"
+		defines 
 		{
-			"%{IncludeDir.Optick}",
-		}
-
-		defines
-		{
-			"AL_RELEASE",
 			"AL_TRACK_MEMORY",
-			"NDEBUG" -- PhysX Requires This
+		
+			"JPH_DEBUG_RENDERER",
+			"JPH_FLOATING_POINT_EXCEPTIONS_ENABLED",
+			"JPH_EXTERNAL_PROFILE"
 		}
-
-		links
-		{
-			"%{Library.Assimp_Release}"
-		}
-
-		postbuildcommands 
-		{
-			'{COPY} "%{Binaries.Assimp_Release}" "%{cfg.targetdir}"',
-		}
-
+	
 	filter "configurations:Dist"
-		optimize "on"
-
-		defines
-		{
-			"AL_DIST",
-			"NDEBUG" -- PhysX Requires This
-		}
-
-		links
-		{
-			"%{Library.Assimp_Release}"
-		}
-
-		postbuildcommands 
-		{
-			'{COPY} "%{Binaries.Assimp_Release}" "%{cfg.targetdir}"',
-		}
+		optimize "On"
+		vectorextensions "AVX2"
+		isaextensions { "BMI", "POPCNT", "LZCNT", "F16C" }
+		defines { "AL_DIST" }
+		
+		ProcessDependencies("Dist")
+	
+	filter "files:**.hlsl"
+		flags {"ExcludeFromBuild"}
 		

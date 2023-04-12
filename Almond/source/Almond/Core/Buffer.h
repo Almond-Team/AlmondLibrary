@@ -7,13 +7,27 @@ namespace Almond {
 	struct Buffer
 	{
 		void* Data;
-		uint32_t Size;
+		uint64_t Size;
 
-		Buffer() : Data(nullptr), Size(0) {}
+		Buffer()
+			: Data(nullptr), Size(0)
+		{
+		}
 
-		Buffer(void* data, uint32_t size) : Data(data), Size(size) {}
+		Buffer(const void* data, uint64_t size = 0)
+			: Data(const_cast<void*>(data)), Size(size)
+		{
+		}
 
-		static Buffer Copy(const void* data, uint32_t size)
+		static Buffer Copy(const Buffer& other)
+		{
+			Buffer buffer;
+			buffer.Allocate(other.Size);
+			memcpy(buffer.Data, other.Data, other.Size);
+			return buffer;
+		}
+
+		static Buffer Copy(const void* data, uint64_t size)
 		{
 			Buffer buffer;
 			buffer.Allocate(size);
@@ -21,7 +35,7 @@ namespace Almond {
 			return buffer;
 		}
 
-		void Allocate(uint32_t size)
+		void Allocate(uint64_t size)
 		{
 			delete[] static_cast<byte*>(Data);
 			Data = nullptr;
@@ -39,7 +53,7 @@ namespace Almond {
 			Size = 0;
 		}
 
-		void ZeroInitialize() const
+		void ZeroInitialize()
 		{
 			if (Data)
 			{
@@ -48,20 +62,26 @@ namespace Almond {
 		}
 
 		template<typename T>
-		T& Read(uint32_t offset = 0)
+		T& Read(uint64_t offset = 0)
 		{
 			return *(T*)(static_cast<byte*>(Data) + offset);
 		}
 
-		[[nodiscard]] byte* ReadBytes(uint32_t size, uint32_t offset) const
+		template<typename T>
+		const T& Read(uint64_t offset = 0) const
+		{
+			return *(T*)(static_cast<byte*>(Data) + offset);
+		}
+
+		byte* ReadBytes(uint64_t size, uint64_t offset) const
 		{
 			AL_CORE_ASSERT(offset + size <= Size, "Buffer overflow!");
-			const auto buffer = hnew byte[size];
+			byte* buffer = hnew byte[size];
 			memcpy(buffer, static_cast<byte*>(Data) + offset, size);
 			return buffer;
 		}
-
-		void Write(const void* data, uint32_t size, uint32_t offset = 0) const
+				
+		void Write(const void* data, uint64_t size, uint64_t offset = 0)
 		{
 			AL_CORE_ASSERT(offset + size <= Size, "Buffer overflow!");
 			memcpy(static_cast<byte*>(Data) + offset, data, size);
@@ -88,17 +108,17 @@ namespace Almond {
 			return (T*)Data;
 		}
 
-		[[nodiscard]] uint32_t GetSize() const { return Size; }
+		uint64_t GetSize() const { return Size; }
 	};
 
-	struct BufferSafe : public Buffer
+	struct BufferSafe : Buffer
 	{
 		~BufferSafe()
 		{
 			Release();
 		}
 
-		static BufferSafe Copy(const void* data, uint32_t size)
+		static BufferSafe Copy(const void* data, uint64_t size)
 		{
 			BufferSafe buffer;
 			buffer.Allocate(size);

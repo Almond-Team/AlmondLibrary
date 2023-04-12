@@ -21,6 +21,8 @@ void main()
 #version 450 core
 #pragma stage : frag
 
+#include <Buffers.glslh>
+
 layout(location = 0) out vec4 o_Color;
 
 struct OutputBlock
@@ -30,12 +32,12 @@ struct OutputBlock
 
 layout (location = 0) in OutputBlock Input;
 
-layout (binding = 0) uniform sampler2D u_Texture;
-layout (binding = 1) uniform sampler2D u_DepthTexture;
+layout (binding = 5) uniform sampler2D u_Texture;
+layout (binding = 6) uniform sampler2D u_DepthTexture;
 
 layout(push_constant) uniform Uniforms
 {
-	float Exposure;
+	vec2 DOFParams; // x = FocusDistance, y = BlurSize
 } u_Uniforms;
 
 // WIP depth of field from https://blog.tuxedolabs.com/2018/05/04/bokeh-depth-of-field-in-single-pass.html
@@ -44,11 +46,12 @@ layout(push_constant) uniform Uniforms
 const float GOLDEN_ANGLE = 2.39996323;
 const float MAX_BLUR_SIZE = 20.0;
 const float RAD_SCALE = 1.0; // Smaller = nicer blur, larger = faster
-const float uFar = 1000.0;
 
-float LinearizeDepth(float d, float zNear, float zFar)
+float LinearizeDepth(const float screenDepth)
 {
-	return zNear * zFar / (zFar + d * (zNear - zFar));
+	float depthLinearizeMul = u_Camera.DepthUnpackConsts.x;
+	float depthLinearizeAdd = u_Camera.DepthUnpackConsts.y;
+	return depthLinearizeMul / (depthLinearizeAdd - screenDepth);
 }
 
 float GetBlurSize(float depth, float focusPoint, float focusScale)
@@ -57,11 +60,9 @@ float GetBlurSize(float depth, float focusPoint, float focusScale)
 	return abs(coc) * MAX_BLUR_SIZE;
 }
 
-
 vec3 DepthOfField(vec2 texCoord, float focusPoint, float focusScale, vec2 texelSize)
 {
-	float centerDepth = LinearizeDepth(texture(u_DepthTexture, texCoord).r, 0.1, uFar);// *uFar;
-	centerDepth = texture(u_DepthTexture, texCoord).r * uFar;
+	float centerDepth = LinearizeDepth(texture(u_DepthTexture, texCoord).r);
 	float centerSize = GetBlurSize(centerDepth, focusPoint, focusScale);
 	vec3 color = texture(u_Texture, texCoord).rgb;
 	float tot = 1.0;
@@ -70,7 +71,7 @@ vec3 DepthOfField(vec2 texCoord, float focusPoint, float focusScale, vec2 texelS
 	{
 		vec2 tc = texCoord + vec2(cos(ang), sin(ang)) * texelSize * radius;
 		vec3 sampleColor = texture(u_Texture, tc).rgb;
-		float sampleDepth = texture(u_DepthTexture, tc).r * uFar;
+		float sampleDepth =  LinearizeDepth(texture(u_DepthTexture, tc).r);
 		float sampleSize = GetBlurSize(sampleDepth, focusPoint, focusScale);
 		if (sampleDepth > centerDepth)
 			sampleSize = clamp(sampleSize, 0.0, centerSize * 2.0);
@@ -86,20 +87,10 @@ void main()
 {
 	ivec2 texSize = textureSize(u_Texture, 0);
 	vec2 fTexSize = vec2(float(texSize.x), float(texSize.y));
-	float centerDepth = LinearizeDepth(texture(u_DepthTexture, vec2(0.5f)).r, 0.1, uFar);// *uFar;
-	//centerDepth = texture(u_DepthTexture, vec2(0.5f)).r;
-	float focusPoint = centerDepth;
-	float focusScale = 0.8f;
-	vec3 color = DepthOfField(Input.TexCoord, focusPoint, focusScale, 1.0f / fTexSize);
+
+	float focusPoint = u_Uniforms.DOFParams.x;
+	float blurScale = u_Uniforms.DOFParams.y;
+
+	vec3 color = DepthOfField(Input.TexCoord, focusPoint, blurScale, 1.0 / fTexSize);
 	o_Color = vec4(color, 1.0);
-
-	if (length(vec2(0.5) - Input.TexCoord) < 0.05)
-	{
-		o_Color.rgb = vec3(texture(u_DepthTexture, vec2(0.5f)).r);
-	}
-
-	//float depth = LinearizeDepth(texture(u_DepthTexture, Input.TexCoord).r, 0.1, 1000.0);
-	//depth *= 0.1;
-	//o_Color.rgb = vec3(depth);
-	//o_Color.r = centerDepth * 0.1;
 }

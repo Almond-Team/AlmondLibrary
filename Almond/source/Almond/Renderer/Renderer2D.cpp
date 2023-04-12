@@ -17,7 +17,7 @@
 
 namespace Almond
 {
-   Renderer2D::Renderer2D(const Renderer2DSpecification& specification)
+    Renderer2D::Renderer2D(const Renderer2DSpecification& specification)
 		: m_Specification(specification)
 	{
 		Init();
@@ -78,7 +78,7 @@ namespace Almond
 				m_QuadVertexBufferBase[i] = hnew QuadVertex[MaxVertices];
 			}
 
-			auto* quadIndices = hnew uint32_t[MaxIndices];
+			uint32_t* quadIndices = hnew uint32_t[MaxIndices];
 
 			uint32_t offset = 0;
 			for (uint32_t i = 0; i < MaxIndices; i += 6)
@@ -105,8 +105,8 @@ namespace Almond
 
 		m_QuadVertexPositions[0] = { -0.5f, -0.5f, 0.0f, 1.0f };
 		m_QuadVertexPositions[1] = { -0.5f,  0.5f, 0.0f, 1.0f };
-		m_QuadVertexPositions[2] = {  0.5f,  0.5f, 0.0f, 1.0f };
-		m_QuadVertexPositions[3] = {  0.5f, -0.5f, 0.0f, 1.0f };
+		m_QuadVertexPositions[2] = { 0.5f,  0.5f, 0.0f, 1.0f };
+		m_QuadVertexPositions[3] = { 0.5f, -0.5f, 0.0f, 1.0f };
 
 		// Lines
 		{
@@ -132,7 +132,7 @@ namespace Almond
 				m_LineVertexBufferBase[i] = hnew LineVertex[MaxLineVertices];
 			}
 
-			auto lineIndices = hnew uint32_t[MaxLineIndices];
+			uint32_t* lineIndices = hnew uint32_t[MaxLineIndices];
 			for (uint32_t i = 0; i < MaxLineIndices; i++)
 			{
 				lineIndices[i] = i;
@@ -167,7 +167,7 @@ namespace Almond
 				m_TextVertexBufferBase[i] = hnew TextVertex[MaxVertices];
 			}
 
-			auto* textQuadIndices = hnew uint32_t[MaxIndices];
+			uint32_t* textQuadIndices = hnew uint32_t[MaxIndices];
 
 			uint32_t offset = 0;
 			for (uint32_t i = 0; i < MaxIndices; i += 6)
@@ -245,9 +245,9 @@ namespace Almond
 
 	void Renderer2D::BeginScene(const glm::mat4& viewProj, const glm::mat4& view, bool depthTest)
 	{
-		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
 
-		if(Renderer::UpdateDirtyShaders())
+		if (Renderer::UpdateDirtyShaders())
 		{
 			// Update materials that aren't set on use.
 		}
@@ -257,9 +257,11 @@ namespace Almond
 
 		Renderer::Submit([uniformBufferSet = m_UniformBufferSet, viewProj]() mutable
 		{
-			const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
+			const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
 			uniformBufferSet->Get(0, 0, bufferIndex)->RT_SetData(&viewProj, sizeof(UBCamera));
 		});
+
+		// AL_CORE_TRACE_TAG("Renderer", "Renderer2D::BeginScene frame {}", frameIndex); TODO
 
 		m_QuadIndexCount = 0;
 		m_QuadVertexBufferPtr = m_QuadVertexBufferBase[frameIndex];
@@ -275,26 +277,29 @@ namespace Almond
 
 		m_TextureSlotIndex = 1;
 		m_FontTextureSlotIndex = 0;
-
-		for (uint32_t i = 1; i < m_TextureSlots.size(); i++)
+    	
+		for (auto& slot : m_TextureSlots)
 		{
-			m_TextureSlots[i] = nullptr;
+			slot = nullptr;
 		}
 
-		for (uint32_t i = 0; i < m_FontTextureSlots.size(); i++)
+		for (auto& slot : m_FontTextureSlots)
 		{
-			m_FontTextureSlots[i] = nullptr;
+			slot = nullptr;
 		}
 	}
 
 	void Renderer2D::EndScene()
 	{
-		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
 
 		m_RenderCommandBuffer->Begin();
 		Renderer::BeginRenderPass(m_RenderCommandBuffer, m_QuadPipeline->GetSpecification().RenderPass);
 
-		uint32_t dataSize = static_cast<uint32_t>(reinterpret_cast<uint8_t*>(m_QuadVertexBufferPtr) - reinterpret_cast<uint8_t*>(m_QuadVertexBufferBase[frameIndex]));
+		// AL_CORE_TRACE_TAG("Renderer", "Renderer2D::EndScene frame {}", frameIndex); TODO
+		AL_CORE_ASSERT(m_QuadVertexBufferPtr >= m_QuadVertexBufferBase[frameIndex]);
+		auto dataSize = static_cast<uint32_t>(reinterpret_cast<uint8_t*>(m_QuadVertexBufferPtr) - reinterpret_cast<uint8_t*>(m_QuadVertexBufferBase[frameIndex]));
+		// AL_CORE_TRACE_TAG("Renderer", "Data size: {}", dataSize); TODO
 		if (dataSize)
 		{
 			m_QuadVertexBuffer[frameIndex]->SetData(m_QuadVertexBufferBase[frameIndex], dataSize);
@@ -347,12 +352,12 @@ namespace Almond
 
 			Renderer::Submit([lineWidth = m_LineWidth, renderCommandBuffer = m_RenderCommandBuffer]()
 			{
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+				const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
 				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(frameIndex);
 				vkCmdSetLineWidth(commandBuffer, lineWidth);
 			});
 			Renderer::RenderGeometry(m_RenderCommandBuffer, m_LinePipeline, m_UniformBufferSet, nullptr, m_LineMaterial, m_LineVertexBuffer[frameIndex], m_LineIndexBuffer, glm::mat4(1.0f), m_LineIndexCount);
-		
+
 			m_Stats.DrawCalls++;
 		}
 
@@ -409,7 +414,7 @@ namespace Almond
 		return m_QuadPipeline->GetSpecification().RenderPass;
 	}
 
-	void Renderer2D::SetTargetRenderPass(Ref<RenderPass> renderPass)
+	void Renderer2D::SetTargetRenderPass(const Ref<RenderPass>& renderPass)
 	{
 		if (renderPass != m_QuadPipeline->GetSpecification().RenderPass)
 		{
@@ -444,6 +449,7 @@ namespace Almond
 	void Renderer2D::FlushAndReset()
 	{
 		const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		//EndScene();
 
 		m_QuadIndexCount = 0;
 		m_QuadVertexBufferPtr = m_QuadVertexBufferBase[frameIndex];
@@ -459,17 +465,15 @@ namespace Almond
 	void Renderer2D::DrawQuad(const glm::mat4& transform, const glm::vec4& color)
 	{
 		constexpr size_t quadVertexCount = 4;
+		constexpr float textureIndex = 0.0f; // White Texture
 		constexpr glm::vec2 textureCoords[] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
+		constexpr float tilingFactor = 1.0f;
 
 		if (m_QuadIndexCount >= MaxIndices)
-		{
 			FlushAndReset();
-		}
 
 		for (size_t i = 0; i < quadVertexCount; i++)
 		{
-			constexpr float tilingFactor = 1.0f;
-			constexpr float textureIndex = 0.0f;
 			m_QuadVertexBufferPtr->Position = transform * m_QuadVertexPositions[i];
 			m_QuadVertexBufferPtr->Color = color;
 			m_QuadVertexBufferPtr->TexCoord = textureCoords[i];
@@ -483,11 +487,10 @@ namespace Almond
 		m_Stats.QuadCount++;
 	}
 
-	void Renderer2D::DrawQuad(const glm::mat4& transform, const Ref<Texture2D>& texture, float tilingFactor, const glm::vec4& tintColor)
+	void Renderer2D::DrawQuad(const glm::mat4& transform, const Ref<Texture2D>& texture, float tilingFactor, const glm::vec4& tintColor, glm::vec2 uv0, glm::vec2 uv1)
 	{
 		constexpr size_t quadVertexCount = 4;
-		constexpr glm::vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
-		constexpr glm::vec2 textureCoords[] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
+		const glm::vec2 textureCoords[] = { uv0, { uv1.x, uv0.y }, uv1, { uv0.x, uv1.y } };
 
 		if (m_QuadIndexCount >= MaxIndices)
 		{
@@ -519,7 +522,7 @@ namespace Almond
 		for (size_t i = 0; i < quadVertexCount; i++)
 		{
 			m_QuadVertexBufferPtr->Position = transform * m_QuadVertexPositions[i];
-			m_QuadVertexBufferPtr->Color = color;
+			m_QuadVertexBufferPtr->Color = tintColor;
 			m_QuadVertexBufferPtr->TexCoord = textureCoords[i];
 			m_QuadVertexBufferPtr->TexIndex = textureIndex;
 			m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
@@ -582,19 +585,17 @@ namespace Almond
 		m_Stats.QuadCount++;
 	}
 
-	void Renderer2D::DrawQuad(const glm::vec2& position, const glm::vec2& size, const Ref<Texture2D>& texture, float tilingFactor, const glm::vec4& tintColor)
+	void Renderer2D::DrawQuad(const glm::vec2& position, const glm::vec2& size, const Ref<Texture2D>& texture, float tilingFactor, const glm::vec4& tintColor, glm::vec2 uv0, glm::vec2 uv1)
 	{
-		DrawQuad({ position.x, position.y, 0.0f }, size, texture, tilingFactor, tintColor);
+		DrawQuad({ position.x, position.y, 0.0f }, size, texture, tilingFactor, tintColor, uv0, uv1);
 	}
 
-	void Renderer2D::DrawQuad(const glm::vec3& position, const glm::vec2& size, const Ref<Texture2D>& texture, float tilingFactor, const glm::vec4& tintColor)
+	void Renderer2D::DrawQuad(const glm::vec3& position, const glm::vec2& size, const Ref<Texture2D>& texture, float tilingFactor, const glm::vec4& tintColor, glm::vec2 uv0, glm::vec2 uv1)
 	{
 		if (m_QuadIndexCount >= MaxIndices)
 		{
 			FlushAndReset();
 		}
-
-		constexpr glm::vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 		float textureIndex = 0.0f;
 		for (uint32_t i = 1; i < m_TextureSlotIndex; i++)
@@ -613,33 +614,35 @@ namespace Almond
 			m_TextureSlotIndex++;
 		}
 
+		const glm::vec2 textureCoords[] = { uv0, { uv1.x, uv0.y }, uv1, { uv0.x, uv1.y } };
+
 		const glm::mat4 transform = glm::translate(glm::mat4(1.0f), position)
 			* glm::scale(glm::mat4(1.0f), { size.x, size.y, 1.0f });
 
 		m_QuadVertexBufferPtr->Position = transform * m_QuadVertexPositions[0];
-		m_QuadVertexBufferPtr->Color = color;
-		m_QuadVertexBufferPtr->TexCoord = { 0.0f, 0.0f };
+		m_QuadVertexBufferPtr->Color = tintColor;
+		m_QuadVertexBufferPtr->TexCoord = textureCoords[0];
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
 		m_QuadVertexBufferPtr++;
 
 		m_QuadVertexBufferPtr->Position = transform * m_QuadVertexPositions[1];
-		m_QuadVertexBufferPtr->Color = color;
-		m_QuadVertexBufferPtr->TexCoord = { 1.0f, 0.0f };
+		m_QuadVertexBufferPtr->Color = tintColor;
+		m_QuadVertexBufferPtr->TexCoord = textureCoords[1];
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
 		m_QuadVertexBufferPtr++;
 
 		m_QuadVertexBufferPtr->Position = transform * m_QuadVertexPositions[2];
-		m_QuadVertexBufferPtr->Color = color;
-		m_QuadVertexBufferPtr->TexCoord = { 1.0f, 1.0f };
+		m_QuadVertexBufferPtr->Color = tintColor;
+		m_QuadVertexBufferPtr->TexCoord = textureCoords[2];
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
 		m_QuadVertexBufferPtr++;
 
 		m_QuadVertexBufferPtr->Position = transform * m_QuadVertexPositions[3];
-		m_QuadVertexBufferPtr->Color = color;
-		m_QuadVertexBufferPtr->TexCoord = { 0.0f, 1.0f };
+		m_QuadVertexBufferPtr->Color = tintColor;
+		m_QuadVertexBufferPtr->TexCoord = textureCoords[3];
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
 		m_QuadVertexBufferPtr++;
@@ -702,8 +705,6 @@ namespace Almond
 			FlushAndReset();
 		}
 
-		constexpr glm::vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
-
 		float textureIndex = 0.0f;
 		for (uint32_t i = 1; i < m_TextureSlotIndex; i++)
 		{
@@ -725,28 +726,28 @@ namespace Almond
 		const glm::vec3 camUpWS = { m_CameraView[0][1], m_CameraView[1][1], m_CameraView[2][1] };
 
 		m_QuadVertexBufferPtr->Position = position + camRightWS * (m_QuadVertexPositions[0].x) * size.x + camUpWS * m_QuadVertexPositions[0].y * size.y;
-		m_QuadVertexBufferPtr->Color = color;
+		m_QuadVertexBufferPtr->Color = tintColor;
 		m_QuadVertexBufferPtr->TexCoord = { 0.0f, 1.0f };
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
 		m_QuadVertexBufferPtr++;
 
 		m_QuadVertexBufferPtr->Position = position + camRightWS * m_QuadVertexPositions[1].x * size.x + camUpWS * m_QuadVertexPositions[1].y * size.y;
-		m_QuadVertexBufferPtr->Color = color;
+		m_QuadVertexBufferPtr->Color = tintColor;
 		m_QuadVertexBufferPtr->TexCoord = { 0.0f, 0.0f };
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
 		m_QuadVertexBufferPtr++;
 
 		m_QuadVertexBufferPtr->Position = position + camRightWS * m_QuadVertexPositions[2].x * size.x + camUpWS * m_QuadVertexPositions[2].y * size.y;
-		m_QuadVertexBufferPtr->Color = color;
+		m_QuadVertexBufferPtr->Color = tintColor;
 		m_QuadVertexBufferPtr->TexCoord = { 1.0f, 0.0f };
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
 		m_QuadVertexBufferPtr++;
 
 		m_QuadVertexBufferPtr->Position = position + camRightWS * m_QuadVertexPositions[3].x * size.x + camUpWS * m_QuadVertexPositions[3].y * size.y;
-		m_QuadVertexBufferPtr->Color = color;
+		m_QuadVertexBufferPtr->Color = tintColor;
 		m_QuadVertexBufferPtr->TexCoord = { 1.0f, 1.0f };
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
@@ -821,8 +822,6 @@ namespace Almond
 			FlushAndReset();
 		}
 
-		constexpr glm::vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
-
 		float textureIndex = 0.0f;
 		for (uint32_t i = 1; i < m_TextureSlotIndex; i++)
 		{
@@ -845,28 +844,28 @@ namespace Almond
 			* glm::scale(glm::mat4(1.0f), { size.x, size.y, 1.0f });
 
 		m_QuadVertexBufferPtr->Position = transform * m_QuadVertexPositions[0];
-		m_QuadVertexBufferPtr->Color = color;
+		m_QuadVertexBufferPtr->Color = tintColor;
 		m_QuadVertexBufferPtr->TexCoord = { 0.0f, 0.0f };
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
 		m_QuadVertexBufferPtr++;
 
 		m_QuadVertexBufferPtr->Position = transform * m_QuadVertexPositions[1];
-		m_QuadVertexBufferPtr->Color = color;
+		m_QuadVertexBufferPtr->Color = tintColor;
 		m_QuadVertexBufferPtr->TexCoord = { 1.0f, 0.0f };
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
 		m_QuadVertexBufferPtr++;
 
 		m_QuadVertexBufferPtr->Position = transform * m_QuadVertexPositions[2];
-		m_QuadVertexBufferPtr->Color = color;
+		m_QuadVertexBufferPtr->Color = tintColor;
 		m_QuadVertexBufferPtr->TexCoord = { 1.0f, 1.0f };
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
 		m_QuadVertexBufferPtr++;
 
 		m_QuadVertexBufferPtr->Position = transform * m_QuadVertexPositions[3];
-		m_QuadVertexBufferPtr->Color = color;
+		m_QuadVertexBufferPtr->Color = tintColor;
 		m_QuadVertexBufferPtr->TexCoord = { 0.0f, 1.0f };
 		m_QuadVertexBufferPtr->TexIndex = textureIndex;
 		m_QuadVertexBufferPtr->TilingFactor = tilingFactor;
@@ -934,11 +933,11 @@ namespace Almond
 		const glm::mat4 transform = glm::translate(glm::mat4(1.0f), position)
 			* glm::scale(glm::mat4(1.0f), { radius * 2.0f, radius * 2.0f, 1.0f });
 
-		for (auto& m_QuadVertexPosition : m_QuadVertexPositions)
+		for (int i = 0; i < 4; i++)
 		{
-			m_CircleVertexBufferPtr->WorldPosition = transform * m_QuadVertexPosition;
+			m_CircleVertexBufferPtr->WorldPosition = transform * m_QuadVertexPositions[i];
 			m_CircleVertexBufferPtr->Thickness = thickness;
-			m_CircleVertexBufferPtr->LocalPosition = m_QuadVertexPosition * 2.0f;
+			m_CircleVertexBufferPtr->LocalPosition = m_QuadVertexPositions[i] * 2.0f;
 			m_CircleVertexBufferPtr->Color = color;
 			m_CircleVertexBufferPtr++;
 
@@ -981,7 +980,7 @@ namespace Almond
 
 	void Renderer2D::DrawCircle(const glm::mat4& transform, const glm::vec4& color)
 	{
-		constexpr int segments = 32;
+		const int segments = 32;
 		for (int i = 0; i < segments; i++)
 		{
 			float angle = 2.0f * glm::pi<float>() * static_cast<float>(i) / segments;
@@ -1010,6 +1009,9 @@ namespace Almond
 
 	void Renderer2D::DrawAABB(const AABB& aabb, const glm::mat4& transform, const glm::vec4& color /*= glm::vec4(1.0f)*/)
 	{
+		glm::vec4 min = { aabb.Min.x, aabb.Min.y, aabb.Min.z, 1.0f };
+		glm::vec4 max = { aabb.Max.x, aabb.Max.y, aabb.Max.z, 1.0f };
+
 		const glm::vec4 corners[8] =
 		{
 			transform * glm::vec4 { aabb.Min.x, aabb.Min.y, aabb.Max.z, 1.0f },
@@ -1041,9 +1043,11 @@ namespace Almond
 
 	static bool NextLine(int index, const std::vector<int>& lines)
 	{
+    	return std::ranges::any_of(lines, [&](int line){ return line == index; });
 		for (const int line : lines)
 		{
-			if (line == index) return true;
+			if (line == index)
+				return true;
 		}
 		return false;
 	}
@@ -1059,19 +1063,26 @@ namespace Almond
 		DrawString(string, font, glm::translate(glm::mat4(1.0f), position), maxWidth, color);
 	}
 
+	// warning C4996: 'std::codecvt_utf8<char32_t,1114111,(std::codecvt_mode)0>': warning STL4017: std::wbuffer_convert, std::wstring_convert, and the <codecvt> header
+	// (containing std::codecvt_mode, std::codecvt_utf8, std::codecvt_utf16, and std::codecvt_utf8_utf16) are deprecated in C++17. (The std::codecvt class template is NOT deprecated.)
+	// The C++ Standard doesn't provide equivalent non-deprecated functionality; consider using MultiByteToWideChar() and WideCharToMultiByte() from <Windows.h> instead.
+	// You can define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING or _SILENCE_ALL_CXX17_DEPRECATION_WARNINGS to acknowledge that you have received this warning.
+#pragma warning(disable : 4996)
+
 	// From https://stackoverflow.com/questions/31302506/stdu32string-conversion-to-from-stdstring-and-stdu16string
 	static std::u32string To_UTF32(const std::string& s)
 	{
-   		// TODO: maybe use the utvconf lib: https://github.com/mbits-libs/utfconv
 		std::wstring_convert<std::codecvt_utf8<char32_t>, char32_t> conv;
 		return conv.from_bytes(s);
 	}
+
+#pragma warning(default : 4996)
 
 	void Renderer2D::DrawString(const std::string& string, const Ref<Font>& font, const glm::mat4& transform, float maxWidth, const glm::vec4& color, float lineHeightOffset, float kerningOffset)
 	{
 		if (string.empty()) return;
 
-		float textureIndex = 0.0f;
+		float textureIndex = -1.0f;
 
 		// TODO(Yan): this isn't really ideal, but we need to iterate through UTF-8 code points
 		std::u32string utf32string = To_UTF32(string);
@@ -1088,7 +1099,7 @@ namespace Almond
 			}
 		}
 
-		if (textureIndex == 0.0f)
+		if (textureIndex == -1.0f)
 		{
 			textureIndex = static_cast<float>(m_FontTextureSlotIndex);
 			m_FontTextureSlots[m_FontTextureSlotIndex] = fontAtlas;
@@ -1133,8 +1144,8 @@ namespace Almond
 
 					quadMin *= fsScale;
 					quadMax *= fsScale;
-					quadMin += glm::vec2(static_cast<float>(x), static_cast<float>(y));
-					quadMax += glm::vec2(static_cast<float>(x), static_cast<float>(y));
+					quadMin += glm::vec2(x, y);
+					quadMax += glm::vec2(x, y);
 
 					if (quadMax.x > maxWidth && lastSpace != -1)
 					{
@@ -1183,12 +1194,12 @@ namespace Almond
 				double pl, pb, pr, pt;
 				glyph->getQuadPlaneBounds(pl, pb, pr, pt);
 
-				pl *= fsScale, pb *= fsScale, pr *= fsScale, pt *= fsScale;
-				pl += x, pb += y, pr += x, pt += y;
+				pl *= fsScale; pb *= fsScale; pr *= fsScale; pt *= fsScale;
+				pl += x; pb += y; pr += x; pt += y;
 
 				double texelWidth = 1. / fontAtlas->GetWidth();
 				double texelHeight = 1. / fontAtlas->GetHeight();
-				l *= texelWidth, b *= texelHeight, r *= texelWidth, t *= texelHeight;
+				l *= texelWidth; b *= texelHeight; r *= texelWidth; t *= texelHeight;
 
 				// ImGui::Begin("Font");
 				// ImGui::Text("Size: %d, %d", m_ExampleFontSheet->GetWidth(), m_ExampleFontSheet->GetHeight());
@@ -1231,6 +1242,11 @@ namespace Almond
 
 	}
 
+	float Renderer2D::GetLineWidth()
+	{
+		return m_LineWidth;
+	}
+
 	void Renderer2D::SetLineWidth(float lineWidth)
 	{
 		m_LineWidth = lineWidth;
@@ -1244,5 +1260,5 @@ namespace Almond
 	Renderer2D::Statistics Renderer2D::GetStats()
 	{
 		return m_Stats;
-	}    
+	}
 }

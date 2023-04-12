@@ -22,8 +22,20 @@ namespace Almond {
 		void sink_it_(const spdlog::details::log_msg& msg) override
 		{
 			spdlog::memory_buf_t formatted;
-			formatter_->format(msg, formatted);
-			m_MessageBuffer[m_MessageCount++] = ConsoleMessage(fmt::to_string(formatted), GetMessageCategory(msg.level));
+			spdlog::sinks::base_sink<std::mutex>::formatter_->format(msg, formatted);
+			const std::string longMessage = fmt::to_string(formatted);
+			std::string shortMessage = longMessage;
+
+			if (shortMessage.length() > 100)
+			{
+				const size_t spacePos = shortMessage.find_first_of(' ', 100);
+				if (spacePos != std::string::npos)
+				{
+					shortMessage.replace(spacePos, shortMessage.length() - 1, "...");
+				}
+			}
+
+			m_MessageBuffer[m_MessageCount++] = ConsoleMessage{ shortMessage, longMessage, GetMessageFlags(msg.level), std::chrono::system_clock::to_time_t(msg.time) };
 
 			if (m_MessageCount == m_MessageBufferCapacity)
 			{
@@ -35,8 +47,6 @@ namespace Almond {
 		{
 			for (const auto& message : m_MessageBuffer)
 			{
-				if (message.GetCategory() == ConsoleMessage::Category::None) continue;
-
 				EditorConsolePanel::PushMessage(message);
 			}
 
@@ -44,24 +54,33 @@ namespace Almond {
 		}
 
 	private:
-		static ConsoleMessage::Category GetMessageCategory(const spdlog::level::level_enum level)
+		static int16_t GetMessageFlags(spdlog::level::level_enum level)
 		{
+			int16_t flags = 0;
+
 			switch (level)
 			{
 				case spdlog::level::trace:
 				case spdlog::level::debug:
 				case spdlog::level::info:
-					return ConsoleMessage::Category::Info;
+				{
+					flags |= static_cast<int16_t>(ConsoleMessageFlags::Info);
+					break;
+				}
 				case spdlog::level::warn:
-					return ConsoleMessage::Category::Warning;
+				{
+					flags |= static_cast<int16_t>(ConsoleMessageFlags::Warning);
+					break;
+				}
 				case spdlog::level::err:
 				case spdlog::level::critical:
-					return ConsoleMessage::Category::Error;
-				default: break;
+				{
+					flags |= static_cast<int16_t>(ConsoleMessageFlags::Error);
+					break;
+				}
 			}
 
-			AL_CORE_ASSERT("Invalid Message Category!");
-			return ConsoleMessage::Category::None;
+			return flags;
 		}
 
 	private:

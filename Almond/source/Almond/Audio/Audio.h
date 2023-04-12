@@ -1,14 +1,15 @@
 ﻿#pragma once
 
-#include <thread>
-#include <atomic>
-#include <queue>
-
 #include "Almond/Core/Timer.h"
-#include "Almond/Core/TimeStep.h"
+#include "Almond/Core/Timestep.h"
+#include "Almond/Core/Delegate.h"
 
 #include "choc/audio/choc_SampleBuffers.h"
 #include "choc/audio/choc_SampleBufferUtilities.h"
+
+#include <thread>
+#include <atomic>
+#include <queue>
 
 
 /*  --------------------------
@@ -21,6 +22,11 @@
 namespace Almond
 {
     class MiniAudioEngine;
+	
+    namespace Audio
+    {
+        class AudioThreadFence;
+    }
 }
 
 namespace Almond::Audio
@@ -47,7 +53,7 @@ namespace Almond::Audio
             m_Func();
         }
 
-        const char* GetID() const { return m_JobID; }
+        const char* GetID() { return m_JobID; }
 
     private:
         AudioThreadCallbackFunction const m_Func;
@@ -55,6 +61,7 @@ namespace Almond::Audio
     };
 
     //==============================================================================
+	///	Audio Update Thread
     class AudioThread // TODO: inherit from Almond::Thread
     {
     public:
@@ -65,41 +72,39 @@ namespace Almond::Audio
         static std::thread::id GetThreadID();
 
     private:
-        friend class Almond::MiniAudioEngine;
+        friend class MiniAudioEngine;
+        friend class AudioThreadFence;
 
         static void AddTask(AudioFunctionCallback*&& funcCb);
         static void OnUpdate();
         static float GetFrameTime() { return s_LastFrameTime.load(); }
 
-        template<typename C, void (C::* Function)(Timestep)>
-        static void BindUpdateFunction(C* instance)
+        template<auto TFunction, class TClass>
+        static void BindUpdateFunction(TClass* object)
         {
-            onUpdateCallback = [instance](Timestep ts) {(static_cast<C*>(instance)->*Function)(ts); };
-        }
+			using TUpdateFunc = void(TClass::*)(Timestep);
+			static_assert(std::is_same_v<decltype(TFunction), TUpdateFunc>, "Invalid Update function signature.");
 
-        template<typename FuncT>
-        static void BindUpdateFunction(FuncT&& func)
-        {
-            onUpdateCallback = [func](Timestep ts) { func(ts); };
+			onUpdateCallback.Bind<TFunction>(object);
         }
 
     private:
-        static std::thread* s_AudioThread;
-        static std::atomic<bool > s_ThreadActive;
-        static std::atomic<std::thread::id> s_AudioThreadID;
+        static inline std::thread* s_AudioThread{ nullptr };
+        static inline std::atomic<bool > s_ThreadActive{ false };
+		static inline std::atomic<std::thread::id> s_AudioThreadID{ std::thread::id() };
         
         //? std::queue may not be the best option here 
-        static std::queue<AudioFunctionCallback*> s_AudioThreadJobs;
-        static std::mutex s_AudioThreadJobsLock;
+        static inline std::queue<AudioFunctionCallback*> s_AudioThreadJobs;
+        static inline std::mutex s_AudioThreadJobsLock;
 
-        static std::function<void(Timestep)> onUpdateCallback;
-        static Timer s_Timer;
-        static Timestep s_TimeStep;
-        static std::atomic<float> s_LastFrameTime;
+		static inline Delegate<void(Timestep)> onUpdateCallback;
+        static inline Timer s_Timer;
+		static inline Timestep s_TimeStep{ 0.0f };
+		static inline std::atomic<float> s_LastFrameTime{ 0.0f };
     };
 
 
-    static bool IsAudioThread()
+    static inline bool IsAudioThread()
     {
         /*if (sizeof(std::thread::id) == sizeof(uint64_t))
         {
@@ -123,6 +128,24 @@ namespace Almond::Audio
 
         return std::this_thread::get_id() == AudioThread::GetThreadID();
     }
+
+	//==============================================================================
+	/// Used to wait for all pending audio thread tasks to complete
+	class AudioThreadFence
+	{
+	public:
+		AudioThreadFence();
+		~AudioThreadFence();
+
+		void Begin();
+		void BeginAndWait();
+        [[nodiscard]] bool IsReady() const { return !m_Counter->GetRefCount(); }
+		void Wait() const;
+
+	private:
+		struct Counter : RefCounted {};
+		Counter* m_Counter = new Counter();
+	};
 
     struct Transform
     {
@@ -149,6 +172,13 @@ namespace Almond::Audio
         return a + t * (b - a);
     }
 
+	static float NormalizedToFrequency(float value)
+	{
+		const float octaveRange = glm::log2(20000.0f / 20.0f);
+		return glm::exp2(value * octaveRange) * (20.0f);
+	}
+
+	//==============================================================================
     class SampleBufferOperations
     {
     public:
@@ -198,9 +228,7 @@ namespace Almond::Audio
                                             uint32_t destNumChannels, uint32_t sourceNumChannels, uint32_t numSamples, float gain)
         {
             for (uint32_t i = 0; i < numSamples; ++i)
-            {
                 dest[i * destNumChannels + destChannel] += source[i * sourceNumChannels + sourceChannel] * gain;
-            }
         }
 
         static bool ContentMatches(const float* buffer1, const float* buffer2, uint32_t frameCount, uint32_t numChannels)
@@ -217,7 +245,7 @@ namespace Almond::Audio
             return true;
         }
 
-        static inline void AddDeinterleaved(float* dest, const float* source, uint32_t numSamples)
+        static void AddDeinterleaved(float* dest, const float* source, uint32_t numSamples)
         {
             for (uint32_t i = 0; i < numSamples; ++i)
             {
@@ -316,5 +344,6 @@ namespace Almond::Audio
 
             return static_cast<T> (std::sqrt(sum / numSamples));
         }
+
     };
 }

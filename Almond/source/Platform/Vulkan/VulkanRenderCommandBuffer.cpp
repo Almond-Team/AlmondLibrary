@@ -5,8 +5,8 @@
 
 #include "Platform/Vulkan/VulkanContext.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	VulkanRenderCommandBuffer::VulkanRenderCommandBuffer(uint32_t count, std::string debugName)
 		: m_DebugName(std::move(debugName))
 	{
@@ -17,7 +17,7 @@ namespace Almond {
 		cmdPoolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
 		cmdPoolInfo.queueFamilyIndex = device->GetPhysicalDevice()->GetQueueFamilyIndices().Graphics;
 		cmdPoolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-		VK_CHECK_RESULT(vkCreateCommandPool(device->GetVulkanDevice(), &cmdPoolInfo, nullptr, &m_CommandPool));
+		VK_CHECK_RESULT(vkCreateCommandPool(device->GetVulkanDevice(), &cmdPoolInfo, nullptr, &m_CommandPool))
 		VKUtils::SetDebugUtilsObjectName(device->GetVulkanDevice(), VK_OBJECT_TYPE_COMMAND_POOL, m_DebugName, m_CommandPool);
 
 		VkCommandBufferAllocateInfo commandBufferAllocateInfo{};
@@ -30,7 +30,7 @@ namespace Almond {
 		}
 		commandBufferAllocateInfo.commandBufferCount = count;
 		m_CommandBuffers.resize(count);
-		VK_CHECK_RESULT(vkAllocateCommandBuffers(device->GetVulkanDevice(), &commandBufferAllocateInfo, m_CommandBuffers.data()));
+		VK_CHECK_RESULT(vkAllocateCommandBuffers(device->GetVulkanDevice(), &commandBufferAllocateInfo, m_CommandBuffers.data()))
 
 		for (uint32_t i = 0; i < count; ++i)
 		{
@@ -43,7 +43,7 @@ namespace Almond {
 		m_WaitFences.resize(framesInFlight);
 		for (size_t i = 0; i < m_WaitFences.size(); ++i)
 		{
-			VK_CHECK_RESULT(vkCreateFence(device->GetVulkanDevice(), &fenceCreateInfo, nullptr, &m_WaitFences[i]));
+			VK_CHECK_RESULT(vkCreateFence(device->GetVulkanDevice(), &fenceCreateInfo, nullptr, &m_WaitFences[i]))
 			VKUtils::SetDebugUtilsObjectName(device->GetVulkanDevice(), VK_OBJECT_TYPE_FENCE, fmt::format("{} (frame in flight: {}) fence", m_DebugName, i), m_WaitFences[i]);
 		}
 
@@ -60,7 +60,7 @@ namespace Almond {
 		m_TimestampQueryPools.resize(framesInFlight);
 		for (auto& timestampQueryPool : m_TimestampQueryPools)
 		{
-			VK_CHECK_RESULT(vkCreateQueryPool(device->GetVulkanDevice(), &queryPoolCreateInfo, nullptr, &timestampQueryPool));
+			VK_CHECK_RESULT(vkCreateQueryPool(device->GetVulkanDevice(), &queryPoolCreateInfo, nullptr, &timestampQueryPool))
 		}
 
 		m_TimestampQueryResults.resize(framesInFlight);
@@ -91,7 +91,7 @@ namespace Almond {
 		m_PipelineStatisticsQueryPools.resize(framesInFlight);
 		for (auto& pipelineStatisticsQueryPools : m_PipelineStatisticsQueryPools)
 		{
-			VK_CHECK_RESULT(vkCreateQueryPool(device->GetVulkanDevice(), &queryPoolCreateInfo, nullptr, &pipelineStatisticsQueryPools));
+			VK_CHECK_RESULT(vkCreateQueryPool(device->GetVulkanDevice(), &queryPoolCreateInfo, nullptr, &pipelineStatisticsQueryPools))
 		}
 
 		m_PipelineStatisticsQueryResults.resize(framesInFlight);
@@ -116,7 +116,7 @@ namespace Almond {
 		m_TimestampQueryPools.resize(framesInFlight);
 		for (auto& timestampQueryPool : m_TimestampQueryPools)
 		{
-			VK_CHECK_RESULT(vkCreateQueryPool(device->GetVulkanDevice(), &queryPoolCreateInfo, nullptr, &timestampQueryPool));
+			VK_CHECK_RESULT(vkCreateQueryPool(device->GetVulkanDevice(), &queryPoolCreateInfo, nullptr, &timestampQueryPool))
 		}
 
 		m_TimestampQueryResults.resize(framesInFlight);
@@ -147,7 +147,7 @@ namespace Almond {
 		m_PipelineStatisticsQueryPools.resize(framesInFlight);
 		for (auto& pipelineStatisticsQueryPools : m_PipelineStatisticsQueryPools)
 		{
-			VK_CHECK_RESULT(vkCreateQueryPool(device->GetVulkanDevice(), &queryPoolCreateInfo, nullptr, &pipelineStatisticsQueryPools));
+			VK_CHECK_RESULT(vkCreateQueryPool(device->GetVulkanDevice(), &queryPoolCreateInfo, nullptr, &pipelineStatisticsQueryPools))
 		}
 
 		m_PipelineStatisticsQueryResults.resize(framesInFlight);
@@ -159,30 +159,30 @@ namespace Almond {
 
 		VkCommandPool commandPool = m_CommandPool;
 		Renderer::SubmitResourceFree([commandPool]()
-		{
-			auto device = VulkanContext::GetCurrentDevice();
-			vkDestroyCommandPool(device->GetVulkanDevice(), commandPool, nullptr);
-		});
+			{
+				auto device = VulkanContext::GetCurrentDevice();
+				vkDestroyCommandPool(device->GetVulkanDevice(), commandPool, nullptr);
+			});
 	}
 
 	void VulkanRenderCommandBuffer::Begin()
 	{
 		m_TimestampNextAvailableQuery = 2;
 
-		Ref<VulkanRenderCommandBuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance]() mutable
 			{
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+				const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
 
 				VkCommandBufferBeginInfo cmdBufInfo = {};
 				cmdBufInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 				cmdBufInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 				cmdBufInfo.pNext = nullptr;
 
-				VkCommandBuffer commandBuffer;
+				VkCommandBuffer commandBuffer = nullptr;
 				if (instance->m_OwnedBySwapChain)
 				{
-					const VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
+					VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
 					commandBuffer = swapChain.GetDrawCommandBuffer(frameIndex);
 				}
 				else
@@ -190,7 +190,7 @@ namespace Almond {
 					commandBuffer = instance->m_CommandBuffers[frameIndex];
 				}
 				instance->m_ActiveCommandBuffer = commandBuffer;
-				VK_CHECK_RESULT(vkBeginCommandBuffer(commandBuffer, &cmdBufInfo));
+				VK_CHECK_RESULT(vkBeginCommandBuffer(commandBuffer, &cmdBufInfo))
 
 				// Timestamp query
 				vkCmdResetQueryPool(commandBuffer, instance->m_TimestampQueryPools[frameIndex], 0, instance->m_TimestampQueryCount);
@@ -204,14 +204,14 @@ namespace Almond {
 
 	void VulkanRenderCommandBuffer::End()
 	{
-		Ref<VulkanRenderCommandBuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance]() mutable
 			{
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+				const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
 				const VkCommandBuffer commandBuffer = instance->m_ActiveCommandBuffer;
 				vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, instance->m_TimestampQueryPools[frameIndex], 1);
 				vkCmdEndQuery(commandBuffer, instance->m_PipelineStatisticsQueryPools[frameIndex], 0);
-				VK_CHECK_RESULT(vkEndCommandBuffer(commandBuffer));
+				VK_CHECK_RESULT(vkEndCommandBuffer(commandBuffer))
 
 				instance->m_ActiveCommandBuffer = nullptr;
 			});
@@ -221,12 +221,12 @@ namespace Almond {
 	{
 		if (m_OwnedBySwapChain) return;
 
-		Ref<VulkanRenderCommandBuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance]() mutable
 			{
 				auto device = VulkanContext::GetCurrentDevice();
 
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+				const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
 
 				VkSubmitInfo submitInfo{};
 				submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -234,9 +234,12 @@ namespace Almond {
 				const VkCommandBuffer commandBuffer = instance->m_CommandBuffers[frameIndex];
 				submitInfo.pCommandBuffers = &commandBuffer;
 
-				VK_CHECK_RESULT(vkWaitForFences(device->GetVulkanDevice(), 1, &instance->m_WaitFences[frameIndex], VK_TRUE, UINT64_MAX));
-				VK_CHECK_RESULT(vkResetFences(device->GetVulkanDevice(), 1, &instance->m_WaitFences[frameIndex]));
-				VK_CHECK_RESULT(vkQueueSubmit(device->GetGraphicsQueue(), 1, &submitInfo, instance->m_WaitFences[frameIndex]));
+				VK_CHECK_RESULT(vkWaitForFences(device->GetVulkanDevice(), 1, &instance->m_WaitFences[frameIndex], VK_TRUE, UINT64_MAX))
+				VK_CHECK_RESULT(vkResetFences(device->GetVulkanDevice(), 1, &instance->m_WaitFences[frameIndex]))
+
+				// AL_CORE_TRACE_TAG("Renderer", "Submitting Render Command Buffer {}", instance->m_DebugName); TODO
+
+				VK_CHECK_RESULT(vkQueueSubmit(device->GetGraphicsQueue(), 1, &submitInfo, instance->m_WaitFences[frameIndex]))
 
 				// Retrieve timestamp query results
 				vkGetQueryPoolResults(device->GetVulkanDevice(), instance->m_TimestampQueryPools[frameIndex], 0, instance->m_TimestampNextAvailableQuery,
@@ -260,10 +263,10 @@ namespace Almond {
 	{
 		uint32_t queryIndex = m_TimestampNextAvailableQuery;
 		m_TimestampNextAvailableQuery += 2;
-		Ref<VulkanRenderCommandBuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance, queryIndex]()
 			{
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+				const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
 				const VkCommandBuffer commandBuffer = instance->m_CommandBuffers[frameIndex];
 				vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, instance->m_TimestampQueryPools[frameIndex], queryIndex);
 			});
@@ -272,13 +275,12 @@ namespace Almond {
 
 	void VulkanRenderCommandBuffer::EndTimestampQuery(uint32_t queryID)
 	{
-		Ref<VulkanRenderCommandBuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance, queryID]()
 			{
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+				const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
 				const VkCommandBuffer commandBuffer = instance->m_CommandBuffers[frameIndex];
 				vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, instance->m_TimestampQueryPools[frameIndex], queryID + 1);
 			});
 	}
-
 }

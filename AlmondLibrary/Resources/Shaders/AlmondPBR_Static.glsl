@@ -1,4 +1,4 @@
-﻿/*// -- Almond PBR shader --
+﻿/*// -- Almond Engine PBR shader --
 // -----------------------------
 // Note: this shader is still very much in progress. There are likely many bugs and future additions that will go in.
 //       Currently heavily updated. 
@@ -36,7 +36,7 @@ struct VertexOutput
 	mat3 WorldTransform;
 	vec3 Binormal;
 
-	mat3 CameraView; 
+	mat3 CameraView;
 
 	vec3 ShadowMapCoords[4];
 	vec3 ViewPosition;
@@ -134,7 +134,7 @@ layout(set = 1, binding = 11) uniform sampler2D u_BRDFLUTTexture;
 
 // Shadow maps
 layout(set = 1, binding = 12) uniform sampler2DArray u_ShadowMapTexture;
-
+layout(set = 1, binding = 21) uniform sampler2D u_SpotShadowTexture;
 
 layout(push_constant) uniform Material
 {
@@ -215,7 +215,7 @@ void main()
 		m_Params.Normal = normalize(Input.WorldNormals * m_Params.Normal);
 	}
 	// View normals
-	o_ViewNormalsLuminance.xyz = Input.CameraView * m_Params.Normal;
+	o_ViewNormalsLuminance.xyz = Input.CameraView * normalize(Input.Normal);
 
 	m_Params.View = normalize(u_Scene.CameraPosition - Input.WorldPosition);
 	m_Params.NdotV = max(dot(m_Params.Normal, m_Params.View), 0.0);
@@ -296,11 +296,16 @@ void main()
 
 	shadowScale = 1.0 - clamp(u_Scene.DirectionalLights.ShadowAmount - shadowScale, 0.0f, 1.0f);
 
+	// Direct lighting
 	vec3 lightContribution = CalculateDirLights(F0) * shadowScale;
 	lightContribution += CalculatePointLights(F0, Input.WorldPosition);
+	lightContribution += CalculateSpotLights(F0, Input.WorldPosition) * SpotShadowCalculation(u_SpotShadowTexture, Input.WorldPosition);
 	lightContribution += m_Params.Albedo * u_MaterialUniforms.Emission;
+
+	// Indirect lighting
 	vec3 iblContribution = IBL(F0, Lr) * u_Scene.EnvironmentMapIntensity;
 
+	// Final color
 	color = vec4(iblContribution + lightContribution, 1.0);
 
 	// TODO: Temporary bug fix.
@@ -313,7 +318,9 @@ void main()
 	if (u_RendererData.ShowLightComplexity)
 	{
 		int pointLightCount = GetPointLightCount();
-		float value = float(pointLightCount);
+		int spotLightCount = GetSpotLightCount();
+
+		float value = float(pointLightCount + spotLightCount);
 		color.rgb = (color.rgb * 0.2) + GetGradient(value);
 	}
 	// TODO(Karim): Have a separate render pass for translucent and transparent objects.

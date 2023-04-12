@@ -2,8 +2,8 @@
 
 #include <string>
 
-namespace Almond {
-
+namespace Almond
+{
     struct RendererCapabilities
     {
         std::string Vendor;

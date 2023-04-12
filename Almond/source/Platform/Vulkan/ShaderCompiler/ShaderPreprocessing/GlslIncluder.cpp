@@ -7,8 +7,8 @@
 #include "Platform/Vulkan/VulkanShader.h"
 
 
-namespace Almond {
-
+namespace Almond
+{
 	GlslIncluder::GlslIncluder(const shaderc_util::FileFinder* file_finder)
 		: m_FileFinder(*file_finder)
 	{
@@ -29,7 +29,7 @@ namespace Almond {
 			source = Utils::ReadFileAndSkipBOM(requestedFullPath);
 			if (source.empty())
 			{
-				AL_CORE_ERROR("Failed to load included file: {0} in {1}.", requestedFullPath.string(), requestingPath);
+				AL_CORE_ERROR("Failed to load included file: {} in {}.", requestedFullPath, requestingPath);
 			}
 			sourceHash = Hash::GenerateFNVHash(source.c_str());
 
@@ -65,5 +65,4 @@ namespace Almond {
 		delete static_cast<std::array<std::string, 2>*>(data->user_data);
 		delete data;
 	}
-
 }

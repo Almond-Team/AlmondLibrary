@@ -1,14 +1,14 @@
 ﻿#pragma once
 
 #include "Almond/Editor/EditorPanel.h"
-#include "Almond/Physics/3D/PhysicsScene.h"
+#include "Almond/Physics/PhysicsScene.h"
 
 namespace Almond
 {
     class PhysicsStatsPanel : public EditorPanel
     {
     public:
-        PhysicsStatsPanel() = default;
+        PhysicsStatsPanel();
         ~PhysicsStatsPanel();
 
         virtual void SetSceneContext(const Ref<Scene>& context) override;

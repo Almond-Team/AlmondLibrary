@@ -1,6 +1,5 @@
 ﻿#pragma once
 
-#include "Camera.h"
 #include "Almond/Scene/Scene.h"
 #include "Almond/Scene/Components.h"
 #include "Almond/Renderer/Mesh.h"
@@ -12,7 +11,10 @@
 #include "Almond/Renderer/PipelineCompute.h"
 
 #include "StorageBufferSet.h"
+
 #include "Almond/Library/TieringSettings.h"
+
+#include "DebugRenderer.h"
 
 namespace Almond
 {
@@ -55,8 +57,8 @@ namespace Almond
 	struct SSROptionsUB
 	{
 		//SSR
-		glm::vec2 ALBUvFactor;
-		glm::vec2 FadeIn = {0.1f, 0.15f };
+		glm::vec2 HZBUvFactor;
+		glm::vec2 FadeIn = { 0.1f, 0.15f };
 		float Brightness = 0.7f;
 		float DepthTolerance = 0.8f;
 		float FacingReflectionsFading = 0.1f;
@@ -64,9 +66,9 @@ namespace Almond
 		uint32_t NumDepthMips;
 		float RoughnessDepthTolerance = 1.0f;
 		bool HalfRes = true;
-		char Padding[3] {0, 0, 0 };
+		char Padding[3]{ 0, 0, 0 };
 		bool EnableConeTracing = true;
-		char Padding1[3] {0, 0, 0 };
+		char Padding1[3]{ 0, 0, 0 };
 		float LuminanceFactor = 1.0f;
 	};
 
@@ -88,6 +90,13 @@ namespace Almond
 		float DirtIntensity = 1.0f;
 	};
 
+	struct DOFSettings
+	{
+		bool Enabled = false;
+		float FocusDistance = 0.0f;
+		float BlurSize = 1.0f;
+	};
+
 	struct SceneRendererSpecification
 	{
 		Tiering::Renderer::RendererTieringSettings Tiering;
@@ -105,7 +114,7 @@ namespace Almond
 
 			float TotalGPUTime = 0.0f;
 		};
-		
+
 	public:
 		SceneRenderer(Ref<Scene> scene, SceneRendererSpecification specification = SceneRendererSpecification());
 		virtual ~SceneRenderer();
@@ -118,7 +127,7 @@ namespace Almond
 		// Should only be called at initialization.
 		void InitOptions();
 
-		void SetScene(const Ref<Scene>& scene);
+		void SetScene(Ref<Scene> scene);
 
 		void SetViewportSize(uint32_t width, uint32_t height);
 
@@ -128,40 +137,51 @@ namespace Almond
 		void BeginScene(const SceneRendererCamera& camera);
 		void EndScene();
 
-		static void InsertGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer, const std::string& label, const glm::vec4& markerColor = {});
-		static void BeginGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer, const std::string& label, const glm::vec4& markerColor = {});
-		static void EndGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer);
+		static void InsertGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer, const std::string& label, const glm::vec4& markerColor = {});
+		static void BeginGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer, const std::string& label, const glm::vec4& markerColor = {});
+		static void EndGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer);
 
-		void SubmitMesh(Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, const glm::mat4& transform = glm::mat4(1.0f), Ref<Material> overrideMaterial = nullptr);
+		void SubmitMesh(Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, const glm::mat4& transform = glm::mat4(1.0f), const std::vector<glm::mat4>& boneTransforms = {}, Ref<Material> overrideMaterial = nullptr);
 		void SubmitStaticMesh(Ref<StaticMesh> staticMesh, Ref<MaterialTable> materialTable, const glm::mat4& transform = glm::mat4(1.0f), Ref<Material> overrideMaterial = nullptr);
 
-		void SubmitSelectedMesh(Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, const glm::mat4& transform = glm::mat4(1.0f), Ref<Material> overrideMaterial = nullptr);
+		void SubmitSelectedMesh(Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, const glm::mat4& transform = glm::mat4(1.0f), const std::vector<glm::mat4>& boneTransforms = {}, Ref<Material> overrideMaterial = nullptr);
 		void SubmitSelectedStaticMesh(Ref<StaticMesh> staticMesh, Ref<MaterialTable> materialTable, const glm::mat4& transform = glm::mat4(1.0f), Ref<Material> overrideMaterial = nullptr);
 
 		void SubmitPhysicsDebugMesh(Ref<Mesh> mesh, uint32_t submeshIndex, const glm::mat4& transform = glm::mat4(1.0f));
 		void SubmitPhysicsStaticDebugMesh(Ref<StaticMesh> mesh, const glm::mat4& transform = glm::mat4(1.0f), const bool isPrimitiveCollider = true);
 
+		Ref<Pipeline> GetFinalPipeline();
 		Ref<RenderPass> GetFinalRenderPass();
 		Ref<RenderPass> GetCompositeRenderPass() { return m_CompositePipeline->GetSpecification().RenderPass; }
 		Ref<RenderPass> GetExternalCompositeRenderPass() { return m_ExternalCompositeRenderPass; }
 		Ref<Image2D> GetFinalPassImage();
 
 		Ref<Renderer2D> GetRenderer2D() { return m_Renderer2D; }
+		Ref<DebugRenderer> GetDebugRenderer() { return m_DebugRenderer; }
 
 		SceneRendererOptions& GetOptions();
 
-		void SetShadowSettings(float nearPlane, float farPlane, float lambda)
+		void SetShadowSettings(float nearPlane, float farPlane, float lambda, float scaleShadowToOrigin = 0.0f)
 		{
 			CascadeNearPlaneOffset = nearPlane;
 			CascadeFarPlaneOffset = farPlane;
 			CascadeSplitLambda = lambda;
+			m_ScaleShadowCascadesToOrigin = scaleShadowToOrigin;
+		}
+
+		void SetShadowCascades(float a, float b, float c, float d)
+		{
+			m_UseManualCascadeSplits = true;
+			m_ShadowCascadeSplits[0] = a;
+			m_ShadowCascadeSplits[1] = b;
+			m_ShadowCascadeSplits[2] = c;
+			m_ShadowCascadeSplits[3] = d;
 		}
 
 		BloomSettings& GetBloomSettings() { return m_BloomSettings; }
+		DOFSettings& GetDOFSettings() { return m_DOFSettings; }
 
 		void SetLineWidth(float width);
-
-		void OnImGuiRender();
 
 		static void WaitForThreads();
 
@@ -177,6 +197,39 @@ namespace Almond
 
 		void PreRender();
 
+		struct MeshKey
+		{
+			AssetHandle MeshHandle;
+			AssetHandle MaterialHandle;
+			uint32_t SubmeshIndex;
+			bool IsSelected;
+
+			MeshKey(AssetHandle meshHandle, AssetHandle materialHandle, uint32_t submeshIndex, bool isSelected)
+				: MeshHandle(meshHandle), MaterialHandle(materialHandle), SubmeshIndex(submeshIndex), IsSelected(isSelected)
+			{
+			}
+
+			bool operator<(const MeshKey& other) const
+			{
+				if (MeshHandle < other.MeshHandle) return true;
+
+				if (MeshHandle > other.MeshHandle) return false;
+
+				if (SubmeshIndex < other.SubmeshIndex) return true;
+
+				if (SubmeshIndex > other.SubmeshIndex) return false;
+
+				if (MaterialHandle < other.MaterialHandle) return true;
+
+				if (MaterialHandle > other.MaterialHandle) return false;
+
+				return IsSelected < other.IsSelected;
+
+			}
+		};
+
+		void CopyToBoneTransformStorage(const MeshKey& meshKey, const Ref<MeshSource>& meshSource, const std::vector<glm::mat4>& boneTransforms);
+
 		void ClearPass();
 		void ClearPass(Ref<RenderPass> renderPass, bool explicitClear = false);
 		void DeinterleavingPass();
@@ -190,8 +243,9 @@ namespace Almond
 		void ReinterleavingPass();
 		void HBAOBlurPass();
 		void ShadowMapPass();
+		void SpotShadowMapPass();
 		void PreDepthPass();
-		void ALBCompute();
+		void HZBCompute();
 		void PreIntegration();
 		void LightCullingPass();
 		void GeometryPass();
@@ -202,6 +256,7 @@ namespace Almond
 		void BloomCompute();
 		void SSRCompute();
 		void SSRCompositePass();
+		void EdgeDetectionPass();
 		void CompositePass();
 
 		struct CascadeData
@@ -211,15 +266,16 @@ namespace Almond
 			float SplitDepth;
 		};
 		void CalculateCascades(CascadeData* cascades, const SceneRendererCamera& sceneCamera, const glm::vec3& lightDirection) const;
+		void CalculateCascadesManualSplit(CascadeData* cascades, const SceneRendererCamera& sceneCamera, const glm::vec3& lightDirection) const;
 
 		void UpdateStatistics();
-		
 	private:
 		Ref<Scene> m_Scene;
 		SceneRendererSpecification m_Specification;
 		Ref<RenderCommandBuffer> m_CommandBuffer;
 
 		Ref<Renderer2D> m_Renderer2D;
+		Ref<DebugRenderer> m_DebugRenderer;
 
 		struct SceneInfo
 		{
@@ -259,7 +315,7 @@ namespace Almond
 			float AOMultiplier;
 			float PowExponent;
 			bool IsOrtho;
-			char Padding0[3] { 0, 0, 0 };
+			char Padding0[3]{ 0, 0, 0 };
 
 			glm::vec4 Float2Offsets[16];
 			glm::vec4 Jitters[16];
@@ -285,7 +341,7 @@ namespace Almond
 			float DepthMIPSamplingOffset = 3.3f;
 			int NoiseIndex = 0;
 
-			glm::vec2 ALBUVFactor;
+			glm::vec2 HZBUVFactor;
 			float ShadowTolerance;
 			float Padding;
 		} GTAODataCB;
@@ -313,10 +369,22 @@ namespace Almond
 
 		struct UBPointLights
 		{
-			uint32_t Count { 0 };
-			glm::vec3 Padding {};
-			PointLight PointLights[1024] {};
+			uint32_t Count{ 0 };
+			glm::vec3 Padding{};
+			PointLight PointLights[1024]{};
 		} PointLightsUB;
+
+		struct UBSpotLights
+		{
+			uint32_t Count{ 0 };
+			glm::vec3 Padding{};
+			SpotLight SpotLights[1000]{};
+		} SpotLightUB;
+
+		struct UBSpotShadowData
+		{
+			glm::mat4 ShadowMatrices[1000]{};
+		} SpotShadowDataUB;
 
 		struct UBScene
 		{
@@ -328,7 +396,7 @@ namespace Almond
 		struct UBRendererData
 		{
 			glm::vec4 CascadeSplits;
-			uint32_t TilesCountX { 0 };
+			uint32_t TilesCountX{ 0 };
 			bool ShowCascades = false;
 			char Padding0[3] = { 0,0,0 }; // Bools are 4-bytes in GLSL
 			bool SoftShadows = true;
@@ -361,7 +429,7 @@ namespace Almond
 
 
 		//HBAO
-		glm::uvec3 m_HBAOWorkGroups { 1 };
+		glm::uvec3 m_HBAOWorkGroups{ 1 };
 		Ref<Material> m_DeinterleavingMaterial;
 		Ref<Material> m_ReinterleavingMaterial;
 		Ref<Material> m_HBAOBlurMaterials[2];
@@ -376,16 +444,23 @@ namespace Almond
 		Ref<Shader> m_CompositeShader;
 
 
+		// Shadows
+		Ref<Pipeline> m_SpotShadowPassPipeline;
+		Ref<Pipeline> m_SpotShadowPassAnimPipeline;
+		Ref<Material> m_SpotShadowPassMaterial;
+
 		glm::uvec3 m_LightCullingWorkGroups;
 
 		Ref<UniformBufferSet> m_UniformBufferSet;
 		Ref<StorageBufferSet> m_StorageBufferSet;
 
-		Ref<Shader> ShadowMapShader, ShadowMapAnimShader;
 		float LightDistance = 0.1f;
 		float CascadeSplitLambda = 0.92f;
 		glm::vec4 CascadeSplits;
 		float CascadeFarPlaneOffset = 50.0f, CascadeNearPlaneOffset = -50.0f;
+		float m_ScaleShadowCascadesToOrigin = 0.0f;
+		float m_ShadowCascadeSplits[4];
+		bool m_UseManualCascadeSplits = false;
 
 		//SSR
 		Ref<Pipeline> m_SSRCompositePipeline;
@@ -403,10 +478,8 @@ namespace Almond
 		Ref<Material> m_GaussianBlurMaterial;
 		Ref<Material> m_HierarchicalDepthMaterial;
 		Ref<Material> m_PreIntegrationMaterial;
-		glm::uvec3 m_SSRWorkGroups { 1 };
+		glm::uvec3 m_SSRWorkGroups{ 1 };
 
-		bool EnableBloom = false;
-		float BloomThreshold = 1.5f;
 
 		glm::vec2 FocusPoint = { 0.5f, 0.5f };
 
@@ -415,14 +488,34 @@ namespace Almond
 
 		Ref<Pipeline> m_GeometryPipeline;
 		Ref<Pipeline> m_TransparentGeometryPipeline;
+		Ref<Pipeline> m_GeometryPipelineAnim;
+
 		Ref<Pipeline> m_SelectedGeometryPipeline;
+		Ref<Pipeline> m_SelectedGeometryPipelineAnim;
+		Ref<Material> m_SelectedGeometryMaterial;
+		Ref<Material> m_SelectedGeometryMaterialAnim;
+
 		Ref<Pipeline> m_GeometryWireframePipeline;
+		Ref<Pipeline> m_GeometryWireframePipelineAnim;
 		Ref<Pipeline> m_GeometryWireframeOnTopPipeline;
-		Ref<Pipeline> m_PreDepthPipeline, m_PreDepthTransparentPipeline;
-		Ref<Pipeline> m_CompositePipeline;
-		Ref<Pipeline> m_ShadowPassPipelines[4];
-		Ref<Material> m_ShadowPassMaterial;
+		Ref<Pipeline> m_GeometryWireframeOnTopPipelineAnim;
+		Ref<Material> m_WireframeMaterial;
+
+		Ref<Pipeline> m_PreDepthPipeline;
+		Ref<Pipeline> m_PreDepthTransparentPipeline;
+		Ref<Pipeline> m_PreDepthPipelineAnim;
 		Ref<Material> m_PreDepthMaterial;
+
+		Ref<Pipeline> m_CompositePipeline;
+
+		Ref<Pipeline> m_ShadowPassPipelines[4];
+		Ref<Pipeline> m_ShadowPassPipelinesAnim[4];
+
+		Ref<Pipeline> m_EdgeDetectionPipeline;
+		Ref<Material> m_EdgeDetectionMaterial;
+
+		Ref<Material> m_ShadowPassMaterial;
+
 		Ref<Pipeline> m_SkyboxPipeline;
 		Ref<Material> m_SkyboxMaterial;
 
@@ -441,7 +534,7 @@ namespace Almond
 		// Bloom compute
 		uint32_t m_BloomComputeWorkgroupSize = 4;
 		Ref<PipelineCompute> m_BloomComputePipeline;
-		Ref<Texture2D> m_BloomComputeTextures[3];
+		std::vector<Ref<Texture2D>> m_BloomComputeTextures{ 3 };
 		Ref<Material> m_BloomComputeMaterial;
 
 		struct TransformVertexData
@@ -456,8 +549,9 @@ namespace Almond
 		};
 
 		std::vector<TransformBuffer> m_SubmeshTransformBuffers;
-		
-		Ref<Material> m_SelectedGeometryMaterial;
+		using BoneTransforms = std::array<glm::mat4, 100>; // Note: 100 == MAX_BONES from the shaders
+		std::vector<Ref<StorageBuffer>> m_BoneTransformStorageBuffers;
+		BoneTransforms* m_BoneTransformsData = nullptr;
 
 		std::vector<Ref<Framebuffer>> m_TempFramebuffers;
 
@@ -472,6 +566,7 @@ namespace Almond
 
 			uint32_t InstanceCount = 0;
 			uint32_t InstanceOffset = 0;
+			bool IsRigged = false;
 		};
 
 		struct StaticDrawCommand
@@ -485,42 +580,20 @@ namespace Almond
 			uint32_t InstanceOffset = 0;
 		};
 
-		struct MeshKey
-		{
-			AssetHandle MeshHandle;
-			AssetHandle MaterialHandle;
-			uint32_t SubmeshIndex;
-			bool IsSelected;
-
-			MeshKey(AssetHandle meshHandle, AssetHandle materialHandle, uint32_t submeshIndex, bool isSelected)
-				: MeshHandle(meshHandle), MaterialHandle(materialHandle), SubmeshIndex(submeshIndex), IsSelected(isSelected) { }
-
-			bool operator<(const MeshKey& other) const
-			{
-				if (MeshHandle < other.MeshHandle) return true;
-
-				if (MeshHandle > other.MeshHandle) return false;
-
-				if (SubmeshIndex < other.SubmeshIndex) return true;
-
-				if (SubmeshIndex > other.SubmeshIndex) return false;
-
-				if (MaterialHandle < other.MaterialHandle) return true;
-
-				if (MaterialHandle > other.MaterialHandle) return false;
-
-				return IsSelected < other.IsSelected;
-
-			}
-		};
-
 		struct TransformMapData
 		{
 			std::vector<TransformVertexData> Transforms;
 			uint32_t TransformOffset = 0;
 		};
 
+		struct BoneTransformsMapData
+		{
+			std::vector<BoneTransforms> BoneTransformsData;
+			uint32_t BoneTransformsBaseIndex = 0;
+		};
+
 		std::map<MeshKey, TransformMapData> m_MeshTransformMap;
+		std::map<MeshKey, BoneTransformsMapData> m_MeshBoneTransformsMap;
 
 		//std::vector<DrawCommand> m_DrawList;
 		std::map<MeshKey, DrawCommand> m_DrawList;
@@ -539,11 +612,11 @@ namespace Almond
 
 		// Grid
 		Ref<Pipeline> m_GridPipeline;
-		Ref<Shader> m_GridShader;
 		Ref<Material> m_GridMaterial;
-		Ref<Material> m_OutlineMaterial, OutlineAnimMaterial;
-		Ref<Material> m_SimpleColliderMaterial, m_ComplexColliderMaterial;
-		Ref<Material> m_WireframeMaterial;
+
+		Ref<Material> m_OutlineMaterial;
+		Ref<Material> m_SimpleColliderMaterial;
+		Ref<Material> m_ComplexColliderMaterial;
 
 		SceneRendererOptions m_Options;
 		SSROptionsUB m_SSROptions;
@@ -552,35 +625,44 @@ namespace Almond
 		float m_InvViewportWidth = 0.f, m_InvViewportHeight = 0.f;
 		bool m_NeedsResize = false;
 		bool m_Active = false;
+		bool m_ResourcesCreatedGPU = false;
 		bool m_ResourcesCreated = false;
 
 		float m_LineWidth = 2.0f;
 
 		BloomSettings m_BloomSettings;
+		DOFSettings m_DOFSettings;
 		Ref<Texture2D> m_BloomDirtTexture;
+
+		Ref<Image2D> m_ReadBackImage;
+		glm::vec4* m_ReadBackBuffer = nullptr;
 
 		float m_Opacity = 1.0f;
 
 		struct GPUTimeQueries
 		{
-			uint32_t ShadowMapPassQuery = UINT32_MAX;
-			uint32_t DepthPrePassQuery = UINT32_MAX;
-			uint32_t HierarchicalDepthQuery = UINT32_MAX;
-			uint32_t PreIntegrationQuery = UINT32_MAX;
-			uint32_t LightCullingPassQuery = UINT32_MAX;
-			uint32_t GeometryPassQuery = UINT32_MAX;
-			uint32_t PreConvolutionQuery = UINT32_MAX;
-			uint32_t HBAOPassQuery = UINT32_MAX;
-			uint32_t GTAOPassQuery = UINT32_MAX;
-			uint32_t GTAODenoisePassQuery = UINT32_MAX;
-			uint32_t AOCompositePassQuery = UINT32_MAX;
-			uint32_t SSRQuery = UINT32_MAX;
-			uint32_t SSRCompositeQuery = UINT32_MAX;
-			uint32_t BloomComputePassQuery = UINT32_MAX;
-			uint32_t JumpFloodPassQuery = UINT32_MAX;
-			uint32_t CompositePassQuery = UINT32_MAX;
+			uint32_t DirShadowMapPassQuery = 0;
+			uint32_t SpotShadowMapPassQuery = 0;
+			uint32_t DepthPrePassQuery = 0;
+			uint32_t HierarchicalDepthQuery = 0;
+			uint32_t PreIntegrationQuery = 0;
+			uint32_t LightCullingPassQuery = 0;
+			uint32_t GeometryPassQuery = 0;
+			uint32_t PreConvolutionQuery = 0;
+			uint32_t HBAOPassQuery = 0;
+			uint32_t GTAOPassQuery = 0;
+			uint32_t GTAODenoisePassQuery = 0;
+			uint32_t AOCompositePassQuery = 0;
+			uint32_t SSRQuery = 0;
+			uint32_t SSRCompositeQuery = 0;
+			uint32_t BloomComputePassQuery = 0;
+			uint32_t JumpFloodPassQuery = 0;
+			uint32_t CompositePassQuery = 0;
 		} m_GPUTimeQueries;
 
 		Statistics m_Statistics;
+
+		friend class SceneRendererPanel;
 	};
+
 }

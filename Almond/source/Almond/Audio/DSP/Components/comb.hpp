@@ -35,7 +35,9 @@ private:
 
 inline float comb::process(float input)
 {
-    float output = buffer[bufidx];
+    float output;
+
+    output = buffer[bufidx];
     undenormalise(output);
 
     filterstore = (output*damp2) + (filterstore*damp1);
@@ -51,4 +53,3 @@ inline float comb::process(float input)
 #endif //_comb_
 
 //ends
-

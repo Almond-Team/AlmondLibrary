@@ -42,7 +42,11 @@ namespace Almond
 		m_ChangedRangeEnd = nullptr;
 
 		const auto& names = propertySet.GetNames();
-		AL_CORE_ASSERT(handles.size() == names.size());
+		if (handles.size() != names.size())
+		{
+			AL_CORE_ASSERT(false);
+			return;
+		}
 
 		for (uint32_t i = 0; i < names.size(); ++i)
 		{
@@ -114,6 +118,7 @@ namespace Almond
 				// Reset dirty flags
 				std::for_each(begin(), m_ChangedRangeEnd, [](Parameter& param) { param.Changed.CheckAndResetIfDirty(); });
 
+				Updated.SetDirty();
 				return true;
 			}
 		}
@@ -137,7 +142,7 @@ namespace Almond
 			{
 				if (isArray)
 				{
-					AL_CORE_ASSERT(value.size() <= 32);
+					AL_CORE_ASSERT(value.size() <= 32)
 					parameter.Value = value;
 				}
 				else
@@ -152,7 +157,8 @@ namespace Almond
 
 				// Reset dirty flags
 				std::for_each(begin(), m_ChangedRangeEnd, [](Parameter& param) { param.Changed.CheckAndResetIfDirty(); });
-
+				
+				Updated.SetDirty();
 				return true;
 			}
 		}
@@ -161,22 +167,17 @@ namespace Almond
 	}
 	bool SoundGraphPatchPreset::HasParameter(std::string_view name) const
 	{
-		for (const auto& parameter : m_Parameters)
+		return std::ranges::any_of(m_Parameters, [&](const auto& parameter)
 		{
-			if (parameter.Name == name) return true;
-		}
-		
-		return false;
-
+			return parameter.Name == name;
+		});
 	}
 	bool SoundGraphPatchPreset::HasParameter(uint32_t handle) const
 	{
-		for (const auto& parameter : m_Parameters)
+		return std::ranges::any_of(m_Parameters, [&](const auto& parameter)
 		{
-			if (parameter.Handle == handle) return true;
-		}
-
-		return false;
+			return parameter.Handle == handle;
+		});
 	}
 	choc::value::ValueView SoundGraphPatchPreset::GetParameter(std::string_view name) const
 	{

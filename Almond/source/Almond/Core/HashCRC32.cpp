@@ -1,18 +1,20 @@
 ﻿#include "alpch.h"
 #include "Hash.h"
 
-constexpr auto gen_crc32_table() {
-    constexpr auto num_bytes = 256;
-    constexpr auto num_iterations = 8;
-    constexpr auto polynomial = 0xEDB88320;
+constexpr auto gen_crc32_table()
+{
+    constexpr int num_bytes = 256;
+    constexpr int num_iterations = 8;
+    constexpr uint32_t polynomial = 0xEDB88320;
 
-    auto crc32_table = std::array<uint32_t, num_bytes>{};
+    std::array<uint32_t, num_bytes> crc32_table{};
 
-    for (auto byte = 0u; byte < num_bytes; ++byte) {
-        auto crc = byte;
-
-        for (auto i = 0; i < num_iterations; ++i) {
-	        const auto mask = -(crc & 1);
+    for (int byte = 0; byte < num_bytes; ++byte)
+    {
+	    auto crc = static_cast<uint32_t>(byte);
+        for (int i = 0; i < num_iterations; ++i)
+        {
+	        const int mask = -(static_cast<int>(crc) & 1);
             crc = (crc >> 1) ^ (polynomial & mask);
         }
 
@@ -33,12 +35,12 @@ static_assert(
 
 namespace Almond
 {
-
     uint32_t Hash::CRC32(const char* str)
     {
         auto crc = 0xFFFFFFFFu;
 
-        for (auto i = 0u; const auto c = str[i]; ++i) {
+        for (auto i = 0u; const auto c = str[i]; ++i)
+        {
             crc = crc32_table[(crc ^ c) & 0xFF] ^ (crc >> 8);
         }
 
@@ -49,5 +51,4 @@ namespace Almond
     {
         return CRC32(string.c_str());
     }
-
 }

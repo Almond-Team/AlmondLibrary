@@ -1,5 +1,4 @@
 ﻿#pragma once
-
 #include "Almond/Core/UUID.h"
 #include "Almond/Core/Identifier.h"
 #include "containers/choc_Value.h"
@@ -26,11 +25,11 @@ namespace Almond::SoundGraph
 			Identifier EndpointID;
 			choc::value::Value DefaultValue;
 
-			Endpoint(Identifier ID, const choc::value::ValueView& defaultValue)
+			Endpoint(const Identifier ID, const choc::value::ValueView& defaultValue)
 				: EndpointID(ID), DefaultValue(defaultValue) {}
 
 			Endpoint()
-				: EndpointID(0), DefaultValue() {}
+				: EndpointID(0) {}
 
 			static void Serialize(StreamWriter* writer, const Endpoint& endpoint);
 			static void Deserialize(StreamReader* reader, Endpoint& endpoint);
@@ -43,6 +42,8 @@ namespace Almond::SoundGraph
 		// TODO: this should be removed and output channels should have hardcoded ids
 		std::vector<Identifier> OutputChannelIDs;
 
+		std::vector<Endpoint> LocalVariablePlugs;
+
 		//==============================================================================
 		/// Nodes
 		struct Node
@@ -51,7 +52,7 @@ namespace Almond::SoundGraph
 			UUID ID;
 			std::vector<Endpoint> DefaultValuePlugs;
 
-			Node(Identifier typeID, UUID uniqueID) : NodeTypeID(typeID), ID(uniqueID) {}
+			Node(Identifier typeID, const UUID& uniqueID) : NodeTypeID(typeID), ID(uniqueID) {}
 			Node() : NodeTypeID(0), ID(0) {}
 
 			static void Serialize(StreamWriter* writer, const Node& endpoint);
@@ -72,6 +73,7 @@ namespace Almond::SoundGraph
 				GraphEvent_NodeEvent = 3,
 				NodeValue_GraphValue = 4,
 				NodeEvent_GraphEvent = 5,
+				LocalVariable_NodeValue = 6,
 			};
 
 			struct Endpoint
@@ -100,6 +102,7 @@ namespace Almond::SoundGraph
 		static void Serialize(StreamWriter* writer, const Prototype& prototype);
 		static void Deserialize(StreamReader* reader, Prototype& prototype);
 	};
+
 }
 
 using Prototype = Almond::SoundGraph::Prototype;
@@ -110,6 +113,7 @@ SERIALIZABLE(Prototype,
 	&Prototype::Inputs,
 	&Prototype::Outputs,
 	&Prototype::OutputChannelIDs,
+	&Prototype::LocalVariablePlugs,
 	&Prototype::Nodes,
 	&Prototype::Connections);
 
@@ -138,8 +142,7 @@ namespace Almond::Serialization
 		template<>
 		static bool SerializeImpl(StreamWriter* writer, const choc::value::Value& v)
 		{
-			ValueSerializer wrapper;
-
+			struct ValueSerializer wrapper;
 			v.serialise(wrapper);
 
 			writer->WriteArray(wrapper.Data);
@@ -162,7 +165,7 @@ namespace Almond::Serialization
 		{
 			std::vector<uint8_t> data;
 			reader->ReadArray(data);
-			auto inputData = choc::value::InputData{ data.data(), data.data() + data.size() };
+			choc::value::InputData inputData{ data.data(), data.data() + data.size() };
 			v = choc::value::Value::deserialise(inputData);
 			return true;
 		}
@@ -175,4 +178,5 @@ namespace Almond::Serialization
 		}
 	} // namespace Impl
 #endif
-} 
+}
+

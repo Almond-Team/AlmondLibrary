@@ -3,8 +3,8 @@
 #include "Almond//Core/Base.h"
 #include "Almond/Core/Buffer.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	enum class ImageFormat
 	{
 		None = 0,
@@ -38,7 +38,8 @@ namespace Almond {
 		None = 0,
 		Texture,
 		Attachment,
-		Storage
+		Storage,
+		HostRead
 	};
 
 	enum class TextureWrap
@@ -63,22 +64,13 @@ namespace Almond {
 		TextureCube
 	};
 
-	struct TextureProperties
-	{
-		std::string DebugName;
-		TextureWrap SamplerWrap = TextureWrap::Repeat;
-		TextureFilter SamplerFilter = TextureFilter::Linear;
-		bool GenerateMips = true;
-		bool SRGB = false;
-		bool Storage = false;
-	};
-
 	struct ImageSpecification
 	{
 		std::string DebugName;
 
 		ImageFormat Format = ImageFormat::RGBA;
 		ImageUsage Usage = ImageUsage::Texture;
+		bool Transfer = false; // Will it be used for transfer ops?
 		uint32_t Width = 1;
 		uint32_t Height = 1;
 		uint32_t Mips = 1;
@@ -90,25 +82,25 @@ namespace Almond {
 	public:
 		virtual ~Image() = default;
 
-		virtual void Resize(uint32_t width, uint32_t height) = 0;
+		virtual void Resize(const uint32_t width, const uint32_t height) = 0;
 		virtual void Invalidate() = 0;
 		virtual void Release() = 0;
 
-		[[nodiscard]] virtual uint32_t GetWidth() const = 0;
-		[[nodiscard]] virtual uint32_t GetHeight() const = 0;
-		[[nodiscard]] virtual glm::uvec2 GetSize() const = 0;
+		virtual uint32_t GetWidth() const = 0;
+		virtual uint32_t GetHeight() const = 0;
+		virtual glm::uvec2 GetSize() const = 0;
 
-		[[nodiscard]] virtual float GetAspectRatio() const = 0;
+		virtual float GetAspectRatio() const = 0;
 
 		virtual ImageSpecification& GetSpecification() = 0;
-		[[nodiscard]] virtual const ImageSpecification& GetSpecification() const = 0;
+		virtual const ImageSpecification& GetSpecification() const = 0;
 
-		[[nodiscard]] virtual Buffer GetBuffer() const = 0;
+		virtual Buffer GetBuffer() const = 0;
 		virtual Buffer& GetBuffer() = 0;
 
 		virtual void CreatePerLayerImageViews() = 0;
 
-		[[nodiscard]] virtual uint64_t GetHash() const = 0;
+		virtual uint64_t GetHash() const = 0;
 
 		// TODO: usage (eg. shader read)
 	};
@@ -127,17 +119,17 @@ namespace Almond {
 		{
 			switch (format)
 			{
-				case ImageFormat::RED8UN:  return 1;
-				case ImageFormat::RED8UI:  return 1;
-				case ImageFormat::RED16UI: return 2;
-				case ImageFormat::RED32UI: return 4;
-				case ImageFormat::RED32F:  return 4;
-				case ImageFormat::RGB:
-				case ImageFormat::SRGB:    return 3;
-				case ImageFormat::RGBA:    return 4;
-				case ImageFormat::RGBA16F: return 2 * 4;
-				case ImageFormat::RGBA32F: return 4 * 4;
-				case ImageFormat::B10R11G11UF: return 4;
+			case ImageFormat::RED8UN:  return 1;
+			case ImageFormat::RED8UI:  return 1;
+			case ImageFormat::RED16UI: return 2;
+			case ImageFormat::RED32UI: return 4;
+			case ImageFormat::RED32F:  return 4;
+			case ImageFormat::RGB:
+			case ImageFormat::SRGB:    return 3;
+			case ImageFormat::RGBA:    return 4;
+			case ImageFormat::RGBA16F: return 2 * 4;
+			case ImageFormat::RGBA32F: return 4 * 4;
+			case ImageFormat::B10R11G11UF: return 4;
 			}
 			AL_CORE_ASSERT(false);
 			return 0;
@@ -147,25 +139,25 @@ namespace Almond {
 		{
 			switch (format)
 			{
-				case ImageFormat::RED16UI:
-				case ImageFormat::RED32UI:
-				case ImageFormat::RED8UI:
-				case ImageFormat::DEPTH32FSTENCIL8UINT: 
-					return true;
-				case ImageFormat::DEPTH32F:
-				case ImageFormat::RED8UN:
-				case ImageFormat::RGBA32F:
-				case ImageFormat::B10R11G11UF:
-				case ImageFormat::RG16F:
-				case ImageFormat::RG32F:
-				case ImageFormat::RED32F:
-				case ImageFormat::RG8:
-				case ImageFormat::RGBA:
-				case ImageFormat::RGBA16F:
-				case ImageFormat::RGB:
-				case ImageFormat::SRGB:
-				case ImageFormat::DEPTH24STENCIL8:
-					return false;
+			case ImageFormat::RED16UI:
+			case ImageFormat::RED32UI:
+			case ImageFormat::RED8UI:
+			case ImageFormat::DEPTH32FSTENCIL8UINT: 
+				return true;
+			case ImageFormat::DEPTH32F:
+			case ImageFormat::RED8UN:
+			case ImageFormat::RGBA32F:
+			case ImageFormat::B10R11G11UF:
+			case ImageFormat::RG16F:
+			case ImageFormat::RG32F:
+			case ImageFormat::RED32F:
+			case ImageFormat::RG8:
+			case ImageFormat::RGBA:
+			case ImageFormat::RGBA16F:
+			case ImageFormat::RGB:
+			case ImageFormat::SRGB:
+			case ImageFormat::DEPTH24STENCIL8:
+				return false;
 			}
 			AL_CORE_ASSERT(false);
 			return false;
@@ -184,10 +176,8 @@ namespace Almond {
 		inline bool IsDepthFormat(ImageFormat format)
 		{
 			if (format == ImageFormat::DEPTH24STENCIL8 || format == ImageFormat::DEPTH32F || format == ImageFormat::DEPTH32FSTENCIL8UINT) return true;
+
 			return false;
 		}
-
-	}
-
-
+	}	
 }

@@ -19,17 +19,17 @@ namespace Almond {
 
 		virtual void Bind() override;
 
-		VkPipeline GetVulkanPipeline() const { return m_VulkanPipeline; }
-		VkPipelineLayout GetVulkanPipelineLayout() const { return m_PipelineLayout; }
-		VkDescriptorSet GetDescriptorSet(uint32_t set = 0) const
+		VkPipeline GetVulkanPipeline() { return m_VulkanPipeline; }
+		VkPipelineLayout GetVulkanPipelineLayout() { return m_PipelineLayout; }
+		VkDescriptorSet GetDescriptorSet(uint32_t set = 0)
 		{
-			AL_CORE_ASSERT(m_DescriptorSets.DescriptorSets.size() > set);
+			AL_CORE_ASSERT(m_DescriptorSets.DescriptorSets.size() > set)
 			return m_DescriptorSets.DescriptorSets[set];
 		}
 
 		const std::vector<VkDescriptorSet>& GetDescriptorSets() const { return m_DescriptorSets.DescriptorSets;	}
 
-		void RT_SetUniformBuffer(Ref<UniformBuffer> uniformBuffer, uint32_t binding, uint32_t set = 0);
+		void RT_SetUniformBuffer(const Ref<UniformBuffer>& uniformBuffer, uint32_t binding, uint32_t set = 0);
 	private:
 		PipelineSpecification m_Specification;
 
@@ -38,5 +38,4 @@ namespace Almond {
 		VkPipelineCache m_PipelineCache = nullptr;
 		VulkanShader::ShaderMaterialDescriptorSet m_DescriptorSets;
 	};
-
 }

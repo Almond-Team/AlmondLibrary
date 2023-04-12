@@ -10,19 +10,18 @@
 #include "Almond/ImGui/ImGui.h"
 
 #include "Almond/Asset/AssetManager.h"
-#include "Almond/Physics/3D/PhysicsSystem.h"
-#include "Almond/Physics/3D/PhysicsLayer.h"
 #include "Almond/Core/Input.h"
 #include "Almond/Renderer/Renderer.h"
 
 #include "Almond/Audio/AudioEngine.h"
-#include "Almond/Audio/DSP/Reverb/Reverb.h"
 
 namespace Almond
 {
 	SettingsPanel::SettingsPanel()
 	{
 		m_Pages.push_back({ "Renderer", [this]() { DrawRendererPage(); } });
+		m_Pages.push_back({ "Almond Library", [this](){ DrawAlmondLibraryPage(); }});
+		m_Pages.push_back({ "Scripting", [this](){ DrawScriptingPage(); }});
 		m_Pages.push_back({ "External Programs", [this]() { DrawExternalProgramsPage(); } });
 	}
 
@@ -59,18 +58,21 @@ namespace Almond
 	{
 		if (!isOpen) return;
 
-		if (!ImGui::Begin("Application Settings", &isOpen)) return;
+		if (ImGui::Begin("Application Settings", &isOpen))
 		{
 			UI::ScopedStyle spacing(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
 			UI::ScopedStyle padding(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 4.0f));
 
-			constexpr ImGuiTableFlags tableFlags = ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_BordersInnerV;
+			constexpr ImGuiTableFlags tableFlags = ImGuiTableFlags_Resizable
+				| ImGuiTableFlags_SizingFixedFit
+				| ImGuiTableFlags_BordersInnerV;
 
 			UI::PushID();
-			if (ImGui::BeginTable("", 2, tableFlags, ImVec2(0.0f, 0.0f)))
+			if (ImGui::BeginTable("", 2, tableFlags, ImVec2(ImGui::GetContentRegionAvail().x,
+				ImGui::GetContentRegionAvail().y - 8.0f)))
 			{
-				ImGui::TableSetupColumn("List", 0, 300.0f);
-				ImGui::TableSetupColumn("Content", ImGuiTableColumnFlags_WidthStretch);
+				ImGui::TableSetupColumn("Page List", 0, 300.0f);
+				ImGui::TableSetupColumn("Page Contents", ImGuiTableColumnFlags_WidthStretch);
 
 				ImGui::TableNextRow();
 				ImGui::TableSetColumnIndex(0);
@@ -90,8 +92,8 @@ namespace Almond
 
 				ImGui::EndTable();
 			}
+			UI::PopID();
 		}
-		UI::PopID();
 		ImGui::End();
 	}
 
@@ -102,9 +104,11 @@ namespace Almond
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
 		ImGui::PushStyleColor(ImGuiCol_Header, IM_COL32_DISABLE);
 		ImGui::PushStyleColor(ImGuiCol_HeaderActive, IM_COL32_DISABLE);
+		ImGui::PushStyleColor(ImGuiCol_HeaderHovered, IM_COL32_DISABLE);
 
 		for (uint32_t i = 0; i < m_Pages.size(); i++)
 		{
+			UI::ShiftCursorX(ImGuiStyleVar_WindowPadding);
 			const auto& page = m_Pages[i];
 
 			const char* label = UI::GenerateLabelID(page.Name);
@@ -133,12 +137,13 @@ namespace Almond
 
 			auto fillWithColour = [&](const ImColor& colour)
 			{
-				const ImU32 bgColour = ImGui::ColorConvertFloat4ToU32(colour);
-				ImGui::GetWindowDrawList()->AddRectFilled(itemRect.Min, itemRect.Max, bgColour);
+				const ImU32 bgColor = ImGui::ColorConvertFloat4ToU32(colour);
+				ImGui::GetWindowDrawList()->AddRectFilled(itemRect.Min, itemRect.Max, bgColor);
 			};
 
 			ImGuiTreeNodeFlags flags = (selected ? ImGuiTreeNodeFlags_Selected : 0) | ImGuiTreeNodeFlags_SpanFullWidth;
 
+			
 			// Fill background
 			//----------------
 			if (selected || isItemClicked)
@@ -155,21 +160,22 @@ namespace Almond
 
 				ImGui::PushStyleColor(ImGuiCol_Text, Colors::Theme::backgroundDark);
 			}
+			else
+			{
+				ImGui::PushStyleColor(ImGuiCol_HeaderHovered, Colors::Theme::groupHeader);
+			}
 
 			if (ImGui::Selectable(label, &selected))
 			{
 				m_CurrentPage = i;
 			}
 
-			if (selected || isItemClicked)
-			{
-				ImGui::PopStyleColor();
-			}
+			ImGui::PopStyleColor();
 
 			UI::ShiftCursorY(3.0f);
 		}
 
-		ImGui::PopStyleColor(2);
+		ImGui::PopStyleColor(3);
 		ImGui::PopStyleVar();
 
 		// Draw side shadow
@@ -184,30 +190,14 @@ namespace Almond
 	void SettingsPanel::DrawRendererPage()
 	{
 		auto& editorSettings = ApplicationSettings::Get();
-		auto& rendererConfig = Renderer::GetConfig();
 		bool saveSettings = false;
-		
+
 		UI::BeginPropertyGrid();
 		{
-			saveSettings |= UI::Property("Compute HDR Environment Maps", rendererConfig.ComputeEnvironmentMaps);
-
-			static const char* mapSizes[] = { "128", "256", "512", "1024", "2048", "4096" };
-			int32_t currentEnvMapSize = static_cast<int32_t>(glm::log2(static_cast<float>(rendererConfig.EnvironmentMapResolution))) - 7;
-			if (UI::PropertyDropdown("Environment Map Size", mapSizes, 6, &currentEnvMapSize))
-			{
-				rendererConfig.EnvironmentMapResolution = static_cast<uint32_t>(glm::pow(2, currentEnvMapSize + 7));
-				saveSettings = true;
-			}
-
-			int32_t currentIrradianceMapSamples = static_cast<int32_t>(glm::log2(static_cast<float>(rendererConfig.IrradianceMapComputeSamples))) - 7;
-			if (UI::PropertyDropdown("Irradiance Map Compute Samples", mapSizes, 6, &currentIrradianceMapSamples))
-			{
-				rendererConfig.IrradianceMapComputeSamples = static_cast<uint32_t>(glm::pow(2, currentIrradianceMapSamples + 7));
-				saveSettings = true;
-			}
+			ImGui::Text("Nothing here for now...");
 		}
 		UI::EndPropertyGrid();
-		
+
 		if (saveSettings)
 		{
 			ApplicationSettingsSerializer::SaveSettings();
@@ -226,6 +216,42 @@ namespace Almond
 				saveSettings |= UI::PropertyPath(name.c_str(), path);
 				UI::SetTooltip(std::format("The path to the {} program. Requires restart if changed.", name));
 			}
+		}
+		UI::EndPropertyGrid();
+
+		if (saveSettings)
+		{
+			ApplicationSettingsSerializer::SaveSettings();
+		}
+	}
+
+	void SettingsPanel::DrawScriptingPage()
+	{
+		auto& editorSettings = ApplicationSettings::Get();
+		bool saveSettings = false;
+
+		UI::BeginPropertyGrid();
+		{
+			saveSettings |= UI::Property("Show Hidden Fields", editorSettings.ShowHiddenFields);
+			UI::SetTooltip("Determines if Script Components will display \"hidden\" fields, e.g fields that have been deleted, or are non-public.");
+		}
+		UI::EndPropertyGrid();
+
+		if (saveSettings)
+		{
+			ApplicationSettingsSerializer::SaveSettings();
+		}
+	}
+
+	void SettingsPanel::DrawAlmondLibraryPage()
+	{
+		auto& editorSettings = ApplicationSettings::Get();
+		bool saveSettings = false;
+
+		UI::BeginPropertyGrid();
+		{
+			saveSettings |= UI::Property("Advanced Mode", editorSettings.AdvancedMode);
+			UI::SetTooltip("Shows hidden options in Almond Library which can be used to fix things.");
 		}
 		UI::EndPropertyGrid();
 

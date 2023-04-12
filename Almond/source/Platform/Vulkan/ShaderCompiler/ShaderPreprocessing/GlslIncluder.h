@@ -6,7 +6,8 @@
 
 #include "ShaderPreprocessor.h"
 
-namespace Almond {
+namespace Almond
+{
 	struct IncludeData;
 
 	class GlslIncluder : public shaderc::CompileOptions::IncluderInterface

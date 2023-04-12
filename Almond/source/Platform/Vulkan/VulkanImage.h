@@ -60,9 +60,9 @@ namespace Almond {
 		VkImageView RT_GetMipImageView(uint32_t mip);
 
 		VulkanImageInfo& GetImageInfo() { return m_Info; }
-		[[nodiscard]] const VulkanImageInfo& GetImageInfo() const { return m_Info; }
+		const VulkanImageInfo& GetImageInfo() const { return m_Info; }
 
-		[[nodiscard]] const VkDescriptorImageInfo& GetDescriptorInfo() const { return m_DescriptorImageInfo; }
+		const VkDescriptorImageInfo& GetDescriptorInfo() const { return m_DescriptorImageInfo; }
 
 		virtual Buffer GetBuffer() const override { return m_ImageData; }
 		virtual Buffer& GetBuffer() override { return m_ImageData; }
@@ -73,12 +73,15 @@ namespace Almond {
 
 		// Debug
 		static const std::map<VkImage, WeakRef<VulkanImage2D>>& GetImageRefs();
+
+		void CopyToHostBuffer(Buffer& buffer);
 	private:
 		ImageSpecification m_Specification;
 
 		Buffer m_ImageData;
 
 		VulkanImageInfo m_Info;
+		VkDeviceSize m_GPUAllocationSize;
 		
 		std::vector<VkImageView> m_PerLayerImageViews;
 		std::map<uint32_t, VkImageView> m_PerMipImageViews;
@@ -91,26 +94,24 @@ namespace Almond {
 		{
 			switch (format)
 			{
-				case ImageFormat::RED8UN:               return VK_FORMAT_R8_UNORM;
-				case ImageFormat::RED8UI:               return VK_FORMAT_R8_UINT;
-				case ImageFormat::RED16UI:               return VK_FORMAT_R16_UINT;
-				case ImageFormat::RED32UI:               return VK_FORMAT_R32_UINT;
-				case ImageFormat::RED32F:				return VK_FORMAT_R32_SFLOAT;
-				case ImageFormat::RG8:				    return VK_FORMAT_R8G8_UNORM;
-				case ImageFormat::RG16F:				return VK_FORMAT_R16G16_SFLOAT;
-				case ImageFormat::RG32F:				return VK_FORMAT_R32G32_SFLOAT;
-				case ImageFormat::RGBA:					return VK_FORMAT_R8G8B8A8_UNORM;
-				case ImageFormat::RGBA16F:				return VK_FORMAT_R16G16B16A16_SFLOAT;
-				case ImageFormat::RGBA32F:				return VK_FORMAT_R32G32B32A32_SFLOAT;
-				case ImageFormat::B10R11G11UF:			return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
-				case ImageFormat::DEPTH32FSTENCIL8UINT: return VK_FORMAT_D32_SFLOAT_S8_UINT;
-				case ImageFormat::DEPTH32F:				return VK_FORMAT_D32_SFLOAT;
-				case ImageFormat::DEPTH24STENCIL8:		return VulkanContext::GetCurrentDevice()->GetPhysicalDevice()->GetDepthFormat();
+			case ImageFormat::RED8UN:               return VK_FORMAT_R8_UNORM;
+			case ImageFormat::RED8UI:               return VK_FORMAT_R8_UINT;
+			case ImageFormat::RED16UI:               return VK_FORMAT_R16_UINT;
+			case ImageFormat::RED32UI:               return VK_FORMAT_R32_UINT;
+			case ImageFormat::RED32F:				return VK_FORMAT_R32_SFLOAT;
+			case ImageFormat::RG8:				    return VK_FORMAT_R8G8_UNORM;
+			case ImageFormat::RG16F:				return VK_FORMAT_R16G16_SFLOAT;
+			case ImageFormat::RG32F:				return VK_FORMAT_R32G32_SFLOAT;
+			case ImageFormat::RGBA:					return VK_FORMAT_R8G8B8A8_UNORM;
+			case ImageFormat::RGBA16F:				return VK_FORMAT_R16G16B16A16_SFLOAT;
+			case ImageFormat::RGBA32F:				return VK_FORMAT_R32G32B32A32_SFLOAT;
+			case ImageFormat::B10R11G11UF:			return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+			case ImageFormat::DEPTH32FSTENCIL8UINT: return VK_FORMAT_D32_SFLOAT_S8_UINT;
+			case ImageFormat::DEPTH32F:				return VK_FORMAT_D32_SFLOAT;
+			case ImageFormat::DEPTH24STENCIL8:		return VulkanContext::GetCurrentDevice()->GetPhysicalDevice()->GetDepthFormat();
 			}
 			AL_CORE_ASSERT(false);
 			return VK_FORMAT_UNDEFINED;
 		}
-
 	}
-
 }

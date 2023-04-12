@@ -22,7 +22,7 @@ namespace Almond
 			case RendererAPIType::None: return nullptr;
 			case RendererAPIType::Vulkan: return Ref<VulkanShader>::Create(filepath, forceCompile, disableOptimization);
 		}
-    	AL_CORE_ASSERT(false, "Unknown RendererAPI");
+    	AL_CORE_ASSERT(false, "Unknown RendererAPI")
     	return nullptr;
 	}
 
@@ -48,7 +48,7 @@ namespace Almond
 	void ShaderLibrary::Add(const Ref<Shader>& shader)
 	{
 		auto& name = shader->GetName();
-		AL_CORE_ASSERT(!m_Shaders.contains(name));
+		AL_CORE_ASSERT(!m_Shaders.contains(name))
 		m_Shaders[name] = shader;
 	}
 
@@ -72,13 +72,13 @@ namespace Almond
 		}
 
 		auto& name = shader->GetName();
-		AL_CORE_ASSERT(!m_Shaders.contains(name));
+		AL_CORE_ASSERT(!m_Shaders.contains(name))
 		m_Shaders[name] = shader;
 	}
 
 	void ShaderLibrary::Load(std::string_view name, const std::string& path)
 	{
-		AL_CORE_ASSERT(m_Shaders.contains(std::string(name)));
+		AL_CORE_ASSERT(m_Shaders.contains(std::string(name)))
 		m_Shaders[std::string(name)] = Shader::Create(path);
 	}
 
@@ -94,7 +94,7 @@ namespace Almond
 
 	const Ref<Shader>& ShaderLibrary::Get(const std::string& name) const
 	{
-		AL_CORE_ASSERT(m_Shaders.contains(name));
+		AL_CORE_ASSERT(m_Shaders.contains(name))
 		return m_Shaders.at(name);
 	}
 

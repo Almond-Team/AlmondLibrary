@@ -31,18 +31,22 @@ namespace Almond
         void SetMinSize(uint32_t width, uint32_t height);
         void SetMaxSize(uint32_t width, uint32_t height);
 
+        virtual ImGuiWindowFlags GetWindowFlags() { return 0; }
+
+        // Subclass can optionally override these to customize window styling, e.g. window padding
+        virtual void OnWindowStylePush() {}
+        virtual void OnWindowStylePop() {}
+
     private:
         virtual void OnOpen() {}
         virtual void OnClose() = 0;
         virtual void Render() = 0;
-        virtual ImGuiWindowFlags GetWindowFlags() { return m_Flags; }
 
     private:
         std::string m_Id;          // Uniquely identifies the window independently of its title (e.g. for imgui.ini settings)
         std::string m_TitleAndId;  // Caches title###id to avoid computing it every frame
         bool m_IsOpen = false;
 
-        ImGuiWindowFlags m_Flags = 0;
         ImVec2 m_MinSize, m_MaxSize;
     };
 

@@ -6,13 +6,15 @@
 
 #include <GLFW/glfw3.h>
 
-#include <Windows.h>
+#ifdef AL_PLATFORM_WINDOWS
+	#include <Windows.h>
+#endif
 
 #ifndef VK_API_VERSION_1_2
 #error Wrong Vulkan SDK! Please run scripts/Setup.bat
 #endif
 
-namespace Almond
+namespace Almond 
 {
 #ifdef AL_DEBUG
 	static bool s_Validation = true;
@@ -24,11 +26,11 @@ namespace Almond
 	static VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDebugReportCallback(VkDebugReportFlagsEXT flags, VkDebugReportObjectTypeEXT objectType, uint64_t object, size_t location, int32_t messageCode, const char* pLayerPrefix, const char* pMessage, void* pUserData)
 	{
 		(void)flags; (void)object; (void)location; (void)messageCode; (void)pUserData; (void)pLayerPrefix; // Unused arguments
-		HZ_CORE_WARN("VulkanDebugCallback:\n  Object Type: {0}\n  Message: {1}", objectType, pMessage);
+		AL_CORE_WARN_TAG("Renderer", "VulkanDebugCallback:\n  Object Type: {0}\n  Message: {1}", objectType, pMessage);
 
 		const auto& imageRefs = VulkanImage2D::GetImageRefs();
 		if (strstr(pMessage, "CoreValidation-DrawState-InvalidImageLayout"))
-			HZ_CORE_ASSERT(false);
+			AL_CORE_ASSERT(false);
 
 		return VK_FALSE;
 	}
@@ -118,7 +120,9 @@ namespace Almond
 
 	VulkanContext::~VulkanContext()
 	{
-		m_Device->Destroy();
+		// Its too late to destroy the device here, because Destroy() asks for the context (which we're in the middle of destructing)
+		// Device is destroyed in GLFWWindow::Shutdown()
+		//m_Device->Destroy();
 
 		vkDestroyInstance(s_VulkanInstance, nullptr);
 		s_VulkanInstance = nullptr;
@@ -126,13 +130,17 @@ namespace Almond
 
 	void VulkanContext::Init()
 	{
-		AL_CORE_INFO("VulkanContext::Create");
+		AL_CORE_INFO_TAG("Renderer", "VulkanContext::Create");
 
-		AL_CORE_ASSERT(glfwVulkanSupported(), "GLFW must support Vulkan!");
+		AL_CORE_ASSERT(glfwVulkanSupported(), "GLFW must support Vulkan!")
 
 		if (!CheckDriverAPIVersionSupport(VK_API_VERSION_1_2))
 		{
-			MessageBox(nullptr, L"Incompatible Vulkan driver version.\nUpdate your GPU drivers!", L"Almond Error", MB_OK | MB_ICONERROR);
+#ifdef AL_PLATFORM_WINDOWS
+			MessageBox(nullptr, L"Incompatible Vulkan driver version.\nUpdate your GPU drivers!", L"Hazel Error", MB_OK | MB_ICONERROR);
+#else
+			AL_CORE_ERROR("Incompatible Vulkan driver version.\nUpdate your GPU drivers!");
+#endif
 			AL_CORE_VERIFY(false);
 		}
 
@@ -148,7 +156,12 @@ namespace Almond
 		/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 		// Extensions and Validation
 		/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-#define VK_KHR_WIN32_SURFACE_EXTENSION_NAME "VK_KHR_win32_surface"
+		// TODO(Emily): GLFW can handle this for us
+#ifdef AL_PLATFORM_WINDOWS
+	#define VK_KHR_WIN32_SURFACE_EXTENSION_NAME "VK_KHR_win32_surface"
+#elif defined(AL_PLATFORM_LINUX)
+	#define VK_KHR_WIN32_SURFACE_EXTENSION_NAME "VK_KHR_xcb_surface"
+#endif
 		std::vector instanceExtensions = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME };
 		instanceExtensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME); // Very little performance hit, can be used in Release.
 		if (s_Validation)
@@ -180,10 +193,10 @@ namespace Almond
 			std::vector<VkLayerProperties> instanceLayerProperties(instanceLayerCount);
 			vkEnumerateInstanceLayerProperties(&instanceLayerCount, instanceLayerProperties.data());
 			bool validationLayerPresent = false;
-			AL_CORE_TRACE("Vulkan Instance Layers:");
+			AL_CORE_TRACE_TAG("Renderer", "Vulkan Instance Layers:");
 			for (const VkLayerProperties& layer : instanceLayerProperties)
 			{
-				AL_CORE_TRACE("  {0}", layer.layerName);
+				AL_CORE_TRACE_TAG("Renderer", "  {0}", layer.layerName);
 				if (strcmp(layer.layerName, validationLayerName) == 0)
 				{
 					validationLayerPresent = true;
@@ -197,7 +210,7 @@ namespace Almond
 			}
 			else
 			{
-				AL_CORE_ERROR("Validation layer VK_LAYER_KHRONOS_validation not present, validation is disabled");
+				AL_CORE_ERROR_TAG("Renderer", "Validation layer VK_LAYER_KHRONOS_validation not present, validation is disabled");
 			}
 		}
 
@@ -211,7 +224,7 @@ namespace Almond
 		{
 #if 0
 			auto vkCreateDebugReportCallbackEXT = (PFN_vkCreateDebugReportCallbackEXT)vkGetInstanceProcAddr(s_VulkanInstance, "vkCreateDebugReportCallbackEXT");
-			HZ_CORE_ASSERT(vkCreateDebugReportCallbackEXT != NULL, "");
+			AL_CORE_ASSERT(vkCreateDebugReportCallbackEXT != NULL, "");
 			VkDebugReportCallbackCreateInfoEXT debug_report_ci = {};
 			debug_report_ci.sType = VK_STRUCTURE_TYPE_DEBUG_REPORT_CALLBACK_CREATE_INFO_EXT;
 			debug_report_ci.flags = VK_DEBUG_REPORT_ERROR_BIT_EXT | VK_DEBUG_REPORT_WARNING_BIT_EXT | VK_DEBUG_REPORT_PERFORMANCE_WARNING_BIT_EXT;
@@ -221,7 +234,7 @@ namespace Almond
 #endif
 
 			auto vkCreateDebugUtilsMessengerEXT = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(s_VulkanInstance, "vkCreateDebugUtilsMessengerEXT"));
-			AL_CORE_ASSERT(vkCreateDebugUtilsMessengerEXT != nullptr, "");
+			AL_CORE_ASSERT(vkCreateDebugUtilsMessengerEXT != NULL, "")
 			VkDebugUtilsMessengerCreateInfoEXT debugUtilsCreateInfo{};
 			debugUtilsCreateInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
 			debugUtilsCreateInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
@@ -234,7 +247,7 @@ namespace Almond
 
 		m_PhysicalDevice = VulkanPhysicalDevice::Select();
 
-		VkPhysicalDeviceFeatures enabledFeatures{};
+		VkPhysicalDeviceFeatures enabledFeatures = {};
 		enabledFeatures.samplerAnisotropy = true;
 		enabledFeatures.wideLines = true;
 		enabledFeatures.fillModeNonSolid = true;
@@ -245,9 +258,8 @@ namespace Almond
 		VulkanAllocator::Init(m_Device);
 
 		// Pipeline Cache
-		VkPipelineCacheCreateInfo pipelineCacheCreateInfo{};
+		VkPipelineCacheCreateInfo pipelineCacheCreateInfo = {};
 		pipelineCacheCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
 		VK_CHECK_RESULT(vkCreatePipelineCache(m_Device->GetVulkanDevice(), &pipelineCacheCreateInfo, nullptr, &m_PipelineCache));
 	}
 }
-

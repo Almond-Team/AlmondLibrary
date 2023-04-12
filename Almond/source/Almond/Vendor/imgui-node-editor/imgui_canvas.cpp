@@ -1,4 +1,4 @@
-﻿#include <alpch.h>
+#include <alpch.h>
 
 # define IMGUI_DEFINE_MATH_OPERATORS
 # include "imgui_canvas.h"
@@ -29,63 +29,63 @@
 
 namespace ImCanvasDetails {
 
-    DECLARE_HAS_MEMBER(HasFringeScale, _FringeScale);
+DECLARE_HAS_MEMBER(HasFringeScale, _FringeScale);
 
-    struct FringeScaleRef
+struct FringeScaleRef
+{
+    // Overload is present when ImDrawList does have _FringeScale member variable.
+    template <typename T>
+    static float& Get(typename std::enable_if<HasFringeScale<T>::value, T>::type* drawList)
     {
-        // Overload is present when ImDrawList does have _FringeScale member variable.
-        template <typename T>
-        static float& Get(std::enable_if_t<HasFringeScale<T>::value, T>* drawList)
-        {
-            return drawList->_FringeScale;
-        }
+        return drawList->_FringeScale;
+    }
 
-        // Overload is present when ImDrawList does not have _FringeScale member variable.
-        template <typename T>
-        static float& Get(std::enable_if_t<!HasFringeScale<T>::value, T>*)
-        {
-            static float placeholder = 1.0f;
-            return placeholder;
-        }
-    };
-
-    DECLARE_HAS_MEMBER(HasVtxCurrentOffset, _VtxCurrentOffset);
-
-    struct VtxCurrentOffsetRef
+    // Overload is present when ImDrawList does not have _FringeScale member variable.
+    template <typename T>
+    static float& Get(typename std::enable_if<!HasFringeScale<T>::value, T>::type*)
     {
-        // Overload is present when ImDrawList does have _FringeScale member variable.
-        template <typename T>
-        static unsigned int& Get(std::enable_if_t<HasVtxCurrentOffset<T>::value, T>* drawList)
-        {
-            return drawList->_VtxCurrentOffset;
-        }
+        static float placeholder = 1.0f;
+        return placeholder;
+    }
+};
 
-        // Overload is present when ImDrawList does not have _FringeScale member variable.
-        template <typename T>
-        static unsigned int& Get(std::enable_if_t<!HasVtxCurrentOffset<T>::value, T>* drawList)
-        {
-            return drawList->_CmdHeader.VtxOffset;
-        }
-    };
+DECLARE_HAS_MEMBER(HasVtxCurrentOffset, _VtxCurrentOffset);
+
+struct VtxCurrentOffsetRef
+{
+    // Overload is present when ImDrawList does have _FringeScale member variable.
+    template <typename T>
+    static unsigned int& Get(typename std::enable_if<HasVtxCurrentOffset<T>::value, T>::type* drawList)
+    {
+        return drawList->_VtxCurrentOffset;
+    }
+
+    // Overload is present when ImDrawList does not have _FringeScale member variable.
+    template <typename T>
+    static unsigned int& Get(typename std::enable_if<!HasVtxCurrentOffset<T>::value, T>::type* drawList)
+    {
+        return drawList->_CmdHeader.VtxOffset;
+    }
+};
 
 } // namespace ImCanvasDetails
 
 // Returns a reference to _FringeScale extension to ImDrawList
 //
 // If ImDrawList does not have _FringeScale a placeholder is returned.
-static float& ImFringeScaleRef(ImDrawList* drawList)
+static inline float& ImFringeScaleRef(ImDrawList* drawList)
 {
     using namespace ImCanvasDetails;
     return FringeScaleRef::Get<ImDrawList>(drawList);
 }
 
-static unsigned int& ImVtxOffsetRef(ImDrawList* drawList)
+static inline unsigned int& ImVtxOffsetRef(ImDrawList* drawList)
 {
     using namespace ImCanvasDetails;
     return VtxCurrentOffsetRef::Get<ImDrawList>(drawList);
 }
 
-static ImVec2 ImSelectPositive(const ImVec2& lhs, const ImVec2& rhs) { return ImVec2(lhs.x > 0.0f ? lhs.x : rhs.x, lhs.y > 0.0f ? lhs.y : rhs.y); }
+static inline ImVec2 ImSelectPositive(const ImVec2& lhs, const ImVec2& rhs) { return ImVec2(lhs.x > 0.0f ? lhs.x : rhs.x, lhs.y > 0.0f ? lhs.y : rhs.y); }
 
 bool ImGuiEx::Canvas::Begin(const char* id, const ImVec2& size)
 {
@@ -103,7 +103,13 @@ bool ImGuiEx::Canvas::Begin(ImGuiID id, const ImVec2& size)
 
     UpdateViewTransformPosition();
 
-    if (ImGui::IsClippedEx(m_WidgetRect, id)) return false;
+# if IMGUI_VERSION_NUM > 18415
+    if (ImGui::IsClippedEx(m_WidgetRect, id))
+        return false;
+# else
+    if (ImGui::IsClippedEx(m_WidgetRect, id, false))
+        return false;
+# endif
 
     // Save current channel, so we can assert when user
     // call canvas API with different one.
@@ -111,7 +117,7 @@ bool ImGuiEx::Canvas::Begin(ImGuiID id, const ImVec2& size)
 
     // #debug: Canvas content.
     //m_DrawList->AddRectFilled(m_StartPos, m_StartPos + m_CurrentSize, IM_COL32(0, 0, 0, 64));
-    m_DrawList->AddRect(m_WidgetRect.Min, m_WidgetRect.Max, IM_COL32(255, 0, 255, 64));
+    //m_DrawList->AddRect(m_WidgetRect.Min, m_WidgetRect.Max, IM_COL32(255, 0, 255, 64));
 
     ImGui::SetCursorScreenPos(ImVec2(0.0f, 0.0f));
 
@@ -178,9 +184,7 @@ void ImGuiEx::Canvas::SetView(const ImVec2& origin, float scale)
 void ImGuiEx::Canvas::SetView(const CanvasView& view)
 {
     if (m_InBeginEnd)
-    {
         LeaveLocalSpace();
-    }
 
     if (m_View.Origin.x != view.Origin.x || m_View.Origin.y != view.Origin.y)
     {
@@ -191,51 +195,51 @@ void ImGuiEx::Canvas::SetView(const CanvasView& view)
 
     if (m_View.Scale != view.Scale)
     {
-        m_View.Scale = view.Scale;
+        m_View.Scale    = view.Scale;
         m_View.InvScale = view.InvScale;
     }
 
     if (m_InBeginEnd)
-    {
         EnterLocalSpace();
-    }
 }
 
 void ImGuiEx::Canvas::CenterView(const ImVec2& canvasPoint)
 {
-    const auto view = CalcCenterView(canvasPoint);
+    auto view = CalcCenterView(canvasPoint);
     SetView(view);
 }
 
 ImGuiEx::CanvasView ImGuiEx::Canvas::CalcCenterView(const ImVec2& canvasPoint) const
 {
-    const auto localCenter = ToLocal(m_WidgetPosition + m_WidgetSize * 0.5f);
-    const auto localOffset = canvasPoint - localCenter;
-    const auto offset = FromLocalV(localOffset);
+    auto localCenter = ToLocal(m_WidgetPosition + m_WidgetSize * 0.5f);
+    auto localOffset = canvasPoint - localCenter;
+    auto offset      = FromLocalV(localOffset);
 
     return CanvasView{ m_View.Origin - offset, m_View.Scale };
 }
 
 void ImGuiEx::Canvas::CenterView(const ImRect& canvasRect)
 {
-    const auto view = CalcCenterView(canvasRect);
+    auto view = CalcCenterView(canvasRect);
 
     SetView(view);
 }
 
 ImGuiEx::CanvasView ImGuiEx::Canvas::CalcCenterView(const ImRect& canvasRect) const
 {
-    const auto canvasRectSize = canvasRect.GetSize();
+    auto canvasRectSize = canvasRect.GetSize();
 
-    if (canvasRectSize.x <= 0.0f || canvasRectSize.y <= 0.0f) return View();
+    if (canvasRectSize.x <= 0.0f || canvasRectSize.y <= 0.0f)
+        return View();
 
-    const auto widgetAspectRatio = m_WidgetSize.y > 0.0f ? m_WidgetSize.x / m_WidgetSize.y : 0.0f;
-    const auto canvasRectAspectRatio = canvasRectSize.y > 0.0f ? canvasRectSize.x / canvasRectSize.y : 0.0f;
+    auto widgetAspectRatio     = m_WidgetSize.y   > 0.0f ? m_WidgetSize.x   / m_WidgetSize.y   : 0.0f;
+    auto canvasRectAspectRatio = canvasRectSize.y > 0.0f ? canvasRectSize.x / canvasRectSize.y : 0.0f;
 
-    if (widgetAspectRatio <= 0.0f || canvasRectAspectRatio <= 0.0f) return View();
+    if (widgetAspectRatio <= 0.0f || canvasRectAspectRatio <= 0.0f)
+        return View();
 
     auto newOrigin = m_View.Origin;
-    auto newScale = m_View.Scale;
+    auto newScale  = m_View.Scale;
     if (canvasRectAspectRatio > widgetAspectRatio)
     {
         // width span across view
@@ -262,9 +266,7 @@ void ImGuiEx::Canvas::Suspend()
     IM_ASSERT(m_DrawList->_Splitter._Current == m_ExpectedChannel);
 
     if (m_SuspendCounter == 0)
-    {
         LeaveLocalSpace();
-    }
 
     ++m_SuspendCounter;
 }
@@ -279,9 +281,7 @@ void ImGuiEx::Canvas::Resume()
     // Check: Number of calls to Resume() do not match calls to Suspend(). Please check your code.
     IM_ASSERT(m_SuspendCounter > 0);
     if (--m_SuspendCounter == 0)
-    {
         EnterLocalSpace();
-    }
 }
 
 ImVec2 ImGuiEx::Canvas::FromLocal(const ImVec2& point) const
@@ -343,9 +343,7 @@ void ImGuiEx::Canvas::SaveInputState()
     m_MousePosBackup = io.MousePos;
     m_MousePosPrevBackup = io.MousePosPrev;
     for (auto i = 0; i < IM_ARRAYSIZE(m_MouseClickedPosBackup); ++i)
-    {
         m_MouseClickedPosBackup[i] = io.MouseClickedPos[i];
-    }
 }
 
 void ImGuiEx::Canvas::RestoreInputState()
@@ -354,15 +352,13 @@ void ImGuiEx::Canvas::RestoreInputState()
     io.MousePos = m_MousePosBackup;
     io.MousePosPrev = m_MousePosPrevBackup;
     for (auto i = 0; i < IM_ARRAYSIZE(m_MouseClickedPosBackup); ++i)
-    {
         io.MouseClickedPos[i] = m_MouseClickedPosBackup[i];
-    }
 }
 
 void ImGuiEx::Canvas::SaveViewportState()
 {
 # if defined(IMGUI_HAS_VIEWPORT)
-    const auto window = ImGui::GetCurrentWindow();
+    auto window = ImGui::GetCurrentWindow();
     auto viewport = ImGui::GetWindowViewport();
 
     m_WindowPosBackup = window->Pos;
@@ -381,7 +377,7 @@ void ImGuiEx::Canvas::SaveViewportState()
 void ImGuiEx::Canvas::RestoreViewportState()
 {
 # if defined(IMGUI_HAS_VIEWPORT)
-    const auto window = ImGui::GetCurrentWindow();
+    auto window = ImGui::GetCurrentWindow();
     auto viewport = ImGui::GetWindowViewport();
 
     window->Pos = m_WindowPosBackup;
@@ -427,9 +423,7 @@ void ImGuiEx::Canvas::EnterLocalSpace()
     //
     //     More investigation is needed. To get to the bottom of this.
     if ((!m_DrawList->CmdBuffer.empty() && m_DrawList->CmdBuffer.back().ElemCount > 0) || m_DrawList->_Splitter._Count > 1)
-    {
         m_DrawList->AddDrawCmd();
-    }
 
 # if IMGUI_EX_CANVAS_DEFERED()
     m_Ranges.resize(m_Ranges.Size + 1);
@@ -437,11 +431,11 @@ void ImGuiEx::Canvas::EnterLocalSpace()
     m_CurrentRange->BeginComandIndex = ImMax(m_DrawList->CmdBuffer.Size - 1, 0);
     m_CurrentRange->BeginVertexIndex = m_DrawList->_VtxCurrentIdx + ImVtxOffsetRef(m_DrawList);
 # endif
-    m_DrawListCommadBufferSize = ImMax(m_DrawList->CmdBuffer.Size - 1, 0);
-    m_DrawListStartVertexIndex = static_cast<int>(m_DrawList->_VtxCurrentIdx + ImVtxOffsetRef(m_DrawList));
+    m_DrawListCommadBufferSize       = ImMax(m_DrawList->CmdBuffer.Size - 1, 0);
+    m_DrawListStartVertexIndex       = m_DrawList->_VtxCurrentIdx + ImVtxOffsetRef(m_DrawList);
 
 # if defined(IMGUI_HAS_VIEWPORT)
-    const auto window = ImGui::GetCurrentWindow();
+    auto window = ImGui::GetCurrentWindow();
     window->Pos = ImVec2(0.0f, 0.0f);
 
     auto viewport_min = m_ViewportPosBackup;
@@ -453,11 +447,11 @@ void ImGuiEx::Canvas::EnterLocalSpace()
     viewport_max.y = (viewport_max.y - m_ViewTransformPosition.y) * m_View.InvScale;
 
     auto viewport = ImGui::GetWindowViewport();
-    viewport->Pos = viewport_min;
+    viewport->Pos  = viewport_min;
     viewport->Size = viewport_max - viewport_min;
 
 # if IMGUI_VERSION_NUM > 18002
-    viewport->WorkPos = m_ViewportWorkPosBackup * m_View.InvScale;
+    viewport->WorkPos  = m_ViewportWorkPosBackup  * m_View.InvScale;
     viewport->WorkSize = m_ViewportWorkSizeBackup * m_View.InvScale;
 # else
     viewport->WorkOffsetMin = m_ViewportWorkOffsetMinBackup * m_View.InvScale;
@@ -474,12 +468,10 @@ void ImGuiEx::Canvas::EnterLocalSpace()
 
     // Transform mouse position to local space.
     auto& io = ImGui::GetIO();
-    io.MousePos = (m_MousePosBackup - m_ViewTransformPosition) * m_View.InvScale;
+    io.MousePos     = (m_MousePosBackup - m_ViewTransformPosition) * m_View.InvScale;
     io.MousePosPrev = (m_MousePosPrevBackup - m_ViewTransformPosition) * m_View.InvScale;
     for (auto i = 0; i < IM_ARRAYSIZE(m_MouseClickedPosBackup); ++i)
-    {
         io.MouseClickedPos[i] = (m_MouseClickedPosBackup[i] - m_ViewTransformPosition) * m_View.InvScale;
-    }
 
     m_ViewRect = CalcViewRect(m_View);;
 
@@ -495,7 +487,7 @@ void ImGuiEx::Canvas::LeaveLocalSpace()
 # if IMGUI_EX_CANVAS_DEFERED()
     IM_ASSERT(m_CurrentRange != nullptr);
 
-    m_CurrentRange->EndVertexIndex = m_DrawList->_VtxCurrentIdx + ImVtxOffsetRef(m_DrawList);
+    m_CurrentRange->EndVertexIndex  = m_DrawList->_VtxCurrentIdx + ImVtxOffsetRef(m_DrawList);
     m_CurrentRange->EndCommandIndex = m_DrawList->CmdBuffer.size();
     if (m_CurrentRange->BeginVertexIndex == m_CurrentRange->EndVertexIndex)
     {
@@ -506,8 +498,8 @@ void ImGuiEx::Canvas::LeaveLocalSpace()
 # endif
 
     // Move vertices to screen space.
-    auto vertex = m_DrawList->VtxBuffer.Data + m_DrawListStartVertexIndex;
-    const auto vertexEnd = m_DrawList->VtxBuffer.Data + m_DrawList->_VtxCurrentIdx + ImVtxOffsetRef(m_DrawList);
+    auto vertex    = m_DrawList->VtxBuffer.Data + m_DrawListStartVertexIndex;
+    auto vertexEnd = m_DrawList->VtxBuffer.Data + m_DrawList->_VtxCurrentIdx + ImVtxOffsetRef(m_DrawList);
 
     // If canvas view is not scaled take a faster path.
     if (m_View.Scale != 1.0f)

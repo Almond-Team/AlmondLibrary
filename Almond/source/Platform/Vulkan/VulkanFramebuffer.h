@@ -22,19 +22,19 @@ namespace Almond {
 
 		virtual void BindTexture(uint32_t attachmentIndex = 0, uint32_t slot = 0) const override {}
 
-		[[nodiscard]] virtual uint32_t GetWidth() const override { return m_Width; }
+		virtual uint32_t GetWidth() const override { return m_Width; }
 		virtual uint32_t GetHeight() const override { return m_Height; }
 		virtual RendererID GetRendererID() const override { return m_RendererID; }
-		[[nodiscard]] virtual RendererID GetColorAttachmentRendererID() const { return 0; }
-		[[nodiscard]] virtual RendererID GetDepthAttachmentRendererID() const { return 0; }
+		virtual RendererID GetColorAttachmentRendererID() const { return 0; }
+		virtual RendererID GetDepthAttachmentRendererID() const { return 0; }
 		
 		virtual Ref<Image2D> GetImage(uint32_t attachmentIndex = 0) const override { AL_CORE_ASSERT(attachmentIndex < m_AttachmentImages.size()); return m_AttachmentImages[attachmentIndex]; }
 		virtual Ref<Image2D> GetDepthImage() const override { return m_DepthAttachmentImage; }
-		[[nodiscard]] size_t GetColorAttachmentCount() const { return m_Specification.SwapChainTarget ? 1 : m_AttachmentImages.size(); }
-		[[nodiscard]] bool HasDepthAttachment() const { return m_DepthAttachmentImage; }
-		[[nodiscard]] VkRenderPass GetRenderPass() const { return m_RenderPass; }
-		[[nodiscard]] VkFramebuffer GetVulkanFramebuffer() const { return m_Framebuffer; }
-		[[nodiscard]] const std::vector<VkClearValue>& GetVulkanClearValues() const { return m_ClearValues; }
+		size_t GetColorAttachmentCount() const { return m_Specification.SwapChainTarget ? 1 : m_AttachmentImages.size(); }
+		bool HasDepthAttachment() const { return (bool)m_DepthAttachmentImage; }
+		VkRenderPass GetRenderPass() const { return m_RenderPass; }
+		VkFramebuffer GetVulkanFramebuffer() const { return m_Framebuffer; }
+		const std::vector<VkClearValue>& GetVulkanClearValues() const { return m_ClearValues; }
 
 		virtual const FramebufferSpecification& GetSpecification() const override { return m_Specification; }
 

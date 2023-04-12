@@ -1,4 +1,4 @@
-﻿#include "alpch.h"
+﻿#include <alpch.h>
 #include "FilterHighPass.h"
 
 namespace Almond::Audio::DSP
@@ -10,7 +10,7 @@ namespace Almond::Audio::DSP
         const float* pFramesIn_1 = ppFramesIn[1]; // Input bus @ index 1.
         float* pFramesOut_0 = ppFramesOut[0];     // Output bus @ index 0.
 
-        auto* node = static_cast<HighPassFilter::hpf_node*>(pNode);
+        auto* node = static_cast<hpf_node*>(pNode);
 
         ma_hpf2_process_pcm_frames(&node->filter, pFramesOut_0, pFramesIn_0, *pFrameCountOut);
     }
@@ -53,13 +53,13 @@ namespace Almond::Audio::DSP
 
     bool HighPassFilter::Initialize(ma_engine* engine, ma_node_base* nodeToInsertAfter)
     {
-        AL_CORE_ASSERT(!m_Initialized);
+        AL_CORE_ASSERT(!m_Initialized)
 
         auto abortIfFailed = [&](ma_result result, const char* errorMessage) 
         {
             if (result != MA_SUCCESS)
             {
-                AL_CORE_ASSERT(false && errorMessage);
+                AL_CORE_ASSERT(false && errorMessage)
                 Uninitialize();
                 return true;
             }
@@ -67,7 +67,7 @@ namespace Almond::Audio::DSP
             return false;
         };
 
-        m_SampleRate = ma_engine_get_sample_rate(engine);;
+        m_SampleRate = ma_engine_get_sample_rate(engine);
         const uint8_t numChannels = ma_node_get_output_channels(nodeToInsertAfter, 0);
 
         const ma_uint32 inChannels[2]{ numChannels, numChannels };
@@ -102,10 +102,27 @@ namespace Almond::Audio::DSP
         return m_Initialized;
     }
 
+
+	void HighPassFilter::SetCutoffFrequency(double frequency)
+	{
+		if (m_CutoffMultiplier == frequency) return;
+
+		m_CutoffMultiplier = frequency;
+
+        const ma_hpf2_config config = ma_hpf2_config_init(m_Node.filter.bq.format, m_Node.filter.bq.channels, static_cast<ma_uint32>(m_SampleRate), frequency, 0.707);
+
+		// TODO: make sure this thread safe, e.i. using atomic operation to update the values
+		ma_hpf2_reinit(&config, &m_Node.filter);
+	}
+
     // TODO: check for the "zipper" noise artefacts
     void HighPassFilter::SetCutoffValue(double cutoffMultiplier)
     {
         const double cutoffFrequency = cutoffMultiplier * 20000.0;
+		if (m_CutoffMultiplier == cutoffFrequency) return;
+
+		m_CutoffMultiplier = cutoffFrequency;
+
         const ma_hpf2_config config = ma_hpf2_config_init(m_Node.filter.bq.format, m_Node.filter.bq.channels, static_cast<ma_uint32>(m_SampleRate), cutoffFrequency, 0.707);
 
         // TODO: make sure this thread safe, e.i. using atomic operation to update the values
@@ -129,25 +146,24 @@ namespace Almond::Audio::DSP
 
     const char* HighPassFilter::GetParameterLabel(uint8_t parameterIdx) const
     {
-        if (parameterIdx == EHPFParameters::CutOffFrequency) return "AL";
-        return "Unknown parameter index";
+        if (parameterIdx == EHPFParameters::CutOffFrequency) return "Hz";
+        return "Unkonw parameter index";
     }
 
     std::string HighPassFilter::GetParameterDisplay(uint8_t parameterIdx) const
     {
         if (parameterIdx == EHPFParameters::CutOffFrequency) return std::to_string(m_CutoffMultiplier.load());
-        return "Unknown parameter index";
+        return "Unkonw parameter index";
     }
 
     const char* HighPassFilter::GetParameterName(uint8_t parameterIdx) const
     {
         if (parameterIdx == EHPFParameters::CutOffFrequency) return "Cut-Off Frequency";
-        return "Unknown parameter index";
+        return "Unkonw parameter index";
     }
 
     uint8_t HighPassFilter::GetNumberOfParameters() const
     {
         return 1;
     }
-
 }

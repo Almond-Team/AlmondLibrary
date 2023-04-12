@@ -14,12 +14,13 @@ namespace Almond {
         ~LibrarySettingsWindow() = default;
 
         virtual void OnImGuiRender(bool& isOpen) override;
-        virtual void OnLibraryChanged(const Ref<Library>& project) override;
+        virtual void OnLibraryChanged(const Ref<Library>& library) override;
 
     private:
         void RenderGeneralSettings();
         void RenderRendererSettings();
         void RenderAudioSettings();
+        void RenderScriptingSettings();
         void RenderPhysicsSettings();
         void RenderLogSettings();
 

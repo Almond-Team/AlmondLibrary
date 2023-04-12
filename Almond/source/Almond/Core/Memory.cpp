@@ -1,14 +1,15 @@
 #include "alpch.h"
 #include "Memory.h"
 
+#include <memory>
 #include <map>
 #include <mutex>
 
-#include "Almond/Core/Logger/Log.h"
+#include "Logger/Log.h"
 
 namespace Almond
 {
-	static Almond::AllocationStats s_GlobalStats;
+	static AllocationStats s_GlobalStats;
 
 	static bool s_InInit = false;
 
@@ -17,7 +18,7 @@ namespace Almond
 		if (s_Data) return;
 
 		s_InInit = true;
-		auto* data = static_cast<AllocatorData*>(AllocateRaw(sizeof(AllocatorData)));
+		AllocatorData* data = static_cast<AllocatorData*>(AllocateRaw(sizeof(AllocatorData)));
 		new(data) AllocatorData();
 		s_Data = data;
 		s_InInit = false;
@@ -40,11 +41,11 @@ namespace Almond
 		void* memory = malloc(size);
 
 		{
-			std::scoped_lock<std::mutex> lock(s_Data->m_Mutex);
+			std::scoped_lock lock(s_Data->m_Mutex);
 			Allocation& alloc = s_Data->m_AllocationMap[memory];
 			alloc.Memory = memory;
 			alloc.Size = size;
-
+		
 			s_GlobalStats.TotalAllocated += size;
 		}
 
@@ -61,7 +62,7 @@ namespace Almond
 		void* memory = malloc(size);
 
 		{
-			std::scoped_lock<std::mutex> lock(s_Data->m_Mutex);
+			std::scoped_lock lock(s_Data->m_Mutex);
 			Allocation& alloc = s_Data->m_AllocationMap[memory];
 			alloc.Memory = memory;
 			alloc.Size = size;
@@ -87,7 +88,7 @@ namespace Almond
 		void* memory = malloc(size);
 
 		{
-			std::scoped_lock<std::mutex> lock(s_Data->m_Mutex);
+			std::scoped_lock lock(s_Data->m_Mutex);
 			Allocation& alloc = s_Data->m_AllocationMap[memory];
 			alloc.Memory = memory;
 			alloc.Size = size;
@@ -105,99 +106,107 @@ namespace Almond
 		if (memory == nullptr) return;
 
 		{
-			std::scoped_lock<std::mutex> lock(s_Data->m_Mutex);
-			if (s_Data->m_AllocationMap.contains(memory))
+			bool found = false;
 			{
-				const Allocation& alloc = s_Data->m_AllocationMap.at(memory);
-				s_GlobalStats.TotalFreed += alloc.Size;
-				if (alloc.Category)
+				std::scoped_lock lock(s_Data->m_Mutex);
+				const auto allocMapIt = s_Data->m_AllocationMap.find(memory);
+				found = allocMapIt != s_Data->m_AllocationMap.end();
+				if (found)
 				{
-					s_Data->m_AllocationStatsMap[alloc.Category].TotalFreed += alloc.Size;
-				}
+					const Allocation& alloc = allocMapIt->second;
+					s_GlobalStats.TotalFreed += alloc.Size;
+					if (alloc.Category)
+					{
+						s_Data->m_AllocationStatsMap[alloc.Category].TotalFreed += alloc.Size;
+					}
 
-				s_Data->m_AllocationMap.erase(memory);
+					s_Data->m_AllocationMap.erase(memory);
+				}
 			}
-			else
+
+#ifndef AL_DIST
+			if (!found)
 			{
 				AL_CORE_WARN_TAG("Memory", "Memory block {0} not present in alloc map", memory);
 			}
+#endif
 		}
-
+		
 		free(memory);
 	}
-
-	namespace Memory {
-
+	
+	namespace Memory
+	{
 		const AllocationStats& GetAllocationStats() { return s_GlobalStats; }
 	}
 }
 
-#if AL_TRACK_MEMORY
+#if AL_TRACK_MEMORY && AL_PLATFORM_WINDOWS
 
-_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
-void* __CRTDECL operator new(size_t size)
-{
-	return Almond::Allocator::Allocate(size);
-}
+	_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
+	void* __CRTDECL operator new(size_t size)
+	{
+		return Almond::Allocator::Allocate(size);
+	}
 
-_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
-void* __CRTDECL operator new[](size_t size)
-{
-	return Almond::Allocator::Allocate(size);
-}
+	_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
+	void* __CRTDECL operator new[](size_t size)
+	{
+		return Almond::Allocator::Allocate(size);
+	}
 
-_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
-void* __CRTDECL operator new(size_t size, const char* desc)
-{
-	return Almond::Allocator::Allocate(size, desc);
-}
+	_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
+	void* __CRTDECL operator new(size_t size, const char* desc)
+	{
+		return Almond::Allocator::Allocate(size, desc);
+	}
 
-_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
-void* __CRTDECL operator new[](size_t size, const char* desc)
-{
-	return Almond::Allocator::Allocate(size, desc);
-}
+	_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
+	void* __CRTDECL operator new[](size_t size, const char* desc)
+	{
+		return Almond::Allocator::Allocate(size, desc);
+	}
 
-_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
-void* __CRTDECL operator new(size_t size, const char* file, int line)
-{
-	return Almond::Allocator::Allocate(size, file, line);
-}
+	_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
+	void* __CRTDECL operator new(size_t size, const char* file, int line)
+	{
+		return Almond::Allocator::Allocate(size, file, line);
+	}
 
-_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
-void* __CRTDECL operator new[](size_t size, const char* file, int line)
-{
-	return Almond::Allocator::Allocate(size, file, line);
-}
+	_NODISCARD _Ret_notnull_ _Post_writable_byte_size_(size) _VCRT_ALLOCATOR
+	void* __CRTDECL operator new[](size_t size, const char* file, int line)
+	{
+		return Almond::Allocator::Allocate(size, file, line);
+	}
 
-void __CRTDECL operator delete(void* memory)
-{
-	return Almond::Allocator::Free(memory);
-}
+	void __CRTDECL operator delete(void* memory)
+	{
+		return Almond::Allocator::Free(memory);
+	}
 
-void __CRTDECL operator delete(void* memory, const char* desc)
-{
-	return Almond::Allocator::Free(memory);
-}
+	void __CRTDECL operator delete(void* memory, const char* desc)
+	{
+		return Almond::Allocator::Free(memory);
+	}
 
-void __CRTDECL operator delete(void* memory, const char* file, int line)
-{
-	return Almond::Allocator::Free(memory);
-}
+	void __CRTDECL operator delete(void* memory, const char* file, int line)
+	{
+		return Almond::Allocator::Free(memory);
+	}
 
-void __CRTDECL operator delete[](void* memory)
-{
-	return Almond::Allocator::Free(memory);
-}
+	void __CRTDECL operator delete[](void* memory)
+	{
+		return Almond::Allocator::Free(memory);
+	}
 
-void __CRTDECL operator delete[](void* memory, const char* desc)
-{
-	return Almond::Allocator::Free(memory);
-}
+	void __CRTDECL operator delete[](void* memory, const char* desc)
+	{
+		return Almond::Allocator::Free(memory);
+	}
 
-void __CRTDECL operator delete[](void* memory, const char* file, int line)
-{
-	return Almond::Allocator::Free(memory);
-}
+	void __CRTDECL operator delete[](void* memory, const char* file, int line)
+	{
+		return Almond::Allocator::Free(memory);
+	}
 
 #endif

@@ -13,6 +13,7 @@ namespace Almond
     {
     public:
         Font(const std::filesystem::path& filepath);
+        Font(std::string name, Buffer buffer);
         virtual ~Font();
 
         Ref<Texture2D> GetFontAtlas() const { return m_TextureAtlas; }
@@ -25,11 +26,16 @@ namespace Almond
 
         static AssetType GetStaticType() { return AssetType::Font; }
         virtual AssetType GetAssetType() const override { return GetStaticType(); }
+
+        const std::string& GetName() const { return m_Name; }
     private:
-        std::filesystem::path m_FilePath;
+        void CreateAtlas(Buffer buffer);
+        
+    private:
+        std::string m_Name;
         Ref<Texture2D> m_TextureAtlas;
         MSDFData* m_MSDFData = nullptr;
-
+        
     private:
         static Ref<Font> s_DefaultFont;
     };

@@ -1,7 +1,10 @@
 #pragma once
 
 #include "EditorPanel.h"
+
 #include "EditorConsole/ConsoleMessage.h"
+
+#include <imgui/imgui.h>
 
 namespace Almond
 {
@@ -13,30 +16,32 @@ namespace Almond
 
 		virtual void OnEvent(Event& e) override;
 		virtual void OnImGuiRender(bool& isOpen) override;
+		virtual void OnLibraryChanged(const Ref<Library>& library) override;
 
 	private:
-		void RenderMenu();
-		void RenderConsole();
+		void RenderMenu(const ImVec2& size);
+		void RenderConsole(const ImVec2& size);
+		const char* GetMessageType(const ConsoleMessage& message) const;
+		const ImVec4& GetMessageColor(const ConsoleMessage& message) const;
+		ImVec4 GetToolbarButtonColor(const bool value) const;
 
 	private:
 		static void PushMessage(const ConsoleMessage& message);
 
 	private:
-		bool m_ShouldClearOnPlay = false;
-		bool m_CollapseMessages = false;
-		bool m_NewMessageAdded = false;
+		bool m_ClearOnPlay = true;
 
-		static constexpr uint32_t s_MessageBufferCapacity = 500;
+		std::mutex m_MessageBufferMutex;
+		std::vector<ConsoleMessage> m_MessageBuffer;
 
-		std::array<ConsoleMessage, s_MessageBufferCapacity> m_MessageBuffer;
-		uint32_t m_MessageBufferBegin = 0;
-		int32_t m_MessageFilters = static_cast<int16_t>(ConsoleMessage::Category::Info) |
-								   static_cast<int16_t>(ConsoleMessage::Category::Warning) |
-								   static_cast<int16_t>(ConsoleMessage::Category::Error);
+		bool m_EnableScrollToLatest = true;
+		bool m_ScrollToLatest = false;
+		float m_PreviousScrollY = 0.0f;
 
-		ConsoleMessage* m_SelectedMessage = nullptr;
-		bool m_DisplayMessageInspector = false;
-		bool m_IsMessageInspectorHovered = false;
+		int16_t m_MessageFilters = static_cast<int16_t>(ConsoleMessageFlags::All);
+
+		bool m_DetailedPanelOpen = false;
+		
 	private:
 		friend class EditorConsoleSink;
 	};

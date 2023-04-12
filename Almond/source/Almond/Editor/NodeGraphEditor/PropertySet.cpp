@@ -1,13 +1,21 @@
 ﻿#include <alpch.h>
+
 #include "PropertySet.h"
 
 #include "yaml-cpp/yaml.h"
+#include "Almond/Utils/YAMLSerializationHelpers.h"
 
 #include "text/choc_StringUtilities.h"
 #include "text/choc_JSON.h"
 
 namespace Almond::Utils
 {
+
+    PropertySet::PropertySet() = default;
+    PropertySet::~PropertySet() = default;
+    PropertySet::PropertySet(PropertySet&&) = default;
+    PropertySet& PropertySet::operator= (PropertySet&&) = default;
+
     PropertySet::PropertySet(const PropertySet & other)
     {
         if (other.properties != nullptr)
@@ -16,7 +24,7 @@ namespace Almond::Utils
         }
     }
 
-    PropertySet& PropertySet::operator= (const PropertySet & other)
+    PropertySet& PropertySet::operator=(const PropertySet & other)
     {
         if (other.properties != nullptr)
         {
@@ -37,20 +45,20 @@ namespace Almond::Utils
         if (type.isString()) return "String";
         if (type.isInt64())  return "AssetHandle"; //? might not be desireable in all cases to reserve int64 to AssetHandles
         if (type.isObject())
-        {
-             if (isArray && v[0].hasObjectMember("TypeName")) return v[0]["TypeName"].get<std::string>();
-             if (v.hasObjectMember("TypeName")) return v["TypeName"].get<std::string>();
-        }
+         {
+             if (isArray && v[0].hasObjectMember("TypeName"))   return v[0]["TypeName"].get<std::string>();
+             if (v.hasObjectMember("TypeName"))                 return v["TypeName"].get<std::string>();
+         }
 
-        else return "invalid";
+        return "invalid";
     }
 
     static std::string PropertyToString(const PropertySet::Property & prop)
     {
         const auto desc = choc::text::addDoubleQuotes(prop.name) + ": "
-            + "{" + choc::text::addDoubleQuotes("Type") + ": "
-            + choc::text::addDoubleQuotes(std::string(GetTypeName(prop.value))) + ", "
-            + choc::text::addDoubleQuotes("Value") + ": ";
+            + "{"
+                + choc::text::addDoubleQuotes("Type") + ": " + choc::text::addDoubleQuotes(std::string(GetTypeName(prop.value))) + ", "
+                + choc::text::addDoubleQuotes("Value") + ": ";
 
         return desc + choc::json::toString(prop.value) + "}";
 
@@ -70,44 +78,44 @@ namespace Almond::Utils
     // TODO: this is taken from soul (ISC), move to some sort of utility header
     // Join array of object with a function to stringify each element
     template <typename Array, typename StringifyFn>
-    static std::string JoinStrings(const Array& strings, const std::string& separator, StringifyFn&& stringify)
+    static std::string JoinStrings(const Array& strings, std::string_view separator, StringifyFn&& stringify)
     {
-        if (strings.empty()) return {};
+	    if (strings.empty()) return {};
 
-        std::string s(stringify(strings.front()));
+	    std::string s(stringify(strings.front()));
 
-        for (size_t i = 1; i < strings.size(); ++i)
-        {
-            s += separator;
-            s += stringify(strings[i]);
-        }
+	    for (size_t i = 1; i < strings.size(); ++i)
+	    {
+		    s += separator;
+		    s += stringify(strings[i]);
+	    }
 
-        return s;
+	    return s;
     }
 
-    static std::string PropertySetToString(const std::vector<PropertySet::Property>*properties)
+    static std::string PropertySetToString(const std::vector<PropertySet::Property>* properties)
     {
-        if (properties == nullptr || properties->empty()) return {};
+	    if (properties == nullptr || properties->empty()) return {};
 
         const auto content = JoinStrings(*properties, ", ", [&](auto& p) { return PropertyToString(p); });
 
-        return "{ " + content + " }";
+	    return "{ " + content + " }";
     }
 
     bool PropertySet::IsEmpty() const { return Size() == 0; }
     size_t PropertySet::Size() const { return properties == nullptr ? 0 : properties->size(); }
 
-    choc::value::Value PropertySet::GetValue(const std::string & name) const
+    choc::value::Value PropertySet::GetValue(std::string_view name) const
     {
-        AL_CORE_ASSERT(!name.empty());
-        return GetValue(name, {});
+	    AL_CORE_ASSERT(!name.empty())
+	    return GetValue(name, {});
     }
 
-    choc::value::Value PropertySet::GetValue(const std::string & name, const choc::value::Value& defaultReturnValue) const
+    choc::value::Value PropertySet::GetValue(std::string_view name, const choc::value::Value& defaultReturnValue) const
     {
-        AL_CORE_ASSERT(!name.empty());
+	    AL_CORE_ASSERT(!name.empty())
 
-        if (properties != nullptr)
+	    if (properties != nullptr)
         {
             for (auto& p : *properties)
             {
@@ -120,50 +128,51 @@ namespace Almond::Utils
 
     bool PropertySet::HasValue(std::string_view name) const
     {
-        AL_CORE_ASSERT(!name.empty());
+	    AL_CORE_ASSERT(!name.empty())
 
-        if (properties != nullptr)
+	    if (properties != nullptr)
         {
             for (auto& p : *properties)
             {
-                if (p.name == name)  return true; // TODO: this should be replaced with faster option, like hash, or string ptr
+                if (p.name == name) return true; // TODO: this should be replaced with faster option, like hash, or string ptr
             }
         }
+
 
         return false;
     }
 
-    bool PropertySet::GetBool(const std::string & name, bool defaultValue) const
+    bool PropertySet::GetBool(std::string_view name, bool defaultValue) const
     {
         const auto v = GetValue(name);
-        return !v.isVoid() ? v.getView().get<bool>() : defaultValue;
+	    return !v.isVoid() ? v.getView().get<bool>() : defaultValue;
     }
 
-    float PropertySet::GetFloat(const std::string& name, float defaultValue) const
+    float PropertySet::GetFloat(std::string_view name, float defaultValue) const
     {
         const auto v = GetValue(name);
-        return v.getType().isFloat() || v.getType().isInt() ? v.getView().get<float>() : defaultValue;
+	    return v.getType().isFloat() || v.getType().isInt() ? v.getView().get<float>() : defaultValue;
     }
 
-    double PropertySet::GetDouble(const std::string & name, double defaultValue) const
+    double PropertySet::GetDouble(std::string_view name, double defaultValue) const
     {
         const auto v = GetValue(name);
-        return v.getType().isFloat() || v.getType().isInt() ? v.getView().get<double>() : defaultValue;
+	    return v.getType().isFloat() || v.getType().isInt() ? v.getView().get<double>() : defaultValue;
     }
 
-    int32_t PropertySet::GetInt(const std::string& name, int32_t defaultValue) const
+    int32_t PropertySet::GetInt(std::string_view name, int32_t defaultValue) const
     {
         const auto v = GetValue(name);
         return v.getType().isFloat() || v.getType().isInt() ? v.getView().get<int32_t>() : defaultValue;
     }
 
-    int64_t PropertySet::GetInt64(const std::string & name, int64_t defaultValue) const
+    int64_t PropertySet::GetInt64(std::string_view name, int64_t defaultValue) const
     {
         const auto v = GetValue(name);
         return v.getType().isFloat() || v.getType().isInt() ? v.getView().get<int64_t>() : defaultValue;
     }
 
-    std::string PropertySet::GetString(const std::string & name, const std::string & defaultValue) const
+    std::string PropertySet::GetString(std::string_view name, std::string_view defaultValue) const
     {
         const auto v = GetValue(name);
 
@@ -185,7 +194,7 @@ namespace Almond::Utils
             return p.out.str();*/
         }
 
-        return defaultValue;
+        return std::string(defaultValue);
     }
 
     //static void replaceStringLiterals(choc::value::Value & v, soul::SubElementPath path, const soul::StringDictionary & sourceDictionary, soul::StringDictionary & destDictionary)
@@ -209,9 +218,9 @@ namespace Almond::Utils
     //    }
     //}
 
-    void PropertySet::SetInternal(const std::string & name, choc::value::Value newValue)
+    void PropertySet::SetInternal(std::string_view name, choc::value::Value newValue)
     {
-        AL_CORE_ASSERT(!name.empty());
+        AL_CORE_ASSERT(!name.empty())
 
         if (properties == nullptr)
         {
@@ -229,24 +238,24 @@ namespace Almond::Utils
             }
         }
 
-        properties->push_back({ name, std::move(newValue) });
+        properties->push_back({ std::string(name), std::move(newValue) });
     }
 
-    void PropertySet::Set(const std::string & name, choc::value::Value newValue)
+    void PropertySet::Set(std::string_view name, choc::value::Value newValue)
     {
         //replaceStringLiterals(newValue, {}, sourceDictionary, dictionary);
         SetInternal(name, std::move(newValue));
     }
 
-    void PropertySet::Set(const std::string & name, int32_t value) { SetInternal(name, choc::value::createInt32(value)); }
-    void PropertySet::Set(const std::string & name, int64_t value) { SetInternal(name, choc::value::createInt64(value)); }
-    void PropertySet::Set(const std::string & name, float value) { SetInternal(name, choc::value::Value(value)); }
-    void PropertySet::Set(const std::string & name, double value) { SetInternal(name, choc::value::Value(value)); }
-    void PropertySet::Set(const std::string & name, bool value) { SetInternal(name, choc::value::Value(value)); }
-    void PropertySet::Set(const std::string & name, const char* value) { Set(name, std::string(value)); }
-    void PropertySet::Set(const std::string & name, const std::string & value) { SetInternal(name, choc::value::createString(value)); }
+    void PropertySet::Set(std::string_view name, int32_t value) { SetInternal(name, choc::value::createInt32(value)); }
+    void PropertySet::Set(std::string_view name, int64_t value) { SetInternal(name, choc::value::createInt64(value)); }
+    void PropertySet::Set(std::string_view name, float value) { SetInternal(name, choc::value::Value(value)); }
+    void PropertySet::Set(std::string_view name, double value) { SetInternal(name, choc::value::Value(value)); }
+    void PropertySet::Set(std::string_view name, bool value) { SetInternal(name, choc::value::Value(value)); }
+    void PropertySet::Set(std::string_view name, const char* value) { Set(name, std::string(value)); }
+    void PropertySet::Set(std::string_view name, std::string_view value) { SetInternal(name, choc::value::createString(value)); }
 
-    void PropertySet::Set(const std::string & name, const choc::value::ValueView & value)
+    void PropertySet::Set(std::string_view name, const choc::value::ValueView & value)
     {
         if (value.isInt32())    return Set(std::string(name), value.getInt32());
         if (value.isInt64())    return Set(std::string(name), value.getInt64());
@@ -257,7 +266,7 @@ namespace Almond::Utils
 
         return Set(name, choc::value::Value(value));
 
-        AL_CORE_ASSERT(false); // other types not currently handled..
+        AL_CORE_ASSERT(false) // other types not currently handled..
     }
 
     // TODO: this is taken from soul (ISC), move to some sort of utility header
@@ -273,9 +282,9 @@ namespace Almond::Utils
         return true;
     }
 
-    void PropertySet::Remove(const std::string & name)
+    void PropertySet::Remove(std::string_view name)
     {
-        AL_CORE_ASSERT(!name.empty());
+        AL_CORE_ASSERT(!name.empty())
 
         if (properties != nullptr)
         {
@@ -317,16 +326,30 @@ namespace Almond::Utils
     {
         if (value["Value"].isArray())
         {
-            //auto arrayTypeFloat = choc::value::Type::createArray(choc::value::Type::createFloat32(), value["Value"].size());
-
-            choc::value::Value valueArray = choc::value::createArray(value["Value"].size(), [&value](uint32_t i)
-                                                                                            { return value["Value"][i].get<T>(); });
-
-            ps.Set(std::string(name), std::move(valueArray));
+		    if constexpr (std::is_same_v<T, std::string>)
+		    {
+			    //? array of strings might cause issues at some point
+			    choc::value::Value valueArray = choc::value::createArray(value["Value"].size(), [&value](uint32_t i)
+																							    { return value["Value"][i]; });
+			    ps.Set(std::string(name), std::move(valueArray));
+		    }
+		    else
+		    {
+			    choc::value::Value valueArray = choc::value::createArray(value["Value"].size(), [&value](uint32_t i)
+																							    { return value["Value"][i].get<T>(); });
+			    ps.Set(std::string(name), std::move(valueArray));
+		    }
         }
         else
-        {
-            ps.Set(std::string(name), choc::value::Value(value["Value"].get<T>()));
+	    {
+		    if constexpr (std::is_same_v<T, std::string>)
+            {
+                ps.Set(std::string(name), choc::value::Value(value["Value"].getString()));
+            }
+            else
+            {
+                ps.Set(std::string(name), choc::value::Value(value["Value"].get<T>()));
+            }
         }
     }
 
@@ -341,9 +364,14 @@ namespace Almond::Utils
 
     choc::value::Value ParseCustomValueType(const choc::value::ValueView& value)
     {
+	    if (value.isVoid())
+	    {
+		    AL_CORE_WARN("Failed to deserialize custom value type, value is not an object.");
+		    return choc::value::Value(value);
+	    }
         if (value["TypeName"].isVoid())
         {
-            AL_CORE_ASSERT(false, "Failed to deserialize custom value type, missing \"Type\" property.");
+            AL_CORE_ASSERT(false, "Failed to deserialize custom value type, missing \"TypeName\" property.");
             return {};
         }
 
@@ -369,7 +397,7 @@ namespace Almond::Utils
         if (value["Value"].isArray())
         {
             // TODO: implement arrays of custom value types
-            AL_CORE_ASSERT(false);
+            AL_CORE_ASSERT(false)
     #if 0 
             choc::value::ValueView inArray = value["Value"];
             std::string type = value["Type"].get<std::string>();
@@ -399,9 +427,13 @@ namespace Almond::Utils
         }
     }
 
-    PropertySet PropertySet::FromExternalValue(const choc::value::ValueView & v)
+    PropertySet PropertySet::FromJSON(const choc::value::ValueView& v)
     {
-        PropertySet a;
+	    AL_CORE_ASSERT(false, "Should use ..ExternalValue() serialization instead.")
+
+	    //? old way of restoring from JSON string
+        
+	    PropertySet a;
 
         //if (v.isObjectWithClassName(objectClassName /*"PropertySet"*/))
         {
@@ -430,6 +462,10 @@ namespace Almond::Utils
                         {
                             ParseValueOrArray<int64_t>(a, name, value);
                         }
+                        else if (type == "String")
+                        {
+                            ParseValueOrArray<std::string>(a, name, value);
+                        }
                         else
                         {
                             ParseCustomObject(a, name, value);
@@ -445,48 +481,35 @@ namespace Almond::Utils
         return a;
     }
 
-    std::string PropertySet::ToJSON() const { return PropertySetToString(properties.get()); }
+    std::string PropertySet::ToJSON() const { AL_CORE_ASSERT(false, "Should use ..ExternalValue() serialization instead.") return PropertySetToString(properties.get()); }
 
-    #if 0
-    template<typename T>
-    T ParseValueOrArrayToYAML(PropertySet& ps, std::string_view name, const choc::value::ValueView& value)
+    choc::value::Value PropertySet::ToExternalValue() const
     {
-        if (value["Value"].isArray())
-        {
-            auto arrayTypeFloat = choc::value::Type::createArray(choc::value::Type::createFloat32(), value["Value"].size());
+	    choc::value::Value out = choc::value::createObject("PropertySet");
+	    
+	    if (properties)
+	    {
+		    for (const auto& prop : *properties)
+		    {
+			    out.addMember(prop.name, prop.value);
+		    }
+	    }
 
-            choc::value::Value valueArray = choc::value::createArray(value["Value"].size(), [&value](uint32_t i)
-                { return value["Value"][i].get<T>(); });
-
-            ps.Set(std::string(name), std::move(valueArray));
-        }
-        else
-        {
-            return value["Value"].get<T>());
-        }
+        return out;
     }
 
-    std::string PropertySet::ToYAML() const
+    PropertySet PropertySet::FromExternalValue(const choc::value::ValueView& deserialized)
     {
-        YAML::Emitter out;
-        out << YAML::Key << "Properties" << YAML::Value;
-        out << YAML::BeginSeq;
+	    PropertySet properties;
 
+	    if (!deserialized.isObjectWithClassName("PropertySet")) return properties;
 
-        for (const auto& prop : *properties.get())
-        {
-            out << YAML::BeginMap; // properties
-            
-            prop.value.getType()
+	    for (decltype(deserialized.size()) i = 0; i < deserialized.size(); ++i)
+	    {
+		    const auto member = deserialized.getObjectMemberAt(i);
+		    properties.Set(member.name, member.value);
+	    }
 
-            out << YAML::EndMap; // properties
-        }
-
-        out << YAML::EndSeq; // Properties
-
-
-        return std::string();
+	    return properties;
     }
-
-    #endif
 }

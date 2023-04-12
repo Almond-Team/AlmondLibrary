@@ -1,12 +1,11 @@
-#include "alpch.h"
 #include "ContentBrowserPanel.h"
-
 #include "Almond/Core/Application.h"
 #include "Almond/Editor/AssetEditorPanel.h"
 #include "Almond/Editor/ApplicationSettings.h"
 #include "Almond/Core/Input.h"
 #include "Almond/Audio/Sound.h"
 #include "Almond/Editor/NodeGraphEditor/NodeGraphAsset.h"
+#include "Almond/Library/Library.h"
 #include "Almond/Scene/Entity.h"
 #include "Almond/Renderer/MaterialAsset.h"
 #include "Almond/Utils/StringUtils.h"
@@ -14,14 +13,12 @@
 
 #include "Almond/ImGui/CustomTreeNode.h"
 #include "Almond/ImGui/ImGuiWidgets.h"
-#include "Almond/ImGui/ImGui.h"
 
 #include "Almond/Editor/SelectionManager.h"
 #include "Almond/Editor/EditorResources.h"
 
 #include <filesystem>
 #include <imgui_internal.h>
-#include <ranges>
 #include <stack>
 
 namespace Almond {
@@ -30,16 +27,28 @@ namespace Almond {
 	{
 		s_Instance = this;
 
-		AssetManager::SetAssetChangeCallback(AL_BIND_EVENT_FN(ContentBrowserPanel::OnFileSystemChanged));
-		
 		m_AssetIconMap[".fbx"] = EditorResources::FBXFileIcon;
 		m_AssetIconMap[".obj"] = EditorResources::OBJFileIcon;
+		m_AssetIconMap[".gltf"] = EditorResources::GLTFFileIcon;
+		m_AssetIconMap[".glb"] = EditorResources::GLBFileIcon;
 		m_AssetIconMap[".wav"] = EditorResources::WAVFileIcon;
-		//m_AssetIconMap[".cs"] = EditorResources::CSFileIcon;
+		m_AssetIconMap[".mp3"] = EditorResources::MP3FileIcon;
+		m_AssetIconMap[".ogg"] = EditorResources::OGGFileIcon;
+		m_AssetIconMap[".cs"] = EditorResources::CSFileIcon;
 		m_AssetIconMap[".png"] = EditorResources::PNGFileIcon;
-		m_AssetIconMap[".almaterial"] = EditorResources::MaterialFileIcon;
-		m_AssetIconMap[".alscene"] = EditorResources::SceneFileIcon;
-		
+		m_AssetIconMap[".jpg"] = EditorResources::JPGFileIcon;
+		m_AssetIconMap[".amaterial"] = EditorResources::MaterialFileIcon;
+		m_AssetIconMap[".ascene"] = EditorResources::SceneFileIcon;
+		m_AssetIconMap[".aanim"] = EditorResources::AnimationFileIcon;
+		m_AssetIconMap[".aanimc"] = EditorResources::AnimationControllerFileIcon;
+		m_AssetIconMap[".amesh"] = EditorResources::MeshFileIcon;
+		m_AssetIconMap[".asmesh"] = EditorResources::StaticMeshFileIcon;
+		m_AssetIconMap[".hmc"] = EditorResources::MeshColliderFileIcon;
+		m_AssetIconMap[".hpm"] = EditorResources::PhysicsMaterialFileIcon;
+		m_AssetIconMap[".askel"] = EditorResources::SkeletonFileIcon;
+		m_AssetIconMap[".asoundc"] = EditorResources::SoundConfigFileIcon;
+		m_AssetIconMap[".sound_graph"] = EditorResources::SoundGraphFileIcon;
+
 		m_AssetIconMap[".ttf"] = EditorResources::FontFileIcon;
 		m_AssetIconMap[".ttc"] = m_AssetIconMap.at(".ttf");
 		m_AssetIconMap[".otf"] = m_AssetIconMap.at(".ttf");
@@ -64,7 +73,7 @@ namespace Almond {
 			directoryInfo->FilePath = std::filesystem::relative(directoryPath, m_Library->GetAssetDirectory());
 		}
 
-		for (const auto& entry : std::filesystem::directory_iterator(directoryPath))
+		for (auto entry : std::filesystem::directory_iterator(directoryPath))
 		{
 			if (entry.is_directory())
 			{
@@ -72,13 +81,14 @@ namespace Almond {
 				directoryInfo->SubDirectories[subdirHandle] = m_Directories[subdirHandle];
 				continue;
 			}
-			
-			auto metadata = AssetManager::GetMetadata(std::filesystem::relative(entry.path(), m_Library->GetAssetDirectory()));
+
+			auto metadata = Library::GetEditorAssetManager()->GetMetadata(std::filesystem::relative(entry.path(), m_Library->GetAssetDirectory()));
 			if (!metadata.IsValid())
 			{
-				if (AssetManager::GetAssetTypeFromPath(entry.path()) == AssetType::None) continue;
+				const AssetType type = Library::GetEditorAssetManager()->GetAssetTypeFromPath(entry.path());
+				if (type == AssetType::None) continue;
 
-				metadata.Handle = AssetManager::ImportAsset(entry.path());
+				metadata.Handle = Library::GetEditorAssetManager()->ImportAsset(entry.path());
 			}
 
 			// Failed to import
@@ -103,16 +113,16 @@ namespace Almond {
 		{
 			for (auto& subdir : directory->SubDirectories | std::views::values)
 			{
-				m_CurrentItems.Items.emplace_back(Ref<ContentBrowserDirectory>::Create(subdir));
+				m_CurrentItems.Items.push_back(Ref<ContentBrowserDirectory>::Create(subdir));
 			}
 
 			std::vector<AssetHandle> invalidAssets;
-			for (const auto assetHandle : directory->Assets)
+			for (auto assetHandle : directory->Assets)
 			{
-				AssetMetadata metadata = AssetManager::GetMetadata(assetHandle);
+				AssetMetadata metadata = Library::GetEditorAssetManager()->GetMetadata(assetHandle);
 				if (metadata.IsValid())
 				{
-					m_CurrentItems.Items.emplace_back(Ref<ContentBrowserAsset>::Create(metadata, m_AssetIconMap.contains(metadata.FilePath.extension().string()) ? m_AssetIconMap[metadata.FilePath.extension().string()] : EditorResources::FileIcon));
+					m_CurrentItems.Items.push_back(Ref<ContentBrowserAsset>::Create(metadata, m_AssetIconMap.find(metadata.FilePath.extension().string()) != m_AssetIconMap.end() ? m_AssetIconMap[metadata.FilePath.extension().string()] : EditorResources::FileIcon));
 				}
 			}
 		}
@@ -143,24 +153,25 @@ namespace Almond {
 
 	static float s_Padding = 2.0f;
 	static bool s_OpenDeletePopup = false;
+	static bool s_OpenNewScriptPopup = false;
 	
 	void ContentBrowserPanel::OnImGuiRender(bool& isOpen)
 	{
-		ImGui::Begin("Content Browser", &isOpen, ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoScrollbar);
-
-		m_IsContentBrowserHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
-		m_IsContentBrowserFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-
+		m_IsContentBrowserHovered = false;
+		m_IsContentBrowserFocused = false;
+		if (ImGui::Begin("Content Browser", &isOpen, ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoScrollbar))
 		{
+			m_IsContentBrowserHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
+			m_IsContentBrowserFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+
 			UI::ScopedStyle spacing(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
 			UI::ScopedStyle padding(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 4.0f));
 
 			UI::ScopedStyle cellPadding(ImGuiStyleVar_CellPadding, ImVec2(10.0f, 2.0f));
 
 			constexpr ImGuiTableFlags tableFlags = ImGuiTableFlags_Resizable
-									   | ImGuiTableFlags_SizingFixedFit
-									   | ImGuiTableFlags_BordersInnerV;
-
+				| ImGuiTableFlags_SizingFixedFit
+				| ImGuiTableFlags_BordersInnerV;
 			UI::PushID();
 			if (ImGui::BeginTable(UI::GenerateID(), 2, tableFlags, ImVec2(0.0f, 0.0f)))
 			{
@@ -174,32 +185,31 @@ namespace Almond {
 
 				ImGui::BeginChild("##folders_common");
 				{
-					if (ImGui::CollapsingHeader("Content", nullptr, ImGuiTreeNodeFlags_DefaultOpen))
+					UI::ScopedStyle spacing(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+					UI::ScopedColorStack itemBg(ImGuiCol_Header, IM_COL32_DISABLE,
+													ImGuiCol_HeaderActive, IM_COL32_DISABLE);
+
+					if (m_BaseDirectory)
 					{
-						UI::ScopedStyle spacing(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-						UI::ScopedColorStack itemBg(ImGuiCol_Header, IM_COL32_DISABLE, ImGuiCol_HeaderActive, IM_COL32_DISABLE);
-
-						if (m_BaseDirectory)
+						// TODO(Yan): can we not sort this every frame?
+						std::vector<Ref<DirectoryInfo>> directories;
+						directories.reserve(m_BaseDirectory->SubDirectories.size());
+						for (auto& directory : m_BaseDirectory->SubDirectories | std::views::values)
 						{
-							// TODO(Yan): can we not sort this every frame?
-							std::vector<Ref<DirectoryInfo>> directories;
-							directories.reserve(m_BaseDirectory->SubDirectories.size());
-							for (auto& directory : m_BaseDirectory->SubDirectories | std::views::values)
-							{
-								directories.emplace_back(directory);
-							}
+							directories.emplace_back(directory);
+						}
 
-							std::ranges::sort(directories, [](const auto& a, const auto& b)
-							{
-								return a->FilePath.stem().string() < b->FilePath.stem().string();
-							});
-	
-							for (auto& directory : directories)
-							{
-								RenderDirectoryHierarchy(directory);
-							}
+						std::ranges::sort(directories, [](const auto& a, const auto& b)
+						{
+							return a->FilePath.stem().string() < b->FilePath.stem().string();
+						});
+
+						for (auto& directory : directories)
+						{
+							RenderDirectoryHierarchy(directory);
 						}
 					}
+
 					// Draw side shadow
 					const ImRect windowRect = UI::RectExpanded(ImGui::GetCurrentWindow()->Rect(), 0.0f, 10.0f);
 					ImGui::PushClipRect(windowRect.Min, windowRect.Max, false);
@@ -207,7 +217,6 @@ namespace Almond {
 					ImGui::PopClipRect();
 				}
 				ImGui::EndChild();
-
 
 				ImGui::TableSetColumnIndex(1);
 
@@ -229,20 +238,25 @@ namespace Almond {
 						ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.3f, 0.3f, 0.3f, 0.35f));
 
 						ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
-						if (ImGui::BeginPopupContextWindow(nullptr, 1, false))
+						if (ImGui::BeginPopupContextWindow(0, 1, false))
 						{
 							if (ImGui::BeginMenu("New"))
 							{
 								if (ImGui::MenuItem("Folder"))
 								{
+									const std::filesystem::path filepath = FileSystem::GetUniqueFileName(Library::GetAssetDirectory() / m_CurrentDirectory->FilePath / "New Folder");
+
 									// NOTE(Peter): For some reason creating new directories through code doesn't trigger a file system change?
-									if (FileSystem::CreateDirectory(Library::GetAssetDirectory() / m_CurrentDirectory->FilePath / "New Folder"))
+
+									if (FileSystem::CreateDirectory(filepath))
 									{
 										Refresh();
-										const auto& directoryInfo = GetDirectory(m_CurrentDirectory->FilePath / "New Folder");
+										const auto& directoryInfo = GetDirectory(m_CurrentDirectory->FilePath / filepath.filename());
 										const size_t index = m_CurrentItems.FindItem(directoryInfo->Handle);
 										if (index != ContentBrowserItemList::InvalidItem)
 										{
+											SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
+											SelectionManager::Select(SelectionContext::ContentBrowser, directoryInfo->Handle);
 											m_CurrentItems[index]->StartRenaming();
 										}
 									}
@@ -250,32 +264,52 @@ namespace Almond {
 
 								if (ImGui::MenuItem("Scene"))
 								{
-									CreateAsset<Scene>("New Scene.alscene");
+									CreateAsset<Scene>("New Scene.ascene");
+								}
+
+								if (ImGui::BeginMenu("Physics"))
+								{
+									if (ImGui::MenuItem("Physics Material"))
+									{
+										CreateAsset<PhysicsMaterial>("New Physics Material.apm", 0.6f, 0.6f, 0.0f);
+									}
+
+									if (ImGui::MenuItem("Mesh Collider"))
+									{
+										CreateAsset<MeshColliderAsset>("New Mesh Collider.amc");
+									}
+
+									ImGui::EndMenu();
+								}
+
+								if (ImGui::MenuItem("Animation Controller"))
+								{
+									CreateAsset<AnimationController>("New Animation Controller.aanimc");
 								}
 
 								if (ImGui::MenuItem("Material"))
 								{
-									CreateAsset<MaterialAsset>("New Material.almaterial");
+									CreateAsset<MaterialAsset>("New Material.amaterial");
 								}
 
-								if (ImGui::MenuItem("Physics Material"))
+								if (ImGui::BeginMenu("Audio"))
 								{
-									CreateAsset<PhysicsMaterial>("New Physics Material.hpm", 0.6f, 0.6f, 0.0f);
+									if (ImGui::MenuItem("Sound Config"))
+									{
+										CreateAsset<SoundConfig>("New Sound Config.asoundc");
+									}
+
+									if (ImGui::MenuItem("SoundGraph Sound"))
+									{
+										CreateAsset<SoundGraphAsset>("New SoundGraph Sound.sound_graph");
+									}
+
+									ImGui::EndMenu();
 								}
 
-								if (ImGui::MenuItem("Sound Config"))
+								if (ImGui::MenuItem("Script"))
 								{
-									CreateAsset<SoundConfig>("New Sound Config.alsoundc");
-								}
-
-								if (ImGui::MenuItem("Mesh Collider"))
-								{
-									CreateAsset<MeshColliderAsset>("New Mesh Collider.hmc");
-								}
-
-								if (ImGui::MenuItem("SoundGraph Sound"))
-								{
-									CreateAsset<SoundGraphAsset>("New SoundGraph Sound.sound_graph");
+									s_OpenNewScriptPopup = true;
 								}
 
 								ImGui::EndMenu();
@@ -283,7 +317,8 @@ namespace Almond {
 
 							if (ImGui::MenuItem("Import"))
 							{
-								if (const std::filesystem::path filepath = FileSystem::OpenFileDialog(); !filepath.empty())
+								const std::filesystem::path filepath = FileSystem::OpenFileDialog();
+								if (!filepath.empty())
 								{
 									FileSystem::CopyFile(filepath, Library::GetAssetDirectory() / m_CurrentDirectory->FilePath);
 									Refresh();
@@ -332,7 +367,7 @@ namespace Almond {
 						{
 							constexpr float rowSpacing = 12.0f;
 							UI::ScopedStyle spacing(ImGuiStyleVar_ItemSpacing, ImVec2(paddingForOutline, rowSpacing));
-							ImGui::Columns(columnCount, nullptr, false);
+							ImGui::Columns(columnCount, 0, false);
 
 							UI::ScopedStyle border(ImGuiStyleVar_FrameBorderSize, 0.0f);
 							UI::ScopedStyle padding(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
@@ -347,6 +382,7 @@ namespace Almond {
 						ImGui::PopStyleColor(2);
 
 						RenderDeleteDialogue();
+						RenderNewScriptDialogue();
 					}
 					ImGui::EndChild();
 				}
@@ -361,12 +397,17 @@ namespace Almond {
 						for (size_t i = 0; i < count; i++)
 						{
 							UUID entityID = *(static_cast<UUID*>(data->Data) + i);
-							const Entity entity = m_SceneContext->TryGetEntityWithUUID(entityID);
+							Entity entity = m_SceneContext->TryGetEntityWithUUID(entityID);
+
 							if (!entity)
 							{
 								AL_CORE_ERROR_TAG("ContentBrowser", "Failed to find Entity with ID {0} in current Scene context!", entityID);
 								continue;
 							}
+
+							// TODO
+							// Ref<Prefab> prefab = CreateAsset<Prefab>(entity.Name() + ".hprefab");
+							// prefab->Create(entity);
 						}
 					}
 					ImGui::EndDragDropTarget();
@@ -376,9 +417,10 @@ namespace Almond {
 
 				ImGui::EndTable();
 			}
+
 			UI::PopID();
 		}
-		
+
 		ImGui::End();
 	}
 
@@ -402,6 +444,8 @@ namespace Almond {
 
 		m_Library = library;
 
+		Library::GetEditorAssetManager()->SetAssetChangeCallback(AL_BIND_EVENT_FN(ContentBrowserPanel::OnFileSystemChanged));
+
 		const AssetHandle baseDirectoryHandle = ProcessDirectory(library->GetAssetDirectory().string(), nullptr);
 		m_BaseDirectory = m_Directories[baseDirectoryHandle];
 		ChangeDirectory(m_BaseDirectory);
@@ -413,7 +457,7 @@ namespace Almond {
 
 		bool handled = false;
 
-		if (Input::IsKeyPressed(KeyCode::LeftControl))
+		if (Input::IsKeyDown(KeyCode::LeftControl))
 		{
 			switch (e.GetKeyCode())
 			{
@@ -442,11 +486,62 @@ namespace Almond {
 					break;
 				}
 			}
-			
+
+			if (Input::IsKeyDown(KeyCode::LeftShift))
+			{
+				switch (e.GetKeyCode())
+				{
+					case KeyCode::N:
+					{
+						const std::filesystem::path filepath = FileSystem::GetUniqueFileName(Library::GetAssetDirectory() / m_CurrentDirectory->FilePath / "New Folder");
+
+						// NOTE(Peter): For some reason creating new directories through code doesn't trigger a file system change?
+
+						if (FileSystem::CreateDirectory(filepath))
+						{
+							Refresh();
+							const auto& directoryInfo = GetDirectory(m_CurrentDirectory->FilePath / filepath.filename());
+							const size_t index = m_CurrentItems.FindItem(directoryInfo->Handle);
+							if (index != ContentBrowserItemList::InvalidItem)
+							{
+								SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
+								SelectionManager::Select(SelectionContext::ContentBrowser, directoryInfo->Handle);
+								m_CurrentItems[index]->StartRenaming();
+							}
+						}
+						handled = true;
+					}
+					break;
+				}
+			}
+		}
+
+		if (Input::IsKeyDown(KeyCode::LeftAlt) || Input::IsKeyDown(KeyCode::RightAlt))
+		{
+			switch (e.GetKeyCode())
+			{
+				case KeyCode::Left:
+				{
+					OnBrowseBack();
+					handled = true;
+					break;
+				}
+				case KeyCode::Right:
+				{
+					OnBrowseForward();
+					handled = true;
+					break;
+				}
+			}
 		}
 
 		if (e.GetKeyCode() == KeyCode::Delete && SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser) > 0)
 		{
+			for (const auto& item : m_CurrentItems)
+			{
+				if (item->IsRenaming()) return false;
+			}
+
 			s_OpenDeletePopup = true;
 			handled = true;
 		}
@@ -456,7 +551,8 @@ namespace Almond {
 
 	bool ContentBrowserPanel::OnMouseButtonPressed(MouseButtonPressedEvent& e)
 	{
-		if (!m_IsContentBrowserFocused) return false;
+		if (!m_IsContentBrowserFocused)
+			return false;
 
 		bool handled = false;
 		switch (e.GetMouseButton())
@@ -527,7 +623,7 @@ namespace Almond {
 			}
 		}
 
-		Refresh();
+		RefreshWithoutLock();
 		SelectionManager::DeselectAll();
 		m_CopiedAssets.Clear();
 	}
@@ -535,7 +631,7 @@ namespace Almond {
 	
 	Ref<DirectoryInfo> ContentBrowserPanel::GetDirectory(const std::filesystem::path& filepath) const
 	{
-		if (filepath.string() == "" || filepath.string() == ".") return m_BaseDirectory;
+		if (filepath.string().empty() || filepath.string() == ".") return m_BaseDirectory;
 
 		for (const auto& directory : m_Directories | std::views::values)
 		{
@@ -545,14 +641,14 @@ namespace Almond {
 		return nullptr;
 	}
 
-	namespace UI {
-
+	namespace UI
+	{
 		static bool TreeNode(const std::string& id, const std::string& label, ImGuiTreeNodeFlags flags = 0, const Ref<Texture2D>& icon = nullptr)
 		{
 			ImGuiWindow* window = ImGui::GetCurrentWindow();
 			if (window->SkipItems) return false;
 
-			return ImGui::TreeNodeWithIcon(icon, window->GetID(id.c_str()), flags, label.c_str(), nullptr);
+			return ImGui::TreeNodeWithIcon(icon, window->GetID(id.c_str()), flags, label.c_str(), NULL);
 		}
 	}
 
@@ -592,7 +688,8 @@ namespace Almond {
 		// Fill with light selection colour if any of the child entities selected
 		auto checkIfAnyDescendantSelected = [&](Ref<DirectoryInfo>& directory, auto isAnyDescendantSelected) -> bool
 		{
-			if (directory->Handle == m_CurrentDirectory->Handle) return true;
+			if (directory->Handle == m_CurrentDirectory->Handle)
+				return true;
 
 			if (!directory->SubDirectories.empty())
 			{
@@ -609,7 +706,7 @@ namespace Almond {
 		const bool isActiveDirectory = directory->Handle == m_CurrentDirectory->Handle;
 
 		const ImGuiTreeNodeFlags flags = (isActiveDirectory ? ImGuiTreeNodeFlags_Selected : 0) | ImGuiTreeNodeFlags_SpanFullWidth;
-		
+
 		// Fill background
 		//----------------
 		if (isActiveDirectory || isItemClicked)
@@ -635,7 +732,7 @@ namespace Almond {
 		//----------
 
 		const bool open = UI::TreeNode(id, name, flags, EditorResources::FolderIcon);
-		
+
 		if (isActiveDirectory || isItemClicked)
 		{
 			ImGui::PopStyleColor();
@@ -661,22 +758,22 @@ namespace Almond {
 
 				if (ImGui::MenuItem("Scene"))
 				{
-					CreateAssetInDirectory<Scene>("New Scene.alscene", directory);
+					CreateAssetInDirectory<Scene>("New Scene.ascene", directory);
 				}
 
 				if (ImGui::MenuItem("Material"))
 				{
-					CreateAssetInDirectory<MaterialAsset>("New Material.almaterial", directory);
+					CreateAssetInDirectory<MaterialAsset>("New Material.amaterial", directory);
 				}
 
 				if (ImGui::MenuItem("Physics Material"))
 				{
-					CreateAssetInDirectory<PhysicsMaterial>("New Physics Material.hpm", directory, 0.6f, 0.6f, 0.0f);
+					CreateAssetInDirectory<PhysicsMaterial>("New Physics Material.apm", directory, 0.6f, 0.6f, 0.0f);
 				}
 
 				if (ImGui::MenuItem("Sound Config"))
 				{
-					CreateAssetInDirectory<SoundConfig>("New Sound Config.alsoundc", directory);
+					CreateAssetInDirectory<SoundConfig>("New Sound Config.asoundc", directory);
 				}
 
 				ImGui::EndMenu();
@@ -737,16 +834,17 @@ namespace Almond {
 		ImGui::BeginChild("##top_bar", ImVec2(0, height));
 		ImGui::BeginHorizontal("##top_bar", ImGui::GetWindowSize());
 		{
+			constexpr float edgeOffset = 4.0f;
+
 			// Navigation buttons
 			{
-				constexpr float edgeOffset = 4.0f;
 				UI::ScopedStyle spacing(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 0.0f));
 
 				auto contentBrowserButton = [height](const char* labelId, const Ref<Texture2D>& icon)
 				{
 					constexpr ImU32 buttonCol = Colors::Theme::backgroundDark;
 					const ImU32 buttonColP = UI::ColorWithMultipliedValue(Colors::Theme::backgroundDark, 0.8f);
-					UI::ScopedColorStack buttonColors(ImGuiCol_Button, buttonCol,
+					UI::ScopedColorStack buttonColours(ImGuiCol_Button, buttonCol,
 														ImGuiCol_ButtonHovered, buttonCol,
 														ImGuiCol_ButtonActive, buttonColP);
 
@@ -757,7 +855,7 @@ namespace Almond {
 						UI::ColorWithMultipliedValue(Colors::Theme::textDarker, 1.2f),
 						UI::ColorWithMultipliedValue(Colors::Theme::textDarker, 0.8f),
 						UI::RectExpanded(UI::GetItemRect(), -iconPadding, -iconPadding));
-					
+
 					return clicked;
 				};
 
@@ -797,11 +895,8 @@ namespace Almond {
 					s_ActivateSearchWidget = false;
 				}
 
-				// TODO: check this!!!!!!
-				auto searchString = std::string(m_SearchBuffer);
-				if (UI::Widgets::SearchWidget<MAX_INPUT_BUFFER_LENGTH>(searchString))
+				if (UI::Widgets::SearchWidget<MAX_INPUT_BUFFER_LENGTH>(m_SearchBuffer))
 				{
-					*m_SearchBuffer = *searchString.c_str();
 					if (strlen(m_SearchBuffer) == 0)
 					{
 						ChangeDirectory(m_CurrentDirectory);
@@ -833,13 +928,14 @@ namespace Almond {
 			// Breadcrumbs
 			{
 				UI::ScopedFont boldFont(ImGui::GetIO().Fonts->Fonts[0]);
-				UI::ScopedColor textColor(ImGuiCol_Text, Colors::Theme::textDarker);
+				UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::textDarker);
 
 				const std::string& assetsDirectoryName = m_Library->GetConfig().AssetDirectory;
 				const ImVec2 textSize = ImGui::CalcTextSize(assetsDirectoryName.c_str());
 				const float textPadding = ImGui::GetStyle().FramePadding.y;
 				if (ImGui::Selectable(assetsDirectoryName.c_str(), false, 0, ImVec2(textSize.x, textSize.y + textPadding)))
 				{
+					SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
 					ChangeDirectory(m_BaseDirectory);
 				}
 				UpdateDropArea(m_BaseDirectory);
@@ -852,6 +948,7 @@ namespace Almond {
 					ImVec2 textSize = ImGui::CalcTextSize(directoryName.c_str());
 					if (ImGui::Selectable(directoryName.c_str(), false, 0, ImVec2(textSize.x, textSize.y + textPadding)))
 					{
+						SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
 						ChangeDirectory(directory);
 					}
 
@@ -874,7 +971,7 @@ namespace Almond {
 
 				bool saveSettings = ImGui::MenuItem("Show Asset Types", nullptr, &editorSettings.ContentBrowserShowAssetTypes);
 				saveSettings |= ImGui::SliderInt("##thumbnail_size", &editorSettings.ContentBrowserThumbnailSize, 96, 512);
-				UI::SetTooltip("Thumbnail Size");
+				UI::SetTooltip("Thumnail Size");
 
 				if (saveSettings)
 				{
@@ -883,6 +980,7 @@ namespace Almond {
 
 				UI::EndPopup();
 			}
+
 		}
 		ImGui::EndHorizontal();
 		ImGui::EndChild();
@@ -894,7 +992,7 @@ namespace Almond {
 		m_IsAnyItemHovered = false;
 
 		// TODO(Peter): This method of handling actions isn't great... It's starting to become spaghetti...
-		std::scoped_lock lock(s_LockMutex);
+		std::scoped_lock<std::mutex> lock(s_LockMutex);
 		for (auto& item : m_CurrentItems)
 		{
 			item->OnRenderBegin();
@@ -906,7 +1004,12 @@ namespace Almond {
 				ClearSelections();
 			}
 
-			if (result.IsSet(ContentBrowserAction::Selected) && !SelectionManager::IsSelected(SelectionContext::ContentBrowser, item->GetID()))
+			if (result.IsSet(ContentBrowserAction::Deselected))
+			{
+				SelectionManager::Deselect(SelectionContext::ContentBrowser, item->GetID());
+			}
+
+			if (result.IsSet(ContentBrowserAction::Selected))
 			{
 				SelectionManager::Select(SelectionContext::ContentBrowser, item->GetID());
 			}
@@ -944,7 +1047,7 @@ namespace Almond {
 				AssetManager::ReloadData(item->GetID());
 			}
 
-			if (result.IsSet(ContentBrowserAction::OpenDeleteDialogue))
+			if (result.IsSet(ContentBrowserAction::OpenDeleteDialogue) && !item->IsRenaming())
 			{
 				s_OpenDeletePopup = true;
 			}
@@ -957,7 +1060,7 @@ namespace Almond {
 				}
 				else
 				{
-					FileSystem::ShowFileInExplorer(AssetManager::GetFileSystemPath(AssetManager::GetMetadata(item->GetID())));
+					FileSystem::ShowFileInExplorer(Library::GetEditorAssetManager()->GetFileSystemPath(Library::GetEditorAssetManager()->GetMetadata(item->GetID())));
 				}
 			}
 
@@ -969,7 +1072,7 @@ namespace Almond {
 				}
 				else
 				{
-					FileSystem::OpenExternally(AssetManager::GetFileSystemPath(AssetManager::GetMetadata(item->GetID())));
+					FileSystem::OpenExternally(Library::GetEditorAssetManager()->GetFileSystemPath(Library::GetEditorAssetManager()->GetMetadata(item->GetID())));
 				}
 			}
 
@@ -979,7 +1082,7 @@ namespace Almond {
 			}
 
 			item->OnRenderEnd();
-			
+
 			if (result.IsSet(ContentBrowserAction::Duplicate))
 			{
 				m_CopiedAssets.Select(item->GetID());
@@ -993,19 +1096,33 @@ namespace Almond {
 				RefreshWithoutLock();
 				SortItemList();
 
-				if (item == nullptr) break;
-
-				SelectionManager::Select(SelectionContext::ContentBrowser, item->GetID());
+				// NOTE (Tim): Calling the next line of code will cause the folder before the renaming to be selected as well, 
+				// and so you will have a selection count of 2 whereas only one will be valid, so we will simply not have any selected after a rename.
+				//SelectionManager::Select(SelectionContext::ContentBrowser, item->GetID()); 
 				break;
 			}
 
-			if (result.IsSet(ContentBrowserAction::NavigateToThis))
+			if (result.IsSet(ContentBrowserAction::Activated))
 			{
-				SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
-				ChangeDirectory(item.As<ContentBrowserDirectory>()->GetDirectoryInfo());
-				break;
+				if (item->GetType() == ContentBrowserItem::ItemType::Directory)
+				{
+					SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
+					ChangeDirectory(item.As<ContentBrowserDirectory>()->GetDirectoryInfo());
+					break;
+				}
+				auto assetItem = item.As<ContentBrowserAsset>();
+				const auto& assetMetadata = assetItem->GetAssetInfo();
+
+				if (m_ItemActivationCallbacks.contains(assetMetadata.Type))
+				{
+					m_ItemActivationCallbacks[assetMetadata.Type](assetMetadata);
+				}
+				else
+				{
+					AssetEditorPanel::OpenEditor(AssetManager::GetAsset<Asset>(assetMetadata.Handle));
+				}
 			}
-			
+
 			if (result.IsSet(ContentBrowserAction::Refresh))
 			{
 				RefreshWithoutLock();
@@ -1019,10 +1136,18 @@ namespace Almond {
 			ImGui::OpenPopup("Delete");
 			s_OpenDeletePopup = false;
 		}
+
+		if (s_OpenNewScriptPopup)
+		{
+			ImGui::OpenPopup("New Script");
+			s_OpenNewScriptPopup = false;
+		}
 	}
 
 	void ContentBrowserPanel::RenderBottomBar(float height)
 	{
+		std::lock_guard<std::mutex> lock(s_LockMutex);
+
 		UI::ScopedStyle childBorderSize(ImGuiStyleVar_ChildBorderSize, 0);
 		UI::ScopedStyle frameBorderSize(ImGuiStyleVar_FrameBorderSize, 0);
 		UI::ScopedStyle itemSpacing(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -1035,9 +1160,9 @@ namespace Almond {
 			if (selectionCount == 1)
 			{
 				const AssetHandle firstSelection = SelectionManager::GetSelection(SelectionContext::ContentBrowser, 0);
-				const auto& assetMetadata = AssetManager::GetMetadata(firstSelection);
+				const auto& assetMetadata = Library::GetEditorAssetManager()->GetMetadata(firstSelection);
 
-				std::string filepath{};
+				std::string filepath = "";
 				if (assetMetadata.IsValid())
 				{
 					filepath = "Assets/" + assetMetadata.FilePath.string();
@@ -1087,12 +1212,15 @@ namespace Almond {
 	{
 		if (!m_IsContentBrowserHovered) return;
 
-		if ((!m_IsAnyItemHovered && ImGui::IsMouseDown(ImGuiMouseButton_Left)) || Input::IsKeyPressed(KeyCode::Escape))
+		if ((!m_IsAnyItemHovered && ImGui::IsMouseDown(ImGuiMouseButton_Left)) || Input::IsKeyDown(KeyCode::Escape))
 		{
 			ClearSelections();
 		}
 
-		if (Input::IsKeyPressed(KeyCode::F5))
+		//if (Input::IsKeyDown(KeyCode::Delete) && SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser) > 0)
+		//	ImGui::OpenPopup("Delete");
+
+		if (Input::IsKeyDown(KeyCode::F5))
 		{
 			Refresh();
 		}
@@ -1100,18 +1228,25 @@ namespace Almond {
 
 	void ContentBrowserPanel::ClearSelections()
 	{
-		for (auto& item : m_CurrentItems)
+		const std::vector<AssetHandle> selectedItems = SelectionManager::GetSelections(SelectionContext::ContentBrowser);
+		for (AssetHandle itemHandle : selectedItems)
 		{
-			SelectionManager::Deselect(SelectionContext::ContentBrowser, item->GetID());
+			const size_t index = m_CurrentItems.FindItem(itemHandle);
 
-			if (item->IsRenaming())
+			if (index == ContentBrowserItemList::InvalidItem) continue;
+
+			SelectionManager::Deselect(SelectionContext::ContentBrowser, itemHandle);
+
+			if (m_CurrentItems[index]->IsRenaming())
 			{
-				item->StopRenaming();
+				m_CurrentItems[index]->StopRenaming();
 			}
 		}
 	}
 
 	static bool s_IsDeletingItems = false;
+	bool rightButtonHovered = false;
+	bool leftButtonHovered = false;
 	void ContentBrowserPanel::RenderDeleteDialogue()
 	{
 		if (ImGui::BeginPopupModal("Delete", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
@@ -1126,19 +1261,42 @@ namespace Almond {
 			const float contentRegionWidth = ImGui::GetContentRegionAvail().x;
 			constexpr float buttonWidth = 60.0f;
 
+			if (!rightButtonHovered)
+			{
+				rightButtonHovered = Input::IsKeyPressed(KeyCode::Left);
+				leftButtonHovered = !rightButtonHovered;
+			}
+			if (!leftButtonHovered)
+			{
+				leftButtonHovered = Input::IsKeyPressed(KeyCode::Right);
+				rightButtonHovered = !leftButtonHovered;
+			}
+
 			UI::ShiftCursorX(((contentRegionWidth - (buttonWidth * 2.0f)) / 2.0f) - ImGui::GetStyle().ItemSpacing.x);
-			if (ImGui::Button("Yes", ImVec2(buttonWidth, 0.0f)))
+			if (ImGui::Button("Yes", ImVec2(buttonWidth, 0.0f)) || (rightButtonHovered && Input::IsKeyDown(KeyCode::Enter)))
 			{
 				s_IsDeletingItems = true;
 
+				std::vector<AssetMetadata> deletedAssetMetadata;
+
 				const auto selectedItems = SelectionManager::GetSelections(SelectionContext::ContentBrowser);
-				for (const AssetHandle handle : selectedItems)
+				for (AssetHandle handle : selectedItems)
 				{
 					const size_t index = m_CurrentItems.FindItem(handle);
 					if (index == ContentBrowserItemList::InvalidItem) continue;
 
+					deletedAssetMetadata.push_back(Library::GetEditorAssetManager()->GetMetadata(handle));
+
 					m_CurrentItems[index]->Delete();
 					m_CurrentItems.erase(handle);
+				}
+
+				for (auto& callback : m_AssetDeletedCallbacks)
+				{
+					for (const auto& deletedMetadata : deletedAssetMetadata)
+					{
+						callback(deletedMetadata);
+					}
 				}
 
 				for (AssetHandle handle : selectedItems)
@@ -1159,13 +1317,65 @@ namespace Almond {
 			ImGui::SameLine();
 
 			ImGui::SetItemDefaultFocus();
-			if (ImGui::Button("No", ImVec2(buttonWidth, 0.0f)))
+			if (ImGui::Button("No", ImVec2(buttonWidth, 0.0f)) || (leftButtonHovered && Input::IsKeyDown(KeyCode::Enter)))
 			{
 				ImGui::CloseCurrentPopup();
 			}
 
 			ImGui::EndPopup();
 		}
+	}
+
+	void ContentBrowserPanel::RenderNewScriptDialogue()
+	{
+		// static constexpr size_t MaxClassNameLength = 64 + 1;
+		// static constexpr size_t MaxClassNamespaceLength = 64 + 1;
+		// static char s_ScriptNameBuffer[MaxClassNameLength]{ 0 };
+		// static char s_ScriptNamespaceBuffer[MaxClassNamespaceLength]{ 0 };
+		//
+		// UI::ScopedStyle framePadding(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 6.0f));
+		//
+		// ImGui::SetNextWindowSize(ImVec2(300.0f, 0.0f));
+		// if (ImGui::BeginPopupModal("New Script", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
+		// {
+		// 	ImGui::SetNextItemWidth(-1);
+		// 	ImGui::InputTextWithHint("##ScriptNamespace", Library::GetActive()->GetConfig().DefaultNamespace.c_str(), s_ScriptNamespaceBuffer, MaxClassNamespaceLength);
+		// 	
+		// 	ImGui::SetNextItemWidth(-1);
+		// 	ImGui::InputTextWithHint("##ScriptName", "Class Name", s_ScriptNameBuffer, MaxClassNameLength);
+		//
+		// 	ImGui::Separator();
+		//
+		// 	const bool fileAlreadyExists = FileSystem::Exists(Library::GetAssetDirectory() / m_CurrentDirectory->FilePath / (std::string(s_ScriptNameBuffer) + ".cs"));
+		// 	ImGui::BeginDisabled(fileAlreadyExists);
+		// 	if (ImGui::Button("Create"))
+		// 	{
+		// 		if (strlen(s_ScriptNamespaceBuffer) == 0)
+		// 			strcpy(s_ScriptNamespaceBuffer, Library::GetActive()->GetConfig().DefaultNamespace.c_str());
+		//
+		// 		if (strlen(s_ScriptNameBuffer) > 0)
+		// 		{
+		// 			CreateAsset<ScriptFileAsset>(std::string(s_ScriptNameBuffer) + ".cs", s_ScriptNamespaceBuffer, s_ScriptNameBuffer);
+		// 			ImGui::CloseCurrentPopup();
+		// 		}
+		// 	}
+		// 	ImGui::EndDisabled();
+		//
+		// 	ImGui::SameLine();
+		//
+		// 	if (ImGui::Button("Close"))
+		// 	{
+		// 		ImGui::CloseCurrentPopup();
+		// 	}
+		//
+		// 	ImGui::EndPopup();
+		// }
+		//
+		// if (!ImGui::IsPopupOpen("New Script") && strlen(s_ScriptNameBuffer) > 0)
+		// {
+		// 	memset(s_ScriptNameBuffer, 0, MaxClassNameLength);
+		// 	memset(s_ScriptNamespaceBuffer, 0, MaxClassNamespaceLength);
+		// }
 	}
 
 	void ContentBrowserPanel::RemoveDirectory(Ref<DirectoryInfo>& directory, bool removeFromParent)
@@ -1197,7 +1407,7 @@ namespace Almond {
 
 				for (uint32_t i = 0; i < count; i++)
 				{
-					const AssetHandle assetHandle = *(static_cast<AssetHandle*>(payload->Data) + i);
+					AssetHandle assetHandle = *(static_cast<AssetHandle*>(payload->Data) + i);
 					const size_t index = m_CurrentItems.FindItem(assetHandle);
 					if (index != ContentBrowserItemList::InvalidItem)
 					{
@@ -1231,7 +1441,7 @@ namespace Almond {
 			std::string subdirName = subdir->FilePath.filename().string();
 			if (subdirName.find(queryLowerCase) != std::string::npos)
 			{
-				results.Items.emplace_back(Ref<ContentBrowserDirectory>::Create(subdir));
+				results.Items.push_back(Ref<ContentBrowserDirectory>::Create(subdir));
 			}
 
 			ContentBrowserItemList list = Search(query, subdir);
@@ -1240,12 +1450,12 @@ namespace Almond {
 
 		for (auto& assetHandle : directoryInfo->Assets)
 		{
-			auto& asset = AssetManager::GetMetadata(assetHandle);
+			auto& asset = Library::GetEditorAssetManager()->GetMetadata(assetHandle);
 			std::string filename = Utils::ToLower(asset.FilePath.filename().string());
 
 			if (filename.find(queryLowerCase) != std::string::npos)
 			{
-				results.Items.emplace_back(Ref<ContentBrowserAsset>::Create(asset, m_AssetIconMap.contains(asset.FilePath.extension().string()) ? m_AssetIconMap[asset.FilePath.extension().string()] : EditorResources::FileIcon));
+				results.Items.push_back(Ref<ContentBrowserAsset>::Create(asset, m_AssetIconMap.contains(asset.FilePath.extension().string()) ? m_AssetIconMap[asset.FilePath.extension().string()] : EditorResources::FileIcon));
 			}
 		}
 
@@ -1266,7 +1476,7 @@ namespace Almond {
 
 			if (!e.IsDirectory)
 			{
-				handle = AssetManager::GetAssetHandleFromFilePath(e.FilePath);
+				handle = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(e.FilePath);
 			}
 			else
 			{
@@ -1282,7 +1492,6 @@ namespace Almond {
 
 			auto& item = m_CurrentItems[itemIndex];
 			SelectionManager::Select(SelectionContext::ContentBrowser, handle);
-			item->StartRenaming();
 			break;
 		}
 	}

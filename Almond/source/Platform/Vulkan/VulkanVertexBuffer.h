@@ -20,10 +20,10 @@ namespace Almond {
 		virtual void RT_SetData(void* buffer, uint32_t size, uint32_t offset = 0) override;
 		virtual void Bind() const override {}
 
-		[[nodiscard]] virtual unsigned int GetSize() const override { return m_Size; }
-		[[nodiscard]] virtual RendererID GetRendererID() const override { return 0; }
+		virtual unsigned int GetSize() const override { return m_Size; }
+		virtual RendererID GetRendererID() const override { return 0; }
 
-		[[nodiscard]] VkBuffer GetVulkanBuffer() const { return m_VulkanBuffer; }
+		VkBuffer GetVulkanBuffer() const { return m_VulkanBuffer; }
 	private:
 		uint32_t m_Size = 0;
 		Buffer m_LocalData;
@@ -31,5 +31,4 @@ namespace Almond {
 		VkBuffer m_VulkanBuffer = nullptr;
 		VmaAllocation m_MemoryAllocation;
 	};
-
 }

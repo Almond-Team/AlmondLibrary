@@ -59,7 +59,7 @@ namespace Almond
 
     ISound* SoundObject::SetSound(Scope<ISound>&& sound)
     {
-        //HZ_CORE_ASSERT(!m_Sound);
+        //AL_CORE_ASSERT(!m_Sound);
         m_Sound = /*CreateScope<ISound>*/(std::move(sound));
         return m_Sound.get();
     }

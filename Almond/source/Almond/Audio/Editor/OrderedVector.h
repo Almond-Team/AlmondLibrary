@@ -1,8 +1,6 @@
 ﻿#pragma once
-
 #include <unordered_map>
 #include <shared_mutex>
-#include <memory>
 
 namespace Almond
 {
@@ -18,12 +16,12 @@ namespace Almond
 		bool m_Shared;
 
 	public:
-		explicit LockBase(const bool shared = false) : m_Shared(shared) {}
+		explicit LockBase(bool shared = false) : m_Shared(shared) {}
 	};
 
 	struct EmptyLock : private LockBase
 	{
-		explicit EmptyLock(std::shared_mutex& mutex, const bool shared = false) 
+		explicit EmptyLock(std::shared_mutex& mutex, bool shared = false) 
 			: LockBase(shared) {}
 
 	private:
@@ -35,16 +33,28 @@ namespace Almond
 
 	struct SharedLock : private LockBase
 	{
-		explicit SharedLock(std::shared_mutex& mutex, const bool shared = false)
+		explicit SharedLock(std::shared_mutex& mutex, bool shared = false)
 			: LockBase(shared), m_Mutex(mutex)
 		{
-			if (m_Shared) LockShared();
-			else Lock();
+			if (m_Shared)
+			{
+				SharedLock::LockShared();
+			}
+			else
+			{
+				SharedLock::Lock();
+			}
 		}
 		virtual ~SharedLock()
 		{
-			if (m_Shared) UnlockShared();
-			else Unlock();
+			if (m_Shared)
+			{
+				SharedLock::UnlockShared();
+			}
+			else
+			{
+				SharedLock::Unlock();
+			}
 		}
 
 	private:
@@ -63,6 +73,11 @@ namespace Almond
 		OrderedVector() = default;
 		OrderedVector(const OrderedVector& other)
 			: order(other.order) {}
+
+		auto begin() { return order.begin(); }
+		auto end() { return order.end(); }
+		auto begin() const { return order.begin(); }
+		auto end() const { return order.end(); }
 
 		template<class Value>
 		void SetValues(const std::unordered_map<Type, Value>& map)
@@ -85,10 +100,11 @@ namespace Almond
 			order = vector;
 		}
 
-		bool SetValue(uint32_t index, const Type& value)
+		bool SetValue(int index, const Type& value)
 		{
 			LockType lock{ m_Mutex };
-			if (index < order.size()) return false;
+			const bool isValid = index >= 0 && index < order.size();
+			if (!isValid) return false;
 
 			order[index] = value;
 			return true;
@@ -176,12 +192,11 @@ namespace Almond
 				order.push_back(value);
 				return numRemoved;
 			}
-
-			if (const int index = findIndex(); index != 0)
+			const int index = findIndex();
+			if (index != 0)
 			{
 				return index;
 			}
-			
 			order.push_back(value);
 			return 0;
 		}
@@ -224,18 +239,17 @@ namespace Almond
 
 			std::swap(*it1, *it2);
 			return true;
-		}
-		
-		/*bool Swap(int position1, int position2)
+		};
+		bool Swap(int position1, int position2)
 		{
 			LockType lock{ m_Mutex };
 			
-			auto isValid = [&] { return index >= 0 && index < order.size(); };
+			auto isValid = [&](int index) { return index >= 0 && index < order.size(); };
 			if (!isValid(position1) || !isValid(position2)) return false;
 
 			std::swap(order[position1], order[position2]);
 			return true;
-		}*/
+		}
 
 		bool Contains(const Type& value) const	
 		{ 
@@ -274,12 +288,11 @@ namespace Almond
 				vector.push_back(value);
 				return numRemoved;
 			}
-
-			if (const int index = findIndex(); index != 0)
+			const int index = findIndex();
+			if (index != 0)
 			{
 				return index;
 			}
-
 			vector.push_back(value);
 			return 0;
 		}
@@ -292,14 +305,13 @@ namespace Almond
 		{
 			const auto it = std::find(vector.begin(), vector.end(), value);
 			if (it != vector.end()) return it - vector.begin();
-			
 			return -1;
 		}
 
 		template<class T>
 		static bool SetNewPosition(std::vector<T>& vector, const T& value, int newIndex)
 		{
-			//AL_CORE_ASSERT(newIndex >= 0 && newIndex < order.size());
+			//HZ_CORE_ASSERT(newIndex >= 0 && newIndex < order.size());
 			newIndex = std::clamp(newIndex, 0, static_cast<int>(vector.size()) - 1);
 
 			const int oldIndex = GetIndex(vector, value);
@@ -331,4 +343,4 @@ namespace Almond
 		std::vector<Type, Allocator> order;
 		mutable std::shared_mutex m_Mutex;
 	};
-} 
+}

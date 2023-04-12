@@ -15,7 +15,7 @@ namespace Almond
         Linear,        // Linear attenuation. Equivalent to OpenAL's AL_LINEAR_DISTANCE_CLAMPED.
         Exponential    // Exponential attenuation. Equivalent to OpenAL's AL_EXPONENT_DISTANCE_CLAMPED.
 
-        // TODO: CustomCurve
+        // TODO: CusomCurve
     };
 
     /* ==============================================
@@ -47,15 +47,14 @@ namespace Almond
     };
 
     /* ==============================================
-        Sound configuration to initialize sound source
+        Configuration to initialize sound source
 
         Can be passed to an AudioComponent              (TODO: or to directly initialize Sound to play)
-        This represents a basic sound to play
         ----------------------------------------------
     */
-    struct SoundConfig : public Asset
+    struct SoundConfig : Asset
     {
-        AssetHandle DataSourceAsset;     // Audio data source
+        AssetHandle DataSourceAsset = 0;     // Audio data source
 
         bool bLooping = false;
         float VolumeMultiplier = 1.0f;
@@ -87,9 +86,9 @@ namespace Almond
     class ISoundParameters
     {
     public:
-        virtual void SetParameter(uint32_t pareterID, float value) {}
-        virtual void SetParameter(uint32_t pareterID, int32_t value) {}
-        virtual void SetParameter(uint32_t pareterID, bool value) {}
+        virtual void SetParameter(uint32_t parameterID, float value) {}
+        virtual void SetParameter(uint32_t parameterID, int32_t value) {}
+        virtual void SetParameter(uint32_t parameterID, bool value) {}
     };
 
     class ISound : public ISoundParameters
@@ -99,7 +98,7 @@ namespace Almond
 
         virtual bool Play() = 0;
         virtual bool Stop() = 0;
-        virtual int StopNow(bool notifyPlaybackComplete /*= true*/, bool resetPlaybackPosition /*= true*/) = 0;
+        virtual int StopNow(bool notifyPlaybackComplete, bool resetPlaybackPosition) = 0;
         virtual bool Pause() = 0;
         [[nodiscard]] virtual bool IsPlaying() const = 0;
         [[nodiscard]] virtual bool IsFinished() const = 0;
@@ -109,11 +108,14 @@ namespace Almond
         virtual void SetVolume(float newVolume) = 0;
         virtual void SetPitch(float newPitch) = 0;
 
+		virtual void SetLowPassFilter(float value) = 0;
+		virtual void SetHighPassFilter(float value) = 0;
+
         virtual float GetVolume() = 0;
         virtual float GetPitch() = 0;
 
-        virtual bool FadeIn(const float duration, const float targetVolume) = 0;
-        virtual bool FadeOut(const float duration, const float targetVolume) = 0;
+        virtual bool FadeIn(float duration, float targetVolume) = 0;
+        virtual bool FadeOut(float duration, float targetVolume) = 0;
 
         virtual void Update(Timestep ts) = 0;
 
@@ -138,41 +140,44 @@ namespace Almond
 
         ISound* SetSound(Scope<ISound>&& sound);
 
-        bool Play() const { return m_Sound->Play(); }
-        bool Stop() const { return m_Sound->Stop(); }
-        int StopNow(bool notifyPlaybackComplete = true, bool resetPlaybackPosition = true) const { return m_Sound->StopNow(notifyPlaybackComplete, resetPlaybackPosition); }
+        bool Play() { return m_Sound->Play(); }
+        bool Stop() { return m_Sound->Stop(); }
+        int StopNow(bool notifyPlaybackComplete = true, bool resetPlaybackPosition = true) { return m_Sound->StopNow(notifyPlaybackComplete, resetPlaybackPosition); }
 
-        bool Pause()    const { return m_Sound->Pause(); }
+        bool Pause()            { return m_Sound->Pause(); }
         bool IsPlaying() const  { return m_Sound->IsPlaying(); }
         bool IsFinished() const { return m_Sound->IsFinished(); }
         bool IsStopping() const { return m_Sound->IsStopping(); }
-        bool IsLooping() const  { return m_Sound->IsLooping(); };
+        bool IsLooping() const  { return m_Sound->IsLooping(); }
 
-        void SetVolume(float newVolume) const { m_Sound->SetVolume(newVolume); }
-        void SetPitch(float newPitch) const { m_Sound->SetPitch(newPitch); }
+        void SetVolume(float newVolume) { m_Sound->SetVolume(newVolume); }
+        void SetPitch(float newPitch)   { m_Sound->SetPitch(newPitch); }
 
-        float GetVolume() const { return m_Sound->GetVolume(); }
-        float GetPitch() const { return m_Sound->GetPitch(); }
+		void SetLowPassFilter(float value) { m_Sound->SetLowPassFilter(value); }
+		void SetHighPassFilter(float value) { m_Sound->SetHighPassFilter(value); }
 
-        bool FadeIn(const float duration, const float targetVolume) const { return m_Sound->FadeIn(duration, targetVolume); }
-        bool FadeOut(const float duration, const float targetVolume) const { return m_Sound->FadeOut(duration, targetVolume); }
+        float GetVolume()   { return m_Sound->GetVolume(); }
+        float GetPitch()    { return m_Sound->GetPitch(); }
 
-        void Update(Timestep ts) const { m_Sound->Update(ts); }
+        bool FadeIn(const float duration, const float targetVolume)     { return m_Sound->FadeIn(duration, targetVolume); }
+        bool FadeOut(const float duration, const float targetVolume)    { return m_Sound->FadeOut(duration, targetVolume); }
+
+        void Update(Timestep ts) { m_Sound->Update(ts); }
 
         static std::string StringFromState(ESoundPlayState state);
 
         ESoundPlayState GetPlayState() const { return m_Sound->GetPlayState(); }
 
-        void ReleaseResources() const { if (m_Sound) m_Sound->ReleaseResources(); }
+        void ReleaseResources() { if (m_Sound) m_Sound->ReleaseResources(); }
 
         int GetSourceID() const         { return m_SoundSourceID; }
-        float GetPriority() const { return m_Sound->GetPriority(); }
-        float GetPlaybackPercentage() const { return m_Sound->GetPlaybackPercentage(); }
+        float GetPriority()             { return m_Sound->GetPriority(); }
+        float GetPlaybackPercentage()   { return m_Sound->GetPlaybackPercentage(); }
 
         // Parameter Interface
-        void SetParameter(uint32_t parameterID, float value) const { m_Sound->SetParameter(parameterID, value); }
-        void SetParameter(uint32_t parameterID, int value) const { m_Sound->SetParameter(parameterID, value); }
-        void SetParameter(uint32_t parameterID, bool value) const { m_Sound->SetParameter(parameterID, value); }
+        void SetParameter(uint32_t parameterID, float value){ m_Sound->SetParameter(parameterID, value); }
+        void SetParameter(uint32_t parameterID, int value)  { m_Sound->SetParameter(parameterID, value); }
+        void SetParameter(uint32_t parameterID, bool value) { m_Sound->SetParameter(parameterID, value); }
 
 
     private:

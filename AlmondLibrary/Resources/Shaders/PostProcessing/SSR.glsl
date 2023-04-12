@@ -1,5 +1,5 @@
 // ---------------------------------------
-// -- Hazel Engine SSR shader --
+// -- Almond Engine SSR shader --
 // ---------------------------------------
 // - References:
 //      AMD's Stochastic screen-space reflections https://gpuopen.com/fidelityfx-sssr/
@@ -34,7 +34,7 @@ layout(binding = 6) uniform sampler2D u_VisibilityBuffer;
 
 layout(push_constant) uniform SSRInfo
 {
-	vec2 HZBUVFactor;
+	vec2 ALBUVFactor;
 	vec2 FadeIn;
 	float Brightness;
 	float DepthTolerance;
@@ -148,7 +148,7 @@ float FetchDepth(ivec2 coords, int lod)
 
 ivec2 GetDepthMipResolution(int mipLevel)
 {
-	return ivec2(textureSize(u_HiZBuffer, mipLevel) * u_SSRInfo.HZBUVFactor);
+	return ivec2(textureSize(u_HiZBuffer, mipLevel) * u_SSRInfo.ALBUVFactor);
 }
 
 // Inputs are screen XY and viewspace depth, output is viewspace position

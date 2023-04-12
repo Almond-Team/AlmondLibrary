@@ -18,12 +18,13 @@ namespace Almond {
 		void Execute(VkDescriptorSet* descriptorSets, uint32_t descriptorSetCount, uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ);
 
 		virtual void Begin(Ref<RenderCommandBuffer> renderCommandBuffer = nullptr) override;
+		virtual void RT_Begin(Ref<RenderCommandBuffer> renderCommandBuffer = nullptr) override;
 		void Dispatch(VkDescriptorSet descriptorSet, uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ) const;
 		virtual void End() override;
 
 		virtual Ref<Shader> GetShader() override { return m_Shader; }
 		
-		VkCommandBuffer GetActiveCommandBuffer() const { return m_ActiveComputeCommandBuffer; }
+		VkCommandBuffer GetActiveCommandBuffer() { return m_ActiveComputeCommandBuffer; }
 
 		void SetPushConstants(const void* data, uint32_t size) const;
 		void CreatePipeline();
@@ -40,5 +41,4 @@ namespace Almond {
 
 		bool m_UsingGraphicsQueue = false;
 	};
-
 }

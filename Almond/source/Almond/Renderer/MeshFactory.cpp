@@ -3,13 +3,14 @@
 
 #include "Almond/Asset/AssetManager.h"
 
-#include <numbers>
-#define M_PI std::numbers::pi_v<float>
+#include <corecrt_math_defines.h>
 
 #include "Mesh.h"
 
-namespace Almond {
-
+namespace Almond
+{
+	constexpr float PI = static_cast<float>(M_PI);
+	
 	AssetHandle MeshFactory::CreateBox(const glm::vec3& size)
 	{
 		std::vector<Vertex> vertices;
@@ -47,7 +48,7 @@ namespace Almond {
 		indices[10] = { 3, 2, 6 };
 		indices[11] = { 6, 7, 3 };
 
-		AssetHandle meshSourceHandle = AssetManager::CreateMemoryOnlyAsset<MeshSource>(vertices, indices, glm::mat4(1.0f));
+		const AssetHandle meshSourceHandle = AssetManager::CreateMemoryOnlyAsset<MeshSource>(vertices, indices, glm::mat4(1.0f));
 		Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(meshSourceHandle);
 		return AssetManager::CreateMemoryOnlyAsset<StaticMesh>(meshSource);
 	}
@@ -62,17 +63,17 @@ namespace Almond {
 
 		for (float latitude = 0.0f; latitude <= latitudeBands; latitude++)
 		{
-			const float theta = latitude * M_PI / latitudeBands;
+			const float theta = latitude * PI / latitudeBands;
 			const float sinTheta = glm::sin(theta);
 			const float cosTheta = glm::cos(theta);
 
 			for (float longitude = 0.0f; longitude <= longitudeBands; longitude++)
 			{
-				const float phi = longitude * 2.f * M_PI / longitudeBands;
+				const float phi = longitude * 2.f * PI / longitudeBands;
 				const float sinPhi = glm::sin(phi);
 				const float cosPhi = glm::cos(phi);
 
-				Vertex vertex;
+				Vertex vertex{};
 				vertex.Normal = { cosPhi * sinTheta, cosTheta, sinPhi * sinTheta };
 				vertex.Position = { radius * vertex.Normal.x, radius * vertex.Normal.y, radius * vertex.Normal.z };
 				vertices.push_back(vertex);
@@ -91,7 +92,7 @@ namespace Almond {
 			}
 		}
 
-		AssetHandle meshSourceHandle = AssetManager::CreateMemoryOnlyAsset<MeshSource>(vertices, indices, glm::mat4(1.0f));
+		const AssetHandle meshSourceHandle = AssetManager::CreateMemoryOnlyAsset<MeshSource>(vertices, indices, glm::mat4(1.0f));
 		Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(meshSourceHandle);
 		return AssetManager::CreateMemoryOnlyAsset<StaticMesh>(meshSource);
 	}
@@ -101,8 +102,8 @@ namespace Almond {
 		const float segIncr = 1.0f / static_cast<float>(segments - 1);
 		for (size_t s = 0; s < segments; s++)
 		{
-			const float x = glm::cos(M_PI * 2 * s * segIncr) * radius;
-			const float z = glm::sin(M_PI * 2 * s * segIncr) * radius;
+			const float x = glm::cos(PI * 2 * s * segIncr) * radius;
+			const float z = glm::sin(PI * 2 * s * segIncr) * radius;
 
 			Vertex& vertex = vertices.emplace_back();
 			vertex.Position = glm::vec3(actualRadius * x, actualRadius * y + height * dy, actualRadius * z);
@@ -128,17 +129,17 @@ namespace Almond {
 
 		for (int r = 0; r < subdivisionsHeight / 2; r++)
 		{
-			CalculateRing(numSegments, glm::sin(M_PI * r * ringIncr), glm::sin(M_PI * (r * ringIncr - 0.5f)), -0.5f, height, radius + radiusModifier, vertices);
+			CalculateRing(numSegments, glm::sin(PI * r * ringIncr), glm::sin(PI * (r * ringIncr - 0.5f)), -0.5f, height, radius + radiusModifier, vertices);
 		}
 
 		for (int r = 0; r < ringsBody; r++)
 		{
-			CalculateRing(numSegments, 1.0f, 0.0f, static_cast<float>(r) * bodyIncr - 0.5f, height, radius + radiusModifier, vertices);
+			CalculateRing(numSegments, 1.0f, 0.0f, r * bodyIncr - 0.5f, height, radius + radiusModifier, vertices);
 		}
 
 		for (int r = subdivisionsHeight / 2; r < subdivisionsHeight; r++)
 		{
-			CalculateRing(numSegments, glm::sin(M_PI * r * ringIncr), glm::sin(M_PI * (r * ringIncr - 0.5f)), 0.5f, height, radius + radiusModifier, vertices);
+			CalculateRing(numSegments, glm::sin(PI * r * ringIncr), glm::sin(PI * (r * ringIncr - 0.5f)), 0.5f, height, radius + radiusModifier, vertices);
 		}
 
 		for (int r = 0; r < ringsTotal - 1; r++)
@@ -157,7 +158,7 @@ namespace Almond {
 			}
 		}
 
-		AssetHandle meshSourceHandle = AssetManager::CreateMemoryOnlyAsset<MeshSource>(vertices, indices, glm::mat4(1.0f));
+		const AssetHandle meshSourceHandle = AssetManager::CreateMemoryOnlyAsset<MeshSource>(vertices, indices, glm::mat4(1.0f));
 		Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(meshSourceHandle);
 		return AssetManager::CreateMemoryOnlyAsset<StaticMesh>(meshSource);
 	}

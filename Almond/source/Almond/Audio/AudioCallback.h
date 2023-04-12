@@ -9,6 +9,16 @@
 
 namespace Almond::Audio
 {
+	class AudioCallback;
+
+	struct processing_node
+	{
+		ma_node_base base;
+		ma_engine* pEngine;
+		bool bInitialized = false;
+		AudioCallback* callback;
+	};
+
 	class AudioCallback
 	{
 	public:
@@ -44,19 +54,12 @@ namespace Almond::Audio
 		ma_engine* m_Engine = nullptr;
 
 	private:
+		static void processing_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut);
+
+	private:
 		bool bInitialized = false;
 
-		friend void processing_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn,
-			float** ppFramesOut, ma_uint32* pFrameCountOut);
-
-
-		struct processing_node
-		{
-			ma_node_base base;
-			ma_engine* pEngine;
-			bool bInitialized = false;
-			AudioCallback* callback;
-		} m_Node;
+		processing_node m_Node;
 
 		ma_node_vtable processing_node_vtable =
 		{
@@ -82,7 +85,7 @@ namespace Almond::Audio
 		AudioCallbackInterleaved() = default;
 		friend T;
 		T& Underlying() { return static_cast<T&>(*this); }
-		[[nodiscard]] const T& Underlying() const { return static_cast<T const&>(*this); }
+		const T& Underlying() const { return static_cast<T const&>(*this); }
 
 		void ProcessBlockBase(const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut) final
 		{
@@ -101,14 +104,14 @@ namespace Almond::Audio
 		bool InitBase(uint32_t sampleRate, uint32_t maxBlockSize, const BusConfig& busConfig) final
 		{
 			m_InDeinterleavedBuses.resize(busConfig.InputBuses.size());
-			for (int i = 0; i < static_cast<int>(m_InDeinterleavedBuses.size()); ++i)
+			for (int i = 0; i < m_InDeinterleavedBuses.size(); ++i)
 			{
 				m_InDeinterleavedBuses[i].resize({ busConfig.InputBuses[i], maxBlockSize });
 				m_InDeinterleavedBuses[i].clear();
 			}
 
 			m_OutDeinterleavedBuses.resize(busConfig.OutputBuses.size());
-			for (int i = 0; i < static_cast<int>(m_OutDeinterleavedBuses.size()); ++i)
+			for (int i = 0; i < m_OutDeinterleavedBuses.size(); ++i)
 			{
 				m_OutDeinterleavedBuses[i].resize({ busConfig.OutputBuses[i], maxBlockSize });
 				m_OutDeinterleavedBuses[i].clear();
@@ -129,20 +132,18 @@ namespace Almond::Audio
 		AudioCallbackDeinterleaved() = default;
 		friend T;
 		T& Underlying() { return static_cast<T&>(*this); }
-		[[nodiscard]] const T& Underlying() const { return static_cast<T const&>(*this); }
+		const T& Underlying() const { return static_cast<T const&>(*this); }
 
 		void ProcessBlockBase(const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut) final
 		{
 			if (ppFramesIn != nullptr)
 			{
-				for (int i = 0; i < static_cast<int>(m_BusConfig.InputBuses.size()); ++i)
-				{
+				for (int i = 0; i < m_BusConfig.InputBuses.size(); ++i)
 					SampleBufferOperations::Deinterleave(m_InDeinterleavedBuses[i], ppFramesIn[0]);
-				}
 			}
 			else
 			{
-				for (int i = 0; i < static_cast<int>(m_BusConfig.InputBuses.size()); ++i)
+				for (int i = 0; i < m_BusConfig.InputBuses.size(); ++i)
 				{
 					m_InDeinterleavedBuses[i].clear();
 				}
@@ -150,7 +151,7 @@ namespace Almond::Audio
 
 			Underlying().ProcessBlock(m_InDeinterleavedBuses, m_OutDeinterleavedBuses, *pFrameCountIn);
 
-			for (int i = 0; i < static_cast<int>(m_BusConfig.OutputBuses.size()); ++i)
+			for (int i = 0; i < m_BusConfig.OutputBuses.size(); ++i)
 			{
 				SampleBufferOperations::Interleave(ppFramesOut[0], m_OutDeinterleavedBuses[i]);
 			}
@@ -181,9 +182,7 @@ namespace Almond::Audio
 		void ProcessBlock(const std::vector<choc::buffer::ChannelArrayBuffer<float>>& inBuffer, std::vector<choc::buffer::ChannelArrayBuffer<float>>& outBuffer, uint32_t numFramesRequested)
 		{
 			if (onAudioCallback && !m_Suspended.load())
-			{
 				onAudioCallback(inBuffer, outBuffer);
-			}
 		}
 
 	private:
@@ -232,7 +231,7 @@ namespace Almond::Audio
 
 		void ReleaseResources() override {}
 		bool Init(uint32_t sampleRate, uint32_t maxBlockSize, const BusConfig& config) /*override*/ { return true; }
-		void ProcessBlock(const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut) /*override*/
+		void ProcessBlock(const float** ppFramesIn, const ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut) /*override*/
 		{
 			if (!m_Suspended.load())
 			{
@@ -261,13 +260,10 @@ namespace Almond::Audio
 		void ProcessBlock(const std::vector <choc::buffer::ChannelArrayBuffer<float>>& inBuffer, std::vector<choc::buffer::ChannelArrayBuffer<float>>& outBuffer, uint32_t numFramesRequested) /*override*/
 		{
 			if (!m_Suspended.load())
-			{
 				choc::buffer::copy(outBuffer[0], inBuffer[0]);
-			}
 		}
 
 	private:
 		std::atomic<bool> m_Suspended = false;
 	};
-
 }

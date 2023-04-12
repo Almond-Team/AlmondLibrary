@@ -6,7 +6,7 @@
 namespace Almond
 {
 	static FastNoise s_FastNoise;
-	static std::uniform_real_distribution<float> s_Jitters(0.f, 1.f);
+	static std::uniform_real_distribution s_Jitters(0.f, 1.f);
 	static std::default_random_engine s_JitterGenerator(1337u);
 
 	Noise::Noise(int seed)
@@ -73,8 +73,7 @@ namespace Almond
 	float Noise::PerlinNoise(float x, float y)
 	{
 		s_FastNoise.SetNoiseType(FastNoise::Perlin);
-		const float result = s_FastNoise.GetNoise(x, y); // This returns a value between -1 and 1
-		return result;
+		return s_FastNoise.GetNoise(x, y); // This returns a value between -1 and 1
 	}
 
 	std::array<glm::vec4, 16> Noise::HBAOJitter()

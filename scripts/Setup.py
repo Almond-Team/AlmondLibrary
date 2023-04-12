@@ -43,7 +43,6 @@ if (premakeInstalled):
     if platform.system() == "Windows":
         print(f"{Style.BRIGHT}{Back.GREEN}Generating Visual Studio 2022 solution.{Style.RESET_ALL}")
         subprocess.call(["vendor/premake/bin/premake5.exe", "vs2022"])
-        #subprocess.call(["../../vendor/bin/premake5.exe", "vs2022"])
 
     print("\nSetup completed!")
 else:

@@ -1,22 +1,18 @@
 ﻿#include "alpch.h"
 #include "AssetEditorPanel.h"
 
-#include "AssetEditorPanel.h"
-
 #include <ranges>
 
 #include "DefaultAssetEditors.h"
 #include "Almond/Asset/AssetManager.h"
 
-#include "Almond/Editor/NodeGraphEditor/NodeGraphEditor.h"
-#include "Almond/Audio/SoundGraph/SoundGraphGraphEditor.h"
+#include "Almond/Editor/NodeGraphEditor/SoundGraph/SoundGraphGraphEditor.h"
 
 #include "MeshViewerPanel.h"
 #include "MeshColliderEditor.h"
 
 namespace Almond
 {
-
 	AssetEditor::AssetEditor(const char* id)
 		: m_Id(id), m_MinSize(200, 400), m_MaxSize(2000, 2000)
 	{
@@ -29,8 +25,10 @@ namespace Almond
 
 		const bool was_open = m_IsOpen;
 		// NOTE(Peter): SetNextWindowSizeConstraints requires a max constraint that's above 0. For now we're just setting it to a large value
+		OnWindowStylePush();
 		ImGui::SetNextWindowSizeConstraints(m_MinSize, m_MaxSize);
 		ImGui::Begin(m_TitleAndId.c_str(), &m_IsOpen, GetWindowFlags());
+		OnWindowStylePop();
 		Render();
 		ImGui::End();
 
@@ -86,6 +84,7 @@ namespace Almond
 		RegisterEditor<SoundConfigEditor>(AssetType::SoundConfig);
 		RegisterEditor<MeshColliderEditor>(AssetType::MeshCollider);
 		RegisterEditor<SoundGraphNodeGraphEditor>(AssetType::SoundGraphSound);
+		RegisterEditor<AnimationControllerEditor>(AssetType::AnimationController);
 	}
 
 	void AssetEditorPanel::UnregisterAllEditors()
@@ -95,17 +94,17 @@ namespace Almond
 
 	void AssetEditorPanel::OnUpdate(Timestep ts)
 	{
-		for (const auto& val : s_Editors | std::views::values)
+		for (const auto& v : s_Editors | std::views::values)
 		{
-			val->OnUpdate(ts);
+			v->OnUpdate(ts);
 		}
 	}
 
 	void AssetEditorPanel::OnEvent(Event& e)
 	{
-		for (const auto& val : s_Editors | std::views::values)
+		for (const auto& v : s_Editors | std::views::values)
 		{
-			val->OnEvent(e);
+			v->OnEvent(e);
 		}
 	}
 
@@ -113,22 +112,24 @@ namespace Almond
 	{
 		s_SceneContext = context;
 
-		for (const auto& val : s_Editors | std::views::values)
+		for (const auto& v : s_Editors | std::views::values)
 		{
-			val->SetSceneContext(context);
+			v->SetSceneContext(context);
 		}
 	}
 
 	void AssetEditorPanel::OnImGuiRender()
 	{
-		for (const auto& val : s_Editors | std::views::values)
+		for (const auto& v : s_Editors | std::views::values)
 		{
-			val->OnImGuiRender();
+			v->OnImGuiRender();
 		}
 	}
 
 	void AssetEditorPanel::OpenEditor(const Ref<Asset>& asset)
 	{
+		if (asset == nullptr) return;
+
 		if (!s_Editors.contains(asset->GetAssetType())) return;
 
 		const auto& editor = s_Editors[asset->GetAssetType()];
@@ -137,11 +138,11 @@ namespace Almond
 			editor->SetOpen(false);
 		}
 
-		editor->SetSceneContext(s_SceneContext);
-		editor->SetOpen(true);
-		const auto& metadata = AssetManager::GetMetadata(asset->Handle);
+		const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(asset->Handle);
 		editor->SetTitle(metadata.FilePath.filename().string());
 		editor->SetAsset(AssetManager::GetAsset<Asset>(asset->Handle));
+		editor->SetSceneContext(s_SceneContext);
+		editor->SetOpen(true);
 	}
 
 	std::unordered_map<AssetType, Scope<AssetEditor>> AssetEditorPanel::s_Editors;

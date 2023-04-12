@@ -1,5 +1,5 @@
 // ---------------------------------------
-// -- Hazel Engine light culling shader --
+// -- Almond Engine light culling shader --
 // ---------------------------------------
 // 
 // References:
@@ -15,6 +15,23 @@ layout(set = 0, binding = 15) uniform sampler2D u_DepthMap;
 #define TILE_SIZE 16
 #define MAX_LIGHT_COUNT 1024
 
+struct Sphere
+{
+	vec3 c;	 // Center point.
+	float r;	// Radius.
+};
+
+bool TestFrustumSides(vec3 c, float r, vec3 plane0, vec3 plane1, vec3 plane2, vec3 plane3)
+{
+	bool intersectingOrInside0 = dot(c, plane0) < r;
+	bool intersectingOrInside1 = dot(c, plane1) < r;
+	bool intersectingOrInside2 = dot(c, plane2) < r;
+	bool intersectingOrInside3 = dot(c, plane3) < r;
+
+	return (intersectingOrInside0 && intersectingOrInside1 &&
+		intersectingOrInside2 && intersectingOrInside3);
+}
+
 // From XeGTAO
 float ScreenSpaceToViewSpaceDepth(const float screenDepth)
 {
@@ -26,11 +43,13 @@ float ScreenSpaceToViewSpaceDepth(const float screenDepth)
 // Shared values between all the threads in the group
 shared uint minDepthInt;
 shared uint maxDepthInt;
-shared uint visibleLightCount;
+shared uint visiblePointLightCount;
+shared uint visibleSpotLightCount;
 shared vec4 frustumPlanes[6];
 
 // Shared local storage for visible indices, will be written out to the global buffer at the end
-shared int visibleLightIndices[MAX_LIGHT_COUNT];
+shared int visiblePointLightIndices[MAX_LIGHT_COUNT];
+shared int visibleSpotLightIndices[MAX_LIGHT_COUNT];
 
 layout(local_size_x = TILE_SIZE, local_size_y = TILE_SIZE, local_size_z = 1) in;
 void main()
@@ -46,7 +65,8 @@ void main()
     {
 		minDepthInt = 0xFFFFFFFF;
 		maxDepthInt = 0;
-		visibleLightCount = 0;
+		visiblePointLightCount = 0;
+		visibleSpotLightCount = 0;
     }
 
     barrier();
@@ -100,7 +120,7 @@ void main()
     // Step 3: Cull lights.
     // Parallelize the threads against the lights now.
     // Can handle 256 simultaniously. Anymore lights than that and additional passes are performed
-    uint threadCount = TILE_SIZE * TILE_SIZE;
+    const uint threadCount = TILE_SIZE * TILE_SIZE;
     uint passCount = (u_PointLights.LightCount + threadCount - 1) / threadCount;
     for (uint i = 0; i < passCount; i++)
     {
@@ -126,26 +146,67 @@ void main()
 		if (distance > 0.0)
 		{
 		    // Add index to the shared array of visible indices
-		    uint offset = atomicAdd(visibleLightCount, 1);
-		    visibleLightIndices[offset] = int(lightIndex);
+		    uint offset = atomicAdd(visiblePointLightCount, 1);
+		    visiblePointLightIndices[offset] = int(lightIndex);
 		}
     }
+
+	passCount = (u_SpotLights.LightCount + threadCount - 1) / threadCount;
+	for (uint i = 0; i < passCount; i++)
+	{
+		// Get the lightIndex to test for this thread / pass. If the index is >= light count, then this thread can stop testing lights
+		uint lightIndex = i * threadCount + gl_LocalInvocationIndex;
+		if (lightIndex >= u_SpotLights.LightCount)
+			break;
+
+		SpotLight light = u_SpotLights.Lights[lightIndex];
+		float radius = light.Range;
+		// Check if light radius is in frustum
+		float distance = 0.0;
+		for (uint j = 0; j < 6; j++)
+		{
+			distance = dot(vec4(light.Position - light.Direction * (light.Range * 0.7), 1.0), frustumPlanes[j]) + radius * 1.3;
+			if (distance < 0.0) // No intersection
+				break;
+		}
+
+		// If greater than zero, then it is a visible light
+		if (distance > 0.0)
+		{
+			// Add index to the shared array of visible indices
+			uint offset = atomicAdd(visibleSpotLightCount, 1);
+			visibleSpotLightIndices[offset] = int(lightIndex);
+		} 
+		
+	}
 
     barrier();
 
     // One thread should fill the global light buffer
     if (gl_LocalInvocationIndex == 0)
     {
-		uint offset = index * MAX_LIGHT_COUNT; // Determine bosition in global buffer
-		for (uint i = 0; i < visibleLightCount; i++) {
-			s_VisiblePointLightIndicesBuffer.Indices[offset + i] = visibleLightIndices[i];
+		const uint offset = index * MAX_LIGHT_COUNT; // Determine position in global buffer
+		for (uint i = 0; i < visiblePointLightCount; i++) 
+		{
+			s_VisiblePointLightIndicesBuffer.Indices[offset + i] = visiblePointLightIndices[i];
 		}
 
-		if (visibleLightCount != MAX_LIGHT_COUNT)
+		for (uint i = 0; i < visibleSpotLightCount; i++) {
+			s_VisibleSpotLightIndicesBuffer.Indices[offset + i] = visibleSpotLightIndices[i];
+		}
+
+		if (visiblePointLightCount != MAX_LIGHT_COUNT)
 		{
 		    // Unless we have totally filled the entire array, mark it's end with -1
 		    // Final shader step will use this to determine where to stop (without having to pass the light count)
-			s_VisiblePointLightIndicesBuffer.Indices[offset + visibleLightCount] = -1;
+			s_VisiblePointLightIndicesBuffer.Indices[offset + visiblePointLightCount] = -1;
+		}
+
+		if (visibleSpotLightCount != MAX_LIGHT_COUNT)
+		{
+			// Unless we have totally filled the entire array, mark it's end with -1
+			// Final shader step will use this to determine where to stop (without having to pass the light count)
+			s_VisibleSpotLightIndicesBuffer.Indices[offset + visibleSpotLightCount] = -1;
 		}
     }
 }

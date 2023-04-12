@@ -138,6 +138,14 @@ namespace Almond
 		Menu = 348
 	} Key;
 
+	enum class KeyState
+	{
+		None = -1,
+		Pressed,
+		Held,
+		Released
+	};
+
 	enum class CursorMode
 	{
 		Normal = 0,
@@ -157,6 +165,7 @@ namespace Almond
 		Right = Button1,
 		Middle = Button2
 	} Button;
+
 
 	inline std::ostream& operator<<(std::ostream& os, KeyCode keyCode)
 	{

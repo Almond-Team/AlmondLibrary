@@ -4,8 +4,8 @@
 #include "VulkanContext.h"
 #include "VulkanDiagnostics.h"
 
-namespace Almond::Utils {
-
+namespace Almond::Utils
+{
 	void VulkanLoadDebugUtilsExtensions(VkInstance instance)
 	{
 		fpSetDebugUtilsObjectNameEXT = reinterpret_cast<PFN_vkSetDebugUtilsObjectNameEXT>(vkGetInstanceProcAddr(instance, "vkSetDebugUtilsObjectNameEXT"));
@@ -26,11 +26,10 @@ namespace Almond::Utils {
 			fpCmdEndDebugUtilsLabelEXT = [](VkCommandBuffer commandBuffer) {};
 		}
 
-		fpCmdInsertDebugUtilsLabelEXT = reinterpret_cast<PFN_vkCmdInsertDebugUtilsLabelEXT>(vkGetInstanceProcAddr(instance, "vkCmdInsertDebugUtilsLabelEXT"));
+		fpCmdInsertDebugUtilsLabelEXT = reinterpret_cast<PFN_vkCmdInsertDebugUtilsLabelEXT>(vkGetInstanceProcAddr(
+			instance, "vkCmdInsertDebugUtilsLabelEXT"));
 		if (fpCmdInsertDebugUtilsLabelEXT == nullptr)
-		{
 			fpCmdInsertDebugUtilsLabelEXT = [](VkCommandBuffer commandBuffer, const VkDebugUtilsLabelEXT* pLabelInfo) {};
-		}
 	}
 
 	static const char* StageToString(VkPipelineStageFlagBits stage)
@@ -46,40 +45,42 @@ namespace Almond::Utils {
 
 	void RetrieveDiagnosticCheckpoints()
 	{
-		if (!VulkanContext::GetCurrentDevice()->GetPhysicalDevice()->IsExtensionSupported(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME)) return;
+		const bool supported = VulkanContext::GetCurrentDevice()->GetPhysicalDevice()->IsExtensionSupported(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME);
+		if (!supported) return;
+
 
 		{
 			constexpr uint32_t checkpointCount = 4;
 			VkCheckpointDataNV data[checkpointCount];
-			for (auto& i : data)
+			for (uint32_t i = 0; i < checkpointCount; i++)
 			{
-				i.sType = VK_STRUCTURE_TYPE_CHECKPOINT_DATA_NV;
+				data[i].sType = VK_STRUCTURE_TYPE_CHECKPOINT_DATA_NV;
 			}
 
 			uint32_t retrievedCount = checkpointCount;
 			vkGetQueueCheckpointDataNV(::Almond::VulkanContext::GetCurrentDevice()->GetGraphicsQueue(), &retrievedCount, data);
 			AL_CORE_ERROR("RetrieveDiagnosticCheckpoints (Graphics Queue):");
-			for (const auto& i : data)
+			for (uint32_t i = 0; i < retrievedCount; i++)
 			{
-				auto* checkpoint = static_cast<VulkanCheckpointData*>(i.pCheckpointMarker);
-				AL_CORE_ERROR("Checkpoint: {0} (stage: {1})", static_cast<char*>(checkpoint->Data), StageToString(i.stage));
+				VulkanCheckpointData* checkpoint = static_cast<VulkanCheckpointData*>(data[i].pCheckpointMarker);
+				AL_CORE_ERROR("Checkpoint: {0} (stage: {1})", checkpoint->Data, StageToString(data[i].stage));
 			}
 		}
 		{
 			constexpr uint32_t checkpointCount = 4;
 			VkCheckpointDataNV data[checkpointCount];
-			for (auto& i : data)
+			for (uint32_t i = 0; i < checkpointCount; i++)
 			{
-				i.sType = VK_STRUCTURE_TYPE_CHECKPOINT_DATA_NV;
+				data[i].sType = VK_STRUCTURE_TYPE_CHECKPOINT_DATA_NV;
 			}
 
 			uint32_t retrievedCount = checkpointCount;
 			vkGetQueueCheckpointDataNV(::Almond::VulkanContext::GetCurrentDevice()->GetComputeQueue(), &retrievedCount, data);
 			AL_CORE_ERROR("RetrieveDiagnosticCheckpoints (Compute Queue):");
-			for (const auto& i : data)
+			for (uint32_t i = 0; i < retrievedCount; i++)
 			{
-				const auto checkpoint = static_cast<VulkanCheckpointData*>(i.pCheckpointMarker);
-				AL_CORE_ERROR("Checkpoint: {0} (stage: {1})", static_cast<char*>(checkpoint->Data), StageToString(i.stage));
+				VulkanCheckpointData* checkpoint = static_cast<VulkanCheckpointData*>(data[i].pCheckpointMarker);
+				AL_CORE_ERROR("Checkpoint: {0} (stage: {1})", checkpoint->Data, StageToString(data[i].stage));
 			}
 		}
 		//__debugbreak();

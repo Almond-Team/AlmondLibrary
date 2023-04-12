@@ -10,7 +10,7 @@ namespace Almond::SoundGraph
         Factory() = delete;
         
     public:
-        [[nodiscard]] static NodeProcessor* Create(Identifier nodeTypeID, UUID nodeID);
+        [[nodiscard]] static NodeProcessor* Create(Identifier nodeTypeID, const UUID& nodeID);
+        static bool Contains(Identifier nodeTypeID);
     };
-
 }

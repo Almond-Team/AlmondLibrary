@@ -1,36 +1,50 @@
 #pragma once
 
+#include "Almond/Core/Base.h"
+#include "Log.h"
+
 #ifdef AL_PLATFORM_WINDOWS
-#define AL_DEBUG_BREAK __debugbreak()
+	#define AL_DEBUG_BREAK __debugbreak()
+#elif defined(AL_COMPILER_CLANG)
+	#define AL_DEBUG_BREAK __builtin_debugtrap()
 #else
-#define AL_DEBUG_BREAK
+	#define AL_DEBUG_BREAK
 #endif
 
 #ifdef AL_DEBUG
-#define AL_ENABLE_ASSERTS
+	#define AL_ENABLE_ASSERTS
 #endif
 
 #define AL_ENABLE_VERIFY
-// #define AL_ENABLE_ASSERTS
 
 #ifdef AL_ENABLE_ASSERTS
-#define AL_CORE_ASSERT_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Core, "Assertion Failed", __VA_ARGS__)
-#define AL_ASSERT_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Client, "Assertion Failed", __VA_ARGS__)
+	#ifdef AL_COMPILER_CLANG
+		#define AL_CORE_ASSERT_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Core, "Assertion Failed", ##__VA_ARGS__)
+		#define AL_ASSERT_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Client, "Assertion Failed", ##__VA_ARGS__)
+	#else
+		#define AL_CORE_ASSERT_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Core, "Assertion Failed", __VA_ARGS__)
+		#define AL_ASSERT_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Client, "Assertion Failed", __VA_ARGS__)
+	#endif
 
-#define AL_CORE_ASSERT(condition, ...) { if(!(condition)) { AL_CORE_ASSERT_MESSAGE_INTERNAL(__VA_ARGS__); AL_DEBUG_BREAK; } }
-#define AL_ASSERT(condition, ...) { if(!(condition)) { AL_ASSERT_MESSAGE_INTERNAL(__VA_ARGS__); AL_DEBUG_BREAK; } }
+	#define AL_CORE_ASSERT(condition, ...) { if(!(condition)) { AL_CORE_ASSERT_MESSAGE_INTERNAL(__VA_ARGS__); AL_DEBUG_BREAK; } }
+	#define AL_ASSERT(condition, ...) { if(!(condition)) { AL_ASSERT_MESSAGE_INTERNAL(__VA_ARGS__); AL_DEBUG_BREAK; } }
 #else
-#define AL_CORE_ASSERT(condition, ...)
-#define AL_ASSERT(condition, ...)
+	#define AL_CORE_ASSERT(condition, ...)
+	#define AL_ASSERT(condition, ...)
 #endif
 
 #ifdef AL_ENABLE_VERIFY
-#define AL_CORE_VERIFY_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Core, "Verify Failed", __VA_ARGS__)
-#define AL_VERIFY_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Client, "Verify Failed", __VA_ARGS__)
+	#ifdef AL_COMPILER_CLANG
+		#define AL_CORE_VERIFY_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Core, "Verify Failed", ##__VA_ARGS__)
+		#define AL_VERIFY_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Client, "Verify Failed", ##__VA_ARGS__)
+	#else
+		#define AL_CORE_VERIFY_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Core, "Verify Failed", __VA_ARGS__)
+		#define AL_VERIFY_MESSAGE_INTERNAL(...)  ::Almond::Log::PrintAssertMessage(::Almond::Log::Type::Client, "Verify Failed", __VA_ARGS__)
+	#endif
 
-#define AL_CORE_VERIFY(condition, ...) { if(!(condition)) { AL_CORE_VERIFY_MESSAGE_INTERNAL(__VA_ARGS__); AL_DEBUG_BREAK; } }
-#define AL_VERIFY(condition, ...) { if(!(condition)) { AL_VERIFY_MESSAGE_INTERNAL(__VA_ARGS__); AL_DEBUG_BREAK; } }
+	#define AL_CORE_VERIFY(condition, ...) { if(!(condition)) { AL_CORE_VERIFY_MESSAGE_INTERNAL(__VA_ARGS__); AL_DEBUG_BREAK; } }
+	#define AL_VERIFY(condition, ...) { if(!(condition)) { AL_VERIFY_MESSAGE_INTERNAL(__VA_ARGS__); AL_DEBUG_BREAK; } }
 #else
-#define AL_CORE_VERIFY(condition, ...)
-#define AL_VERIFY(condition, ...)
+	#define AL_CORE_VERIFY(condition, ...)
+	#define AL_VERIFY(condition, ...)
 #endif

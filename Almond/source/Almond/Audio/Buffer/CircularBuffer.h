@@ -39,9 +39,9 @@ namespace Almond::Audio
 			return x;
 		}
 
-		[[nodiscard]] int Available() const noexcept { return m_avail; }
+		int Available() const noexcept { return m_avail; }
 
-		/*int GetMultiple(T* buf, int len) noexcept
+		int GetMultiple(T* buf, int len) noexcept
 		{
 			AL_CORE_ASSERT(m_avail > 0);
 			if (len > m_avail)
@@ -50,21 +50,22 @@ namespace Almond::Audio
 			}
 			for (int i = 0; i < len; ++i)
 			{
-				buf[i] = get();
+				buf[i] = Get();
 			}
 			return len;
-		}*/
+		}
 
-		void PushMultiple(const T* buf, int len) noexcept
+		inline void PushMultiple(const T* buf, int len) noexcept
 		{
-			const int free = m_buf.size() - m_writepos;
+			const size_t free = m_buf.size() - m_writepos;
+			const int overflaw = len - static_cast<int>(free);
 
-			if (const int overflow = len - free; overflow > 0)
+			if (overflaw > 0)
 			{
 				std::memcpy(&m_buf[m_writepos], buf, free * sizeof(T));
-				std::memcpy(&m_buf[0], buf + free, overflow * sizeof(T));
+				std::memcpy(&m_buf[0], buf + free, overflaw * sizeof(T));
 
-				m_writepos = overflow;
+				m_writepos = overflaw;
 			}
 			else
 			{
@@ -86,7 +87,7 @@ namespace Almond::Audio
 		template<unsigned int count>
 		void GetMultiple(T* dest)
 		{
-			AL_CORE_ASSERT(m_avail >= static_cast<int>(count));
+			AL_CORE_ASSERT(m_avail >= count)
 
 			std::memcpy(dest, &m_buf[m_readpos], count * sizeof(T));
 
@@ -95,7 +96,7 @@ namespace Almond::Audio
 
 			if (m_readpos >= m_buf.size())
 			{
-				m_readpos = m_readpos - m_buf.size();
+				m_readpos = m_readpos - static_cast<int>(m_buf.size());
 			}
 		}
 

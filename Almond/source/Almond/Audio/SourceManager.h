@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "Sound.h"
+#include "ResourceManager.h"
 
 #include <queue>
 
@@ -8,6 +9,11 @@ namespace Almond
 {
     class MiniAudioEngine;
     class SoundGraphCache;
+
+    namespace Audio
+    {
+        class ResourceManager;
+    }
 
     namespace Audio::DSP
     {
@@ -24,7 +30,7 @@ namespace Almond
     class SourceManager
     {
     public:
-        SourceManager(MiniAudioEngine& audioEngine);
+        SourceManager(MiniAudioEngine& audioEngine, Audio::ResourceManager& resourceManager);
         ~SourceManager();
 
         void Initialize();
@@ -41,48 +47,16 @@ namespace Almond
         static float GetMasterReverbSendForSource(SoundObject* source);
 
     private:
-        static void AllocationCallback(uint64_t size);
-        static void DeallocationCallback(uint64_t size);
-
-    private:
         friend class MiniAudioEngine;
         MiniAudioEngine& m_AudioEngine;
+        Audio::ResourceManager& m_ResourceManager;
 
         std::queue<int> m_FreeSourcIDs;
 
         Scope<Audio::DSP::Spatializer> m_Spatializer = nullptr;
         Scope<SoundGraphCache> m_SoundGraphCache = nullptr; // TODO: reaplace this with RuntimeCache which can hold graphs in memory
-
-    public:
-        template<typename T>
-        class Allocator : public std::allocator<T>
-        {
-        private:
-            using Base = std::allocator<T>;
-            using Pointer = typename std::allocator_traits<Base>::pointer;
-            using SizeType = typename std::allocator_traits<Base>::size_type;
-
-        public:
-            Allocator() = default;
-
-            template<typename U>
-            Allocator(const Allocator<U>& other)
-                : Base(other) {}
-
-            template<typename U>
-            struct rebind { using other = Allocator<U>; };
-
-            Pointer allocate(SizeType n)
-            {
-                AllocationCallback(n * sizeof(T));
-                return Base::allocate(n);
-            }
-
-            void deallocate(Pointer p, SizeType n)
-            {
-                DeallocationCallback(n * sizeof(T));
-                Base::deallocate(p, n);
-            }
-        };
     };
-} 
+
+    void AllocationCallback(uint64_t size);
+    void DeallocationCallback(uint64_t size);
+}

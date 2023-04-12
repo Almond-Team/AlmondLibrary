@@ -6,6 +6,7 @@
 #include <GLFW/glfw3.h>
 
 // Macro to get a procedure address based on a vulkan instance
+// Macro to get a procedure address based on a vulkan instance
 #define GET_INSTANCE_PROC_ADDR(inst, entrypoint)                        \
 {                                                                       \
 	fp##entrypoint = reinterpret_cast<PFN_vk##entrypoint>(vkGetInstanceProcAddr(inst, "vk"#entrypoint)); \
@@ -56,19 +57,19 @@ namespace Almond
 		m_Device = device;
 
 		const VkDevice vulkanDevice = m_Device->GetVulkanDevice();
-		GET_DEVICE_PROC_ADDR(vulkanDevice, CreateSwapchainKHR);
-		GET_DEVICE_PROC_ADDR(vulkanDevice, DestroySwapchainKHR);
-		GET_DEVICE_PROC_ADDR(vulkanDevice, GetSwapchainImagesKHR);
-		GET_DEVICE_PROC_ADDR(vulkanDevice, AcquireNextImageKHR);
-		GET_DEVICE_PROC_ADDR(vulkanDevice, QueuePresentKHR);
+		GET_DEVICE_PROC_ADDR(vulkanDevice, CreateSwapchainKHR)
+		GET_DEVICE_PROC_ADDR(vulkanDevice, DestroySwapchainKHR)
+		GET_DEVICE_PROC_ADDR(vulkanDevice, GetSwapchainImagesKHR)
+		GET_DEVICE_PROC_ADDR(vulkanDevice, AcquireNextImageKHR)
+		GET_DEVICE_PROC_ADDR(vulkanDevice, QueuePresentKHR)
 
-		GET_INSTANCE_PROC_ADDR(instance, GetPhysicalDeviceSurfaceSupportKHR);
-		GET_INSTANCE_PROC_ADDR(instance, GetPhysicalDeviceSurfaceCapabilitiesKHR);
-		GET_INSTANCE_PROC_ADDR(instance, GetPhysicalDeviceSurfaceFormatsKHR);
-		GET_INSTANCE_PROC_ADDR(instance, GetPhysicalDeviceSurfacePresentModesKHR);
+		GET_INSTANCE_PROC_ADDR(instance, GetPhysicalDeviceSurfaceSupportKHR)
+		GET_INSTANCE_PROC_ADDR(instance, GetPhysicalDeviceSurfaceCapabilitiesKHR)
+		GET_INSTANCE_PROC_ADDR(instance, GetPhysicalDeviceSurfaceFormatsKHR)
+		GET_INSTANCE_PROC_ADDR(instance, GetPhysicalDeviceSurfacePresentModesKHR)
 
-		GET_INSTANCE_PROC_ADDR(instance, CmdSetCheckpointNV);
-		GET_INSTANCE_PROC_ADDR(instance, GetQueueCheckpointDataNV);
+		GET_INSTANCE_PROC_ADDR(instance, CmdSetCheckpointNV)
+		GET_INSTANCE_PROC_ADDR(instance, GetQueueCheckpointDataNV)
 	}
 
 	void VulkanSwapChain::InitSurface(GLFWwindow* windowHandle)
@@ -80,7 +81,7 @@ namespace Almond
 		// Get available queue family properties
 		uint32_t queueCount;
 		vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueCount, nullptr);
-		AL_CORE_ASSERT(queueCount >= 1);
+		AL_CORE_ASSERT(queueCount >= 1)
 
 		std::vector<VkQueueFamilyProperties> queueProps(queueCount);
 		vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueCount, queueProps.data());
@@ -129,8 +130,8 @@ namespace Almond
 			}
 		}
 
-		AL_CORE_ASSERT(graphicsQueueNodeIndex != UINT32_MAX);
-		AL_CORE_ASSERT(presentQueueNodeIndex != UINT32_MAX);
+		AL_CORE_ASSERT(graphicsQueueNodeIndex != UINT32_MAX)
+		AL_CORE_ASSERT(presentQueueNodeIndex != UINT32_MAX)
 
 		m_QueueNodeIndex = graphicsQueueNodeIndex;
 
@@ -153,7 +154,7 @@ namespace Almond
 		// Get available present modes
 		uint32_t presentModeCount;
 		VK_CHECK_RESULT(fpGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, m_Surface, &presentModeCount, NULL));
-		AL_CORE_ASSERT(presentModeCount > 0);
+		AL_CORE_ASSERT(presentModeCount > 0)
 		std::vector<VkPresentModeKHR> presentModes(presentModeCount);
 		VK_CHECK_RESULT(fpGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, m_Surface, &presentModeCount, presentModes.data()));
 
@@ -223,17 +224,19 @@ namespace Almond
 		// Find a supported composite alpha format (not all devices support alpha opaque)
 		VkCompositeAlphaFlagBitsKHR compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 		// Simply select the first composite alpha format available
-		std::vector<VkCompositeAlphaFlagBitsKHR> compositeAlphaFlags = {
+		std::vector compositeAlphaFlags = {
 			VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
 			VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
 			VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR,
 			VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
 		};
-		for (auto& compositeAlphaFlag : compositeAlphaFlags) {
-			if (surfCaps.supportedCompositeAlpha & compositeAlphaFlag) {
+		for (auto& compositeAlphaFlag : compositeAlphaFlags)
+		{
+			if (surfCaps.supportedCompositeAlpha & compositeAlphaFlag)
+			{
 				compositeAlpha = compositeAlphaFlag;
 				break;
-			};
+			}
 		}
 
 		VkSwapchainCreateInfoKHR swapchainCI = {};
@@ -257,18 +260,18 @@ namespace Almond
 		swapchainCI.compositeAlpha = compositeAlpha;
 
 		// Enable transfer source on swap chain images if supported
-		if (surfCaps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) 
+		if (surfCaps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
 		{
 			swapchainCI.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 		}
 
 		// Enable transfer destination on swap chain images if supported
-		if (surfCaps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT) 
+		if (surfCaps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)
 		{
 			swapchainCI.imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 		}
 
-		VK_CHECK_RESULT(fpCreateSwapchainKHR(device, &swapchainCI, nullptr, &m_SwapChain));
+		VK_CHECK_RESULT(fpCreateSwapchainKHR(device, &swapchainCI, nullptr, &m_SwapChain))
 
 		if (oldSwapchain)
 		{
@@ -281,11 +284,11 @@ namespace Almond
 		}
 		m_Images.clear();
 		
-		VK_CHECK_RESULT(fpGetSwapchainImagesKHR(device, m_SwapChain, &m_ImageCount, NULL));
+		VK_CHECK_RESULT(fpGetSwapchainImagesKHR(device, m_SwapChain, &m_ImageCount, NULL))
 		// Get the swap chain images
 		m_Images.resize(m_ImageCount);
 		m_VulkanImages.resize(m_ImageCount);
-		VK_CHECK_RESULT(fpGetSwapchainImagesKHR(device, m_SwapChain, &m_ImageCount, m_VulkanImages.data()));
+		VK_CHECK_RESULT(fpGetSwapchainImagesKHR(device, m_SwapChain, &m_ImageCount, m_VulkanImages.data()))
 
 		// Get the swap chain buffers containing the image and imageview
 		m_Images.resize(m_ImageCount);
@@ -312,7 +315,7 @@ namespace Almond
 
 			m_Images[i].Image = m_VulkanImages[i];
 
-			VK_CHECK_RESULT(vkCreateImageView(device, &colorAttachmentView, nullptr, &m_Images[i].ImageView));
+			VK_CHECK_RESULT(vkCreateImageView(device, &colorAttachmentView, nullptr, &m_Images[i].ImageView))
 			VKUtils::SetDebugUtilsObjectName(device, VK_OBJECT_TYPE_IMAGE_VIEW, fmt::format("Swapchain ImageView: {}", i), m_Images[i].ImageView);
 		}
 
@@ -336,10 +339,10 @@ namespace Almond
 			m_CommandBuffers.resize(m_ImageCount);
 			for (auto& commandBuffer : m_CommandBuffers)
 			{
-				VK_CHECK_RESULT(vkCreateCommandPool(device, &cmdPoolInfo, nullptr, &commandBuffer.CommandPool));
+				VK_CHECK_RESULT(vkCreateCommandPool(device, &cmdPoolInfo, nullptr, &commandBuffer.CommandPool))
 
 				commandBufferAllocateInfo.commandPool = commandBuffer.CommandPool;
-				VK_CHECK_RESULT(vkAllocateCommandBuffers(device, &commandBufferAllocateInfo, &commandBuffer.CommandBuffer));
+				VK_CHECK_RESULT(vkAllocateCommandBuffers(device, &commandBufferAllocateInfo, &commandBuffer.CommandBuffer))
 			}
 		}
 
@@ -350,9 +353,9 @@ namespace Almond
 		{
 			VkSemaphoreCreateInfo semaphoreCreateInfo{};
 			semaphoreCreateInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-			VK_CHECK_RESULT(vkCreateSemaphore(m_Device->GetVulkanDevice(), &semaphoreCreateInfo, nullptr, &m_Semaphores.RenderComplete));
+			VK_CHECK_RESULT(vkCreateSemaphore(m_Device->GetVulkanDevice(), &semaphoreCreateInfo, nullptr, &m_Semaphores.RenderComplete))
 			VKUtils::SetDebugUtilsObjectName(device, VK_OBJECT_TYPE_SEMAPHORE, "Swapchain Semaphore RenderComplete", m_Semaphores.RenderComplete);
-			VK_CHECK_RESULT(vkCreateSemaphore(m_Device->GetVulkanDevice(), &semaphoreCreateInfo, nullptr, &m_Semaphores.PresentComplete));
+			VK_CHECK_RESULT(vkCreateSemaphore(m_Device->GetVulkanDevice(), &semaphoreCreateInfo, nullptr, &m_Semaphores.PresentComplete))
 			VKUtils::SetDebugUtilsObjectName(device, VK_OBJECT_TYPE_SEMAPHORE, "Swapchain Semaphore PresentComplete", m_Semaphores.PresentComplete);
 		}
 
@@ -452,7 +455,7 @@ namespace Almond
 			for (uint32_t i = 0; i < m_Framebuffers.size(); i++)
 			{
 				frameBufferCreateInfo.pAttachments = &m_Images[i].ImageView;
-				VK_CHECK_RESULT(vkCreateFramebuffer(m_Device->GetVulkanDevice(), &frameBufferCreateInfo, nullptr, &m_Framebuffers[i]));
+				VK_CHECK_RESULT(vkCreateFramebuffer(m_Device->GetVulkanDevice(), &frameBufferCreateInfo, nullptr, &m_Framebuffers[i]))
 				VKUtils::SetDebugUtilsObjectName(m_Device->GetVulkanDevice(), VK_OBJECT_TYPE_FRAMEBUFFER, fmt::format("Swapchain framebuffer (Frame in flight: {})", i), m_Framebuffers[i]);
 			}
 		}
@@ -466,9 +469,7 @@ namespace Almond
 		vkDeviceWaitIdle(device);
 
 		if (m_SwapChain)
-		{
 			fpDestroySwapchainKHR(device, m_SwapChain, nullptr);
-		}
 
 		for (const auto& image : m_Images)
 		{
@@ -520,7 +521,7 @@ namespace Almond
 
 	void VulkanSwapChain::BeginFrame()
 	{
-		AL_SCOPE_PERF("VulkanSwapChain::BeginFrame");
+		AL_SCOPE_PERF("VulkanSwapChain::BeginFrame")
 
 		// Resource release queue
 		auto& queue = Renderer::GetRenderResourceReleaseQueue(m_CurrentBufferIndex);
@@ -528,13 +529,13 @@ namespace Almond
 
 		m_CurrentImageIndex = AcquireNextImage();
 
-		VK_CHECK_RESULT(vkResetCommandPool(m_Device->GetVulkanDevice(), m_CommandBuffers[m_CurrentBufferIndex].CommandPool, 0));
+		VK_CHECK_RESULT(vkResetCommandPool(m_Device->GetVulkanDevice(), m_CommandBuffers[m_CurrentBufferIndex].CommandPool, 0))
 	}
 
 	void VulkanSwapChain::Present()
 	{
-		AL_PROFILE_FUNC();
-		AL_SCOPE_PERF("VulkanSwapChain::Present");
+		AL_PROFILE_FUNC()
+		AL_SCOPE_PERF("VulkanSwapChain::Present")
 
 		constexpr uint64_t DEFAULT_FENCE_TIMEOUT = 100000000000;
 
@@ -558,7 +559,7 @@ namespace Almond
 		// This ensures that the image is not presented to the windowing system until all commands have been submitted
 		VkResult result;
 		{
-			AL_SCOPE_PERF("VulkanSwapChain::Present - QueuePresent");
+			AL_SCOPE_PERF("VulkanSwapChain::Present - QueuePresent")
 
 			VkPresentInfoKHR presentInfo = {};
 			presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -580,16 +581,16 @@ namespace Almond
 			}
 			else
 			{
-				VK_CHECK_RESULT(result);
+				VK_CHECK_RESULT(result)
 			}
 		}
 
 		{
-			AL_PROFILE_FUNC("VulkanSwapChain::Present - WaitForFences");
+			AL_PROFILE_FUNC("VulkanSwapChain::Present - WaitForFences")
 			const auto& config = Renderer::GetConfig();
 			m_CurrentBufferIndex = (m_CurrentBufferIndex + 1) % config.FramesInFlight;
 			// Make sure the frame we're requesting has finished rendering
-			VK_CHECK_RESULT(vkWaitForFences(m_Device->GetVulkanDevice(), 1, &m_WaitFences[m_CurrentBufferIndex], VK_TRUE, UINT64_MAX));
+			VK_CHECK_RESULT(vkWaitForFences(m_Device->GetVulkanDevice(), 1, &m_WaitFences[m_CurrentBufferIndex], VK_TRUE, UINT64_MAX))
 		}
 	}
 
@@ -606,11 +607,11 @@ namespace Almond
 
 		// Get list of supported surface formats
 		uint32_t formatCount;
-		VK_CHECK_RESULT(fpGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, m_Surface, &formatCount, NULL));
-		AL_CORE_ASSERT(formatCount > 0);
+		VK_CHECK_RESULT(fpGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, m_Surface, &formatCount, NULL))
+		AL_CORE_ASSERT(formatCount > 0)
 
 		std::vector<VkSurfaceFormatKHR> surfaceFormats(formatCount);
-		VK_CHECK_RESULT(fpGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, m_Surface, &formatCount, surfaceFormats.data()));
+		VK_CHECK_RESULT(fpGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, m_Surface, &formatCount, surfaceFormats.data()))
 
 		// If the surface format list only includes one entry with VK_FORMAT_UNDEFINED,
 		// there is no preferered format, so we assume VK_FORMAT_B8G8R8A8_UNORM

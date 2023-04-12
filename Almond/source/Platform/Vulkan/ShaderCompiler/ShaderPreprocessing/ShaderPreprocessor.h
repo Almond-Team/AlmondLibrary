@@ -163,8 +163,9 @@ namespace Almond {
 			// Parse stage. example: #pragma stage:vert
 			auto tokens = Utils::SplitStringAndKeepDelims(contents.substr(startOfShaderStage, endOfLine - startOfShaderStage));
 
+			uint32_t index = 0;
 			// Pre-processor directives
-			if (uint32_t index = 0; tokens[index] == "#")
+			if (tokens[index] == "#")
 			{
 				++index;
 				// Pragmas
@@ -282,10 +283,12 @@ namespace Almond {
 
 		while (pos != std::string::npos)
 		{
+
 			const size_t endOfLine = newSource.find_first_of("\r\n", pos) + 1;
 			std::vector<std::string> tokens = Utils::SplitStringAndKeepDelims(newSource.substr(pos, endOfLine - pos));
 
 			size_t index = 1; // Skip #
+
 
 			if (tokens[index] == "pragma") // Parse stage. example: #pragma stage : vert
 			{
@@ -335,7 +338,7 @@ namespace Almond {
 			pos = newSource.find('#', pos + 1);
 		}
 
-		AL_CORE_VERIFY(!stagePositions.empty(), "Could not pre-process shader! There are no known stages defined in file.");
+		AL_CORE_VERIFY(stagePositions.size(), "Could not pre-process shader! There are no known stages defined in file.");
 		auto& [firstStage, firstStagePos] = stagePositions[0];
 		if (stagePositions.size() > 1)
 		{

@@ -9,9 +9,8 @@ namespace Almond {
 	class VulkanUniformBufferSet : public UniformBufferSet
 	{
 	public:
-		VulkanUniformBufferSet(uint32_t frames)
-			: m_Frames(frames) {}
-		virtual ~VulkanUniformBufferSet() = default;
+		VulkanUniformBufferSet(uint32_t frames) : m_Frames(frames) {}
+		virtual ~VulkanUniformBufferSet() {}
 
 		virtual void Create(uint32_t size, uint32_t binding) override
 		{
@@ -35,6 +34,7 @@ namespace Almond {
 		{
 			m_UniformBuffers[frame][set][uniformBuffer->GetBinding()] = uniformBuffer;
 		}
+		
 	private:
 		uint32_t m_Frames;
 		std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, Ref<UniformBuffer>>>> m_UniformBuffers; // frame->set->binding

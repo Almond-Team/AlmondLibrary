@@ -1,7 +1,5 @@
 ﻿#pragma once
 
-#pragma once
-
 #include "Almond/Audio/SoundObject.h"
 #include "miniaudio_incl.h"
 
@@ -35,7 +33,7 @@ namespace Almond
     {
     public:
         explicit SoundGraphSound();
-        ~SoundGraphSound() = default;
+        ~SoundGraphSound();
 
         //--- Sound Source Interface
         virtual bool Play() override;
@@ -50,6 +48,9 @@ namespace Almond
 
         virtual float GetVolume() override;
         virtual float GetPitch() override;
+
+		virtual void SetLowPassFilter(float value) override { m_LowPass.SetCutoffFrequency(Audio::NormalizedToFrequency(value)); }
+		virtual void SetHighPassFilter(float value) override { m_HighPass.SetCutoffFrequency(Audio::NormalizedToFrequency(value)); }
 
         //==============================================================================
         /// Sound Parameter Interface
@@ -140,6 +141,8 @@ namespace Almond
 
         void InitializeEffects(const Ref<SoundConfig>& config);
 
+		bool InitializeAudioCallback();
+
     private:
         friend class MiniAudioEngine;
         friend class SourceManager;
@@ -170,8 +173,8 @@ namespace Almond
         float m_StoredFaderValue = 1.0f;
         float m_LastFadeOutDuration = 0.0f;
 
-        double m_Volume = 1.0f;
-        double m_Pitch = 1.0f;
+        double m_Volume = 1.0;
+        double m_Pitch = 1.0;
 
         /* Stop-fade counter. Used to stop the sound after "stopping-fade" has finished. */
         double m_StopFadeTime = 0.0;
@@ -182,4 +185,4 @@ namespace Almond
         //? TESTING
         //DSP::AirAbsorptionFilter m_AirAbsorptionFilter;
     };
-} 
+}

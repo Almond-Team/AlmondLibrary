@@ -9,6 +9,8 @@
 #include "Almond/Renderer/Renderer.h"
 #include "Almond/Renderer/SceneRenderer.h"
 
+#include "Almond/Asset/AssetManager.h"
+
 #include "VulkanPipeline.h"
 #include "VulkanVertexBuffer.h"
 #include "VulkanIndexBuffer.h"
@@ -28,10 +30,9 @@
 #include "ShaderCompiler/VulkanShaderCompiler.h"
 #endif
 
+#include <ranges>
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
-
-#include <ranges>
 
 namespace Almond
 {
@@ -64,8 +65,7 @@ namespace Almond
 
 	static VulkanRendererData* s_Data = nullptr;
 
-	namespace Utils
-	{
+	namespace Utils {
 
 		static const char* VulkanVendorIDToString(uint32_t vendorID)
 		{
@@ -98,40 +98,40 @@ namespace Almond
 
 		// Create descriptor pools
 		Renderer::Submit([]() mutable
+		{
+			// Create Descriptor Pool
+			constexpr VkDescriptorPoolSize pool_sizes[] =
 			{
-				// Create Descriptor Pool
-				constexpr VkDescriptorPoolSize pool_sizes[] =
-				{
-					{ VK_DESCRIPTOR_TYPE_SAMPLER, 1000 },
-					{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1000 },
-					{ VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1000 },
-					{ VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1000 },
-					{ VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 1000 },
-					{ VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, 1000 },
-					{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1000 },
-					{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1000 },
-					{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1000 },
-					{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1000 },
-					{ VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, 1000 }
-				};
-				VkDescriptorPoolCreateInfo pool_info = {};
-				pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-				pool_info.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-				pool_info.maxSets = 100000;
-				pool_info.poolSizeCount = static_cast<uint32_t>(IM_ARRAYSIZE(pool_sizes));
-				pool_info.pPoolSizes = pool_sizes;
-				const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-				const uint32_t framesInFlight = Renderer::GetConfig().FramesInFlight;
-				for (uint32_t i = 0; i < framesInFlight; i++)
-				{
-					VK_CHECK_RESULT(vkCreateDescriptorPool(device, &pool_info, nullptr, &s_Data->DescriptorPools[i]));
-					s_Data->DescriptorPoolAllocationCount[i] = 0;
-				}
-			});
+				{ VK_DESCRIPTOR_TYPE_SAMPLER, 1000 },
+				{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1000 },
+				{ VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1000 },
+				{ VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1000 },
+				{ VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 1000 },
+				{ VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, 1000 },
+				{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1000 },
+				{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1000 },
+				{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1000 },
+				{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1000 },
+				{ VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, 1000 }
+			};
+			VkDescriptorPoolCreateInfo pool_info = {};
+			pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+			pool_info.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+			pool_info.maxSets = 100000;
+			pool_info.poolSizeCount = static_cast<uint32_t>(IM_ARRAYSIZE(pool_sizes));
+			pool_info.pPoolSizes = pool_sizes;
+			const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+			const uint32_t framesInFlight = Renderer::GetConfig().FramesInFlight;
+			for (uint32_t i = 0; i < framesInFlight; i++)
+			{
+				VK_CHECK_RESULT(vkCreateDescriptorPool(device, &pool_info, nullptr, &s_Data->DescriptorPools[i]));
+				s_Data->DescriptorPoolAllocationCount[i] = 0;
+			}
+		});
 
 		// Create fullscreen quad
 		constexpr float x = -1;
-		const float y = -1;
+		constexpr float y = -1;
 		constexpr float width = 2;
 		constexpr float height = 2;
 		struct QuadVertex
@@ -140,7 +140,7 @@ namespace Almond
 			glm::vec2 TexCoord;
 		};
 
-		QuadVertex* data = hnew QuadVertex[4];
+		auto* data = hnew QuadVertex[4];
 
 		data[0].Position = glm::vec3(x, y, 0.0f);
 		data[0].TexCoord = glm::vec2(0, 0);
@@ -179,7 +179,7 @@ namespace Almond
 
 	static const std::vector<std::vector<VkWriteDescriptorSet>>& RT_RetrieveOrCreateUniformBufferWriteDescriptors(Ref<UniformBufferSet> uniformBufferSet, Ref<VulkanMaterial> vulkanMaterial)
 	{
-		AL_PROFILE_FUNC();
+		AL_PROFILE_FUNC()
 
 		const size_t shaderHash = vulkanMaterial->GetShader()->GetHash();
 		if (s_Data->UniformBufferWriteDescriptorCache.contains(uniformBufferSet.Raw()))
@@ -225,7 +225,7 @@ namespace Almond
 
 	static const std::vector<std::vector<VkWriteDescriptorSet>>& RT_RetrieveOrCreateStorageBufferWriteDescriptors(Ref<StorageBufferSet> storageBufferSet, Ref<VulkanMaterial> vulkanMaterial)
 	{
-		AL_PROFILE_FUNC();
+		AL_PROFILE_FUNC()
 
 		const size_t shaderHash = vulkanMaterial->GetShader()->GetHash();
 		if (s_Data->StorageBufferWriteDescriptorCache.contains(storageBufferSet.Raw()))
@@ -268,9 +268,11 @@ namespace Almond
 		return s_Data->StorageBufferWriteDescriptorCache[storageBufferSet.Raw()][shaderHash];
 	}
 
+#if 0
 	void VulkanRenderer::RT_UpdateMaterialForRendering(Ref<VulkanMaterial> material, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet)
 	{
 		AL_PROFILE_FUNC();
+		AL_SCOPE_PERF("VulkanRenderer::RT_UpdateMaterialForRendering");
 
 		if (uniformBufferSet)
 		{
@@ -293,11 +295,35 @@ namespace Almond
 			material->RT_UpdateForRendering();
 		}
 	}
+#endif
+
+	void VulkanRenderer::RT_UpdateMaterialForRendering(Ref<VulkanMaterial> material, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet)
+	{
+		AL_PROFILE_FUNC()
+		AL_SCOPE_PERF("VulkanRenderer::RT_UpdateMaterialForRendering")
+
+		if (uniformBufferSet)
+		{
+			const auto& ubWriteDescriptors = RT_RetrieveOrCreateUniformBufferWriteDescriptors(uniformBufferSet, material);
+			if (storageBufferSet)
+			{
+				const auto& storageBufferWriteDescriptors = RT_RetrieveOrCreateStorageBufferWriteDescriptors(storageBufferSet, material);
+				material->RT_UpdateForRendering(ubWriteDescriptors, storageBufferWriteDescriptors);
+			}
+			else
+			{
+				material->RT_UpdateForRendering(ubWriteDescriptors, std::vector<std::vector<VkWriteDescriptorSet>>());
+			}
+		}
+		else
+		{
+			material->RT_UpdateForRendering();
+		}
+	}
 
 	VkSampler VulkanRenderer::GetClampSampler()
 	{
-		if (s_Data->SamplerClamp)
-			return s_Data->SamplerClamp;
+		if (s_Data->SamplerClamp) return s_Data->SamplerClamp;
 
 		VkSamplerCreateInfo samplerCreateInfo = {};
 		samplerCreateInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -315,14 +341,13 @@ namespace Almond
 		samplerCreateInfo.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
 
 		const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-		VK_CHECK_RESULT(vkCreateSampler(device, &samplerCreateInfo, nullptr, &s_Data->SamplerClamp));
+		VK_CHECK_RESULT(vkCreateSampler(device, &samplerCreateInfo, nullptr, &s_Data->SamplerClamp))
 		return s_Data->SamplerClamp;
 	}
 
 	VkSampler VulkanRenderer::GetPointSampler()
 	{
-		if (s_Data->SamplerPoint)
-			return s_Data->SamplerPoint;
+		if (s_Data->SamplerPoint) return s_Data->SamplerPoint;
 
 		VkSamplerCreateInfo samplerCreateInfo = {};
 		samplerCreateInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -351,267 +376,374 @@ namespace Almond
 
 	void VulkanRenderer::RenderStaticMesh(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<StaticMesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, uint32_t instanceCount)
 	{
-		AL_CORE_VERIFY(mesh);
-		AL_CORE_VERIFY(materialTable);
+		AL_CORE_VERIFY(mesh)
+		AL_CORE_VERIFY(materialTable)
 
 		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, materialTable, transformBuffer, transformOffset, instanceCount]() mutable
-			{
-				AL_PROFILE_FUNC("VulkanRenderer::RenderMesh");
-				AL_SCOPE_PERF("VulkanRenderer::RenderMesh");
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::RenderMesh")
+			AL_SCOPE_PERF("VulkanRenderer::RenderMesh")
 
-				if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall) return;
+			if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall) return;
 
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
 
-				Ref<MeshSource> meshAsset = mesh->GetMeshSource();
-				Ref<VulkanVertexBuffer> vulkanMeshVB = meshAsset->GetVertexBuffer().As<VulkanVertexBuffer>();
-				const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
-				constexpr VkDeviceSize offsets[1] = { 0 };
-				vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
+			Ref<MeshSource> meshSource = mesh->GetMeshSource();
+			Ref<VulkanVertexBuffer> vulkanMeshVB = meshSource->GetVertexBuffer().As<VulkanVertexBuffer>();
+			const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
+			constexpr VkDeviceSize offsets[1] = { 0 };
+			vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
 
-				Ref<VulkanVertexBuffer> vulkanTransformBuffer = transformBuffer.As<VulkanVertexBuffer>();
-				const VkBuffer vbTransformBuffer = vulkanTransformBuffer->GetVulkanBuffer();
-				const VkDeviceSize instanceOffsets[1] = { transformOffset };
-				vkCmdBindVertexBuffers(commandBuffer, 1, 1, &vbTransformBuffer, instanceOffsets);
+			Ref<VulkanVertexBuffer> vulkanTransformBuffer = transformBuffer.As<VulkanVertexBuffer>();
+			const VkBuffer vbTransformBuffer = vulkanTransformBuffer->GetVulkanBuffer();
+			const VkDeviceSize instanceOffsets[1] = { transformOffset };
+			vkCmdBindVertexBuffers(commandBuffer, 1, 1, &vbTransformBuffer, instanceOffsets);
 
-				auto vulkanMeshIB = Ref<VulkanIndexBuffer>(meshAsset->GetIndexBuffer());
-				const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
-				vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+			auto vulkanMeshIB = Ref<VulkanIndexBuffer>(meshSource->GetIndexBuffer());
+			const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
+			vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
 
-				Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
-				VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+			Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
+			VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 
-				std::vector<std::vector<VkWriteDescriptorSet>> writeDescriptors;
+			std::vector<std::vector<VkWriteDescriptorSet>> writeDescriptors;
 
-				const auto& meshAssetSubmeshes = meshAsset->GetSubmeshes();
-				const Submesh& submesh = meshAssetSubmeshes[submeshIndex];
-				auto meshMaterialTable = mesh->GetMaterials();
-				uint32_t materialCount = meshMaterialTable->GetMaterialCount();
-				Ref<MaterialAsset> material = materialTable->HasMaterial(submesh.MaterialIndex) ? materialTable->GetMaterial(submesh.MaterialIndex) : meshMaterialTable->GetMaterial(submesh.MaterialIndex);
-				Ref<VulkanMaterial> vulkanMaterial = material->GetMaterial().As<VulkanMaterial>();
-				RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+			const auto& submeshes = meshSource->GetSubmeshes();
+			const Submesh& submesh = submeshes[submeshIndex];
+			auto meshMaterialTable = mesh->GetMaterials();
+			uint32_t materialCount = meshMaterialTable->GetMaterialCount();
+			// NOTE(Yan): probably should not involve Asset Manager at this stage
+			const AssetHandle materialHandle = materialTable->HasMaterial(submesh.MaterialIndex) ? materialTable->GetMaterial(submesh.MaterialIndex) : meshMaterialTable->GetMaterial(submesh.MaterialIndex);
+			Ref<MaterialAsset> material = AssetManager::GetAsset<MaterialAsset>(materialHandle);
+			Ref<VulkanMaterial> vulkanMaterial = material->GetMaterial().As<VulkanMaterial>();
+			RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
 
-				if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall)
-					return;
+			if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall) return;
 
-				const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
+			// NOTE: Descriptor Set 1 is owned by the renderer
+			const std::array descriptorSets = {
+			vulkanMaterial->GetDescriptorSet(frameIndex),
+				s_Data->ActiveRendererDescriptorSet
+			};
 
-				// NOTE: Descriptor Set 1 is owned by the renderer
-				const std::array<VkDescriptorSet, 2> descriptorSets = { descriptorSet,s_Data->ActiveRendererDescriptorSet };
+			const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
+			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, static_cast<uint32_t>(descriptorSets.size()), descriptorSets.data(), 0, nullptr);
 
-				vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, static_cast<uint32_t>(descriptorSets.size()), descriptorSets.data(), 0, nullptr);
+			const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
+			vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, static_cast<uint32_t>(uniformStorageBuffer.Size), uniformStorageBuffer.Data);
 
-				const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
-				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, uniformStorageBuffer.Size, uniformStorageBuffer.Data);
-				vkCmdDrawIndexed(commandBuffer, submesh.IndexCount, instanceCount, submesh.BaseIndex, static_cast<int32_t>(submesh.BaseVertex), 0);
-				s_Data->DrawCallCount++;
-			});
+			vkCmdDrawIndexed(commandBuffer, submesh.IndexCount, instanceCount, submesh.BaseIndex, submesh.BaseVertex, 0);
+			s_Data->DrawCallCount++;
+		});
 	}
 
+#if 0
 	void VulkanRenderer::RenderSubmesh(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, const glm::mat4& transform)
 	{
 		AL_CORE_VERIFY(mesh);
 		AL_CORE_VERIFY(materialTable);
 
 		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, transform, materialTable]() mutable
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::RenderMesh");
+			AL_SCOPE_PERF("VulkanRenderer::RenderMesh");
+
+			if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall)
+				return;
+
+			uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+				VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+
+			Ref<MeshSource> meshSource = mesh->GetMeshSource();
+			Ref<VulkanVertexBuffer> vulkanMeshVB = meshSource->GetVertexBuffer().As<VulkanVertexBuffer>();
+			VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
+			VkDeviceSize offsets[1] = { 0 };
+			vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
+
+			auto vulkanMeshIB = Ref<VulkanIndexBuffer>(meshSource->GetIndexBuffer());
+			VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
+			vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+
+			Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
+			VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+
+			VkDescriptorSet animationDataDS = VK_NULL_HANDLE;
+			if (mesh->IsRigged())
 			{
-				AL_PROFILE_FUNC("VulkanRenderer::RenderMesh");
-				AL_SCOPE_PERF("VulkanRenderer::RenderMesh");
+				auto temp = vulkanPipeline->GetSpecification().Shader.As<VulkanShader>()->AllocateDescriptorSet(2); //  hard coding 2 = animation data.  Yuk.
 
-				if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall) return;
+				VkWriteDescriptorSet writeDescriptorSet;
+				writeDescriptorSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				writeDescriptorSet.pNext = nullptr;
+				writeDescriptorSet.dstSet = temp.DescriptorSets[0];
+				writeDescriptorSet.dstBinding = 0;
+				writeDescriptorSet.dstArrayElement = 0;
+				writeDescriptorSet.descriptorCount = 1;
+				writeDescriptorSet.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+				writeDescriptorSet.pImageInfo = nullptr;
+				writeDescriptorSet.pBufferInfo = &mesh->GetBoneTransformUB(frameIndex).As<VulkanUniformBuffer>()->GetDescriptorBufferInfo();
+				writeDescriptorSet.pTexelBufferView = nullptr;
+			}
 
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+			const auto& submeshes = meshSource->GetSubmeshes();
+			const auto& submesh = submeshes[submeshIndex];
+			auto& meshMaterialTable = mesh->GetMaterials();
+			uint32_t materialCount = meshMaterialTable->GetMaterialCount();
+			Ref<MaterialAsset> material = materialTable->HasMaterial(submesh.MaterialIndex) ? materialTable->GetMaterial(submesh.MaterialIndex) : meshMaterialTable->GetMaterial(submesh.MaterialIndex);
+			Ref<VulkanMaterial> vulkanMaterial = material->GetMaterial().As<VulkanMaterial>();
+			RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
 
-				Ref<MeshSource> meshAsset = mesh->GetMeshSource();
-				Ref<VulkanVertexBuffer> vulkanMeshVB = meshAsset->GetVertexBuffer().As<VulkanVertexBuffer>();
-				const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
-				constexpr VkDeviceSize offsets[1] = { 0 };
-				vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
+			if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall)
+				return;
 
-				auto vulkanMeshIB = Ref<VulkanIndexBuffer>(meshAsset->GetIndexBuffer());
-				const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
-				vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+			 NOTE: Descriptor Set 1 is owned by the renderer
+			std::vector<VkDescriptorSet> descriptorSets = {
+				vulkanMaterial->GetDescriptorSet(frameIndex),
+				s_Data->ActiveRendererDescriptorSet
+			};
+			if (animationDataDS)
+				descriptorSets.emplace_back(animationDataDS);
 
-				Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
-				VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+			VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
+			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, (uint32_t)descriptorSets.size(), descriptorSets.data(), 0, nullptr);
 
-				std::vector<std::vector<VkWriteDescriptorSet>> writeDescriptors;
+			Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
+			vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4), &transform);
+			vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(glm::mat4), uniformStorageBuffer.Size, uniformStorageBuffer.Data);
+			vkCmdDrawIndexed(commandBuffer, submesh.IndexCount, 1, submesh.BaseIndex, submesh.BaseVertex, 0);
+			s_Data->DrawCallCount++;
+		});
+	}
+#endif
 
-				const auto& meshAssetSubmeshes = meshAsset->GetSubmeshes();
-				const Submesh& submesh = meshAssetSubmeshes[submeshIndex];
-				auto meshMaterialTable = mesh->GetMaterials();
-				uint32_t materialCount = meshMaterialTable->GetMaterialCount();
-				Ref<MaterialAsset> material = materialTable->HasMaterial(submesh.MaterialIndex) ? materialTable->GetMaterial(submesh.MaterialIndex) : meshMaterialTable->GetMaterial(submesh.MaterialIndex);
-				Ref<VulkanMaterial> vulkanMaterial = material->GetMaterial().As<VulkanMaterial>();
-				RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+	void VulkanRenderer::RenderSubmeshInstanced(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, const std::vector<Ref<StorageBuffer>>& boneTransformStorageBuffers, uint32_t boneTransformsOffset, uint32_t instanceCount)
+	{
+		AL_CORE_VERIFY(mesh)
+		AL_CORE_VERIFY(materialTable)
 
-				if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall)
-					return;
+		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, materialTable, transformBuffer, transformOffset, boneTransformStorageBuffers, boneTransformsOffset, instanceCount]() mutable
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::RenderMesh")
+			AL_SCOPE_PERF("VulkanRenderer::RenderMesh")
 
-				const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
+			if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall) return;
 
-				// NOTE: Descriptor Set 1 is owned by the renderer
-				const std::array<VkDescriptorSet, 2> descriptorSets = { descriptorSet,s_Data->ActiveRendererDescriptorSet };
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
 
-				vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, static_cast<uint32_t>(descriptorSets.size()), descriptorSets.data(), 0, nullptr);
+			Ref<MeshSource> meshSource = mesh->GetMeshSource();
+			Ref<VulkanVertexBuffer> vulkanMeshVB = meshSource->GetVertexBuffer().As<VulkanVertexBuffer>();
+			const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
+			constexpr VkDeviceSize vertexOffsets[1] = { 0 };
+			vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, vertexOffsets);
 
-				const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
-				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4), &transform);
-				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(glm::mat4), uniformStorageBuffer.Size, uniformStorageBuffer.Data);
-				vkCmdDrawIndexed(commandBuffer, submesh.IndexCount, 1, submesh.BaseIndex, static_cast<int32_t>(submesh.BaseVertex), 0);
-				s_Data->DrawCallCount++;
-			});
+			Ref<VulkanVertexBuffer> vulkanTransformBuffer = transformBuffer.As<VulkanVertexBuffer>();
+			const VkBuffer vbTransformBuffer = vulkanTransformBuffer->GetVulkanBuffer();
+			const VkDeviceSize instanceOffsets[1] = { transformOffset };
+			vkCmdBindVertexBuffers(commandBuffer, 1, 1, &vbTransformBuffer, instanceOffsets);
+
+			auto vulkanMeshIB = Ref<VulkanIndexBuffer>(meshSource->GetIndexBuffer());
+			const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
+			vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+
+			Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
+			VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+
+			const auto& submeshes = meshSource->GetSubmeshes();
+			const auto& submesh = submeshes[submeshIndex];
+
+			VkDescriptorSet animationDataDS = VK_NULL_HANDLE;
+			if (submesh.IsRigged)
+			{
+				const VkBuffer boneInfluenceVB = meshSource->GetBoneInfluenceBuffer().As<VulkanVertexBuffer>()->GetVulkanBuffer();
+				vkCmdBindVertexBuffers(commandBuffer, 2, 1, &boneInfluenceVB, vertexOffsets);
+
+				const auto temp = vulkanPipeline->GetSpecification().Shader.As<VulkanShader>()->AllocateDescriptorSet(2); //  hard coding 2 = animation data.  Yuk.
+
+				VkWriteDescriptorSet writeDescriptorSet;
+				writeDescriptorSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				writeDescriptorSet.pNext = nullptr;
+				writeDescriptorSet.dstSet = temp.DescriptorSets[0];
+				writeDescriptorSet.dstBinding = boneTransformStorageBuffers[frameIndex]->GetBinding();
+				writeDescriptorSet.dstArrayElement = 0;
+				writeDescriptorSet.descriptorCount = 1;
+				writeDescriptorSet.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+				writeDescriptorSet.pImageInfo = nullptr;
+				writeDescriptorSet.pBufferInfo = &boneTransformStorageBuffers[frameIndex].As<VulkanUniformBuffer>()->GetDescriptorBufferInfo();
+				writeDescriptorSet.pTexelBufferView = nullptr;
+
+				vkUpdateDescriptorSets(VulkanContext::GetCurrentDevice()->GetVulkanDevice(), 1, &writeDescriptorSet, 0, nullptr);
+				animationDataDS = temp.DescriptorSets[0];
+			}
+
+			auto meshMaterialTable = mesh->GetMaterials();
+			uint32_t materialCount = meshMaterialTable->GetMaterialCount();
+			// NOTE(Yan): probably should not involve Asset Manager at this stage
+			const AssetHandle materialHandle = materialTable->HasMaterial(submesh.MaterialIndex) ? materialTable->GetMaterial(submesh.MaterialIndex) : meshMaterialTable->GetMaterial(submesh.MaterialIndex);
+			Ref<MaterialAsset> material = AssetManager::GetAsset<MaterialAsset>(materialHandle);
+			Ref<VulkanMaterial> vulkanMaterial = material->GetMaterial().As<VulkanMaterial>();
+			RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+
+			if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall) return;
+
+			const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
+
+			// NOTE: Descriptor Set 1 is owned by the renderer
+			std::vector<VkDescriptorSet> descriptorSets = {
+					descriptorSet,
+					s_Data->ActiveRendererDescriptorSet
+			};
+			if (animationDataDS)
+				descriptorSets.emplace_back(animationDataDS);
+
+			const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
+			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, static_cast<uint32_t>(descriptorSets.size()), descriptorSets.data(), 0, nullptr);
+
+			const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
+			uint32_t pushConstantOffset = 0;
+
+			if (submesh.IsRigged)
+			{
+				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, pushConstantOffset, sizeof(uint32_t), &boneTransformsOffset);
+				pushConstantOffset += 16; // TODO: it's 16 because that happens to be what's declared in the layouts in the shaders.  Need a better way of doing this.  Cannot just use the size of the pushConstantBuffer, because you dont know what alignment the next push constant range might have
+			}
+
+			if (uniformStorageBuffer)
+			{
+				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, pushConstantOffset, uniformStorageBuffer.Size, uniformStorageBuffer.Data);
+			}
+
+			vkCmdDrawIndexed(commandBuffer, submesh.IndexCount, instanceCount, submesh.BaseIndex, submesh.BaseVertex, 0);
+			s_Data->DrawCallCount++;
+		});
 	}
 
-	void VulkanRenderer::RenderSubmeshInstanced(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, uint32_t instanceCount)
+	void VulkanRenderer::RenderMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Mesh> mesh, uint32_t submeshIndex, Ref<Material> material, Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, const std::vector<Ref<StorageBuffer>>& boneTransformStorageBuffers, uint32_t boneTransformsOffset, uint32_t instanceCount, Buffer additionalUniforms)
 	{
-		AL_CORE_VERIFY(mesh);
-		AL_CORE_VERIFY(materialTable);
-
-		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, materialTable, transformBuffer, transformOffset, instanceCount]() mutable
-			{
-				AL_PROFILE_FUNC("VulkanRenderer::RenderMesh");
-				AL_SCOPE_PERF("VulkanRenderer::RenderMesh");
-
-				if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall) return;
-
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
-
-				Ref<MeshSource> meshAsset = mesh->GetMeshSource();
-				Ref<VulkanVertexBuffer> vulkanMeshVB = meshAsset->GetVertexBuffer().As<VulkanVertexBuffer>();
-				const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
-				constexpr VkDeviceSize vertexOffsets[1] = { 0 };
-				vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, vertexOffsets);
-
-				Ref<VulkanVertexBuffer> vulkanTransformBuffer = transformBuffer.As<VulkanVertexBuffer>();
-				const VkBuffer vbTransformBuffer = vulkanTransformBuffer->GetVulkanBuffer();
-				const VkDeviceSize instanceOffsets[1] = { transformOffset };
-				vkCmdBindVertexBuffers(commandBuffer, 1, 1, &vbTransformBuffer, instanceOffsets);
-
-				auto vulkanMeshIB = Ref<VulkanIndexBuffer>(meshAsset->GetIndexBuffer());
-				const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
-				vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
-
-				Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
-				VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-
-				std::vector<std::vector<VkWriteDescriptorSet>> writeDescriptors;
-
-				const auto& meshAssetSubmeshes = meshAsset->GetSubmeshes();
-				const Submesh& submesh = meshAssetSubmeshes[submeshIndex];
-				auto meshMaterialTable = mesh->GetMaterials();
-				uint32_t materialCount = meshMaterialTable->GetMaterialCount();
-				Ref<MaterialAsset> material = materialTable->HasMaterial(submesh.MaterialIndex) ? materialTable->GetMaterial(submesh.MaterialIndex) : meshMaterialTable->GetMaterial(submesh.MaterialIndex);
-				Ref<VulkanMaterial> vulkanMaterial = material->GetMaterial().As<VulkanMaterial>();
-				RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
-
-				if (s_Data->SelectedDrawCall != -1 && s_Data->DrawCallCount > s_Data->SelectedDrawCall) return;
-
-				const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
-
-				// NOTE: Descriptor Set 1 is owned by the renderer
-				const std::array<VkDescriptorSet, 2> descriptorSets = { descriptorSet, s_Data->ActiveRendererDescriptorSet };
-
-				vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, static_cast<uint32_t>(descriptorSets.size()), descriptorSets.data(), 0, nullptr);
-
-				const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
-				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, uniformStorageBuffer.Size, uniformStorageBuffer.Data);
-				vkCmdDrawIndexed(commandBuffer, submesh.IndexCount, instanceCount, submesh.BaseIndex, static_cast<int32_t>(submesh.BaseVertex), 0);
-				s_Data->DrawCallCount++;
-			});
-	}
-
-	void VulkanRenderer::RenderMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Mesh> mesh, uint32_t submeshIndex, Ref<Material> material, Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, uint32_t instanceCount, Buffer additionalUniforms)
-	{
-		AL_CORE_ASSERT(mesh);
-		AL_CORE_ASSERT(mesh->GetMeshSource());
+		AL_CORE_ASSERT(mesh)
+		AL_CORE_ASSERT(mesh->GetMeshSource())
 
 		Buffer pushConstantBuffer;
-		if (additionalUniforms.Size)
+		const bool isRigged = mesh->GetMeshSource()->IsSubmeshRigged(submeshIndex);
+
+		if (additionalUniforms.Size || isRigged)
 		{
-			pushConstantBuffer.Allocate(additionalUniforms.Size);
+			pushConstantBuffer.Allocate(additionalUniforms.Size + (isRigged ? sizeof(uint32_t) : 0));
 			if (additionalUniforms.Size)
 			{
 				pushConstantBuffer.Write(additionalUniforms.Data, additionalUniforms.Size);
 			}
+
+			if (isRigged)
+			{
+				pushConstantBuffer.Write(&boneTransformsOffset, sizeof(uint32_t), additionalUniforms.Size);
+			}
 		}
 
 		Ref<VulkanMaterial> vulkanMaterial = material.As<VulkanMaterial>();
-		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, vulkanMaterial, transformBuffer, transformOffset, instanceCount, pushConstantBuffer]() mutable
+		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, vulkanMaterial, transformBuffer, transformOffset, boneTransformStorageBuffers, instanceCount, pushConstantBuffer]() mutable
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::RenderMeshWithMaterial");
+			AL_SCOPE_PERF("VulkanRenderer::RenderMeshWithMaterial");
+
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+
+			Ref<MeshSource> meshSource = mesh->GetMeshSource();
+			const VkBuffer meshVB = meshSource->GetVertexBuffer().As<VulkanVertexBuffer>()->GetVulkanBuffer();
+			constexpr VkDeviceSize vertexOffsets[1] = { 0 };
+			vkCmdBindVertexBuffers(commandBuffer, 0, 1, &meshVB, vertexOffsets);
+
+			const VkBuffer transformVB = transformBuffer.As<VulkanVertexBuffer>()->GetVulkanBuffer();
+			const VkDeviceSize instanceOffsets[1] = { transformOffset };
+			vkCmdBindVertexBuffers(commandBuffer, 1, 1, &transformVB, instanceOffsets);
+
+			const VkBuffer meshIB = meshSource->GetIndexBuffer().As<VulkanIndexBuffer>()->GetVulkanBuffer();
+			vkCmdBindIndexBuffer(commandBuffer, meshIB, 0, VK_INDEX_TYPE_UINT32);
+
+			RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+
+			Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
+			VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+
+			VkDescriptorSet animationDataDS = VK_NULL_HANDLE;
+
+			const auto& submeshes = meshSource->GetSubmeshes();
+			const auto& submesh = submeshes[submeshIndex];
+
+			if (submesh.IsRigged)
 			{
-				AL_PROFILE_FUNC("VulkanRenderer::RenderMeshWithMaterial");
-				AL_SCOPE_PERF("VulkanRenderer::RenderMeshWithMaterial");
+				Ref<VulkanVertexBuffer> vulkanBoneInfluencesVB = meshSource->GetBoneInfluenceBuffer().As<VulkanVertexBuffer>();
+				const VkBuffer vbBoneInfluencesBuffer = vulkanBoneInfluencesVB->GetVulkanBuffer();
+				vkCmdBindVertexBuffers(commandBuffer, 2, 1, &vbBoneInfluencesBuffer, vertexOffsets);
 
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+				const auto temp = vulkanPipeline->GetSpecification().Shader.As<VulkanShader>()->AllocateDescriptorSet(1); //  hard coding 1 = animation data.  Yuk.
 
-				Ref<MeshSource> meshAsset = mesh->GetMeshSource();
-				auto vulkanMeshVB = meshAsset->GetVertexBuffer().As<VulkanVertexBuffer>();
-				const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
-				constexpr VkDeviceSize vertexOffsets[1] = { 0 };
-				vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, vertexOffsets);
+				VkWriteDescriptorSet writeDescriptorSet;
+				writeDescriptorSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				writeDescriptorSet.pNext = nullptr;
+				writeDescriptorSet.dstSet = temp.DescriptorSets[0];
+				writeDescriptorSet.dstBinding = boneTransformStorageBuffers[frameIndex]->GetBinding();
+				writeDescriptorSet.dstArrayElement = 0;
+				writeDescriptorSet.descriptorCount = 1;
+				writeDescriptorSet.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+				writeDescriptorSet.pImageInfo = nullptr;
+				writeDescriptorSet.pBufferInfo = &boneTransformStorageBuffers[frameIndex].As<VulkanUniformBuffer>()->GetDescriptorBufferInfo();
+				writeDescriptorSet.pTexelBufferView = nullptr;
 
-				Ref<VulkanVertexBuffer> vulkanTransformBuffer = transformBuffer.As<VulkanVertexBuffer>();
-				const VkBuffer vbTransformBuffer = vulkanTransformBuffer->GetVulkanBuffer();
-				const VkDeviceSize instanceOffsets[1] = { transformOffset };
-				vkCmdBindVertexBuffers(commandBuffer, 1, 1, &vbTransformBuffer, instanceOffsets);
+				vkUpdateDescriptorSets(VulkanContext::GetCurrentDevice()->GetVulkanDevice(), 1, &writeDescriptorSet, 0, nullptr);
+				animationDataDS = temp.DescriptorSets[0];
+			}
 
-				auto vulkanMeshIB = Ref<VulkanIndexBuffer>(meshAsset->GetIndexBuffer());
-				const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
-				vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+			const float lineWidth = vulkanPipeline->GetSpecification().LineWidth;
+			if (lineWidth != 1.0f)
+			{
+				vkCmdSetLineWidth(commandBuffer, lineWidth);
+			}
 
-				RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+			// Bind descriptor sets describing shader binding points
+			// NOTE: Descriptor Set 0 is the material, Descriptor Set 1 (if present) is the animation data
+			std::vector<VkDescriptorSet> descriptorSets;
+			if (const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex))
+			{
+				descriptorSets.emplace_back(descriptorSet);
+			}
+			if (animationDataDS)
+			{
+				descriptorSets.emplace_back(animationDataDS);
+			}
 
-				Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
-				VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
-				const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+			const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
+			vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, static_cast<uint32_t>(descriptorSets.size()), descriptorSets.data(), 0, nullptr);
 
-				const float lineWidth = vulkanPipeline->GetSpecification().LineWidth;
-				if (lineWidth != 1.0f)
-				{
-					vkCmdSetLineWidth(commandBuffer, lineWidth);
-				}
+			const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
+			uint32_t pushConstantOffset = 0;
+			if (pushConstantBuffer.Size)
+			{
+				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, pushConstantOffset, pushConstantBuffer.Size, pushConstantBuffer.Data);
+				pushConstantOffset += 16;  // TODO: it's 16 because that happens to be what's declared in the layouts in the shaders.  Need a better way of doing this.  Cannot just use the size of the pushConstantBuffer, because you dont know what alignment the next push constant range might have
+			}
 
-				// Bind descriptor sets describing shader binding points
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
-				if (descriptorSet)
-				{
-					vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
-				}
+			if (uniformStorageBuffer)
+			{
+				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, pushConstantOffset, uniformStorageBuffer.Size, uniformStorageBuffer.Data);
+			}
 
-				const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
-				if (uniformStorageBuffer)
-				{
-					vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, uniformStorageBuffer.Size, uniformStorageBuffer.Data);
-				}
+			vkCmdDrawIndexed(commandBuffer, submesh.IndexCount, instanceCount, submesh.BaseIndex, submesh.BaseVertex, 0);
 
-				const auto& meshAssetSubmeshes = meshAsset->GetSubmeshes();
-				const Submesh& submesh = meshAssetSubmeshes[submeshIndex];
-
-				if (pushConstantBuffer.Size)
-				{
-					vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, pushConstantBuffer.Size, pushConstantBuffer.Data);
-				}
-				vkCmdDrawIndexed(commandBuffer, submesh.IndexCount, instanceCount, submesh.BaseIndex, static_cast<int32_t>(submesh.BaseVertex), 0);
-
-				pushConstantBuffer.Release();
-			});
+			pushConstantBuffer.Release();
+		});
 	}
 
 	void VulkanRenderer::RenderStaticMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<StaticMesh> staticMesh, uint32_t submeshIndex, Ref<Material> material, Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, uint32_t instanceCount, Buffer additionalUniforms /*= Buffer()*/)
 	{
-		AL_CORE_ASSERT(staticMesh);
-		AL_CORE_ASSERT(staticMesh->GetMeshSource());
+		AL_CORE_ASSERT(staticMesh)
+		AL_CORE_ASSERT(staticMesh->GetMeshSource())
 
 		Buffer pushConstantBuffer;
 		if (additionalUniforms.Size)
@@ -625,108 +757,109 @@ namespace Almond
 
 		Ref<VulkanMaterial> vulkanMaterial = material.As<VulkanMaterial>();
 		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, staticMesh, submeshIndex, vulkanMaterial, transformBuffer, transformOffset, instanceCount, pushConstantBuffer]() mutable
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::RenderMeshWithMaterial");
+			AL_SCOPE_PERF("VulkanRenderer::RenderMeshWithMaterial");
+
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+
+			Ref<MeshSource> meshSource = staticMesh->GetMeshSource();
+			auto vulkanMeshVB = meshSource->GetVertexBuffer().As<VulkanVertexBuffer>();
+			const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
+			constexpr VkDeviceSize vertexOffsets[1] = { 0 };
+			vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, vertexOffsets);
+
+			Ref<VulkanVertexBuffer> vulkanTransformBuffer = transformBuffer.As<VulkanVertexBuffer>();
+			const VkBuffer vbTransformBuffer = vulkanTransformBuffer->GetVulkanBuffer();
+			const VkDeviceSize instanceOffsets[1] = { transformOffset };
+			vkCmdBindVertexBuffers(commandBuffer, 1, 1, &vbTransformBuffer, instanceOffsets);
+
+			auto vulkanMeshIB = Ref<VulkanIndexBuffer>(meshSource->GetIndexBuffer());
+			const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
+			vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+
+			RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+
+			Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
+			VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
+			const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+
+			const float lineWidth = vulkanPipeline->GetSpecification().LineWidth;
+			if (lineWidth != 1.0f)
 			{
-				AL_PROFILE_FUNC("VulkanRenderer::RenderMeshWithMaterial");
-				AL_SCOPE_PERF("VulkanRenderer::RenderMeshWithMaterial");
+				vkCmdSetLineWidth(commandBuffer, lineWidth);
+			}
 
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+			// Bind descriptor sets describing shader binding points
+			const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
+			if (descriptorSet)
+				vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
 
-				Ref<MeshSource> meshAsset = staticMesh->GetMeshSource();
-				auto vulkanMeshVB = meshAsset->GetVertexBuffer().As<VulkanVertexBuffer>();
-				const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
-				constexpr VkDeviceSize vertexOffsets[1] = { 0 };
-				vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, vertexOffsets);
+			const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
+			uint32_t pushConstantOffset = 0;
+			if (pushConstantBuffer.Size)
+			{
+				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, pushConstantOffset, pushConstantBuffer.Size, pushConstantBuffer.Data);
+				pushConstantOffset += 16; // TODO: it's 16 because that happens to be what's declared in the layouts in the shaders.  Need a better way of doing this.  Cannot just use the size of the pushConstantBuffer, because you dont know what alignment the next push constant range might have
+			}
 
-				Ref<VulkanVertexBuffer> vulkanTransformBuffer = transformBuffer.As<VulkanVertexBuffer>();
-				const VkBuffer vbTransformBuffer = vulkanTransformBuffer->GetVulkanBuffer();
-				const VkDeviceSize instanceOffsets[1] = { transformOffset };
-				vkCmdBindVertexBuffers(commandBuffer, 1, 1, &vbTransformBuffer, instanceOffsets);
+			if (uniformStorageBuffer)
+			{
+				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, pushConstantOffset, uniformStorageBuffer.Size, uniformStorageBuffer.Data);
+				pushConstantOffset += uniformStorageBuffer.Size;
+			}
 
-				auto vulkanMeshIB = Ref<VulkanIndexBuffer>(meshAsset->GetIndexBuffer());
-				const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
-				vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+			const auto& submeshes = meshSource->GetSubmeshes();
+			const auto& submesh = submeshes[submeshIndex];
 
-				RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+			vkCmdDrawIndexed(commandBuffer, submesh.IndexCount, instanceCount, submesh.BaseIndex, submesh.BaseVertex, 0);
 
-				Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
-				VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
-				const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-
-				const float lineWidth = vulkanPipeline->GetSpecification().LineWidth;
-				if (lineWidth != 1.0f)
-				{
-					vkCmdSetLineWidth(commandBuffer, lineWidth);
-				}
-
-				// Bind descriptor sets describing shader binding points
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
-				if (descriptorSet)
-				{
-					vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
-				}
-
-				const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
-				if (uniformStorageBuffer)
-				{
-					vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, uniformStorageBuffer.Size, uniformStorageBuffer.Data);
-				}
-
-				const auto& meshAssetSubmeshes = meshAsset->GetSubmeshes();
-				const Submesh& submesh = meshAssetSubmeshes[submeshIndex];
-
-				if (pushConstantBuffer.Size)
-				{
-					vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, pushConstantBuffer.Size, pushConstantBuffer.Data);
-				}
-				vkCmdDrawIndexed(commandBuffer, submesh.IndexCount, instanceCount, submesh.BaseIndex, static_cast<int32_t>(submesh.BaseVertex), 0);
-
-				pushConstantBuffer.Release();
-			});
+			pushConstantBuffer.Release();
+		});
 	}
 
 	void VulkanRenderer::RenderQuad(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Material> material, const glm::mat4& transform)
 	{
 		Ref<VulkanMaterial> vulkanMaterial = material.As<VulkanMaterial>();
 		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, vulkanMaterial, transform]() mutable
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::RenderQuad");
+
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+
+			Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
+
+			const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
+
+			auto vulkanMeshVB = s_Data->QuadVertexBuffer.As<VulkanVertexBuffer>();
+			const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
+			constexpr VkDeviceSize offsets[1] = { 0 };
+			vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
+
+			auto vulkanMeshIB = s_Data->QuadIndexBuffer.As<VulkanIndexBuffer>();
+			const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
+			vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+
+			VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+
+			RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+
+			const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
+			if (descriptorSet)
 			{
-				AL_PROFILE_FUNC("VulkanRenderer::RenderQuad");
+				vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
+			}
 
-				uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+			const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
 
-				Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
-
-				const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
-
-				auto vulkanMeshVB = s_Data->QuadVertexBuffer.As<VulkanVertexBuffer>();
-				const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
-				constexpr VkDeviceSize offsets[1] = { 0 };
-				vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
-
-				auto vulkanMeshIB = s_Data->QuadIndexBuffer.As<VulkanIndexBuffer>();
-				const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
-				vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
-
-				VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-
-				RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
-
-				const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(bufferIndex);
-				if (descriptorSet)
-				{
-					vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
-				}
-
-				const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
-
-				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4), &transform);
-				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(glm::mat4), uniformStorageBuffer.Size, uniformStorageBuffer.Data);
-				vkCmdDrawIndexed(commandBuffer, s_Data->QuadIndexBuffer->GetCount(), 1, 0, 0, 0);
-			});
+			vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4), &transform);
+			vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(glm::mat4), uniformStorageBuffer.Size, uniformStorageBuffer.Data);
+			vkCmdDrawIndexed(commandBuffer, s_Data->QuadIndexBuffer->GetCount(), 1, 0, 0, 0);
+		});
 	}
 
 	void VulkanRenderer::RenderGeometry(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Material> material, Ref<VertexBuffer> vertexBuffer, Ref<IndexBuffer> indexBuffer, const glm::mat4& transform, uint32_t indexCount /*= 0*/)
@@ -738,54 +871,52 @@ namespace Almond
 		}
 
 		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, vulkanMaterial, vertexBuffer, indexBuffer, transform, indexCount]() mutable
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::RenderGeometry")
+
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+
+			Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
+
+			const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
+
+			auto vulkanMeshVB = vertexBuffer.As<VulkanVertexBuffer>();
+			const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
+			constexpr VkDeviceSize offsets[1] = { 0 };
+			vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
+
+			auto vulkanMeshIB = indexBuffer.As<VulkanIndexBuffer>();
+			const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
+			vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+
+			VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+
+			const auto& writeDescriptors = RT_RetrieveOrCreateUniformBufferWriteDescriptors(uniformBufferSet, vulkanMaterial);
+			vulkanMaterial->RT_UpdateForRendering(writeDescriptors);
+
+			const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
+			if (descriptorSet)
 			{
-				AL_PROFILE_FUNC("VulkanRenderer::RenderGeometry");
+				vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
+			}
 
-				uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+			vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4), &transform);
+			if (const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer())
+			{
+				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(glm::mat4), uniformStorageBuffer.Size, uniformStorageBuffer.Data);
+			}
 
-				Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
-
-				const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
-
-				auto vulkanMeshVB = vertexBuffer.As<VulkanVertexBuffer>();
-				const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
-				constexpr VkDeviceSize offsets[1] = { 0 };
-				vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
-
-				auto vulkanMeshIB = indexBuffer.As<VulkanIndexBuffer>();
-				const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
-				vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
-
-				VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-
-				const auto& writeDescriptors = RT_RetrieveOrCreateUniformBufferWriteDescriptors(uniformBufferSet, vulkanMaterial);
-				vulkanMaterial->RT_UpdateForRendering(writeDescriptors);
-
-				const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(bufferIndex);
-				if (descriptorSet)
-				{
-					vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
-				}
-
-				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4), &transform);
-				const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
-				if (uniformStorageBuffer)
-				{
-					vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(glm::mat4), uniformStorageBuffer.Size, uniformStorageBuffer.Data);
-				}
-
-				vkCmdDrawIndexed(commandBuffer, indexCount, 1, 0, 0, 0);
-			});
+			vkCmdDrawIndexed(commandBuffer, indexCount, 1, 0, 0, 0);
+		});
 	}
 
 	VkDescriptorSet VulkanRenderer::RT_AllocateDescriptorSet(VkDescriptorSetAllocateInfo& allocInfo)
 	{
-		AL_PROFILE_FUNC();
+		AL_PROFILE_FUNC()
 
-		const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
+		const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
 		allocInfo.descriptorPool = s_Data->DescriptorPools[bufferIndex];
 		const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
 		VkDescriptorSet result;
@@ -798,42 +929,158 @@ namespace Almond
 	void VulkanRenderer::SetUniformBuffer(Ref<UniformBuffer> uniformBuffer, uint32_t set)
 	{
 		Renderer::Submit([uniformBuffer, set]()
-			{
+		{
 
 
-				AL_CORE_ASSERT(set == 1); // Currently we only bind to Renderer-maintaned UBs, which are in descriptor set 1
+			AL_CORE_ASSERT(set == 1); // Currently we only bind to Renderer-maintaned UBs, which are in descriptor set 1
 
-				Ref<VulkanUniformBuffer> vulkanUniformBuffer = uniformBuffer.As<VulkanUniformBuffer>();
+			Ref<VulkanUniformBuffer> vulkanUniformBuffer = uniformBuffer.As<VulkanUniformBuffer>();
 
-				VkWriteDescriptorSet writeDescriptorSet = {};
-				writeDescriptorSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-				writeDescriptorSet.descriptorCount = 1;
-				writeDescriptorSet.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-				writeDescriptorSet.pBufferInfo = &vulkanUniformBuffer->GetDescriptorBufferInfo();
-				writeDescriptorSet.dstBinding = uniformBuffer->GetBinding();
-				writeDescriptorSet.dstSet = s_Data->RendererDescriptorSet.DescriptorSets[0];
+			VkWriteDescriptorSet writeDescriptorSet = {};
+			writeDescriptorSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			writeDescriptorSet.descriptorCount = 1;
+			writeDescriptorSet.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+			writeDescriptorSet.pBufferInfo = &vulkanUniformBuffer->GetDescriptorBufferInfo();
+			writeDescriptorSet.dstBinding = uniformBuffer->GetBinding();
+			writeDescriptorSet.dstSet = s_Data->RendererDescriptorSet.DescriptorSets[0];
 
-				AL_CORE_WARN("VulkanRenderer - Updating descriptor set (VulkanRenderer::SetUniformBuffer)");
-				VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-				vkUpdateDescriptorSets(device, 1, &writeDescriptorSet, 0, nullptr);
-			});
+			AL_CORE_WARN("VulkanRenderer - Updating descriptor set (VulkanRenderer::SetUniformBuffer)");
+			VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+			vkUpdateDescriptorSets(device, 1, &writeDescriptorSet, 0, nullptr);
+		});
 	}
 #endif
 
 	void VulkanRenderer::ClearImage(Ref<RenderCommandBuffer> commandBuffer, Ref<Image2D> image)
 	{
 		Renderer::Submit([commandBuffer, image = image.As<VulkanImage2D>()]
-			{
-				const auto vulkanCommandBuffer = commandBuffer.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(Renderer::GetCurrentFrameIndex());
-				VkImageSubresourceRange subresourceRange{};
-				subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-				subresourceRange.baseMipLevel = 0;
-				subresourceRange.levelCount = image->GetSpecification().Mips;
-				subresourceRange.layerCount = image->GetSpecification().Layers;
+		{
+			const auto vulkanCommandBuffer = commandBuffer.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(Renderer::RT_GetCurrentFrameIndex());
+			VkImageSubresourceRange subresourceRange{};
+			subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			subresourceRange.baseMipLevel = 0;
+			subresourceRange.levelCount = image->GetSpecification().Mips;
+			subresourceRange.layerCount = image->GetSpecification().Layers;
 
-				const VkClearColorValue clearColor{ 0.f, 0.f, 0.f, 0.f };
-				vkCmdClearColorImage(vulkanCommandBuffer, image->GetImageInfo().Image, image->GetSpecification().Usage == ImageUsage::Storage ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &clearColor, 1, &subresourceRange);
-			});
+			const VkClearColorValue clearColor{ 0.f, 0.f, 0.f, 0.f };
+			vkCmdClearColorImage(vulkanCommandBuffer, image->GetImageInfo().Image, image->GetSpecification().Usage == ImageUsage::Storage ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &clearColor, 1, &subresourceRange);
+		});
+	}
+
+	void VulkanRenderer::CopyImage(Ref<RenderCommandBuffer> commandBuffer, Ref<Image2D> sourceImage, Ref<Image2D> destinationImage)
+	{
+		Renderer::Submit([commandBuffer, src = sourceImage.As<VulkanImage2D>(), dst = destinationImage.As<VulkanImage2D>()]
+		{
+			const auto vulkanCommandBuffer = commandBuffer.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(Renderer::RT_GetCurrentFrameIndex());
+
+			VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+
+			VkImage srcImage = src->GetImageInfo().Image;
+			VkImage dstImage = dst->GetImageInfo().Image;
+			glm::uvec2 srcSize = src->GetSize();
+			glm::uvec2 dstSize = dst->GetSize();
+
+			VkImageCopy region;
+			region.srcOffset = { 0, 0, 0 };
+			region.dstOffset = { 0, 0, 0 };
+			region.extent = { srcSize.x, srcSize.y, 1 };
+			region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			region.srcSubresource.baseArrayLayer = 0;
+			region.srcSubresource.mipLevel = 0;
+			region.srcSubresource.layerCount = 1;
+			region.dstSubresource = region.srcSubresource;
+
+			VkImageLayout srcImageLayout = src->GetDescriptorInfo().imageLayout;
+			VkImageLayout dstImageLayout = dst->GetDescriptorInfo().imageLayout;
+
+			{
+				VkImageMemoryBarrier imageMemoryBarrier{};
+				imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				imageMemoryBarrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+				imageMemoryBarrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+				imageMemoryBarrier.oldLayout = srcImageLayout;
+				imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+				imageMemoryBarrier.image = srcImage;
+
+				imageMemoryBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				imageMemoryBarrier.subresourceRange.baseArrayLayer = 0;
+				imageMemoryBarrier.subresourceRange.baseMipLevel = 0;
+				imageMemoryBarrier.subresourceRange.layerCount = 1;
+				imageMemoryBarrier.subresourceRange.levelCount = 1;
+
+				vkCmdPipelineBarrier(vulkanCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+					0, nullptr,
+					0, nullptr,
+					1, &imageMemoryBarrier);
+			}
+
+			{
+				VkImageMemoryBarrier imageMemoryBarrier{};
+				imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				imageMemoryBarrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+				imageMemoryBarrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+				imageMemoryBarrier.oldLayout = dstImageLayout;
+				imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+				imageMemoryBarrier.image = dstImage;
+
+				imageMemoryBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				imageMemoryBarrier.subresourceRange.baseArrayLayer = 0;
+				imageMemoryBarrier.subresourceRange.baseMipLevel = 0;
+				imageMemoryBarrier.subresourceRange.layerCount = 1;
+				imageMemoryBarrier.subresourceRange.levelCount = 1;
+
+				vkCmdPipelineBarrier(vulkanCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+					0, nullptr,
+					0, nullptr,
+					1, &imageMemoryBarrier);
+			}
+
+			vkCmdCopyImage(vulkanCommandBuffer, srcImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+				dstImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+
+
+			{
+				VkImageMemoryBarrier imageMemoryBarrier{};
+				imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				imageMemoryBarrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+				imageMemoryBarrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+				imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+				imageMemoryBarrier.newLayout = srcImageLayout;
+				imageMemoryBarrier.image = srcImage;
+
+				imageMemoryBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				imageMemoryBarrier.subresourceRange.baseArrayLayer = 0;
+				imageMemoryBarrier.subresourceRange.baseMipLevel = 0;
+				imageMemoryBarrier.subresourceRange.layerCount = 1;
+				imageMemoryBarrier.subresourceRange.levelCount = 1;
+
+				vkCmdPipelineBarrier(vulkanCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+					0, nullptr,
+					0, nullptr,
+					1, &imageMemoryBarrier);
+			}
+
+			{
+				VkImageMemoryBarrier imageMemoryBarrier{};
+				imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				imageMemoryBarrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+				imageMemoryBarrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+				imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+				imageMemoryBarrier.newLayout = dstImageLayout;
+				imageMemoryBarrier.image = dstImage;
+
+				imageMemoryBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				imageMemoryBarrier.subresourceRange.baseArrayLayer = 0;
+				imageMemoryBarrier.subresourceRange.baseMipLevel = 0;
+				imageMemoryBarrier.subresourceRange.layerCount = 1;
+				imageMemoryBarrier.subresourceRange.levelCount = 1;
+
+				vkCmdPipelineBarrier(vulkanCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0,
+					0, nullptr,
+					0, nullptr,
+					1, &imageMemoryBarrier);
+			}
+		});
 	}
 
 	void VulkanRenderer::DispatchComputeShader(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<PipelineCompute> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Material> material, const glm::uvec3& workGroups, Buffer additionalUniforms)
@@ -848,26 +1095,26 @@ namespace Almond
 		}
 
 		Renderer::Submit([renderer = this, renderCommandBuffer, vulkanPipeline, vulkanMaterial, uniformBufferSet, storageBufferSet, workGroups, pushConstantBuffer]() mutable
+		{
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+
+			RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+
+			const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
+
+			renderer->RT_BeginGPUPerfMarker(renderCommandBuffer, vulkanPipeline->GetShader()->GetName());
+
+			vulkanPipeline->RT_Begin(renderCommandBuffer);
+			if (pushConstantBuffer.Size)
 			{
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+				vulkanPipeline->SetPushConstants(pushConstantBuffer.Data, pushConstantBuffer.Size);
+			}
+			vulkanPipeline->Dispatch(descriptorSet, workGroups.x, workGroups.y, workGroups.z);
+			vulkanPipeline->End();
 
-				RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
-
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
-
-				renderer->RT_BeginGPUPerfMarker(renderCommandBuffer, vulkanPipeline->GetShader()->GetName());
-
-				vulkanPipeline->Begin(renderCommandBuffer);
-				if (pushConstantBuffer.Size)
-				{
-					vulkanPipeline->SetPushConstants(pushConstantBuffer.Data, pushConstantBuffer.Size);
-				}
-				vulkanPipeline->Dispatch(descriptorSet, workGroups.x, workGroups.y, workGroups.z);
-				vulkanPipeline->End();
-
-				renderer->RT_EndGPUPerfMarker(renderCommandBuffer);
-				pushConstantBuffer.Release();
-			});
+			renderer->RT_EndGPUPerfMarker(renderCommandBuffer);
+			pushConstantBuffer.Release();
+		});
 
 	}
 
@@ -876,31 +1123,31 @@ namespace Almond
 		auto vulkanMaterial = material.As<VulkanMaterial>();
 		auto pipeline = pipelineCompute.As<VulkanComputePipeline>();
 		Renderer::Submit([renderCommandBuffer, pipeline, vulkanMaterial, uniformBufferSet, storageBufferSet, workGroups]() mutable
-			{
-				const uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
+		{
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
 
-				RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+			RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
 
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
+			const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
 
-				pipeline->Begin(renderCommandBuffer);
-				pipeline->Dispatch(descriptorSet, workGroups.x, workGroups.y, workGroups.z);
+			pipeline->RT_Begin(renderCommandBuffer);
+			pipeline->Dispatch(descriptorSet, workGroups.x, workGroups.y, workGroups.z);
 
-				VkMemoryBarrier barrier = {};
-				barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-				barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-				barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+			VkMemoryBarrier barrier = {};
+			barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+			barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+			barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
-				vkCmdPipelineBarrier(renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(frameIndex),
-					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-					VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-					0,
-					1, &barrier,
-					0, nullptr,
-					0, nullptr);
+			vkCmdPipelineBarrier(renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(frameIndex),
+				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+				VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+				0,
+				1, &barrier,
+				0, nullptr,
+				0, nullptr);
 
-				pipeline->End();
-			});
+			pipeline->End();
+		});
 	}
 
 	void VulkanRenderer::SubmitFullscreenQuad(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<Material> material)
@@ -912,45 +1159,44 @@ namespace Almond
 	{
 		Ref<VulkanMaterial> vulkanMaterial = material.As<VulkanMaterial>();
 		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, vulkanMaterial]() mutable
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::SubmitFullscreenQuad")
+
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+
+			Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
+
+			const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
+
+			auto vulkanMeshVB = s_Data->QuadVertexBuffer.As<VulkanVertexBuffer>();
+			const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
+			constexpr VkDeviceSize offsets[1] = { 0 };
+			vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
+
+			auto vulkanMeshIB = s_Data->QuadIndexBuffer.As<VulkanIndexBuffer>();
+			const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
+			vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+
+			VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+
+			RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
+
+			const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
+			if (descriptorSet)
 			{
-				AL_PROFILE_FUNC("VulkanRenderer::SubmitFullscreenQuad");
+				vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
+			}
 
-				uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+			const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
+			if (uniformStorageBuffer.Size)
+			{
+				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, uniformStorageBuffer.Size, uniformStorageBuffer.Data);
+			}
 
-				Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
-
-				const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
-
-				auto vulkanMeshVB = s_Data->QuadVertexBuffer.As<VulkanVertexBuffer>();
-				const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
-				constexpr VkDeviceSize offsets[1] = { 0 };
-				vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
-
-				auto vulkanMeshIB = s_Data->QuadIndexBuffer.As<VulkanIndexBuffer>();
-				const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
-				vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
-
-				VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-
-				RT_UpdateMaterialForRendering(vulkanMaterial, uniformBufferSet, storageBufferSet);
-
-				const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(bufferIndex);
-				if (descriptorSet)
-				{
-					vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
-				}
-
-				const Buffer uniformStorageBuffer = vulkanMaterial->GetUniformStorageBuffer();
-				if (uniformStorageBuffer.Size)
-				{
-					vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, uniformStorageBuffer.Size, uniformStorageBuffer.Data);
-				}
-
-				vkCmdDrawIndexed(commandBuffer, s_Data->QuadIndexBuffer->GetCount(), 1, 0, 0, 0);
-			});
+			vkCmdDrawIndexed(commandBuffer, s_Data->QuadIndexBuffer->GetCount(), 1, 0, 0, 0);
+		});
 	}
 
 	void VulkanRenderer::SubmitFullscreenQuadWithOverrides(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<Material> material, Buffer vertexShaderOverrides, Buffer fragmentShaderOverrides)
@@ -971,163 +1217,167 @@ namespace Almond
 
 		Ref<VulkanMaterial> vulkanMaterial = material.As<VulkanMaterial>();
 		Renderer::Submit([renderCommandBuffer, pipeline, uniformBufferSet, vulkanMaterial, vertexPushConstantBuffer, fragmentPushConstantBuffer]() mutable
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::SubmitFullscreenQuad")
+
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+
+			Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
+
+			const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
+
+			auto vulkanMeshVB = s_Data->QuadVertexBuffer.As<VulkanVertexBuffer>();
+			const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
+			constexpr VkDeviceSize offsets[1] = { 0 };
+			vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
+
+			auto vulkanMeshIB = s_Data->QuadIndexBuffer.As<VulkanIndexBuffer>();
+			const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
+			vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
+
+			VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
+			vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+
+			if (uniformBufferSet)
 			{
-				AL_PROFILE_FUNC("VulkanRenderer::SubmitFullscreenQuad");
+				const auto& writeDescriptors = RT_RetrieveOrCreateUniformBufferWriteDescriptors(uniformBufferSet, vulkanMaterial);
+				vulkanMaterial->RT_UpdateForRendering(writeDescriptors);
+			}
+			else
+			{
+				vulkanMaterial->RT_UpdateForRendering();
+			}
 
-				uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+			const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(frameIndex);
+			if (descriptorSet)
+			{
+				vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
+			}
 
-				Ref<VulkanPipeline> vulkanPipeline = pipeline.As<VulkanPipeline>();
+			if (vertexPushConstantBuffer)
+			{
+				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, vertexPushConstantBuffer.Size, vertexPushConstantBuffer.Data);
+			}
+			if (fragmentPushConstantBuffer)
+			{
+				vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, vertexPushConstantBuffer.Size, fragmentPushConstantBuffer.Size, fragmentPushConstantBuffer.Data);
+			}
 
-				const VkPipelineLayout layout = vulkanPipeline->GetVulkanPipelineLayout();
+			vkCmdDrawIndexed(commandBuffer, s_Data->QuadIndexBuffer->GetCount(), 1, 0, 0, 0);
 
-				auto vulkanMeshVB = s_Data->QuadVertexBuffer.As<VulkanVertexBuffer>();
-				const VkBuffer vbMeshBuffer = vulkanMeshVB->GetVulkanBuffer();
-				constexpr VkDeviceSize offsets[1] = { 0 };
-				vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vbMeshBuffer, offsets);
-
-				auto vulkanMeshIB = s_Data->QuadIndexBuffer.As<VulkanIndexBuffer>();
-				const VkBuffer ibBuffer = vulkanMeshIB->GetVulkanBuffer();
-				vkCmdBindIndexBuffer(commandBuffer, ibBuffer, 0, VK_INDEX_TYPE_UINT32);
-
-				VkPipeline pipeline = vulkanPipeline->GetVulkanPipeline();
-				vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-
-				if (uniformBufferSet)
-				{
-					const auto& writeDescriptors = RT_RetrieveOrCreateUniformBufferWriteDescriptors(uniformBufferSet, vulkanMaterial);
-					vulkanMaterial->RT_UpdateForRendering(writeDescriptors);
-				}
-				else
-				{
-					vulkanMaterial->RT_UpdateForRendering();
-				}
-
-				const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-				const VkDescriptorSet descriptorSet = vulkanMaterial->GetDescriptorSet(bufferIndex);
-				if (descriptorSet)
-				{
-					vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptorSet, 0, nullptr);
-				}
-
-				if (vertexPushConstantBuffer)
-				{
-					vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, vertexPushConstantBuffer.Size, vertexPushConstantBuffer.Data);
-				}
-				if (fragmentPushConstantBuffer)
-				{
-					vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, vertexPushConstantBuffer.Size, fragmentPushConstantBuffer.Size, fragmentPushConstantBuffer.Data);
-				}
-
-				vkCmdDrawIndexed(commandBuffer, s_Data->QuadIndexBuffer->GetCount(), 1, 0, 0, 0);
-
-				vertexPushConstantBuffer.Release();
-				fragmentPushConstantBuffer.Release();
-			});
+			vertexPushConstantBuffer.Release();
+			fragmentPushConstantBuffer.Release();
+		});
 	}
 
-	void VulkanRenderer::SetSceneEnvironment(Ref<SceneRenderer> sceneRenderer, Ref<Environment> environment, Ref<Image2D> shadow)
+	void VulkanRenderer::SetSceneEnvironment(Ref<SceneRenderer> sceneRenderer, Ref<Environment> environment, Ref<Image2D> shadow, Ref<Image2D> spotShadow)
 	{
 		if (!environment)
 		{
 			environment = Renderer::GetEmptyEnvironment();
 		}
 
-		Renderer::Submit([sceneRenderer, environment, shadow]() mutable
+		Renderer::Submit([sceneRenderer, environment, shadow, spotShadow]() mutable
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::SetSceneEnvironment")
+
+			const auto shader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Static");
+			Ref<VulkanShader> pbrShader = shader.As<VulkanShader>();
+			const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
+
+			if (!s_Data->RendererDescriptorSet.contains(sceneRenderer.Raw()))
 			{
-				AL_PROFILE_FUNC("VulkanRenderer::SetSceneEnvironment");
-
-				const auto shader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Static");
-				Ref<VulkanShader> pbrShader = shader.As<VulkanShader>();
-				const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
-
-				if (!s_Data->RendererDescriptorSet.contains(sceneRenderer.Raw()))
+				const uint32_t framesInFlight = Renderer::GetConfig().FramesInFlight;
+				s_Data->RendererDescriptorSet[sceneRenderer.Raw()].resize(framesInFlight);
+				for (uint32_t i = 0; i < framesInFlight; i++)
 				{
-					const uint32_t framesInFlight = Renderer::GetConfig().FramesInFlight;
-					s_Data->RendererDescriptorSet[sceneRenderer.Raw()].resize(framesInFlight);
-					for (uint32_t i = 0; i < framesInFlight; i++)
-					{
-						s_Data->RendererDescriptorSet.at(sceneRenderer.Raw())[i] = pbrShader->CreateDescriptorSets(1);
-					}
+					s_Data->RendererDescriptorSet.at(sceneRenderer.Raw())[i] = pbrShader->CreateDescriptorSets(1);
 				}
+			}
 
-				const VkDescriptorSet descriptorSet = s_Data->RendererDescriptorSet.at(sceneRenderer.Raw())[bufferIndex].DescriptorSets[0];
-				s_Data->ActiveRendererDescriptorSet = descriptorSet;
+			const VkDescriptorSet descriptorSet = s_Data->RendererDescriptorSet.at(sceneRenderer.Raw())[bufferIndex].DescriptorSets[0];
+			s_Data->ActiveRendererDescriptorSet = descriptorSet;
 
-				std::array<VkWriteDescriptorSet, 4> writeDescriptors{};
+			std::array<VkWriteDescriptorSet, 5> writeDescriptors{};
 
-				Ref<VulkanTextureCube> radianceMap = environment->RadianceMap.As<VulkanTextureCube>();
-				Ref<VulkanTextureCube> irradianceMap = environment->IrradianceMap.As<VulkanTextureCube>();
+			Ref<VulkanTextureCube> radianceMap = environment->RadianceMap.As<VulkanTextureCube>();
+			Ref<VulkanTextureCube> irradianceMap = environment->IrradianceMap.As<VulkanTextureCube>();
 
-				writeDescriptors[0] = *pbrShader->GetDescriptorSet("u_EnvRadianceTex", 1);
-				writeDescriptors[0].dstSet = descriptorSet;
-				const auto& radianceMapImageInfo = radianceMap->GetVulkanDescriptorInfo();
-				writeDescriptors[0].pImageInfo = &radianceMapImageInfo;
+			writeDescriptors[0] = *pbrShader->GetDescriptorSet("u_EnvRadianceTex", 1);
+			writeDescriptors[0].dstSet = descriptorSet;
+			const auto& radianceMapImageInfo = radianceMap->GetVulkanDescriptorInfo();
+			writeDescriptors[0].pImageInfo = &radianceMapImageInfo;
 
-				writeDescriptors[1] = *pbrShader->GetDescriptorSet("u_EnvIrradianceTex", 1);
-				writeDescriptors[1].dstSet = descriptorSet;
-				const auto& irradianceMapImageInfo = irradianceMap->GetVulkanDescriptorInfo();
-				writeDescriptors[1].pImageInfo = &irradianceMapImageInfo;
+			writeDescriptors[1] = *pbrShader->GetDescriptorSet("u_EnvIrradianceTex", 1);
+			writeDescriptors[1].dstSet = descriptorSet;
+			const auto& irradianceMapImageInfo = irradianceMap->GetVulkanDescriptorInfo();
+			writeDescriptors[1].pImageInfo = &irradianceMapImageInfo;
 
-				writeDescriptors[2] = *pbrShader->GetDescriptorSet("u_BRDFLUTTexture", 1);
-				writeDescriptors[2].dstSet = descriptorSet;
-				const auto& brdfLutImageInfo = s_Data->BRDFLut.As<VulkanTexture2D>()->GetVulkanDescriptorInfo();
-				writeDescriptors[2].pImageInfo = &brdfLutImageInfo;
+			writeDescriptors[2] = *pbrShader->GetDescriptorSet("u_BRDFLUTTexture", 1);
+			writeDescriptors[2].dstSet = descriptorSet;
+			const auto& brdfLutImageInfo = s_Data->BRDFLut.As<VulkanTexture2D>()->GetVulkanDescriptorInfo();
+			writeDescriptors[2].pImageInfo = &brdfLutImageInfo;
 
-				writeDescriptors[3] = *pbrShader->GetDescriptorSet("u_ShadowMapTexture", 1);
-				writeDescriptors[3].dstSet = descriptorSet;
-				const auto& shadowImageInfo = shadow.As<VulkanImage2D>()->GetDescriptorInfo();
-				writeDescriptors[3].pImageInfo = &shadowImageInfo;
+			writeDescriptors[3] = *pbrShader->GetDescriptorSet("u_ShadowMapTexture", 1);
+			writeDescriptors[3].dstSet = descriptorSet;
+			const auto& shadowImageInfo = shadow.As<VulkanImage2D>()->GetDescriptorInfo();
+			writeDescriptors[3].pImageInfo = &shadowImageInfo;
 
-				const auto vulkanDevice = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-				vkUpdateDescriptorSets(vulkanDevice, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
-			});
+			writeDescriptors[4] = *pbrShader->GetDescriptorSet("u_SpotShadowTexture", 1);
+			writeDescriptors[4].dstSet = descriptorSet;
+			const auto& spotShadowImageInfo = spotShadow.As<VulkanImage2D>()->GetDescriptorInfo();
+			writeDescriptors[4].pImageInfo = &spotShadowImageInfo;
+
+			const auto vulkanDevice = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+			vkUpdateDescriptorSets(vulkanDevice, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
+		});
 	}
 
 	void VulkanRenderer::BeginFrame()
 	{
 		Renderer::Submit([]()
-			{
-				AL_PROFILE_FUNC("VulkanRenderer::BeginFrame");
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::BeginFrame")
 
-				VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
+			VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
 
-				// Reset descriptor pools here
-				const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-				const uint32_t bufferIndex = swapChain.GetCurrentBufferIndex();
-				vkResetDescriptorPool(device, s_Data->DescriptorPools[bufferIndex], 0);
-				memset(s_Data->DescriptorPoolAllocationCount.data(), 0, s_Data->DescriptorPoolAllocationCount.size() * sizeof(uint32_t));
+			// Reset descriptor pools here
+			const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+			const uint32_t bufferIndex = swapChain.GetCurrentBufferIndex();
+			vkResetDescriptorPool(device, s_Data->DescriptorPools[bufferIndex], 0);
+			memset(s_Data->DescriptorPoolAllocationCount.data(), 0, s_Data->DescriptorPoolAllocationCount.size() * sizeof(uint32_t));
 
-				s_Data->DrawCallCount = 0;
+			s_Data->DrawCallCount = 0;
 
 #if 0
-				VkCommandBufferBeginInfo cmdBufInfo = {};
-				cmdBufInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-				cmdBufInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-				cmdBufInfo.pNext = nullptr;
+			VkCommandBufferBeginInfo cmdBufInfo = {};
+			cmdBufInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+			cmdBufInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+			cmdBufInfo.pNext = nullptr;
 
-				VkCommandBuffer drawCommandBuffer = swapChain.GetCurrentDrawCommandBuffer();
-				commandBuffer = drawCommandBuffer;
-				AL_CORE_ASSERT(commandBuffer);
-				VK_CHECK_RESULT(vkBeginCommandBuffer(drawCommandBuffer, &cmdBufInfo));
+			VkCommandBuffer drawCommandBuffer = swapChain.GetCurrentDrawCommandBuffer();
+			commandBuffer = drawCommandBuffer;
+			AL_CORE_ASSERT(commandBuffer);
+			VK_CHECK_RESULT(vkBeginCommandBuffer(drawCommandBuffer, &cmdBufInfo));
 #endif
-			});
+		});
 	}
 
 	void VulkanRenderer::EndFrame()
 	{
 #if 0
 		Renderer::Submit([]()
-			{
-				VK_CHECK_RESULT(vkEndCommandBuffer(commandBuffer));
-				commandBuffer = nullptr;
-});
+		{
+			VK_CHECK_RESULT(vkEndCommandBuffer(commandBuffer));
+			commandBuffer = nullptr;
+		});
 #endif
 	}
 
 	void VulkanRenderer::RT_InsertGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer, const std::string& label, const glm::vec4& color)
 	{
-		const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
+		const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
 		const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(bufferIndex);
 		VkDebugUtilsLabelEXT debugLabel{};
 		debugLabel.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
@@ -1138,7 +1388,7 @@ namespace Almond
 
 	void VulkanRenderer::RT_BeginGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer, const std::string& label, const glm::vec4& markerColor)
 	{
-		const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
+		const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
 		const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(bufferIndex);
 		VkDebugUtilsLabelEXT debugLabel{};
 		debugLabel.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
@@ -1149,7 +1399,7 @@ namespace Almond
 
 	void VulkanRenderer::RT_EndGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer)
 	{
-		const uint32_t bufferIndex = Renderer::GetCurrentFrameIndex();
+		const uint32_t bufferIndex = Renderer::RT_GetCurrentFrameIndex();
 		const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(bufferIndex);
 		fpCmdEndDebugUtilsLabelEXT(commandBuffer);
 	}
@@ -1157,30 +1407,43 @@ namespace Almond
 	void VulkanRenderer::BeginRenderPass(Ref<RenderCommandBuffer> renderCommandBuffer, const Ref<RenderPass>& renderPass, bool explicitClear)
 	{
 		Renderer::Submit([renderCommandBuffer, renderPass, explicitClear]()
+		{
+			AL_PROFILE_SCOPE_DYNAMIC(fmt::format("VulkanRenderer::BeginRenderPass ({})", renderPass->GetSpecification().DebugName).c_str())
+			// AL_CORE_TRACE_TAG("Renderer", "BeginRenderPass - {}", renderPass->GetSpecification().DebugName); TODO
+
+			uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+
+			VkDebugUtilsLabelEXT debugLabel{};
+			debugLabel.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
+			memcpy(&debugLabel.color, glm::value_ptr(renderPass->GetSpecification().MarkerColor), sizeof(float) * 4);
+			debugLabel.pLabelName = renderPass->GetSpecification().DebugName.c_str();
+			fpCmdBeginDebugUtilsLabelEXT(commandBuffer, &debugLabel);
+
+			const auto fb = renderPass->GetSpecification().TargetFramebuffer;
+			Ref<VulkanFramebuffer> framebuffer = fb.As<VulkanFramebuffer>();
+			const auto& fbSpec = framebuffer->GetSpecification();
+
+			uint32_t width = framebuffer->GetWidth();
+			uint32_t height = framebuffer->GetHeight();
+
+			VkViewport viewport = {};
+			viewport.minDepth = 0.0f;
+			viewport.maxDepth = 1.0f;
+
+			VkRenderPassBeginInfo renderPassBeginInfo = {};
+			renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+			renderPassBeginInfo.pNext = nullptr;
+			renderPassBeginInfo.renderPass = framebuffer->GetRenderPass();
+			renderPassBeginInfo.renderArea.offset.x = 0;
+			renderPassBeginInfo.renderArea.offset.y = 0;
+			renderPassBeginInfo.renderArea.extent.width = width;
+			renderPassBeginInfo.renderArea.extent.height = height;
+			if (framebuffer->GetSpecification().SwapChainTarget)
 			{
-				AL_PROFILE_FUNC(fmt::format("VulkanRenderer::BeginRenderPass ({})", renderPass->GetSpecification().DebugName).c_str());
-
-				uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
-
-				VkDebugUtilsLabelEXT debugLabel{};
-				debugLabel.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
-				memcpy(&debugLabel.color, glm::value_ptr(renderPass->GetSpecification().MarkerColor), sizeof(float) * 4);
-				debugLabel.pLabelName = renderPass->GetSpecification().DebugName.c_str();
-				fpCmdBeginDebugUtilsLabelEXT(commandBuffer, &debugLabel);
-
-				const auto fb = renderPass->GetSpecification().TargetFramebuffer;
-				Ref<VulkanFramebuffer> framebuffer = fb.As<VulkanFramebuffer>();
-				const auto& fbSpec = framebuffer->GetSpecification();
-
-				uint32_t width = framebuffer->GetWidth();
-				uint32_t height = framebuffer->GetHeight();
-
-				VkViewport viewport = {};
-				viewport.minDepth = 0.0f;
-				viewport.maxDepth = 1.0f;
-
-				VkRenderPassBeginInfo renderPassBeginInfo = {};
+				VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
+				width = swapChain.GetWidth();
+				height = swapChain.GetHeight();
 				renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 				renderPassBeginInfo.pNext = nullptr;
 				renderPassBeginInfo.renderPass = framebuffer->GetRenderPass();
@@ -1188,230 +1451,225 @@ namespace Almond
 				renderPassBeginInfo.renderArea.offset.y = 0;
 				renderPassBeginInfo.renderArea.extent.width = width;
 				renderPassBeginInfo.renderArea.extent.height = height;
-				if (framebuffer->GetSpecification().SwapChainTarget)
+				renderPassBeginInfo.framebuffer = swapChain.GetCurrentFramebuffer();
+
+				viewport.x = 0.0f;
+				viewport.y = static_cast<float>(height);
+				viewport.width = static_cast<float>(width);
+				viewport.height = -static_cast<float>(height);
+			}
+			else
+			{
+				width = framebuffer->GetWidth();
+				height = framebuffer->GetHeight();
+				renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+				renderPassBeginInfo.pNext = nullptr;
+				renderPassBeginInfo.renderPass = framebuffer->GetRenderPass();
+				renderPassBeginInfo.renderArea.offset.x = 0;
+				renderPassBeginInfo.renderArea.offset.y = 0;
+				renderPassBeginInfo.renderArea.extent.width = width;
+				renderPassBeginInfo.renderArea.extent.height = height;
+				renderPassBeginInfo.framebuffer = framebuffer->GetVulkanFramebuffer();
+
+				viewport.x = 0.0f;
+				viewport.y = 0.0f;
+				viewport.width = static_cast<float>(width);
+				viewport.height = static_cast<float>(height);
+			}
+
+			// TODO: Does our framebuffer have a depth attachment?
+			const auto& clearValues = framebuffer->GetVulkanClearValues();
+			renderPassBeginInfo.clearValueCount = static_cast<uint32_t>(clearValues.size());
+			renderPassBeginInfo.pClearValues = clearValues.data();
+
+			vkCmdBeginRenderPass(commandBuffer, &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
+
+			if (explicitClear)
+			{
+				const auto colorAttachmentCount = static_cast<uint32_t>(framebuffer->GetColorAttachmentCount());
+				const uint32_t totalAttachmentCount = colorAttachmentCount + (framebuffer->HasDepthAttachment() ? 1 : 0);
+				AL_CORE_ASSERT(clearValues.size() == totalAttachmentCount)
+
+				std::vector<VkClearAttachment> attachments(totalAttachmentCount);
+				std::vector<VkClearRect> clearRects(totalAttachmentCount);
+				for (uint32_t i = 0; i < colorAttachmentCount; i++)
 				{
-					const VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
-					width = swapChain.GetWidth();
-					height = swapChain.GetHeight();
-					renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-					renderPassBeginInfo.pNext = nullptr;
-					renderPassBeginInfo.renderPass = framebuffer->GetRenderPass();
-					renderPassBeginInfo.renderArea.offset.x = 0;
-					renderPassBeginInfo.renderArea.offset.y = 0;
-					renderPassBeginInfo.renderArea.extent.width = width;
-					renderPassBeginInfo.renderArea.extent.height = height;
-					renderPassBeginInfo.framebuffer = swapChain.GetCurrentFramebuffer();
+					attachments[i].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+					attachments[i].colorAttachment = i;
+					attachments[i].clearValue = clearValues[i];
 
-					viewport.x = 0.0f;
-					viewport.y = static_cast<float>(height);
-					viewport.width = static_cast<float>(width);
-					viewport.height = -static_cast<float>(height);
-				}
-				else
-				{
-					width = framebuffer->GetWidth();
-					height = framebuffer->GetHeight();
-					renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-					renderPassBeginInfo.pNext = nullptr;
-					renderPassBeginInfo.renderPass = framebuffer->GetRenderPass();
-					renderPassBeginInfo.renderArea.offset.x = 0;
-					renderPassBeginInfo.renderArea.offset.y = 0;
-					renderPassBeginInfo.renderArea.extent.width = width;
-					renderPassBeginInfo.renderArea.extent.height = height;
-					renderPassBeginInfo.framebuffer = framebuffer->GetVulkanFramebuffer();
-
-					viewport.x = 0.0f;
-					viewport.y = 0.0f;
-					viewport.width = static_cast<float>(width);
-					viewport.height = static_cast<float>(height);
-				}
-
-				// TODO: Does our framebuffer have a depth attachment?
-				const auto& clearValues = framebuffer->GetVulkanClearValues();
-				renderPassBeginInfo.clearValueCount = static_cast<uint32_t>(clearValues.size());
-				renderPassBeginInfo.pClearValues = clearValues.data();
-
-				vkCmdBeginRenderPass(commandBuffer, &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
-
-				if (explicitClear)
-				{
-					const auto colorAttachmentCount = static_cast<uint32_t>(framebuffer->GetColorAttachmentCount());
-					const uint32_t totalAttachmentCount = colorAttachmentCount + (framebuffer->HasDepthAttachment() ? 1 : 0);
-					AL_CORE_ASSERT(clearValues.size() == totalAttachmentCount);
-
-					std::vector<VkClearAttachment> attachments(totalAttachmentCount);
-					std::vector<VkClearRect> clearRects(totalAttachmentCount);
-					for (uint32_t i = 0; i < colorAttachmentCount; i++)
-					{
-						attachments[i].aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-						attachments[i].colorAttachment = i;
-						attachments[i].clearValue = clearValues[i];
-
-						clearRects[i].rect.offset = { 0, 0 };
-						clearRects[i].rect.extent = { width, height };
-						clearRects[i].baseArrayLayer = 0;
-						clearRects[i].layerCount = 1;
-					}
-
-					if (framebuffer->HasDepthAttachment())
-					{
-						attachments[colorAttachmentCount].aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
-						attachments[colorAttachmentCount].clearValue = clearValues[colorAttachmentCount];
-						clearRects[colorAttachmentCount].rect.offset = { 0, 0 };
-						clearRects[colorAttachmentCount].rect.extent = { width, height };
-						clearRects[colorAttachmentCount].baseArrayLayer = 0;
-						clearRects[colorAttachmentCount].layerCount = 1;
-					}
-
-					vkCmdClearAttachments(commandBuffer, totalAttachmentCount, attachments.data(), totalAttachmentCount, clearRects.data());
-
+					clearRects[i].rect.offset = { 0, 0 };
+					clearRects[i].rect.extent = { width, height };
+					clearRects[i].baseArrayLayer = 0;
+					clearRects[i].layerCount = 1;
 				}
 
-				// Update dynamic viewport state
-				vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
+				if (framebuffer->HasDepthAttachment())
+				{
+					attachments[colorAttachmentCount].aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+					attachments[colorAttachmentCount].clearValue = clearValues[colorAttachmentCount];
+					clearRects[colorAttachmentCount].rect.offset = { 0, 0 };
+					clearRects[colorAttachmentCount].rect.extent = { width, height };
+					clearRects[colorAttachmentCount].baseArrayLayer = 0;
+					clearRects[colorAttachmentCount].layerCount = 1;
+				}
 
-				// Update dynamic scissor state
-				VkRect2D scissor = {};
-				scissor.extent.width = width;
-				scissor.extent.height = height;
-				scissor.offset.x = 0;
-				scissor.offset.y = 0;
-				vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
-			});
+				vkCmdClearAttachments(commandBuffer, totalAttachmentCount, attachments.data(), totalAttachmentCount, clearRects.data());
+
+			}
+
+			// Update dynamic viewport state
+			vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
+
+			// Update dynamic scissor state
+			VkRect2D scissor = {};
+			scissor.extent.width = width;
+			scissor.extent.height = height;
+			scissor.offset.x = 0;
+			scissor.offset.y = 0;
+			vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+		});
 	}
 
 	void VulkanRenderer::EndRenderPass(Ref<RenderCommandBuffer> renderCommandBuffer)
 	{
 		Renderer::Submit([renderCommandBuffer]()
-			{
-				AL_PROFILE_FUNC("VulkanRenderer::EndRenderPass");
+		{
+			AL_PROFILE_FUNC("VulkanRenderer::EndRenderPass")
 
-				uint32_t frameIndex = Renderer::GetCurrentFrameIndex();
-				const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
+			uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			const VkCommandBuffer commandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetActiveCommandBuffer();
 
-				vkCmdEndRenderPass(commandBuffer);
-				fpCmdEndDebugUtilsLabelEXT(commandBuffer);
-			});
+			vkCmdEndRenderPass(commandBuffer);
+			fpCmdEndDebugUtilsLabelEXT(commandBuffer);
+		});
 	}
 
 	std::pair<Ref<TextureCube>, Ref<TextureCube>> VulkanRenderer::CreateEnvironmentMap(const std::string& filepath)
 	{
-		if (!Renderer::GetConfig().ComputeEnvironmentMaps)
-			return { Renderer::GetBlackCubeTexture(), Renderer::GetBlackCubeTexture() };
+		if (!Renderer::GetConfig().ComputeEnvironmentMaps) return { Renderer::GetBlackCubeTexture(), Renderer::GetBlackCubeTexture() };
 
 		const uint32_t cubemapSize = Renderer::GetConfig().EnvironmentMapResolution;
-		const uint32_t irradianceMapSize = 32;
+		constexpr uint32_t irradianceMapSize = 32;
 
-		Ref<Texture2D> envEquirect = Texture2D::Create(filepath);
-		AL_CORE_ASSERT(envEquirect->GetFormat() == ImageFormat::RGBA32F, "Texture is not HDR!");
+		Ref<Texture2D> envEquirect = Texture2D::Create(TextureSpecification(), filepath);
+		AL_CORE_ASSERT(envEquirect->GetFormat() == ImageFormat::RGBA32F, "Texture is not HDR!")
 
-		Ref<TextureCube> envUnfiltered = TextureCube::Create(ImageFormat::RGBA32F, cubemapSize, cubemapSize);
-		Ref<TextureCube> envFiltered = TextureCube::Create(ImageFormat::RGBA32F, cubemapSize, cubemapSize);
+		TextureSpecification cubemapSpec;
+		cubemapSpec.Format = ImageFormat::RGBA32F;
+		cubemapSpec.Width = cubemapSize;
+		cubemapSpec.Height = cubemapSize;
+
+		Ref<TextureCube> envUnfiltered = TextureCube::Create(cubemapSpec);
+		Ref<TextureCube> envFiltered = TextureCube::Create(cubemapSpec);
 
 		// Convert equirectangular to cubemap
 		Ref<Shader> equirectangularConversionShader = Renderer::GetShaderLibrary()->Get("EquirectangularToCubeMap");
 		Ref<VulkanComputePipeline> equirectangularConversionPipeline = Ref<VulkanComputePipeline>::Create(equirectangularConversionShader);
 
 		Renderer::Submit([equirectangularConversionPipeline, envEquirect, envUnfiltered, cubemapSize]() mutable
-			{
-				const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-				Ref<VulkanShader> shader = equirectangularConversionPipeline->GetShader();
+		{
+			const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+			Ref<VulkanShader> shader = equirectangularConversionPipeline->GetShader();
 
-				std::array<VkWriteDescriptorSet, 2> writeDescriptors{};
-				auto descriptorSet = shader->CreateDescriptorSets();
-				Ref<VulkanTextureCube> envUnfilteredCubemap = envUnfiltered.As<VulkanTextureCube>();
-				writeDescriptors[0] = *shader->GetDescriptorSet("o_CubeMap");
-				writeDescriptors[0].dstSet = descriptorSet.DescriptorSets[0]; // Should this be set inside the shader?
-				writeDescriptors[0].pImageInfo = &envUnfilteredCubemap->GetVulkanDescriptorInfo();
+			std::array<VkWriteDescriptorSet, 2> writeDescriptors{};
+			auto descriptorSet = shader->CreateDescriptorSets();
+			Ref<VulkanTextureCube> envUnfilteredCubemap = envUnfiltered.As<VulkanTextureCube>();
+			writeDescriptors[0] = *shader->GetDescriptorSet("o_CubeMap");
+			writeDescriptors[0].dstSet = descriptorSet.DescriptorSets[0]; // Should this be set inside the shader?
+			writeDescriptors[0].pImageInfo = &envUnfilteredCubemap->GetVulkanDescriptorInfo();
 
-				Ref<VulkanTexture2D> envEquirectVK = envEquirect.As<VulkanTexture2D>();
-				writeDescriptors[1] = *shader->GetDescriptorSet("u_EquirectangularTex");
-				writeDescriptors[1].dstSet = descriptorSet.DescriptorSets[0]; // Should this be set inside the shader?
-				writeDescriptors[1].pImageInfo = &envEquirectVK->GetVulkanDescriptorInfo();
+			Ref<VulkanTexture2D> envEquirectVK = envEquirect.As<VulkanTexture2D>();
+			writeDescriptors[1] = *shader->GetDescriptorSet("u_EquirectangularTex");
+			writeDescriptors[1].dstSet = descriptorSet.DescriptorSets[0]; // Should this be set inside the shader?
+			writeDescriptors[1].pImageInfo = &envEquirectVK->GetVulkanDescriptorInfo();
 
-				vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
-				equirectangularConversionPipeline->Execute(descriptorSet.DescriptorSets.data(), static_cast<uint32_t>(descriptorSet.DescriptorSets.size()), cubemapSize / 32, cubemapSize / 32, 6);
+			vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
+			equirectangularConversionPipeline->Execute(descriptorSet.DescriptorSets.data(), static_cast<uint32_t>(descriptorSet.DescriptorSets.size()), cubemapSize / 32, cubemapSize / 32, 6);
 
-				envUnfilteredCubemap->GenerateMips(true);
-			});
+			envUnfilteredCubemap->GenerateMips(true);
+		});
 
 		Ref<Shader> environmentMipFilterShader = Renderer::GetShaderLibrary()->Get("EnvironmentMipFilter");
 		Ref<VulkanComputePipeline> environmentMipFilterPipeline = Ref<VulkanComputePipeline>::Create(environmentMipFilterShader);
 
 		Renderer::Submit([environmentMipFilterPipeline, envUnfiltered, envFiltered, cubemapSize]() mutable
+		{
+			const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+			Ref<VulkanShader> shader = environmentMipFilterPipeline->GetShader();
+
+			Ref<VulkanTextureCube> envFilteredCubemap = envFiltered.As<VulkanTextureCube>();
+			const VkDescriptorImageInfo imageInfo = envFilteredCubemap->GetVulkanDescriptorInfo();
+
+			const uint32_t mipCount = Utils::CalculateMipCount(cubemapSize, cubemapSize);
+
+			std::vector<VkWriteDescriptorSet> writeDescriptors(mipCount * 2);
+			std::vector<VkDescriptorImageInfo> mipImageInfos(mipCount);
+			const auto descriptorSet = shader->CreateDescriptorSets(0, 12);
+			for (uint32_t i = 0; i < mipCount; i++)
 			{
-				const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-				Ref<VulkanShader> shader = environmentMipFilterPipeline->GetShader();
+				VkDescriptorImageInfo& mipImageInfo = mipImageInfos[i];
+				mipImageInfo = imageInfo;
+				mipImageInfo.imageView = envFilteredCubemap->CreateImageViewSingleMip(i);
 
-				Ref<VulkanTextureCube> envFilteredCubemap = envFiltered.As<VulkanTextureCube>();
-				const VkDescriptorImageInfo imageInfo = envFilteredCubemap->GetVulkanDescriptorInfo();
+				writeDescriptors[i * 2 + 0] = *shader->GetDescriptorSet("outputTexture");
+				writeDescriptors[i * 2 + 0].dstSet = descriptorSet.DescriptorSets[i]; // Should this be set inside the shader?
+				writeDescriptors[i * 2 + 0].pImageInfo = &mipImageInfo;
 
-				uint32_t mipCount = Utils::CalculateMipCount(cubemapSize, cubemapSize);
+				Ref<VulkanTextureCube> envUnfilteredCubemap = envUnfiltered.As<VulkanTextureCube>();
+				writeDescriptors[i * 2 + 1] = *shader->GetDescriptorSet("inputTexture");
+				writeDescriptors[i * 2 + 1].dstSet = descriptorSet.DescriptorSets[i]; // Should this be set inside the shader?
+				writeDescriptors[i * 2 + 1].pImageInfo = &envUnfilteredCubemap->GetVulkanDescriptorInfo();
+			}
 
-				std::vector<VkWriteDescriptorSet> writeDescriptors(mipCount * 2);
-				std::vector<VkDescriptorImageInfo> mipImageInfos(mipCount);
-				const auto descriptorSet = shader->CreateDescriptorSets(0, 12);
-				for (uint32_t i = 0; i < mipCount; i++)
-				{
-					VkDescriptorImageInfo& mipImageInfo = mipImageInfos[i];
-					mipImageInfo = imageInfo;
-					mipImageInfo.imageView = envFilteredCubemap->CreateImageViewSingleMip(i);
+			vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, NULL);
 
-					writeDescriptors[i * 2 + 0] = *shader->GetDescriptorSet("outputTexture");
-					writeDescriptors[i * 2 + 0].dstSet = descriptorSet.DescriptorSets[i]; // Should this be set inside the shader?
-					writeDescriptors[i * 2 + 0].pImageInfo = &mipImageInfo;
-
-					Ref<VulkanTextureCube> envUnfilteredCubemap = envUnfiltered.As<VulkanTextureCube>();
-					writeDescriptors[i * 2 + 1] = *shader->GetDescriptorSet("inputTexture");
-					writeDescriptors[i * 2 + 1].dstSet = descriptorSet.DescriptorSets[i]; // Should this be set inside the shader?
-					writeDescriptors[i * 2 + 1].pImageInfo = &envUnfilteredCubemap->GetVulkanDescriptorInfo();
-				}
-
-				vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
-
-				environmentMipFilterPipeline->Begin(); // begin compute pass
-				const float deltaRoughness = 1.0f / glm::max(static_cast<float>(envFiltered->GetMipLevelCount()) - 1.0f, 1.0f);
-				for (uint32_t i = 0, size = cubemapSize; i < mipCount; i++, size /= 2)
-				{
-					const uint32_t numGroups = glm::max(1u, size / 32);
-					float roughness = i * deltaRoughness;
-					roughness = glm::max(roughness, 0.05f);
-					environmentMipFilterPipeline->SetPushConstants(&roughness, sizeof(float));
-					environmentMipFilterPipeline->Dispatch(descriptorSet.DescriptorSets[i], numGroups, numGroups, 6);
-				}
-				environmentMipFilterPipeline->End();
-			});
+			environmentMipFilterPipeline->RT_Begin(); // begin compute pass
+			const float deltaRoughness = 1.0f / glm::max(static_cast<float>(envFiltered->GetMipLevelCount()) - 1.0f, 1.0f);
+			for (uint32_t i = 0, size = cubemapSize; i < mipCount; i++, size /= 2)
+			{
+				const uint32_t numGroups = glm::max(1u, size / 32);
+				float roughness = i * deltaRoughness;
+				roughness = glm::max(roughness, 0.05f);
+				environmentMipFilterPipeline->SetPushConstants(&roughness, sizeof(float));
+				environmentMipFilterPipeline->Dispatch(descriptorSet.DescriptorSets[i], numGroups, numGroups, 6);
+			}
+			environmentMipFilterPipeline->End();
+		});
 
 		Ref<Shader> environmentIrradianceShader = Renderer::GetShaderLibrary()->Get("EnvironmentIrradiance");
 		Ref<VulkanComputePipeline> environmentIrradiancePipeline = Ref<VulkanComputePipeline>::Create(environmentIrradianceShader);
-		Ref<TextureCube> irradianceMap = TextureCube::Create(ImageFormat::RGBA32F, irradianceMapSize, irradianceMapSize);
+
+		cubemapSpec.Width = irradianceMapSize;
+		cubemapSpec.Height = irradianceMapSize;
+		Ref<TextureCube> irradianceMap = TextureCube::Create(cubemapSpec);
 
 		Renderer::Submit([environmentIrradiancePipeline, irradianceMap, envFiltered]() mutable
-			{
-				const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-				Ref<VulkanShader> shader = environmentIrradiancePipeline->GetShader();
+		{
+			const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+			Ref<VulkanShader> shader = environmentIrradiancePipeline->GetShader();
 
-				Ref<VulkanTextureCube> envFilteredCubemap = envFiltered.As<VulkanTextureCube>();
-				Ref<VulkanTextureCube> irradianceCubemap = irradianceMap.As<VulkanTextureCube>();
-				const auto descriptorSet = shader->CreateDescriptorSets();
+			Ref<VulkanTextureCube> envFilteredCubemap = envFiltered.As<VulkanTextureCube>();
+			Ref<VulkanTextureCube> irradianceCubemap = irradianceMap.As<VulkanTextureCube>();
+			const auto descriptorSet = shader->CreateDescriptorSets();
 
-				std::array<VkWriteDescriptorSet, 2> writeDescriptors{};
-				writeDescriptors[0] = *shader->GetDescriptorSet("o_IrradianceMap");
-				writeDescriptors[0].dstSet = descriptorSet.DescriptorSets[0];
-				writeDescriptors[0].pImageInfo = &irradianceCubemap->GetVulkanDescriptorInfo();
+			std::array<VkWriteDescriptorSet, 2> writeDescriptors{};
+			writeDescriptors[0] = *shader->GetDescriptorSet("o_IrradianceMap");
+			writeDescriptors[0].dstSet = descriptorSet.DescriptorSets[0];
+			writeDescriptors[0].pImageInfo = &irradianceCubemap->GetVulkanDescriptorInfo();
 
-				writeDescriptors[1] = *shader->GetDescriptorSet("u_RadianceMap");
-				writeDescriptors[1].dstSet = descriptorSet.DescriptorSets[0];
-				writeDescriptors[1].pImageInfo = &envFilteredCubemap->GetVulkanDescriptorInfo();
+			writeDescriptors[1] = *shader->GetDescriptorSet("u_RadianceMap");
+			writeDescriptors[1].dstSet = descriptorSet.DescriptorSets[0];
+			writeDescriptors[1].pImageInfo = &envFilteredCubemap->GetVulkanDescriptorInfo();
 
-				vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
-				environmentIrradiancePipeline->Begin();
-				environmentIrradiancePipeline->SetPushConstants(&Renderer::GetConfig().IrradianceMapComputeSamples, sizeof(uint32_t));
-				environmentIrradiancePipeline->Dispatch(descriptorSet.DescriptorSets[0], irradianceMap->GetWidth() / 32, irradianceMap->GetHeight() / 32, 6);
-				environmentIrradiancePipeline->End();
+			vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
+			environmentIrradiancePipeline->RT_Begin();
+			environmentIrradiancePipeline->SetPushConstants(&Renderer::GetConfig().IrradianceMapComputeSamples, sizeof(uint32_t));
+			environmentIrradiancePipeline->Dispatch(descriptorSet.DescriptorSets[0], irradianceMap->GetWidth() / 32, irradianceMap->GetHeight() / 32, 6);
+			environmentIrradiancePipeline->End();
 
-				irradianceCubemap->GenerateMips();
-			});
+			irradianceCubemap->GenerateMips();
+		});
 
 		return { envFiltered, irradianceMap };
 	}
@@ -1420,34 +1678,39 @@ namespace Almond
 	{
 		const uint32_t cubemapSize = Renderer::GetConfig().EnvironmentMapResolution;
 		const uint32_t irradianceMapSize = 32;
+	
+		TextureSpecification cubemapSpec;
+		cubemapSpec.Format = ImageFormat::RGBA32F;
+		cubemapSpec.Width = cubemapSize;
+		cubemapSpec.Height = cubemapSize;
 
-		Ref<TextureCube> environmentMap = TextureCube::Create(ImageFormat::RGBA32F, cubemapSize, cubemapSize);
+		Ref<TextureCube> environmentMap = TextureCube::Create(cubemapSpec);
 
 		Ref<Shader> preethamSkyShader = Renderer::GetShaderLibrary()->Get("PreethamSky");
 		Ref<VulkanComputePipeline> preethamSkyComputePipeline = Ref<VulkanComputePipeline>::Create(preethamSkyShader);
 
 		glm::vec3 params = { turbidity, azimuth, inclination };
 		Renderer::Submit([preethamSkyComputePipeline, environmentMap, cubemapSize, params]() mutable
-			{
-				const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-				Ref<VulkanShader> shader = preethamSkyComputePipeline->GetShader();
+		{
+			const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+			Ref<VulkanShader> shader = preethamSkyComputePipeline->GetShader();
 
-				std::array<VkWriteDescriptorSet, 1> writeDescriptors{};
-				const auto descriptorSet = shader->CreateDescriptorSets();
-				Ref<VulkanTextureCube> envUnfilteredCubemap = environmentMap.As<VulkanTextureCube>();
-				writeDescriptors[0] = *shader->GetDescriptorSet("o_CubeMap");
-				writeDescriptors[0].dstSet = descriptorSet.DescriptorSets[0]; // Should this be set inside the shader?
-				writeDescriptors[0].pImageInfo = &envUnfilteredCubemap->GetVulkanDescriptorInfo();
+			std::array<VkWriteDescriptorSet, 1> writeDescriptors{};
+			const auto descriptorSet = shader->CreateDescriptorSets();
+			Ref<VulkanTextureCube> envUnfilteredCubemap = environmentMap.As<VulkanTextureCube>();
+			writeDescriptors[0] = *shader->GetDescriptorSet("o_CubeMap");
+			writeDescriptors[0].dstSet = descriptorSet.DescriptorSets[0]; // Should this be set inside the shader?
+			writeDescriptors[0].pImageInfo = &envUnfilteredCubemap->GetVulkanDescriptorInfo();
 
-				vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, nullptr);
+			vkUpdateDescriptorSets(device, static_cast<uint32_t>(writeDescriptors.size()), writeDescriptors.data(), 0, NULL);
 
-				preethamSkyComputePipeline->Begin();
-				preethamSkyComputePipeline->SetPushConstants(&params, sizeof(glm::vec3));
-				preethamSkyComputePipeline->Dispatch(descriptorSet.DescriptorSets[0], cubemapSize / 32, cubemapSize / 32, 6);
-				preethamSkyComputePipeline->End();
+			preethamSkyComputePipeline->RT_Begin();
+			preethamSkyComputePipeline->SetPushConstants(&params, sizeof(glm::vec3));
+			preethamSkyComputePipeline->Dispatch(descriptorSet.DescriptorSets[0], cubemapSize / 32, cubemapSize / 32, 6);
+			preethamSkyComputePipeline->End();
 
-				envUnfilteredCubemap->GenerateMips(true);
-			});
+			envUnfilteredCubemap->GenerateMips(true);
+		});
 
 		return environmentMap;
 	}
@@ -1653,6 +1916,5 @@ namespace Almond
 			subresourceRange.layerCount = 1;
 			SetImageLayout(cmdbuffer, image, oldImageLayout, newImageLayout, subresourceRange, srcStageMask, dstStageMask);
 		}
-
 	}
 }

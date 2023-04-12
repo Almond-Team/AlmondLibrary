@@ -24,6 +24,7 @@
 
 #include "alpch.h"
 #include <fstream>
+#include <iomanip>
 #include <string>
 
 #include "NsightAftermathGpuCrashTracker.h"
@@ -72,7 +73,7 @@ void GpuCrashTracker::Initialize()
         CrashDumpDescriptionCallback,                                     // Register callback for GPU crash dump description.
         this));                                                           // Set the GpuCrashTracker object as user data for the above callbacks.
 
-    AL_CORE_TRACE("GpuCrashTracker::Initialize");
+    AL_CORE_TRACE_TAG("Renderer", "GpuCrashTracker::Initialize");
 
     m_initialized = true;
 }
@@ -219,8 +220,7 @@ void GpuCrashTracker::WriteShaderDebugInformationToFile(
     // Create a unique file name.
     const std::string filePath = "shader-" + std::to_string(identifier) + ".nvdbg";
 
-    std::ofstream f(filePath, std::ios::out | std::ios::binary);
-    if (f)
+    if (std::ofstream f(filePath, std::ios::out | std::ios::binary); f)
     {
         f.write(static_cast<const char*>(pShaderDebugInfo), shaderDebugInfoSize);
     }
@@ -296,7 +296,7 @@ void GpuCrashTracker::GpuCrashDumpCallback(
     const uint32_t gpuCrashDumpSize,
     void* pUserData)
 {
-	auto* pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
+    const auto pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
     pGpuCrashTracker->OnCrashDump(pGpuCrashDump, gpuCrashDumpSize);
 }
 
@@ -306,7 +306,7 @@ void GpuCrashTracker::ShaderDebugInfoCallback(
     const uint32_t shaderDebugInfoSize,
     void* pUserData)
 {
-	const auto pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
+    const auto pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
     pGpuCrashTracker->OnShaderDebugInfo(pShaderDebugInfo, shaderDebugInfoSize);
 }
 
@@ -315,7 +315,7 @@ void GpuCrashTracker::CrashDumpDescriptionCallback(
     PFN_GFSDK_Aftermath_AddGpuCrashDumpDescription addDescription,
     void* pUserData)
 {
-	auto* pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
+    const auto pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
     pGpuCrashTracker->OnDescription(addDescription);
 }
 
@@ -325,7 +325,7 @@ void GpuCrashTracker::ShaderDebugInfoLookupCallback(
     PFN_GFSDK_Aftermath_SetData setShaderDebugInfo,
     void* pUserData)
 {
-	const auto* pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
+    const GpuCrashTracker* pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
     pGpuCrashTracker->OnShaderDebugInfoLookup(*pIdentifier, setShaderDebugInfo);
 }
 
@@ -335,7 +335,7 @@ void GpuCrashTracker::ShaderLookupCallback(
     PFN_GFSDK_Aftermath_SetData setShaderBinary,
     void* pUserData)
 {
-	const auto* pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
+    const GpuCrashTracker* pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
     pGpuCrashTracker->OnShaderLookup(*pShaderHash, setShaderBinary);
 }
 
@@ -345,6 +345,6 @@ void GpuCrashTracker::ShaderSourceDebugInfoLookupCallback(
     PFN_GFSDK_Aftermath_SetData setShaderBinary,
     void* pUserData)
 {
-	const auto* pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
+    const GpuCrashTracker* pGpuCrashTracker = static_cast<GpuCrashTracker*>(pUserData);
     pGpuCrashTracker->OnShaderSourceDebugInfoLookup(*pShaderDebugName, setShaderBinary);
 }

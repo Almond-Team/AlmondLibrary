@@ -1,12 +1,7 @@
-#include "Almond.h"
-#include "Almond/Core/EntryPoint.h"
-#include "Almond/Utils/FileSystem.h"
-
+#include <Almond/Core/EntryPoint.h>
 #include "LauncherLayer.h"
-
-#include <ShlObj.h>
-
-#include "Almond/Library/UserPreferences.h"
+#include <Almond/Utils/ProcessHelper.h>
+#include "Almond/Utils/FileSystem.h"
 
 namespace Almond
 {
@@ -20,31 +15,18 @@ namespace Almond
 
 		virtual void OnInit() override
 		{
-			// Persistent Storage
-			{
-				PWSTR roamingFilePath;
-				const HRESULT result = SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, nullptr, &roamingFilePath);
-				AL_CORE_ASSERT(result == S_OK);
-				std::wstring filepath = roamingFilePath;
-				std::ranges::replace(filepath, L'\\', L'/');
-				m_PersistentStoragePath = filepath + L"/AlmondLibrary";
-
-				if (!std::filesystem::exists(m_PersistentStoragePath))
-				{
-					std::filesystem::create_directory(m_PersistentStoragePath);
-				}
-			}
+			const std::filesystem::path persistentStoragePath = FileSystem::GetPersistentStoragePath();
 
 			// User Preferences
 			{
 				UserPreferencesSerializer serializer(m_UserPreferences);
-				if (!std::filesystem::exists(m_PersistentStoragePath / "UserPreferences.yaml"))
+				if (!std::filesystem::exists(persistentStoragePath / "UserPreferences.yaml"))
 				{
-					serializer.Serialize(m_PersistentStoragePath / "UserPreferences.yaml");
+					serializer.Serialize(persistentStoragePath / "UserPreferences.yaml");
 				}
 				else
 				{
-					serializer.Deserialize(m_PersistentStoragePath / "UserPreferences.yaml");
+					serializer.Deserialize(persistentStoragePath / "UserPreferences.yaml");
 				}
 			}
 
@@ -65,39 +47,34 @@ namespace Almond
 		}
 
 	private:
-		void OnLibraryOpened(const std::string& projectPath)
+		void OnLibraryOpened(const std::string& libraryPath)
 		{
-			std::string almondDir = FileSystem::GetEnvironmentVariable("ALMOND_DIR");
-			std::ranges::replace(almondDir, '\\', '/');
-
-			const std::string almondLibraryWorkingDirectory = almondDir + "/AlmondLibrary";
+			const std::filesystem::path almondDir = Almond::FileSystem::GetEnvironmentVariable("ALMOND_DIR");
+			Almond::ProcessInfo almondlibraryProcessInfo;
 
 #ifdef AL_DEBUG
-			almondDir += "bin/Debug-windows-x86_64/AlmondLibrary";
+	#define AL_BINDIR_PREFIX "Debug"
 #else
-			almondDir += "bin/Release-windows-x86_64/AlmondLibrary";
+	#define AL_BINDIR_PREFIX "Release"
 #endif
 
-			const std::string almondLibraryExe = almondDir + "/AlmondLibrary.exe";
-			std::string commandLine = almondLibraryExe + " " + projectPath;
+#ifdef AL_PLATFORM_WINDOWS
+	#define AL_BINDIR_PLATFORM "windows"
+	#define AL_BIN_SUFFIX ".exe"
+#elif defined(AL_PLATFORM_LINUX)
+	#define AL_BINDIR_PLATFORM "linux"
+#	define AL_BIN_SUFFIX ""
+#endif
 
-			PROCESS_INFORMATION processInfo;
-			STARTUPINFOA startupInfo;
-			ZeroMemory(&startupInfo, sizeof(STARTUPINFOA));
-			startupInfo.cb = sizeof(startupInfo);
+			almondlibraryProcessInfo.FilePath = almondDir / "bin" / AL_BINDIR_PREFIX "-" AL_BINDIR_PLATFORM "-x86_64" / "Hazelnut" / "Hazelnut" AL_BIN_SUFFIX;
 
-			if (CreateProcessA(almondLibraryExe.c_str(), commandLine.data(),
-				nullptr, nullptr, FALSE,
-				DETACHED_PROCESS, nullptr, almondLibraryWorkingDirectory.c_str(),
-				&startupInfo, &processInfo))
-			{
-				CloseHandle(processInfo.hThread);
-				CloseHandle(processInfo.hProcess);
-			}
+			almondlibraryProcessInfo.CommandLine = libraryPath;
+			almondlibraryProcessInfo.WorkingDirectory = almondDir / "Hazelnut";
+			almondlibraryProcessInfo.Detached = true;
+			ProcessHelper::CreateProcess(almondlibraryProcessInfo);
 		}
 
 	private:
-		std::filesystem::path m_PersistentStoragePath;
 		Ref<UserPreferences> m_UserPreferences;
 	};
 

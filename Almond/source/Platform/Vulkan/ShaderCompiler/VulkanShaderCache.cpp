@@ -12,8 +12,7 @@
 namespace Almond
 {
 	static const char* s_ShaderRegistryPath = "Resources/Cache/Shader/ShaderRegistry.cache";
-
-
+	
 	VkShaderStageFlagBits VulkanShaderCache::HasChanged(Ref<VulkanShaderCompiler> shader)
 	{
 		std::map<std::string, std::map<VkShaderStageFlagBits, StageData>> shaderCache;
@@ -134,7 +133,7 @@ namespace Almond
 				auto& stageCache = shaderCache[path][ShaderUtils::ShaderTypeFromString(stageType)];
 				stageCache.HashValue = stageHash;
 
-				for (const auto& header : stage["Headers"])
+				for (auto header : stage["Headers"])
 				{
 					std::string headerPath;
 					uint32_t includeDepth;

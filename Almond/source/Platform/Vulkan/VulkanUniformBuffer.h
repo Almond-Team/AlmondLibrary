@@ -4,8 +4,8 @@
 
 #include "VulkanAllocator.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	class VulkanUniformBuffer : public UniformBuffer
 	{
 	public:

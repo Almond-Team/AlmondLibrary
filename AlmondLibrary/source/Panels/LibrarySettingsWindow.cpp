@@ -4,8 +4,8 @@
 
 #include "Almond/Library/LibrarySerializer.h"
 #include "Almond/Asset/AssetManager.h"
-#include "Almond/Physics/3D/PhysicsSystem.h"
-#include "Almond/Physics/3D/PhysicsLayer.h"
+#include "Almond/Physics/PhysicsSystem.h"
+#include "Almond/Physics/PhysicsLayer.h"
 #include "Almond/Core/Input.h"
 #include "Almond/Renderer/Renderer.h"
 
@@ -16,7 +16,7 @@ namespace Almond
 {
 	ImFont* g_BoldFont = nullptr;
 
-	static bool s_SerializeProject = false;
+	static bool s_SerializeLibrary = false;
 
 	LibrarySettingsWindow::LibrarySettingsWindow()
 	{
@@ -31,49 +31,51 @@ namespace Almond
 			return;
 		}
 
-		ImGui::Begin("Library Settings", &isOpen);
+		if (ImGui::Begin("Library Settings", &isOpen))
+		{
+			RenderGeneralSettings();
+			RenderRendererSettings();
+			RenderAudioSettings();
+			RenderScriptingSettings();
+			RenderPhysicsSettings();
+			RenderLogSettings();
 
-		RenderGeneralSettings();
-		RenderRendererSettings();
-		RenderAudioSettings();
-		RenderPhysicsSettings();
-		RenderLogSettings();
-
-		// TODO(Peter): We should definitely have these kinds of Physics 2D settings in the project settings
-		//				But the 2D physics really needs a major overhaul at some point if we actually want to support it
-		//if (m_SceneState == SceneState::Edit)
-		//{
-		//	float physics2DGravity = m_EditorScene->GetPhysics2DGravity();
-		//	float physics2DGravityDelta = physics2DGravity / 1000;
-		//	if (UI::Property("Gravity", physics2DGravity, physics2DGravityDelta, -10000.0f, 10000.0f))
-		//	{
-		//		m_EditorScene->SetPhysics2DGravity(physics2DGravity);
-		//	}
-		//}
-		//else if (m_SceneState == SceneState::Play)
-		//{
-		//	float physics2DGravity = m_RuntimeScene->GetPhysics2DGravity();
-		//	float physics2DGravityDelta = physics2DGravity / 1000;
-		//	if (UI::Property("Gravity", physics2DGravity, physics2DGravityDelta, -10000.0f, 10000.0f))
-		//	{
-		//		m_RuntimeScene->SetPhysics2DGravity(physics2DGravity);
-		//	}
-		//}
+			// TODO(Peter): We should definitely have these kinds of Physics 2D settings in the project settings
+			//				But the 2D physics really needs a major overhaul at some point if we actually want to support it
+			//if (m_SceneState == SceneState::Edit)
+			//{
+			//	float physics2DGravity = m_EditorScene->GetPhysics2DGravity();
+			//	float physics2DGravityDelta = physics2DGravity / 1000;
+			//	if (UI::Property("Gravity", physics2DGravity, physics2DGravityDelta, -10000.0f, 10000.0f))
+			//	{
+			//		m_EditorScene->SetPhysics2DGravity(physics2DGravity);
+			//	}
+			//}
+			//else if (m_SceneState == SceneState::Play)
+			//{
+			//	float physics2DGravity = m_RuntimeScene->GetPhysics2DGravity();
+			//	float physics2DGravityDelta = physics2DGravity / 1000;
+			//	if (UI::Property("Gravity", physics2DGravity, physics2DGravityDelta, -10000.0f, 10000.0f))
+			//	{
+			//		m_RuntimeScene->SetPhysics2DGravity(physics2DGravity);
+			//	}
+			//}
+		}
 
 		ImGui::End();
 
-		if (s_SerializeProject)
+		if (s_SerializeLibrary)
 		{
 			LibrarySerializer serializer(m_Library);
 			serializer.Serialize(m_Library->m_Config.LibraryDirectory + "/" + m_Library->m_Config.LibraryFileName);
-			s_SerializeProject = false;
+			s_SerializeLibrary = false;
 		}
 	}
 
-	void LibrarySettingsWindow::OnLibraryChanged(const Ref<Library>& project)
+	void LibrarySettingsWindow::OnLibraryChanged(const Ref<Library>& library)
 	{
-		m_Library = project;
-		m_DefaultScene = AssetManager::GetAssetHandleFromFilePath(project->GetConfig().StartScene);
+		m_Library = library;
+		m_DefaultScene = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(library->GetConfig().StartScene);
 	}
 
 	void LibrarySettingsWindow::RenderGeneralSettings()
@@ -91,25 +93,27 @@ namespace Almond
 				UI::Property("Audio Commands Registry Path", m_Library->m_Config.AudioCommandsRegistryPath);
 				UI::Property("Mesh Path", m_Library->m_Config.MeshPath);
 				UI::Property("Mesh Source Path", m_Library->m_Config.MeshSourcePath);
+				UI::Property("Animation Path", m_Library->m_Config.AnimationPath);
+				UI::Property("Project Directory", m_Library->m_Config.LibraryDirectory);
 			}
 			
 			if (UI::Property("Auto-save active scene", m_Library->m_Config.EnableAutoSave))
 			{
-				s_SerializeProject = true;
+				s_SerializeLibrary = true;
 			}
 
 			if (UI::PropertySlider("Auto save interval (seconds)", m_Library->m_Config.AutoSaveIntervalSeconds, 60, 7200)) // 1 minute to 2 hours allowed range for auto-save.  Somewhat arbitrary...
 			{
-				s_SerializeProject = true;
+				s_SerializeLibrary = true;
 			}
 
 			if (UI::PropertyAssetReference<Scene>("Startup Scene", m_DefaultScene))
 			{
-				const auto& metadata = AssetManager::GetMetadata(m_DefaultScene);
+				const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(m_DefaultScene);
 				if (metadata.IsValid())
 				{
 					m_Library->m_Config.StartScene = metadata.FilePath.string();
-					s_SerializeProject = true;
+					s_SerializeLibrary = true;
 				}
 			}
 
@@ -165,6 +169,20 @@ namespace Almond
 
 		if (UI::PropertyGridHeader("Audio", false))
 		{
+			// General Audio Settings
+			UI::BeginPropertyGrid();
+			{
+				auto userConfig = MiniAudioEngine::Get().GetUserConfiguration();
+
+				if (UI::Property("Stream files longer than (seconds)", userConfig.FileStreamingDurationThreshold, 0.1f))
+				{
+					userConfig.FileStreamingDurationThreshold = glm::max(2.0, userConfig.FileStreamingDurationThreshold);
+					MiniAudioEngine::Get().SetUserConfiguration(userConfig);
+				}
+			}
+			UI::EndPropertyGrid();
+
+			// Scene Reverb Properties
 			if (auto* masterReverb = MiniAudioEngine::Get().GetMasterReverb())
 			{
 				ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[0]);
@@ -176,7 +194,7 @@ namespace Almond
 				UI::BeginPropertyGrid();
 
 				float preDelay = masterReverb->GetParameter(DSP::EReverbParameters::PreDelay);
-				float roomSize = masterReverb->GetParameter(DSP::EReverbParameters::RoomSize) / 0.98f; // Reverb algorithm requirment
+				float roomSize = masterReverb->GetParameter(DSP::EReverbParameters::RoomSize) / 0.98f; // Reverb algorithm requirement
 				float damping = masterReverb->GetParameter(DSP::EReverbParameters::Damp);
 				float width = masterReverb->GetParameter(DSP::EReverbParameters::Width);
 				
@@ -193,7 +211,7 @@ namespace Almond
 
 				if (UI::Property(masterReverb->GetParameterName(DSP::EReverbParameters::Damp), damping, 0.0f, 0.0f, 2.0f))
 				{
-					damping = std::min(damping, 2.0f);  // Reverb algorithm requirment
+					damping = std::min(damping, 2.0f);  // Reverb algorithm requirement
 					masterReverb->SetParameter(DSP::EReverbParameters::Damp, damping);
 				}
 				
@@ -215,6 +233,25 @@ namespace Almond
 		ImGui::PopID();
 	}
 
+	void LibrarySettingsWindow::RenderScriptingSettings()
+	{
+		ImGui::PushID("ScriptingSettings");
+		if (UI::PropertyGridHeader("Scripting", false))
+		{
+			UI::BeginPropertyGrid();
+			s_SerializeLibrary |= UI::Property("Default Namespace", m_Library->m_Config.DefaultNamespace);
+			UI::EndPropertyGrid();
+
+			ImGui::TreePop();
+		}
+		else
+		{
+			UI::ShiftCursorY(-(ImGui::GetStyle().ItemSpacing.y + 1.0f));
+		}
+
+		ImGui::PopID();
+	}
+
 	void LibrarySettingsWindow::RenderPhysicsSettings()
 	{
 		ImGui::PushID("PhysicsSettings");
@@ -225,32 +262,26 @@ namespace Almond
 			{
 				auto& settings = PhysicsSystem::GetSettings();
 
+				PhysicsAPIType physicsAPIType = Library::GetActive()->m_Config.CurrentPhysicsAPI;
+
+				static const char* physicsAPINames[] = { "Jolt", "PhysX" };
+				if (UI::PropertyDropdown<PhysicsAPIType, int32_t>("Physics API", physicsAPINames, 2, physicsAPIType))
+				{
+					PhysicsSystem::Shutdown();
+					PhysicsAPI::SetCurrentAPI(physicsAPIType);
+					Library::GetActive()->m_Config.CurrentPhysicsAPI = physicsAPIType;
+					PhysicsSystem::Init();
+				}
+
 				UI::Property("Fixed Timestep (Default: 0.02)", settings.FixedTimestep);
 				UI::Property("Gravity (Default: -9.81)", settings.Gravity.y);
 
-				static const char* broadphaseTypeStrings[] = { "Sweep And Prune", "Multi Box Pruning", "Automatic Box Pruning" };
-				UI::PropertyDropdown("Broadphase Type", broadphaseTypeStrings, 3, reinterpret_cast<int*>(&settings.BroadphaseAlgorithm));
+				UI::PropertySlider("Position Solver Iterations", reinterpret_cast<int&>(settings.PositionSolverIterations), 2, 20);
+				UI::PropertySlider("Velocity Solver Iterations", reinterpret_cast<int&>(settings.VelocitySolverIterations), 2, 20);
 
-				if (settings.BroadphaseAlgorithm != BroadphaseType::AutomaticBoxPrune)
-				{
-					UI::Property("World Bounds (Min)", settings.WorldBoundsMin);
-					UI::Property("World Bounds (Max)", settings.WorldBoundsMax);
-					UI::PropertySlider("Grid Subdivisions", reinterpret_cast<int&>(settings.WorldBoundsSubdivisions), 1, 10000);
-				}
+				UI::Property("Max Bodies (Hard Limit)", settings.MaxBodies, 1, 100000);
 
-				static const char* frictionTypeStrings[] = { "Patch", "One Directional", "Two Directional" };
-				UI::PropertyDropdown("Friction Model", frictionTypeStrings, 3, reinterpret_cast<int*>(&settings.FrictionModel));
-
-				UI::PropertySlider("Solver Iterations", reinterpret_cast<int&>(settings.SolverIterations), 1, 512);
-				UI::PropertySlider("Solver Velocity Iterations", reinterpret_cast<int&>(settings.SolverVelocityIterations), 1, 512);
-
-#ifdef AL_DEBUG
-				UI::Property("Debug On Play", settings.DebugOnPlay);
-
-				static const char* debugTypeStrings[] = { "Debug To File", "Live Debug" };
-				UI::PropertyDropdown("Debug Type", debugTypeStrings, 2, reinterpret_cast<int*>(&settings.DebugType));
-#endif
-
+				UI::Property("Capture on Play", settings.CaptureOnPlay);
 
 				ImGui::PushStyleColor(ImGuiCol_ChildBg, Colors::Theme::backgroundDark);
 				ImGui::PushStyleColor(ImGuiCol_Border, Colors::Theme::backgroundDark);
@@ -264,7 +295,7 @@ namespace Almond
 
 				ImGui::Spacing();
 
-				auto GetUniqueName = []()
+				auto GetUniqueName = []
 				{
 					int counter = 0;
 					auto checkID = [&counter](auto checkID) -> std::string
@@ -290,7 +321,7 @@ namespace Almond
 					const std::string name = GetUniqueName();
 					m_SelectedLayer = PhysicsLayerManager::AddLayer(name);
 					renameSelectedLayer = true;
-					s_SerializeProject = true;
+					s_SerializeLibrary = true;
 				}
 
 				ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 100.0f), ImVec2(9999.0f, 9999.0f));
@@ -316,10 +347,12 @@ namespace Almond
 					{
 						ImGui::TreePop();
 					}
-					
-					if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::IsItemHovered(ImGuiHoveredFlags_None) &&
+
+					const bool itemClicked = ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::IsItemHovered(ImGuiHoveredFlags_None) &&
 						ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 1.0f).x == 0.0f &&
-						ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 1.0f).y == 0.0f)
+						ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 1.0f).y == 0.0f;
+
+					if (itemClicked)
 					{
 						m_SelectedLayer = layer.LayerID;
 					}
@@ -345,7 +378,7 @@ namespace Almond
 							}
 
 							layerToDelete = layer.LayerID;
-							s_SerializeProject = true;
+							s_SerializeLibrary = true;
 						}
 
 						ImGui::EndPopup();
@@ -354,7 +387,7 @@ namespace Almond
 					ImGui::PopID();
 				}
 
-				if (Input::IsKeyPressed(KeyCode::F2) && m_SelectedLayer != -1)
+				if (Input::IsKeyDown(KeyCode::F2) && m_SelectedLayer != -1)
 				{
 					renameSelectedLayer = true;
 				}
@@ -392,8 +425,8 @@ namespace Almond
 					ImGui::Spacing();
 					ImGui::Spacing();
 
-					static char buffer[256];
-					strcpy_s(buffer, layerInfo.Name.c_str());
+					static char buffer[256 + 1] {};
+					strncpy(buffer, layerInfo.Name.c_str(), 256);
 					ImGui::Text("Layer Name: ");
 
 					ImGui::SameLine();
@@ -417,7 +450,7 @@ namespace Almond
 					if (ImGui::InputText("##selected_layer_name", buffer, 256, text_flags))
 					{
 						PhysicsLayerManager::UpdateLayerName(layerInfo.LayerID, buffer);
-						s_SerializeProject = true;
+						s_SerializeLibrary = true;
 					}
 					ImGui::PopID();
 
@@ -451,7 +484,7 @@ namespace Almond
 						if (UI::Property(layer.Name.c_str(), shouldCollide))
 						{
 							PhysicsLayerManager::SetLayerCollision(m_SelectedLayer, layer.LayerID, shouldCollide);
-							s_SerializeProject = true;
+							s_SerializeLibrary = true;
 						}
 					}
 
@@ -461,9 +494,7 @@ namespace Almond
 				}
 
 				if (layerToDelete > 0)
-				{
 					PhysicsLayerManager::RemoveLayer(layerToDelete);
-				}
 			}
 			UI::EndPropertyGrid();
 

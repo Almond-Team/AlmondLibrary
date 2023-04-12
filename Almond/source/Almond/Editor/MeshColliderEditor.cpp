@@ -1,20 +1,17 @@
 ﻿#include "alpch.h"
 #include "MeshColliderEditor.h"
-
-#include <ranges>
-
 #include "Almond/Asset/AssetImporter.h"
 #include "Almond/Renderer/Renderer.h"
-#include "Almond/Physics/3D/CookingFactory.h"
-#include "Almond/Physics/3D/PhysicsSystem.h"
+//#include "Almond/Physics/3D/CookingFactory.h"
+#include "Almond/Physics/PhysicsSystem.h"
 #include "Almond/Editor/EditorResources.h"
 
 #include <stack>
 
 namespace Almond
 {
-	namespace Utils {
-
+	namespace Utils
+	{
 		static std::stack<float> s_MinXSizes, s_MinYSizes;
 		static std::stack<float> s_MaxXSizes, s_MaxYSizes;
 
@@ -51,8 +48,6 @@ namespace Almond
 	MeshColliderEditor::MeshColliderEditor()
 		: AssetEditor("MeshColliderEditor")
 	{
-		TextureProperties clampProps;
-		clampProps.SamplerWrap = TextureWrap::Clamp;
 	}
 
 	MeshColliderEditor::~MeshColliderEditor()
@@ -82,7 +77,7 @@ namespace Almond
 	{
 		m_WindowOpen = true;
 
-		const auto& metadata = AssetManager::GetMetadata(asset->Handle);
+		const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(asset->Handle);
 		const std::string name = metadata.FilePath.stem().string();
 
 		if (const auto it = m_OpenTabs.find(asset->Handle); it != m_OpenTabs.end())
@@ -114,7 +109,7 @@ namespace Almond
 
 		tabData->DirectionalLight = tabData->ViewportScene->CreateEntity("DirectionalLight");
 		tabData->DirectionalLight.AddComponent<DirectionalLightComponent>();
-		tabData->DirectionalLight.GetComponent<TransformComponent>().Rotation = glm::radians(glm::vec3{ 80.0f, 10.0f, 0.0f });
+		tabData->DirectionalLight.GetComponent<TransformComponent>().SetRotationEuler(glm::radians(glm::vec3{80.0f, 10.0f, 0.0f}));
 
 		tabData->ViewportRenderer = Ref<SceneRenderer>::Create(tabData->ViewportScene);
 		auto& rendererOptions = tabData->ViewportRenderer->GetOptions();
@@ -140,7 +135,7 @@ namespace Almond
 		// Dockspace
 		{
 			Utils::PushMinSizeY(100.0f);
-			const ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_MenuBar;
+			constexpr ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_MenuBar;
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 			ImGui::Begin(windowTitle, &m_WindowOpen, window_flags);
 			ImGui::PopStyleVar();
@@ -332,9 +327,9 @@ namespace Almond
 
 		if (viewportSize.x > 0 && viewportSize.y > 0)
 		{
-			tabData->ViewportScene->SetViewportSize(viewportSize.x, viewportSize.y);
-			tabData->ViewportRenderer->SetViewportSize(viewportSize.x, viewportSize.y);
-			tabData->ViewportCamera.SetViewportSize(viewportSize.x, viewportSize.y);
+			tabData->ViewportScene->SetViewportSize((uint64_t)viewportSize.x, (uint64_t)viewportSize.y);
+			tabData->ViewportRenderer->SetViewportSize((uint64_t)viewportSize.x, (uint64_t)viewportSize.y);
+			tabData->ViewportCamera.SetViewportSize((uint64_t)viewportSize.x, (uint64_t)viewportSize.y);
 			tabData->ViewportCamera.SetPerspectiveProjectionMatrix(glm::radians(45.0f), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
 
 			if (const Ref<Image2D> finalImage = tabData->ViewportRenderer->GetFinalPassImage())
@@ -358,7 +353,7 @@ namespace Almond
 					const bool isLeftOfSettings = viewportPos.x < settingsPos.x;
 					const ImRect windowRect = ImGui::GetCurrentWindow()->Rect();
 					ImGui::PushClipRect(windowRect.Min, windowRect.Max, false);
-					UI::DrawShadowInner(EditorResources::ShadowTexture, 20.0f, windowRect, 1.0f, windowRect.GetHeight() / 4.0f, !isLeftOfSettings, isLeftOfSettings, false, false);
+					UI::DrawShadowInner(EditorResources::ShadowTexture, 20, windowRect, 1.0f, windowRect.GetHeight() / 4.0f, !isLeftOfSettings, isLeftOfSettings, false, false);
 					ImGui::PopClipRect();
 				}
 				else
@@ -366,7 +361,7 @@ namespace Almond
 					const bool isAboveSettings = viewportPos.y < settingsPos.y;
 					const ImRect windowRect = ImGui::GetCurrentWindow()->Rect();
 					ImGui::PushClipRect(windowRect.Min, windowRect.Max, false);
-					UI::DrawShadowInner(EditorResources::ShadowTexture, 20.0f, windowRect, 1.0f, windowRect.GetHeight() / 4.0f, false, false, !isAboveSettings, isAboveSettings);
+					UI::DrawShadowInner(EditorResources::ShadowTexture, 20, windowRect, 1.0f, windowRect.GetHeight() / 4.0f, false, false, !isAboveSettings, isAboveSettings);
 					ImGui::PopClipRect();
 				}
 			}
@@ -377,7 +372,7 @@ namespace Almond
 
 	void MeshColliderEditor::RenderSettingsPanel(const std::shared_ptr<MeshColliderTabData>& tabData)
 	{
-		const auto& meshMetadata = AssetManager::GetMetadata(tabData->ColliderAsset->ColliderMesh);
+		const auto& meshMetadata = Library::GetEditorAssetManager()->GetMetadata(tabData->ColliderAsset->ColliderMesh);
 		const bool hasValidMesh = meshMetadata.IsValid() && (meshMetadata.Type == AssetType::Mesh || meshMetadata.Type == AssetType::StaticMesh);
 
 		ImGui::Begin(tabData->SettingsPanelName.c_str(), nullptr, ImGuiWindowFlags_NoCollapse);
@@ -385,9 +380,9 @@ namespace Almond
 
 		// Mesh Selection
 		{
-			ImGui::PushFont(UI::FindFont("Bold"));
+			UI::Fonts::PushFont("Bold");
 			ImGui::TextUnformatted("Mesh");
-			ImGui::PopFont();
+			UI::Fonts::PopFont();
 
 			UI::BeginPropertyGrid();
 			AssetHandle oldMeshHandle = tabData->ColliderAsset->ColliderMesh;
@@ -403,8 +398,16 @@ namespace Almond
 			// NOTE(Peter): Changing material won't require us to cook the collider again
 			if (hasValidMesh)
 			{
-				tabData->NeedsSaving |= UI::PropertyAssetReference<PhysicsMaterial>("Material", tabData->ColliderAsset->Material);
-				UI::SetTooltip("Specifies the Physics Material that this collider will use by default. MeshColliderComponents can specify a material that will be used instead of this one.");
+				if (UI::PropertyGridHeader("Collider Material"))
+				{
+					tabData->NeedsSaving |= UI::Property("Friction", tabData->ColliderAsset->Material.Friction);
+					UI::SetTooltip("Specifies the friction of this collision mesh. (Default: 0.5)");
+
+					tabData->NeedsSaving |= UI::Property("Restitution", tabData->ColliderAsset->Material.Restitution);
+					UI::SetTooltip("Specifies the restitution (bounciness) of this collision mesh. (Default: 0.15)");
+
+					UI::EndTreeNode();
+				}
 			}
 
 			UI::EndPropertyGrid();
@@ -413,9 +416,9 @@ namespace Almond
 		// Collider Settings
 		if (hasValidMesh)
 		{
-			ImGui::PushFont(UI::FindFont("Bold"));
+			UI::Fonts::PushFont("Bold");
 			ImGui::TextUnformatted("Collider Settings");
-			ImGui::PopFont();
+			UI::Fonts::PopFont();
 			
 			ImGui::PushID("ColliderSettingsID");
 			UI::BeginPropertyGrid();
@@ -432,9 +435,9 @@ namespace Almond
 		// Cooking settings
 		if (hasValidMesh)
 		{
-			ImGui::PushFont(UI::FindFont("Bold"));
+			UI::Fonts::PushFont("Bold");
 			ImGui::TextUnformatted("Cooking Settings");
-			ImGui::PopFont();
+			UI::Fonts::PopFont();
 
 			{
 				ImGui::PushID("CookingSettingsID");
@@ -480,9 +483,9 @@ namespace Almond
 
 			// Preview Settings
 			{
-				ImGui::PushFont(UI::FindFont("Bold"));
+				UI::Fonts::PushFont("Bold");
 				ImGui::TextUnformatted("Preview Settings");
-				ImGui::PopFont();
+				UI::Fonts::PopFont();
 
 				UI::BeginPropertyGrid();
 				tabData->NeedsSaving |= UI::Property("Scale", tabData->ColliderAsset->PreviewScale, 0.1f, 0.0f, 0.0f,
@@ -507,7 +510,9 @@ namespace Almond
 
 			UI::BeginDisabled(!tabData->NeedsSaving);
 			if (ImGui::Button("Save"))
+			{
 				Save(tabData);
+			}
 			UI::EndDisabled();
 		}
 
@@ -518,7 +523,7 @@ namespace Almond
 
 	void MeshColliderEditor::UpdatePreviewEntity(const std::shared_ptr<MeshColliderTabData>& tabData)
 	{
-		const auto& colliderMetadata = AssetManager::GetMetadata(tabData->ColliderAsset->ColliderMesh);
+		const auto& colliderMetadata = Library::GetEditorAssetManager()->GetMetadata(tabData->ColliderAsset->ColliderMesh);
 
 		if (!colliderMetadata.IsValid()) return;
 
@@ -552,38 +557,37 @@ namespace Almond
 
 	bool MeshColliderEditor::CookMeshCollider(const std::shared_ptr<MeshColliderTabData>& tabData)
 	{
-		std::tie(m_LastSimpleCookingResult, m_LastComplexCookingResult) = CookingFactory::CookMesh(tabData->ColliderAsset, true);
-		tabData->NeedsCooking = false;
+		//std::tie(m_LastSimpleCookingResult, m_LastComplexCookingResult) = CookingFactory::CookMesh(tabData->ColliderAsset, true);
+		//tabData->NeedsCooking = false;
 
-		// If using the default behavior both colliders must successfully cook
-		if (tabData->ColliderAsset->CollisionComplexity == ECollisionComplexity::Default && m_LastSimpleCookingResult == CookingResult::Success && m_LastComplexCookingResult == CookingResult::Success)
-		{
-			return true;
-		}
+		//// If using the default behavior both colliders must successfully cook
+		//if (tabData->ColliderAsset->CollisionComplexity == ECollisionComplexity::Default && m_LastSimpleCookingResult == ECookingResult::Success && m_LastComplexCookingResult == ECookingResult::Success)
+		//{
+		//	return true;
+		//}
 
-		// If using UseSimpleAsComplex only the simple collider has to cook successfully
-		if (tabData->ColliderAsset->CollisionComplexity == ECollisionComplexity::UseSimpleAsComplex && m_LastSimpleCookingResult == CookingResult::Success)
-		{
-			return true;
-		}
+		//// If using UseSimpleAsComplex only the simple collider has to cook successfully
+		//if (tabData->ColliderAsset->CollisionComplexity == ECollisionComplexity::UseSimpleAsComplex && m_LastSimpleCookingResult == ECookingResult::Success)
+		//{
+		//	return true;
+		//}
 
-		// If using UseComplexAsSimple only the complex collider has to cook successfully
-		if (tabData->ColliderAsset->CollisionComplexity == ECollisionComplexity::UseComplexAsSimple && m_LastComplexCookingResult == CookingResult::Success)
-		{
-			return true;
-		}
+		//// If using UseComplexAsSimple only the complex collider has to cook successfully
+		//if (tabData->ColliderAsset->CollisionComplexity == ECollisionComplexity::UseComplexAsSimple && m_LastComplexCookingResult == ECookingResult::Success)
+		//{
+		//	return true;
+		//}
 
-		if (!m_ShowCookingResults) return false;
+		//if (!m_ShowCookingResults)
+		//	return false;
 
-		if (m_LastCookedTabData)
-		{
-			m_LastCookedTabData.reset();
-		}
+		//if (m_LastCookedTabData)
+		//	m_LastCookedTabData.reset();
 
-		m_LastCookedTabData = std::make_shared<MeshColliderTabData>();
-		m_LastCookedTabData->Name = tabData->Name;
-		m_LastCookedTabData->ColliderAsset = tabData->ColliderAsset;
-		m_IsCookingResultsOpen = true;
+		//m_LastCookedTabData = std::make_shared<MeshColliderTabData>();
+		//m_LastCookedTabData->Name = tabData->Name;
+		//m_LastCookedTabData->ColliderAsset = tabData->ColliderAsset;
+		//m_IsCookingResultsOpen = true;
 		return false;
 	}
 
@@ -597,18 +601,18 @@ namespace Almond
 		ImGui::SetNextWindowSize(ImVec2(600, 0));
 		if (ImGui::BeginPopupModal("Mesh Collider Cooking Output", &m_IsCookingResultsOpen))
 		{
-			const auto& colliderMeshMetadata = AssetManager::GetMetadata(m_LastCookedTabData->ColliderAsset->ColliderMesh);
+			const auto& colliderMeshMetadata = Library::GetEditorAssetManager()->GetMetadata(m_LastCookedTabData->ColliderAsset->ColliderMesh);
 			const std::string filename = colliderMeshMetadata.FilePath.filename().string();
 
-			auto getMessageForFailedCookingResult = [](CookingResult cookingResult)
+			auto getMessageForFailedCookingResult = [](ECookingResult cookingResult)
 			{
 				switch (cookingResult)
 				{
-					case CookingResult::ZeroAreaTestFailed: return "Failed to find 4 initial vertices without a small triangle.";
-					case CookingResult::PolygonLimitReached: return "Successfully cooked mesh collider, but mesh polygon count exceeds 255. Either reduce the number of polygons(or use a simplified mesh for the collider), or enable the \"Quantize Input\" option.";
-					case CookingResult::LargeTriangle: return "Failed to cook triangle mesh because one or more triangles are too large. Tessellate the mesh to reduce triangle size.";
-					case CookingResult::InvalidMesh: return "Failed to cook mesh because an invalid mesh was provided. Please make sure you provide a valid mesh.";
-					case CookingResult::Failure: return "An unknown error occurred. Please check the output logs.";
+					case Almond::ECookingResult::ZeroAreaTestFailed: return "Failed to find 4 initial vertices without a small triangle.";
+					case Almond::ECookingResult::PolygonLimitReached: return "Successfully cooked mesh collider, but mesh polygon count exceeds 255. Either reduce the number of polygons(or use a simplified mesh for the collider), or enable the \"Quantize Input\" option.";
+					case Almond::ECookingResult::LargeTriangle: return "Failed to cook triangle mesh because one or more triangles are too large. Tessellate the mesh to reduce triangle size.";
+					case Almond::ECookingResult::InvalidMesh: return "Failed to cook mesh because an invalid mesh was provided. Please make sure you provide a valid mesh.";
+					case Almond::ECookingResult::Failure: return "An unknown error occurred. Please check the output logs.";
 				}
 
 				return "";
@@ -617,8 +621,8 @@ namespace Almond
 			// Simple Collider
 			if (UI::PropertyGridHeader("Simple Collider"))
 			{
-				ImGui::PushFont(UI::FindFont("Large"));
-				if (m_LastSimpleCookingResult == CookingResult::Success)
+				UI::Fonts::PushFont("Bold");
+				if (m_LastSimpleCookingResult == ECookingResult::Success)
 				{
 					ImGui::Text("Successfully cooked simple mesh collider for %s", filename.c_str());
 				}
@@ -626,9 +630,9 @@ namespace Almond
 				{
 					ImGui::Text("Failed to cook simple mesh collider for %s", filename.c_str());
 				}
-				ImGui::PopFont();
+				UI::Fonts::PopFont();
 
-				if (m_LastSimpleCookingResult == CookingResult::Success)
+				if (m_LastSimpleCookingResult == ECookingResult::Success)
 				{
 					const auto& colliderData = PhysicsSystem::GetMeshCache().GetMeshData(m_LastCookedTabData->ColliderAsset);
 					ImGui::Text("Submeshes: %d", colliderData.SimpleColliderData.Submeshes.size());
@@ -645,8 +649,8 @@ namespace Almond
 			// Complex Collider
 			if (UI::PropertyGridHeader("Complex Collider"))
 			{
-				ImGui::PushFont(UI::FindFont("Large"));
-				if (m_LastSimpleCookingResult == CookingResult::Success)
+				UI::Fonts::PushFont("Large");
+				if (m_LastSimpleCookingResult == ECookingResult::Success)
 				{
 					ImGui::Text("Successfully cooked complex mesh collider for %s", filename.c_str());
 				}
@@ -654,9 +658,9 @@ namespace Almond
 				{
 					ImGui::Text("Failed to cook complex mesh collider for %s", filename.c_str());
 				}
-				ImGui::PopFont();
+				UI::Fonts::PopFont();
 
-				if (m_LastComplexCookingResult == CookingResult::Success)
+				if (m_LastComplexCookingResult == ECookingResult::Success)
 				{
 					const auto& colliderData = PhysicsSystem::GetMeshCache().GetMeshData(m_LastCookedTabData->ColliderAsset);
 					ImGui::Text("Submeshes: %d", colliderData.ComplexColliderData.Submeshes.size());

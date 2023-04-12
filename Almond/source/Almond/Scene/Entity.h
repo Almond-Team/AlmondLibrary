@@ -1,13 +1,15 @@
 ﻿#pragma once
 
 #include <glm/glm.hpp>
-#include <ranges>
-#include "Scene.h"
-#include "Components.h"
 
+#include <entt/entt.hpp>
+
+#include "Components.h"
 
 namespace Almond
 {
+	class Scene;
+
 	class Entity
 	{
 	public:
@@ -15,75 +17,41 @@ namespace Almond
 		Entity(entt::entity handle, Scene* scene)
 			: m_EntityHandle(handle), m_Scene(scene) {}
 
-		~Entity() = default;
+		~Entity() {}
 
 		template<typename T, typename... Args>
-		T& AddComponent(Args&&... args)
-		{
-			AL_CORE_ASSERT(!HasComponent<T>(), "Entity already has component!");
-			return m_Scene->m_Registry.emplace<T>(m_EntityHandle, std::forward<Args>(args)...);
-		}
+		T& AddComponent(Args&&... args);
 
 		template<typename T>
-		T& GetComponent()
-		{
-			AL_CORE_ASSERT(HasComponent<T>(), "Entity doesn't have component!");
-			return m_Scene->m_Registry.get<T>(m_EntityHandle);
-		}
+		T& GetComponent();
 
 		template<typename T>
-		[[nodiscard]] const T& GetComponent() const
-		{
-			AL_CORE_ASSERT(HasComponent<T>(), "Entity doesn't have component!");
-			return m_Scene->m_Registry.get<T>(m_EntityHandle);
-		}
+		const T& GetComponent() const;
 
 		template<typename... T>
-		bool HasComponent()
-		{
-			return m_Scene->m_Registry.all_of<T...>(m_EntityHandle);
-		}
+		bool HasComponent();
 
 		template<typename... T>
-		[[nodiscard]] bool HasComponent() const
-		{
-			return m_Scene->m_Registry.all_of<T...>(m_EntityHandle);
-		}
+		bool HasComponent() const;
 
 		template<typename...T>
-		bool HasAny()
-		{
-			return m_Scene->m_Registry.any_of<T...>(m_EntityHandle);
-		}
+		bool HasAny();
 
 		template<typename...T>
-		[[nodiscard]] bool HasAny() const
-		{
-			return m_Scene->m_Registry.any_of<T...>(m_EntityHandle);
-		}
+		bool HasAny() const;
 
 		template<typename T>
-		void RemoveComponent()
-		{
-			AL_CORE_ASSERT(HasComponent<T>(), "Entity doesn't have component!");
-			m_Scene->m_Registry.remove<T>(m_EntityHandle);
-		}
+		void RemoveComponent();
 
 		template<typename T>
-		void RemoveComponentIfExists()
-		{
-			m_Scene->m_Registry.remove<T>(m_EntityHandle);
-		}
-
-		TransformComponent& Transform() { return m_Scene->m_Registry.get<TransformComponent>(m_EntityHandle); }
-		[[nodiscard]] const glm::mat4& Transform() const { return m_Scene->m_Registry.get<TransformComponent>(m_EntityHandle).GetTransform(); }
+		void RemoveComponentIfExists();
 
 		std::string& Name() { return HasComponent<TagComponent>() ? GetComponent<TagComponent>().Tag : NoName; }
-		[[nodiscard]] const std::string& Name() const { return HasComponent<TagComponent>() ? GetComponent<TagComponent>().Tag : NoName; }
+		const std::string& Name() const { return HasComponent<TagComponent>() ? GetComponent<TagComponent>().Tag : NoName; }
 
 		operator uint32_t () const { return static_cast<uint32_t>(m_EntityHandle); }
 		operator entt::entity () const { return m_EntityHandle; }
-		operator bool () const { return (m_EntityHandle != entt::null) && m_Scene; }
+		operator bool () const;
 
 		bool operator==(const Entity& other) const
 		{
@@ -95,10 +63,7 @@ namespace Almond
 			return !(*this == other);
 		}
 
-		[[nodiscard]] Entity GetParent() const
-		{
-			return m_Scene->TryGetEntityWithUUID(GetParentUUID());
-		}
+		Entity GetParent() const;
 
 		void SetParent(Entity parent)
 		{
@@ -126,15 +91,16 @@ namespace Almond
 		}
 
 		void SetParentUUID(const UUID& parent) { GetComponent<RelationshipComponent>().ParentHandle = parent; }
-		[[nodiscard]] UUID GetParentUUID() const { return GetComponent<RelationshipComponent>().ParentHandle; }
+		UUID GetParentUUID() const { return GetComponent<RelationshipComponent>().ParentHandle; }
 		std::vector<UUID>& Children() { return GetComponent<RelationshipComponent>().Children; }
-		[[nodiscard]] const std::vector<UUID>& Children() const { return GetComponent<RelationshipComponent>().Children; }
+		const std::vector<UUID>& Children() const { return GetComponent<RelationshipComponent>().Children; }
 
 		bool RemoveChild(Entity child)
 		{
 			const UUID childId = child.GetUUID();
 			std::vector<UUID>& children = Children();
-			if (const auto it = std::ranges::find(children, childId); it != children.end())
+			const auto it = std::ranges::find(children, childId);
+			if (it != children.end())
 			{
 				children.erase(it);
 				return true;
@@ -143,28 +109,14 @@ namespace Almond
 			return false;
 		}
 
-		[[nodiscard]] bool IsAncestorOf(Entity entity) const
-		{
-			const auto& children = Children();
+		bool IsAncestorOf(const Entity& entity) const;
+		bool IsDescendantOf(Entity entity) const { return entity.IsAncestorOf(*this); }
 
-			if (children.empty()) return false;
+		TransformComponent& Transform() { return GetComponent<TransformComponent>(); }
+		const glm::mat4& Transform() const { return GetComponent<TransformComponent>().GetTransform(); }
 
-			for (UUID child : children)
-			{
-				if (child == entity.GetUUID()) return true;
-			}
-
-			return std::ranges::any_of(children, [&](const auto& child)
-			{
-				if (m_Scene->GetEntityWithUUID(child).IsAncestorOf(entity)) return true;
-				return false;
-			});
-		}
-
-		[[nodiscard]] bool IsDescendantOf(Entity entity) const { return entity.IsAncestorOf(*this); }
-
-		[[nodiscard]] UUID GetUUID() const { return GetComponent<IDComponent>().ID; }
-		[[nodiscard]] UUID GetSceneUUID() const { return m_Scene->GetUUID(); }
+		UUID GetUUID() const { return GetComponent<IDComponent>().ID; }
+		UUID GetSceneUUID() const;
 		
 	private:
 		Entity(const std::string& name);
@@ -178,11 +130,4 @@ namespace Almond
 		friend class Scene;
 		friend class SceneSerializer;
 	};
-
-	// definitely here because the compiler doesn't see this function in Scene.cpp
-	template<typename TComponent>
-	void Scene::CopyComponentFromScene(Entity dst, Ref<Scene> dstScene, Entity src, Ref<Scene> srcScene)
-	{
-		srcScene->CopyComponentIfExists<TComponent>(static_cast<entt::entity>(dst), dstScene->m_Registry, static_cast<entt::entity>(src));
-	}
 }

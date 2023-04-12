@@ -9,7 +9,7 @@ namespace Almond
 	public:
 		virtual ~StreamWriter() = default;
 
-		[[nodiscard]] virtual bool IsStreamGood() const = 0;
+		virtual bool IsStreamGood() const = 0;
 		virtual uint64_t GetStreamPosition() = 0;
 		virtual void SetStreamPosition(uint64_t position) = 0;
 		virtual bool WriteData(const char* data, size_t size) = 0;
@@ -23,7 +23,7 @@ namespace Almond
 		template<typename T>
 		void WriteRaw(const T& type)
 		{
-			bool success = WriteData((char*)&type, sizeof(T));
+			const bool success = WriteData((char*)&type, sizeof(T));
 			AL_CORE_ASSERT(success);
 		}
 
@@ -38,7 +38,7 @@ namespace Almond
 		{
 			if (writeSize)
 			{
-				WriteRaw<uint32_t>((uint32_t)map.size());
+				WriteRaw<uint32_t>(static_cast<uint32_t>(map.size()));
 			}
 
 			for (const auto& [key, value] : map)
@@ -68,7 +68,7 @@ namespace Almond
 		{
 			if (writeSize)
 			{
-				WriteRaw<uint32_t>((uint32_t)map.size());
+				WriteRaw<uint32_t>(static_cast<uint32_t>(map.size()));
 			}
 
 			for (const auto& [key, value] : map)
@@ -98,7 +98,7 @@ namespace Almond
 		{
 			if (writeSize)
 			{
-				WriteRaw<uint32_t>((uint32_t)map.size());
+				WriteRaw<uint32_t>(static_cast<uint32_t>(map.size()));
 			}
 
 			for (const auto& [key, value] : map)
@@ -121,7 +121,7 @@ namespace Almond
 		{
 			if (writeSize)
 			{
-				WriteRaw<uint32_t>((uint32_t)array.size());
+				WriteRaw<uint32_t>(static_cast<uint32_t>(array.size()));
 			}
 
 			for (const auto& element : array)
@@ -142,7 +142,7 @@ namespace Almond
 		{
 			if (writeSize)
 			{
-				WriteRaw<uint32_t>((uint32_t)array.size());
+				WriteRaw<uint32_t>(static_cast<uint32_t>(array.size()));
 			}
 
 			for (const auto& element : array)

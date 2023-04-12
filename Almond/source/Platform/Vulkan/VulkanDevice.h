@@ -6,8 +6,8 @@
 
 #include <unordered_set>
 
-namespace Almond {
-	
+namespace Almond
+{
 	class VulkanPhysicalDevice : public RefCounted
 	{
 	public:
@@ -17,26 +17,29 @@ namespace Almond {
 			int32_t Compute = -1;
 			int32_t Transfer = -1;
 		};
+		
 	public:
 		VulkanPhysicalDevice();
-		~VulkanPhysicalDevice() = default;
+		~VulkanPhysicalDevice();
 
-		[[nodiscard]] bool IsExtensionSupported(const std::string& extensionName) const;
-		[[nodiscard]] uint32_t GetMemoryTypeIndex(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
+		bool IsExtensionSupported(const std::string& extensionName) const;
+		uint32_t GetMemoryTypeIndex(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
 
-		[[nodiscard]] VkPhysicalDevice GetVulkanPhysicalDevice() const { return m_PhysicalDevice; }
-		[[nodiscard]] const QueueFamilyIndices& GetQueueFamilyIndices() const { return m_QueueFamilyIndices; }
+		VkPhysicalDevice GetVulkanPhysicalDevice() const { return m_PhysicalDevice; }
+		const QueueFamilyIndices& GetQueueFamilyIndices() const { return m_QueueFamilyIndices; }
 
-		[[nodiscard]] const VkPhysicalDeviceProperties& GetProperties() const { return m_Properties; }
-		[[nodiscard]] const VkPhysicalDeviceLimits& GetLimits() const { return m_Properties.limits; }
-		[[nodiscard]] const VkPhysicalDeviceMemoryProperties& GetMemoryProperties() const { return m_MemoryProperties; }
+		const VkPhysicalDeviceProperties& GetProperties() const { return m_Properties; }
+		const VkPhysicalDeviceLimits& GetLimits() const { return m_Properties.limits; }
+		const VkPhysicalDeviceMemoryProperties& GetMemoryProperties() const { return m_MemoryProperties; }
 
-		[[nodiscard]] VkFormat GetDepthFormat() const { return m_DepthFormat; }
+		VkFormat GetDepthFormat() const { return m_DepthFormat; }
 
 		static Ref<VulkanPhysicalDevice> Select();
+		
 	private:
-		[[nodiscard]] VkFormat FindDepthFormat() const;
-		QueueFamilyIndices GetQueueFamilyIndices(int queueFlags) const;
+		VkFormat FindDepthFormat() const;
+		QueueFamilyIndices GetQueueFamilyIndices(int queueFlags);
+		
 	private:
 		QueueFamilyIndices m_QueueFamilyIndices;
 
@@ -54,37 +57,57 @@ namespace Almond {
 		friend class VulkanDevice;
 	};
 
+	class VulkanCommandPool : public RefCounted
+	{
+	public:
+		VulkanCommandPool();
+		virtual ~VulkanCommandPool();
+
+		VkCommandBuffer AllocateCommandBuffer(bool begin, bool compute = false);
+		void FlushCommandBuffer(VkCommandBuffer commandBuffer);
+		void FlushCommandBuffer(VkCommandBuffer commandBuffer, VkQueue queue);
+
+		VkCommandPool GetGraphicsCommandPool() const { return m_GraphicsCommandPool; }
+		VkCommandPool GetComputeCommandPool() const { return m_ComputeCommandPool; }
+		
+	private:
+		VkCommandPool m_GraphicsCommandPool, m_ComputeCommandPool;
+	};
+
 	// Represents a logical device
 	class VulkanDevice : public RefCounted
 	{
 	public:
 		VulkanDevice(const Ref<VulkanPhysicalDevice>& physicalDevice, VkPhysicalDeviceFeatures enabledFeatures);
-		~VulkanDevice() = default;
+		~VulkanDevice();
 
 		void Destroy();
 
-		[[nodiscard]] VkQueue GetGraphicsQueue() const { return m_GraphicsQueue; }
-		[[nodiscard]] VkQueue GetComputeQueue() const { return m_ComputeQueue; }
+		VkQueue GetGraphicsQueue() { return m_GraphicsQueue; }
+		VkQueue GetComputeQueue() { return m_ComputeQueue; }
 
-		VkCommandBuffer GetCommandBuffer(bool begin, bool compute = false) const;
+		VkCommandBuffer GetCommandBuffer(bool begin, bool compute = false);
 		void FlushCommandBuffer(VkCommandBuffer commandBuffer);
 		void FlushCommandBuffer(VkCommandBuffer commandBuffer, VkQueue queue);
 
-		VkCommandBuffer CreateSecondaryCommandBuffer(const char* debugName) const;
+		VkCommandBuffer CreateSecondaryCommandBuffer(const char* debugName);
 
-		[[nodiscard]] const Ref<VulkanPhysicalDevice>& GetPhysicalDevice() const { return m_PhysicalDevice; }
-		[[nodiscard]] VkDevice GetVulkanDevice() const { return m_LogicalDevice; }
+		const Ref<VulkanPhysicalDevice>& GetPhysicalDevice() const { return m_PhysicalDevice; }
+		VkDevice GetVulkanDevice() const { return m_LogicalDevice; }
+		
+	private:
+		Ref<VulkanCommandPool> GetThreadLocalCommandPool();
+		Ref<VulkanCommandPool> GetOrCreateThreadLocalCommandPool();
+		
 	private:
 		VkDevice m_LogicalDevice = nullptr;
 		Ref<VulkanPhysicalDevice> m_PhysicalDevice;
 		VkPhysicalDeviceFeatures m_EnabledFeatures;
-		VkCommandPool m_CommandPool = nullptr, m_ComputeCommandPool = nullptr;
 
 		VkQueue m_GraphicsQueue;
 		VkQueue m_ComputeQueue;
 
+		std::map<std::thread::id, Ref<VulkanCommandPool>> m_CommandPools;
 		bool m_EnableDebugMarkers = false;
 	};
-
-
 }

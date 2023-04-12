@@ -9,20 +9,6 @@
 #include "dr_wav.h"
 #include "stb_vorbis.c"
 
-#if AL_PLATFORM_WINDOWS
-
-int64_t GetFileSizeWindows(const char* name)
-{
-	WIN32_FILE_ATTRIBUTE_DATA fad;
-	if (!GetFileAttributesExA(name, GetFileExInfoStandard, &fad)) return -1; // error condition, could call GetLastError to find out more
-	LARGE_INTEGER size;
-	size.HighPart = fad.nFileSizeHigh;
-	size.LowPart = fad.nFileSizeLow;
-	return size.QuadPart;
-}
-#endif
-
-
 namespace Almond::AudioFileUtils
 {
 	static std::optional<AudioFileInfo> GetFileInfoWav(const char* filepath)
@@ -52,7 +38,7 @@ namespace Almond::AudioFileUtils
 		STBVorbisError error;
 		if (stb_vorbis* vorbis = stb_vorbis_open_filename(filepath, reinterpret_cast<int*>(&error), nullptr))
 		{
-			constexpr ma_uint16 bitDepth = 0; // ogg does not have bit-depth
+			const ma_uint16 bitDepth = 0; // ogg does not have bit-depth
 			const ma_uint16 channels = vorbis->channels;
 			const ma_uint32 sampleRate = vorbis->sample_rate;
 			if (vorbis->total_samples == 0)
@@ -62,11 +48,8 @@ namespace Almond::AudioFileUtils
 
 			const double duration = static_cast<double>(vorbis->total_samples) / static_cast<double>(sampleRate);
 
-			uint64_t fileSize;
-#if AL_PLATFORM_WINDOWS
+			const uint64_t fileSize = std::filesystem::file_size(filepath);
 
-			fileSize = GetFileSizeWindows(filepath);
-#endif
 			//auto sizestr = Utils::BytesToString(fileSize);
 			stb_vorbis_close(vorbis);
 
@@ -78,19 +61,26 @@ namespace Almond::AudioFileUtils
 
 	std::optional<AudioFileInfo> GetFileInfo(const AssetMetadata& metadata)
 	{
-		const std::string filepath = AssetManager::GetFileSystemPathString(metadata);
+		const std::string filepath = Library::GetEditorAssetManager()->GetFileSystemPathString(metadata);
 		if (Utils::String::EqualsIgnoreCase(metadata.FilePath.extension().string(), ".wav")) return GetFileInfoWav(filepath.c_str());
 		if (Utils::String::EqualsIgnoreCase(metadata.FilePath.extension().string(), ".ogg")) return GetFileInfoVorbis(filepath.c_str());
 		return std::optional<AudioFileInfo>();
 	}
 
-	std::optional<AudioFileInfo> GetFileInfo(const char* filepath)
+	std::optional<AudioFileInfo> GetFileInfo(const std::filesystem::path& filepath)
 	{
-		Almond::AssetMetadata metadata;
-		metadata.FilePath = filepath;
-		metadata.IsDataLoaded = false;
+		if (Utils::String::EqualsIgnoreCase(filepath.extension().string(), ".wav")) return GetFileInfoWav(filepath.string().c_str());
+		if (Utils::String::EqualsIgnoreCase(filepath.extension().string(), ".ogg")) return GetFileInfoVorbis(filepath.string().c_str());
+		return std::optional<AudioFileInfo>();
+	}
 
-		return GetFileInfo(metadata);
+	bool IsValidAudioFile(const std::filesystem::path& filepath)
+	{
+		// TODO: 1. get list of supported formats; 2. optionally open the file and read metadata
+
+		if (Utils::String::EqualsIgnoreCase(filepath.extension().string(), ".wav")) return true;
+		if (Utils::String::EqualsIgnoreCase(filepath.extension().string(), ".ogg")) return true;
+		return false;
 	}
 
 	std::string ChannelsToLayoutString(uint16_t numChannels)
@@ -111,6 +101,7 @@ namespace Almond::AudioFileUtils
 			case 8: str = "7.1"; break;
 			default: str = "Unknown layout"; break;
 		}
+
 		return str;
 	}
 }

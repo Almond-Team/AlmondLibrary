@@ -1,24 +1,27 @@
 #include "alpch.h"
 #include "EditorConsolePanel.h"
-
+#include "Almond/Core/Application.h"
 #include "Almond/Events/SceneEvents.h"
-#include "Almond/Editor/EditorResources.h"
-
+#include "Almond/Editor/FontAwesome.h"
+#include "Almond/ImGui/Colors.h"
 #include "Almond/ImGui/ImGui.h"
+
+#include "imgui/imgui_internal.h"
 
 namespace Almond
 {
 	static EditorConsolePanel* s_Instance = nullptr;
 
-	static ImVec4 s_InfoButtonOnTint = ImVec4(0.0f, 0.431372549f, 1.0f, 1.0f);
-	static ImVec4 s_WarningButtonOnTint = ImVec4(1.0f, 0.890196078f, 0.0588235294f, 1.0f);
-	static ImVec4 s_ErrorButtonOnTint = ImVec4(1.0f, 0.309803922f, 0.309803922f, 1.0f);
-	static ImVec4 s_NoTint = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+	static constexpr ImVec4 s_InfoTint = ImVec4(0.0f, 0.431372549f, 1.0f, 1.0f);
+	static constexpr ImVec4 s_WarningTint = ImVec4(1.0f, 0.890196078f, 0.0588235294f, 1.0f);
+	static constexpr ImVec4 s_ErrorTint = ImVec4(1.0f, 0.309803922f, 0.309803922f, 1.0f);
 
 	EditorConsolePanel::EditorConsolePanel()
 	{
-		AL_CORE_ASSERT(s_Instance == nullptr);
+		AL_CORE_ASSERT(s_Instance == nullptr)
 		s_Instance = this;
+		
+		m_MessageBuffer.reserve(500);
 	}
 
 	EditorConsolePanel::~EditorConsolePanel()
@@ -31,9 +34,10 @@ namespace Almond
 		EventDispatcher dispatcher(event);
 		dispatcher.Dispatch<ScenePreStartEvent>([this](ScenePreStartEvent& e)
 		{
-			if (m_ShouldClearOnPlay)
+			if (m_ClearOnPlay)
 			{
-				m_MessageBufferBegin = 0;
+				std::scoped_lock lock(m_MessageBufferMutex);
+				m_MessageBuffer.clear();
 			}
 			return false;
 		});
@@ -41,215 +45,187 @@ namespace Almond
 
 	void EditorConsolePanel::OnImGuiRender(bool& isOpen)
 	{
-		ImGui::Begin("Log", &isOpen);
-		RenderMenu();
-		ImGui::Separator();
-		RenderConsole();
+		if (ImGui::Begin("Log", &isOpen))
+		{
+			ImVec2 consoleSize = ImGui::GetContentRegionAvail();
+			consoleSize.y -= 32.0f;
+		
+			RenderMenu({ consoleSize.x, 28.0f });
+			RenderConsole(consoleSize);
+		}
 		ImGui::End();
 	}
 
-	void EditorConsolePanel::RenderMenu()
+	void EditorConsolePanel::OnLibraryChanged(const Ref<Library>& library)
 	{
-		const ImVec4 infoButtonTint = (m_MessageFilters & static_cast<int16_t>(ConsoleMessage::Category::Info)) ? s_InfoButtonOnTint : s_NoTint;
-		const ImVec4 warningButtonTint = (m_MessageFilters & static_cast<int16_t>(ConsoleMessage::Category::Warning)) ? s_WarningButtonOnTint : s_NoTint;
-		const ImVec4 errorButtonTint = (m_MessageFilters & static_cast<int16_t>(ConsoleMessage::Category::Error)) ? s_ErrorButtonOnTint : s_NoTint;
-
-		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 5));
-		ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(5, 3));
-		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.3f, 0.3f, 0.3f, 1.0f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
-
-		if (ImGui::Button("Clear"))
-		{
-			m_MessageBufferBegin = 0;
-		}
-
-		ImGui::SameLine(0.0f, 5.0f);
-		ImGui::TextUnformatted("Clear On Play:");
-		ImGui::SameLine();
-		ImGui::Checkbox("##ClearOnPlay", &m_ShouldClearOnPlay);
-
-		ImGui::SameLine(0.0f, 5.0f);
-		ImGui::TextUnformatted("Collapse:");
-		ImGui::SameLine();
-		ImGui::Checkbox("##CollapseMessages", &m_CollapseMessages);
-
-		constexpr float buttonOffset = 39;
-		constexpr float rightSideOffset = 15;
-
-		ImGui::SameLine(ImGui::GetWindowWidth() - (buttonOffset * 3) - rightSideOffset);
-		if (UI::ImageButton(EditorResources::InfoIcon, ImVec2(24, 24), ImVec2(0, 0), ImVec2(1, 1), -1, ImVec4(0, 0, 0, 0), infoButtonTint))
-		{
-			m_MessageFilters ^= static_cast<int16_t>(ConsoleMessage::Category::Info);
-		}
-
-		ImGui::SameLine(ImGui::GetWindowWidth() - (buttonOffset * 2) - rightSideOffset);
-		if (UI::ImageButton(EditorResources::WarningIcon, ImVec2(24, 24), ImVec2(0, 0), ImVec2(1, 1), -1, ImVec4(0, 0, 0, 0), warningButtonTint))
-		{
-			m_MessageFilters ^= static_cast<int16_t>(ConsoleMessage::Category::Warning);
-		}
-
-		ImGui::SameLine(ImGui::GetWindowWidth() - (buttonOffset * 1) - rightSideOffset);
-		if (UI::ImageButton(EditorResources::ErrorIcon, ImVec2(24, 24), ImVec2(0, 0), ImVec2(1, 1), -1, ImVec4(0, 0, 0, 0), errorButtonTint))
-		{
-			m_MessageFilters ^= static_cast<int16_t>(ConsoleMessage::Category::Error);
-		}
-
-		ImGui::PopStyleColor(3);
-		ImGui::PopStyleVar(2);
+		std::scoped_lock lock(m_MessageBufferMutex);
+		m_MessageBuffer.clear();
 	}
 
-	void EditorConsolePanel::RenderConsole()
+	void EditorConsolePanel::RenderMenu(const ImVec2& size)
 	{
-		ImGui::BeginChild("LogMessages");
-
-		if (m_MessageBufferBegin == 0)
+		UI::ScopedStyleStack frame(ImGuiStyleVar_FrameBorderSize, 0.0f, ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+		ImGui::BeginChild("Toolbar", size);
+		
+		if (ImGui::Button("Clear", { 75.0f, 28.0f }))
 		{
-			m_DisplayMessageInspector = false;
-			m_SelectedMessage = nullptr;
+			std::scoped_lock lock(m_MessageBufferMutex);
+			m_MessageBuffer.clear();
 		}
-
-		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_IsMessageInspectorHovered)
+		
+		ImGui::SameLine();
+		
+		const auto& style = ImGui::GetStyle();
+		const std::string clearOnPlayText = fmt::format("{} Clear on Play", m_ClearOnPlay ? reinterpret_cast<const char*>(AL_ICON_CHECK) : reinterpret_cast<const char*>(AL_ICON_TIMES));
+		ImVec4 textColor = m_ClearOnPlay ? style.Colors[ImGuiCol_Text] : style.Colors[ImGuiCol_TextDisabled];
+		if (UI::ColoredButton(clearOnPlayText.c_str(), GetToolbarButtonColor(m_ClearOnPlay), textColor, ImVec2(110.0f, 28.0f)))
 		{
-			m_DisplayMessageInspector = false;
-			m_SelectedMessage = nullptr;
+			m_ClearOnPlay = !m_ClearOnPlay;
 		}
-
-		for (uint32_t i = 0; i < m_MessageBufferBegin; i++)
+		
 		{
-			const auto& msg = m_MessageBuffer[i];
-			if (m_MessageFilters & static_cast<int16_t>(msg.GetCategory()))
+			constexpr ImVec2 buttonSize(28.0f, 28.0f);
+		
+			ImGui::SameLine(ImGui::GetContentRegionAvail().x - 100.0f, 0.0f);
+			textColor = (m_MessageFilters & static_cast<int16_t>(ConsoleMessageFlags::Info)) ? s_InfoTint : style.Colors[ImGuiCol_TextDisabled];
+			if (UI::ColoredButton(reinterpret_cast<const char*>(AL_ICON_INFO_CIRCLE), GetToolbarButtonColor(m_MessageFilters & static_cast<int16_t>(ConsoleMessageFlags::Info)), textColor, buttonSize))
 			{
-				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 5));
-
-				if (i % 2 == 0)
-				{
-					ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(ImVec4(0.20f, 0.20f, 0.20f, 1.0f)));
-				}
-
-				ImGui::BeginChild(i + 1, ImVec2(0, ImGui::GetFontSize() * 1.75F), false, ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysUseWindowPadding);
-
-				if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-				{
-					m_SelectedMessage = &m_MessageBuffer[i];
-					m_DisplayMessageInspector = true;
-				}
-
-				std::string messageText = msg.GetMessage();
-
-				if (ImGui::BeginPopupContextWindow())
-				{
-					if (ImGui::MenuItem("Copy"))
-					{
-						ImGui::SetClipboardText(messageText.c_str());
-					}
-
-					ImGui::EndPopup();
-				}
-
-				if (msg.GetCategory() == ConsoleMessage::Category::Info)
-				{
-					UI::Image(EditorResources::InfoIcon, ImVec2(24, 24), ImVec2(0, 0), ImVec2(1, 1), s_InfoButtonOnTint);
-				}
-				else if (msg.GetCategory() == ConsoleMessage::Category::Warning)
-				{
-					UI::Image(EditorResources::WarningIcon, ImVec2(24, 24), ImVec2(0, 0), ImVec2(1, 1), s_WarningButtonOnTint);
-				}
-				else if (msg.GetCategory() == ConsoleMessage::Category::Error)
-				{
-					UI::Image(EditorResources::ErrorIcon, ImVec2(24, 24), ImVec2(0, 0), ImVec2(1, 1), s_ErrorButtonOnTint);
-				}
-
-				ImGui::SameLine();
-
-				if (messageText.length() > 200)
-				{
-					const size_t spacePos = messageText.find_first_of(' ', 200);
-					if (spacePos != std::string::npos)
-					{
-						messageText.replace(spacePos, messageText.length() - 1, "...");
-					}
-				}
-
-				ImGui::TextUnformatted(messageText.c_str());
-
-				if (m_CollapseMessages && msg.GetCount() > 1)
-				{
-					ImGui::SameLine(ImGui::GetWindowWidth() - 30);
-					ImGui::Text("%d", msg.GetCount());
-				}
-
-				ImGui::EndChild();
-
-				if (i % 2 == 0)
-				{
-					ImGui::PopStyleColor();
-				}
-
-				ImGui::PopStyleVar();
+				m_MessageFilters ^= static_cast<int16_t>(ConsoleMessageFlags::Info);
+			}
+		
+			ImGui::SameLine();
+			textColor = (m_MessageFilters & static_cast<int16_t>(ConsoleMessageFlags::Warning)) ? s_WarningTint : style.Colors[ImGuiCol_TextDisabled];
+			if (UI::ColoredButton(reinterpret_cast<const char*>(AL_ICON_EXCLAMATION_TRIANGLE), GetToolbarButtonColor(m_MessageFilters & static_cast<int16_t>(ConsoleMessageFlags::Warning)), textColor, buttonSize))
+			{
+				m_MessageFilters ^= static_cast<int16_t>(ConsoleMessageFlags::Warning);
+			}
+		
+			ImGui::SameLine();
+			textColor = (m_MessageFilters & static_cast<int16_t>(ConsoleMessageFlags::Error)) ? s_ErrorTint : style.Colors[ImGuiCol_TextDisabled];
+			if (UI::ColoredButton(reinterpret_cast<const char*>(AL_ICON_EXCLAMATION_CIRCLE), GetToolbarButtonColor(m_MessageFilters & static_cast<int16_t>(ConsoleMessageFlags::Error)), textColor, buttonSize))
+			{
+				m_MessageFilters ^= static_cast<int16_t>(ConsoleMessageFlags::Error);
 			}
 		}
-
-		// Audio-scroll to the bottom when a new message is added
-		if (m_NewMessageAdded)
-		{
-			ImGui::SetScrollHereY(1.0f);
-			m_NewMessageAdded = false;
-		}
-
-		if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() && !m_DisplayMessageInspector)
-		{
-			ImGui::SetScrollHereY(1.0f);
-		}
-
-		if (m_DisplayMessageInspector && m_SelectedMessage != nullptr)
-		{
-			// TOOD(Peter): Ensure that this panel is always docked to the bottom of the Log panel
-			ImGui::Begin("Message Inspector");
-
-			m_IsMessageInspectorHovered = ImGui::IsWindowHovered();
-
-			ImGui::PushTextWrapPos();
-			const auto& msg = m_SelectedMessage->GetMessage();
-			ImGui::TextUnformatted(msg.c_str());
-			ImGui::PopTextWrapPos();
-
-			ImGui::End();
-		}
-		else
-		{
-			m_IsMessageInspectorHovered = false;
-		}
-
+		
 		ImGui::EndChild();
+	}
 
+	void EditorConsolePanel::RenderConsole(const ImVec2& size)
+	{
+		static const char* s_Columns[] = { "Type", "Timestamp", "Message" };
+		
+		UI::Table("Console", s_Columns, 3, size, [&]()
+		{
+			std::scoped_lock lock(m_MessageBufferMutex);
+		
+			const float scrollY = ImGui::GetScrollY();
+			if (scrollY < m_PreviousScrollY)
+			{
+				m_EnableScrollToLatest = false;
+			}
+		
+			if (scrollY >= ImGui::GetScrollMaxY())
+			{
+				m_EnableScrollToLatest = true;
+			}
+		
+			m_PreviousScrollY = scrollY;
+		
+			constexpr float rowHeight = 24.0f;
+			for (uint32_t i = 0; i < m_MessageBuffer.size(); i++)
+			{
+				const auto& msg = m_MessageBuffer[i];
+		
+				if (!(m_MessageFilters & static_cast<int16_t>(msg.Flags))) continue;
+		
+				ImGui::PushID(&msg);
+		
+				const bool clicked = UI::TableRowClickable(msg.ShortMessage.c_str(), rowHeight);
+		
+				UI::Separator(ImVec2(4.0f, rowHeight), GetMessageColor(msg));
+				ImGui::SameLine();
+				ImGui::Text(GetMessageType(msg));
+				ImGui::TableNextColumn();
+				UI::ShiftCursorX(4.0f);
+		
+				std::stringstream timeString;
+				const tm* timeBuffer = localtime(&msg.Time);
+				timeString << std::put_time(timeBuffer, "%T");
+				ImGui::Text(timeString.str().c_str());
+		
+				ImGui::TableNextColumn();
+				UI::ShiftCursorX(4.0f);
+				ImGui::Text(msg.ShortMessage.c_str());
+		
+				if (i == m_MessageBuffer.size() - 1 && m_ScrollToLatest)
+				{
+					ImGui::ScrollToItem();
+					m_ScrollToLatest = false;
+				}
+		
+				if (clicked)
+				{
+					ImGui::OpenPopup("Detailed Message");
+					auto[width, height] = Application::Get().GetWindow().GetSize();
+					auto[xPos, yPos] = Application::Get().GetWindow().GetWindowPos();
+					//ImVec2 size = ImGui::GetMainViewport()->Size;
+					ImGui::SetNextWindowSize({ static_cast<float>(width) * 0.5f, static_cast<float>(height) * 0.5f });
+					ImGui::SetNextWindowPos({ xPos + static_cast<float>(width) / 2.0f, yPos + static_cast<float>(height) / 2.5f }, 0, { 0.5, 0.5 });
+					m_DetailedPanelOpen = true;
+				}
+		
+				if (m_DetailedPanelOpen)
+				{
+					UI::ScopedStyle windowPadding(ImGuiStyleVar_WindowPadding, ImVec2(4.0f, 4.0f));
+					UI::ScopedStyle framePadding(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 8.0f));
+		
+					if (ImGui::BeginPopupModal("Detailed Message", &m_DetailedPanelOpen, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize))
+					{
+						ImGui::TextWrapped(msg.LongMessage.c_str());
+						ImGui::EndPopup();
+					}
+				}
+		
+				ImGui::PopID();
+			}
+		});
+	}
+
+	const char* EditorConsolePanel::GetMessageType(const ConsoleMessage& message) const
+	{
+		if (message.Flags & static_cast<int16_t>(ConsoleMessageFlags::Info)) return "Info";
+		if (message.Flags & static_cast<int16_t>(ConsoleMessageFlags::Warning)) return "Warning";
+		if (message.Flags & static_cast<int16_t>(ConsoleMessageFlags::Error)) return "Error";
+		return "Unknown";
+	}
+
+	const ImVec4& EditorConsolePanel::GetMessageColor(const ConsoleMessage& message) const
+	{
+		//if (message.Flags & (int16_t)ConsoleMessageFlags::Info) return s_InfoButtonOnTint;
+		if (message.Flags & static_cast<int16_t>(ConsoleMessageFlags::Warning)) return s_WarningTint;
+		if (message.Flags & static_cast<int16_t>(ConsoleMessageFlags::Error)) return s_ErrorTint;
+		return s_InfoTint;
+	}
+
+	ImVec4 EditorConsolePanel::GetToolbarButtonColor(const bool value) const
+	{
+		const auto& style = ImGui::GetStyle();
+		return value ? style.Colors[ImGuiCol_Header] : style.Colors[ImGuiCol_FrameBg];
 	}
 
 	void EditorConsolePanel::PushMessage(const ConsoleMessage& message)
 	{
 		if (s_Instance == nullptr) return;
-
-		if (message.GetCategory() == ConsoleMessage::Category::None) return;
-
-		if (s_Instance->m_CollapseMessages)
+		
 		{
-			for (auto& other : s_Instance->m_MessageBuffer)
-			{
-				if (message.GetMessageID() == other.GetMessageID())
-				{
-					other.m_Count++;
-					return;
-				}
-			}
+			std::scoped_lock lock(s_Instance->m_MessageBufferMutex);
+			s_Instance->m_MessageBuffer.push_back(message);
 		}
-
-		s_Instance->m_MessageBuffer[s_Instance->m_MessageBufferBegin++] = message;
-		s_Instance->m_NewMessageAdded = true;
-
-		if (s_Instance->m_MessageBufferBegin == s_MessageBufferCapacity)
+		
+		if (s_Instance->m_EnableScrollToLatest)
 		{
-			s_Instance->m_MessageBufferBegin = 0;
+			s_Instance->m_ScrollToLatest = true;
 		}
 	}
 }

@@ -6,17 +6,11 @@
 #include <GLFW/glfw3.h>
 #include <glm/gtc/quaternion.hpp>
 
-#define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtx/quaternion.hpp>
-
 #include "Almond/Core/Application.h"
-#include <imgui.h>
-
-#include "Almond/ImGui//ImGui.h"
+#include "Almond/ImGui/ImGui.h"
 
 namespace Almond
 {
-
 	EditorCamera::EditorCamera(const float degFov, const float width, const float height, const float nearP, const float farP)
 		: Camera(glm::perspectiveFov(glm::radians(degFov), width, height, farP, nearP),
 			glm::perspectiveFov(glm::radians(degFov), width, height, nearP, farP)),
@@ -67,7 +61,7 @@ namespace Almond
 			return;
 		}
 
-		if (Input::IsMouseButtonPressed(MouseButton::Right) && !Input::IsKeyPressed(KeyCode::LeftAlt))
+		if (Input::IsMouseButtonDown(MouseButton::Right) && !Input::IsKeyDown(KeyCode::LeftAlt))
 		{
 			m_CameraMode = CameraMode::FLYCAM;
 			DisableMouse();
@@ -75,27 +69,27 @@ namespace Almond
 
 			const float speed = GetCameraSpeed();
 
-			if (Input::IsKeyPressed(KeyCode::Q))
+			if (Input::IsKeyDown(KeyCode::Q))
 			{
 				m_PositionDelta -= ts.GetMilliseconds() * speed * glm::vec3{ 0.f, yawSign, 0.f };
 			}
-			if (Input::IsKeyPressed(KeyCode::E))
+			if (Input::IsKeyDown(KeyCode::E))
 			{
 				m_PositionDelta += ts.GetMilliseconds() * speed * glm::vec3{ 0.f, yawSign, 0.f };
 			}
-			if (Input::IsKeyPressed(KeyCode::S))
+			if (Input::IsKeyDown(KeyCode::S))
 			{
 				m_PositionDelta -= ts.GetMilliseconds() * speed * m_Direction;
 			}
-			if (Input::IsKeyPressed(KeyCode::W))
+			if (Input::IsKeyDown(KeyCode::W))
 			{
 				m_PositionDelta += ts.GetMilliseconds() * speed * m_Direction;
 			}
-			if (Input::IsKeyPressed(KeyCode::A))
+			if (Input::IsKeyDown(KeyCode::A))
 			{
 				m_PositionDelta -= ts.GetMilliseconds() * speed * m_RightDirection;
 			}
-			if (Input::IsKeyPressed(KeyCode::D))
+			if (Input::IsKeyDown(KeyCode::D))
 			{
 				m_PositionDelta += ts.GetMilliseconds() * speed * m_RightDirection;
 			}
@@ -113,24 +107,24 @@ namespace Almond
 			m_FocalPoint = m_Position + GetForwardDirection() * distance;
 			m_Distance = distance;
 		}
-		else if (Input::IsKeyPressed(KeyCode::LeftAlt))
+		else if (Input::IsKeyDown(KeyCode::LeftAlt))
 		{
 			m_CameraMode = CameraMode::ARCBALL;
 
-			if (Input::IsMouseButtonPressed(MouseButton::Middle))
+			if (Input::IsMouseButtonDown(MouseButton::Middle))
 			{
 				DisableMouse();
 				MousePan(delta);
 			}
-			else if (Input::IsMouseButtonPressed(MouseButton::Left))
+			else if (Input::IsMouseButtonDown(MouseButton::Left))
 			{
 				DisableMouse();
 				MouseRotate(delta);
 			}
-			else if (Input::IsMouseButtonPressed(MouseButton::Right))
+			else if (Input::IsMouseButtonDown(MouseButton::Right))
 			{
 				DisableMouse();
-				MouseZoom(delta.x + delta.y);
+				MouseZoom((delta.x + delta.y) * 0.1f);
 			}
 			else
 			{
@@ -158,11 +152,11 @@ namespace Almond
 	float EditorCamera::GetCameraSpeed() const
 	{
 		float speed = m_NormalSpeed;
-		if (Input::IsKeyPressed(KeyCode::LeftControl))
+		if (Input::IsKeyDown(KeyCode::LeftControl))
 		{
 			speed /= 2 - glm::log(m_NormalSpeed);
 		}
-		if (Input::IsKeyPressed(KeyCode::LeftShift))
+		if (Input::IsKeyDown(KeyCode::LeftShift))
 		{
 			speed *= 2 - glm::log(m_NormalSpeed);
 		}
@@ -238,7 +232,7 @@ namespace Almond
 
 	bool EditorCamera::OnMouseScroll(MouseScrolledEvent& e)
 	{
-		if (Input::IsMouseButtonPressed(MouseButton::Right))
+		if (Input::IsMouseButtonDown(MouseButton::Right))
 		{
 			m_NormalSpeed += e.GetYOffset() * 0.3f * m_NormalSpeed;
 			m_NormalSpeed = std::clamp(m_NormalSpeed, MIN_SPEED, MAX_SPEED);

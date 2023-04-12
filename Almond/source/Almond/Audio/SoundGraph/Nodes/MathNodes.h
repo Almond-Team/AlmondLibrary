@@ -1,84 +1,277 @@
 ﻿#pragma once
-
 #include "Almond/Audio/SoundGraph/NodeProcessor.h"
 #include "Almond/Core/UUID.h"
+
+#ifndef GLM_ENABLE_EXPERIMENTAL
+#define GLM_ENABLE_EXPERIMENTAL
+#endif
+#include <glm/gtx/log_base.hpp>
+#undef GLM_ENABLE_EXPERIMENTAL
 
 #define DECLARE_ID(name) static constexpr Identifier name{ #name }
 
 namespace Almond::SoundGraph
 {
 	//==========================================================================
-	struct AddFloats : NodeProcessor
+	template<typename T>
+	struct Add : NodeProcessor
 	{
-		struct IDs
-		{
-			DECLARE_ID(Value1);
-			DECLARE_ID(Value2);
-			DECLARE_ID(Out);
-		};
-		explicit AddFloats(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
-		{
-		}
+		explicit Add(const char* dbgName, const UUID& id);
 
-		NodeProcessor* MakeEmptyCopy() override { return new AddFloats(dbgName.c_str(), ID); }
+		void Init() final;
 
-		void Init() final
-		{
-			in_Value1_Raw = static_cast<float*>(in_Value1.getRawData());
-			in_Value2_Raw = static_cast<float*>(in_Value2.getRawData());
-		}
-
-		choc::value::ValueView& in_Value1{ AddInStream(IDs::Value1) };
-		choc::value::ValueView& in_Value2{ AddInStream(IDs::Value2) };
-
-		choc::value::ValueView& out_Out{ AddOutStream<float>(IDs::Out, out_Value_Raw) };
-
-		float* in_Value1_Raw = nullptr; //? this indirection is still not ideal
-		float* in_Value2_Raw = nullptr;
-		float out_Value_Raw{ 0.0f };
+		T* in_Value1 = nullptr; //? this indirection is still not ideal
+		T* in_Value2 = nullptr;
+		T out_Out{ 0 };
 
 		virtual void Process() final
 		{
-			out_Value_Raw = (*in_Value1_Raw) + (*in_Value2_Raw);
+			out_Out = (*in_Value1) + (*in_Value2);
 		}
 	};
 
 	//==========================================================================
-	struct MultFloats : NodeProcessor
+	template<typename T>
+	struct Subtract : NodeProcessor
 	{
-		struct IDs
+		Subtract(const char* dbgName, const UUID& id);
+
+		void Init() final;
+
+		T* in_Value1 = nullptr;
+		T* in_Value2 = nullptr;
+		T out_Out{ 0 };
+
+		void Process() final
 		{
-			DECLARE_ID(Value);
-			DECLARE_ID(Multiplier);
-			DECLARE_ID(Out);
-		};
-		explicit MultFloats(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
-		{
-		}
-
-		NodeProcessor* MakeEmptyCopy() override { return new MultFloats(dbgName.c_str(), ID); }
-
-		void Init() final
-		{
-			in_Value_Raw = static_cast<float*>(in_Value.getRawData());
-			in_Multiplier_Raw = static_cast<float*>(in_Multiplier.getRawData());
-		}
-
-		choc::value::ValueView& in_Value{ AddInStream(IDs::Value) };
-		choc::value::ValueView& in_Multiplier{ AddInStream(IDs::Multiplier) };
-
-		choc::value::ValueView& out_Out{ AddOutStream<float>(IDs::Out, out_Value_Raw) };
-
-		float* in_Value_Raw = nullptr;
-		float* in_Multiplier_Raw = nullptr;
-		float out_Value_Raw{ 0.0f };
-
-		virtual void Process() final
-		{
-			out_Value_Raw = (*in_Value_Raw) * (*in_Multiplier_Raw);
+			out_Out = (*in_Value1) - (*in_Value2);
 		}
 	};
 
+	//==========================================================================
+	template<typename T>
+	struct Multiply : NodeProcessor
+	{
+		explicit Multiply(const char* dbgName, const UUID& id);
+
+		void Init() final;
+
+		T* in_Value = nullptr;
+		T* in_Multiplier = nullptr;
+		T out_Out{ 0 };
+
+		void Process() final
+		{
+			out_Out = (*in_Value)* (*in_Multiplier);
+		}
+	};
+
+	//==========================================================================
+	template<typename T>
+	struct Divide : NodeProcessor
+	{
+		explicit Divide(const char* dbgName, const UUID& id);
+
+		void Init() final;
+
+		T* in_Value = nullptr;
+		T* in_Denominator = nullptr;
+		T out_Out{ 0 };
+
+		void Process() final
+		{
+			if ((*in_Denominator) == T(0))
+			{
+				out_Out = T(-1);
+			}
+			else
+			{
+				out_Out = (*in_Value) / (*in_Denominator);
+			}
+		}
+	};
+
+	//==========================================================================
+	struct Modulo : NodeProcessor
+	{
+		explicit Modulo(const char* dbgName, UUID id);
+		void Init() final;
+
+		int* in_Value = nullptr;
+		int* in_Modulo = nullptr;
+		int out_Out{ 0 };
+
+		void Process() final
+		{
+			out_Out = (*in_Value) % (*in_Modulo);
+		}
+	};
+
+	//==========================================================================
+	struct Power : NodeProcessor
+	{
+		explicit Power(const char* dbgName, UUID id);
+		void Init() final;
+
+		float* in_Base = nullptr;
+		float* in_Exponent = nullptr;
+		float out_Out{ 0.0f };
+
+		virtual void Process() final
+		{
+			out_Out = glm::pow((*in_Base), (*in_Exponent));
+		}
+	};
+
+	//==========================================================================
+	struct Log : NodeProcessor
+	{
+		explicit Log(const char* dbgName, UUID id);
+		void Init() final;
+
+		float* in_Base = nullptr;
+		float* in_Value = nullptr;
+		float out_Out{ 0.0f };
+
+		void Process() final
+		{
+			out_Out = glm::log((*in_Value), (*in_Base));
+		}
+	};
+
+	//==========================================================================
+	struct LinearToLogFrequency : NodeProcessor
+	{
+		explicit LinearToLogFrequency(const char* dbgName, UUID id);
+		void Init() final;
+
+		float* in_Value = nullptr;
+		float* in_Min = nullptr;
+		float* in_Max = nullptr;
+		float* in_MinFrequency = nullptr;
+		float* in_MaxFrequency = nullptr;
+
+		float out_Frequency{ 1000.0f };
+
+		void Process() final
+		{
+			//? not ideal to do all this math here, should somehow cache the values and update them only when they change
+
+			const float normalizedValue = (*in_Value - *in_Min) / (*in_Max - *in_Min);
+			const float octaveRange = glm::log2(*in_MaxFrequency / *in_MinFrequency);
+			out_Frequency = glm::exp2(normalizedValue * octaveRange) * (*in_MinFrequency);
+		}
+	};
+	
+	//==========================================================================
+	struct FrequencyLogToLinear : NodeProcessor
+	{
+		explicit FrequencyLogToLinear(const char* dbgName, UUID id);
+		void Init() final;
+
+		float* in_Frequency = nullptr;
+		float* in_MinFrequency = nullptr;
+		float* in_MaxFrequency = nullptr;
+		float* in_Min = nullptr;
+		float* in_Max = nullptr;
+
+		float out_Value{ 0.0f };
+
+		void Process() final
+		{
+			//? not ideal to do all this math here, should somehow cache the values and update them only when they change
+
+			const float octavesBetweenMinAndTarget = glm::log2(*in_Frequency / *in_MinFrequency);
+			const float octaveRange = 1.0f / glm::log2(*in_MaxFrequency / *in_MinFrequency);
+			const float valueRange = (*in_Max - *in_Min);
+			out_Value = octavesBetweenMinAndTarget / octaveRange * valueRange + *in_Min;
+			
+			//? would use cached inverse octave range if we were able to cache values
+			//out_Value = octavesBetweenMinAndTarget * (1.0f / octaveRange) * valueRange + *in_Min;
+		}
+	};
+
+	//==========================================================================
+	template<typename T>
+	struct Min : NodeProcessor
+	{
+		explicit Min(const char* dbgName, const UUID& id);
+
+		void Init() final;
+
+		T* in_A = nullptr;
+		T* in_B = nullptr;
+		T out_Value{ 0 };
+
+		void Process() final
+		{
+			out_Value = glm::min((*in_A), (*in_B));
+		}
+	};
+
+	//==========================================================================
+	template<typename T>
+	struct Max : NodeProcessor
+	{
+		explicit Max(const char* dbgName, const UUID& id);
+
+		void Init() final;
+
+		T* in_A = nullptr;
+		T* in_B = nullptr;
+		T out_Value{ 0 };
+
+		void Process() final
+		{
+			out_Value = glm::max((*in_A), (*in_B));
+		}
+	};
+
+	//==========================================================================
+	template<typename T>
+	struct Clamp : NodeProcessor
+	{
+		explicit Clamp(const char* dbgName, const UUID& id);
+
+		void Init() final;
+
+		T* in_In = nullptr;
+		T* in_Min = nullptr;
+		T* in_Max = nullptr;
+		T out_Value{ 0 };
+
+		void Process() final
+		{
+			out_Value = glm::clamp((*in_In), (*in_Min), (*in_Max));
+		}
+	};
+
+	//==========================================================================
+	template<typename T>
+	struct MapRange : NodeProcessor
+	{
+		explicit MapRange(const char* dbgName, const UUID& id);
+
+		void Init() final;
+
+		T* in_In = nullptr;
+		T* in_InRangeA = nullptr;
+		T* in_InRangeB = nullptr;
+		T* in_OutRangeA = nullptr;
+		T* in_OutRangeB = nullptr;
+		bool* in_Clamped = nullptr;
+
+		T out_Value{ 0 };
+
+		void Process() final
+		{
+			const bool clamped = (*in_Clamped);
+			const T value = clamped ? glm::clamp((*in_In), (*in_InRangeA), (*in_InRangeB)) : (*in_In);
+			const float t = static_cast<float>(value) / ((*in_InRangeB) - (*in_InRangeA));
+
+			out_Value = glm::mix((*in_OutRangeA), (*in_OutRangeB), t);
+		}
+	};
 }
 
 #undef DECLARE_ID

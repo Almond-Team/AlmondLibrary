@@ -2,8 +2,9 @@
 #include "Sound.h"
 #include "AudioEngine.h"
 
+#include "ResourceManager.h"
+
 #include "Almond/Asset/AssetManager.h"
-#include "Almond/Utils/StringUtils.h"
 
 namespace Almond
 {
@@ -37,28 +38,49 @@ namespace Almond
         
         if (!config->DataSourceAsset) return false;
 
-        auto& assetMetadata = AssetManager::GetMetadata(config->DataSourceAsset);
-        if (assetMetadata.Type != AssetType::Audio)
-        {
-            AL_CORE_ASSERT(false);
-            return false;
-        }
-        const std::string filepath = AssetManager::GetFileSystemPathString(assetMetadata);
-        m_DebugName = Utils::GetFilename(filepath);
+		const std::string sourceFile = std::to_string(config->DataSourceAsset);
 
-        constexpr ma_uint32 flags = MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION;
-        const ma_result result = ma_sound_init_from_file(&audioEngine->m_Engine, filepath.c_str(), flags, nullptr, nullptr, &m_Sound);
+		if (Application::IsRuntime())
+		{
+			if (!audioEngine->GetResourceManager()->GetSoundBank()->Contains(config->DataSourceAsset))
+			{
+				AL_CORE_ASSERT(false);
+				return false;
+			}
+
+			m_DebugName = std::to_string(config->DataSourceAsset);
+		}
+		else
+		{
+			if (AssetManager::GetAssetType(config->DataSourceAsset) != AssetType::Audio)
+			{
+				AL_CORE_ASSERT(false);
+				return false;
+			}
+
+			m_DebugName = Library::GetEditorAssetManager()->GetFileSystemPath(config->DataSourceAsset).string();
+		}
+
+
+		//? For now preloading is handled only via C# API, later we might want to move some sort of automatic preloading to Resource Manager
+		//audioEngine->GetResourceManager()->PreloadAudioFile(filepath);
+
+        // TODO: move this whole init_from_file block to Source Manager
+		const bool streaming = audioEngine->GetResourceManager()->IsStreaming(config->DataSourceAsset);
+        const ma_uint32 flags = MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION | (streaming ? MA_SOUND_FLAG_STREAM : 0);
+
+        const ma_result result = ma_sound_init_from_file(&audioEngine->m_Engine, sourceFile.c_str(), flags, nullptr, nullptr, &m_Sound);
 
         if (result != MA_SUCCESS) return false;
 
         InitializeEffects(config);
 
-        // TODO: handle using parent's (parent group) spatialization vs override (config probably would be passed down here from parrent)
+        // TODO: handle using parent's (parent group) spatialization vs override (config probably would be passed down here from parent)
         const bool isSpatializationEnabled = config->bSpatializationEnabled;
 
         // Setting base Volume and Pitch
-        m_Volume = static_cast<double>(config->VolumeMultiplier);
-        m_Pitch = static_cast<double>(config->PitchMultiplier);
+        m_Volume = config->VolumeMultiplier;
+        m_Pitch = config->PitchMultiplier;
         ma_sound_set_volume(&m_Sound, config->VolumeMultiplier);
         ma_sound_set_pitch(&m_Sound, config->PitchMultiplier);
         
@@ -82,8 +104,10 @@ namespace Almond
         m_HighPass.Initialize(m_Sound.engineNode.pEngine, currentHeaderNode);
         currentHeaderNode = m_HighPass.GetNode();
 
-        m_LowPass.SetCutoffValue(config->LPFilterValue);
-        m_HighPass.SetCutoffValue(config->HPFilterValue);
+       // m_LowPass.SetCutoffValue(config->LPFilterValue);
+       // m_HighPass.SetCutoffValue(config->HPFilterValue);
+		m_LowPass.SetCutoffFrequency(Audio::NormalizedToFrequency(config->LPFilterValue));
+        m_HighPass.SetCutoffFrequency(Audio::NormalizedToFrequency(config->HPFilterValue));
 
         // Reverb send
         
@@ -117,7 +141,7 @@ namespace Almond
         result = ma_node_set_output_bus_volume(&m_MasterSplitter, 1, 0.0f);
         AL_CORE_ASSERT(result == MA_SUCCESS);
 
-        /* TODO: Refactore this to
+        /* TODO: Refactor this to
             - InitializeFXSend()
             - GetFXSendNode()
             - ...
@@ -130,13 +154,15 @@ namespace Almond
         if (bIsReadyToPlay)
         {
             // Need to check if hasn't already been uninitialized by the engine (or has been initialized at all)
-            if (m_Sound.engineNode.baseNode.pCachedData != nullptr && m_Sound.pDataSource != nullptr)
+            if (/*m_Sound.engineNode.baseNode.pCachedData != NULL &&*/ m_Sound.pDataSource != nullptr)
+            {
                 ma_sound_uninit(&m_Sound);
+            }
 
             if (m_MasterSplitter.base.pCachedData != nullptr && m_MasterSplitter.base._pHeap != nullptr)
             {
                 const ma_allocation_callbacks* allocationCallbacks = &m_Sound.engineNode.pEngine->pResourceManager->config.allocationCallbacks;
-                // ma_engine could have been uninitialized by this point, in which case allocation callbacs would've been invalidated
+                // ma_engine could have been uninitialized by this point, in which case allocation callbacks would've been invalidated
                 if (!allocationCallbacks->onFree)
                 {
                     allocationCallbacks = nullptr;
@@ -295,7 +321,7 @@ namespace Almond
     bool Sound::StopFade(uint64_t numSamples)
     {
         constexpr double stopFadeTime = static_cast<double>(STOPPING_FADE_MS) * 1.1 / 1000.0;
-        m_StopFadeTime = stopFadeTime;
+        m_StopFadeTime = static_cast<float>(stopFadeTime);
 
         // Negative volumeBeg starts the fade from the current volume
         ma_sound_set_fade_in_pcm_frames(&m_Sound, -1.0f, 0.0f, numSamples);
@@ -361,12 +387,12 @@ namespace Almond
 
     void Sound::SetVolume(float newVolume)
     {
-        ma_sound_set_volume(&m_Sound, static_cast<float>(m_Volume * static_cast<double>(newVolume)));
+        ma_sound_set_volume(&m_Sound, m_Volume * newVolume);
     }
 
     void Sound::SetPitch(float newPitch)
     {
-        ma_sound_set_pitch(&m_Sound, static_cast<float>(m_Pitch * static_cast<double>(newPitch)));
+        ma_sound_set_pitch(&m_Sound, m_Pitch * newPitch);
     }
 
     void Sound::SetLooping(bool looping)
@@ -421,7 +447,7 @@ namespace Almond
             return m_StopFadeTime <= 0.0;
         };
 
-        m_StopFadeTime = std::max(0.0, m_StopFadeTime - static_cast<double>(ts.GetSeconds()));
+        m_StopFadeTime = std::max(0.0f, m_StopFadeTime - ts.GetSeconds());
 
         switch (m_PlayState)
         {

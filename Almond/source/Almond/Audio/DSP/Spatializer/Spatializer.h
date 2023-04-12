@@ -19,6 +19,26 @@ namespace Almond::Audio::DSP
         3D Sound Spatializer
         ---------------------
     */
+
+    struct spatializer_node
+    {
+        ma_node_base base;
+        uint32_t channelsIn;
+        uint32_t channelsOut;
+        ma_engine_node* targetEngineNode = nullptr;
+
+        Scope<VBAPData> vbap = nullptr;
+
+        // This accessed from audio callback to set Miniaudio's spatializer doppler pitch
+        std::atomic<float> DopplerPitch;
+
+        std::atomic_flag fGainsUpToDate;
+        bool IsDirty() { return !fGainsUpToDate.test_and_set(); }
+
+        spatializer_node() = default;
+        spatializer_node(const spatializer_node&);
+    };
+    
     class Spatializer
     {
     public:
@@ -31,10 +51,10 @@ namespace Almond::Audio::DSP
         bool Initialize(ma_engine* engine);
         void Uninitialize();
 
-        [[nodiscard]] bool IsInitialized(uint32_t sourceID) const;
-        [[nodiscard]] float GetCurrentDistanceAttenuation(uint32_t sourceID) const;
-        [[nodiscard]] float GetCurrentConeAngleAttenuation(uint32_t sourceID) const;
-        [[nodiscard]] float GetCurrentDistance(uint32_t sourceID) const;
+        bool IsInitialized(uint32_t sourceID) const;
+        float GetCurrentDistanceAttenuation(uint32_t sourceID) const;
+        float GetCurrentConeAngleAttenuation(uint32_t sourceID) const;
+        float GetCurrentDistance(uint32_t sourceID) const;
 
         //  Spatialied Sources
         //============================================================================
@@ -61,57 +81,35 @@ namespace Almond::Audio::DSP
         static void FlagRealtimeForUpdate(Source& source);
 
     private:
-        friend void spatializer_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn,
-                                                                              float** ppFramesOut, ma_uint32* pFrameCountOut);
-        
         ma_engine* m_Engine = nullptr;
-
-        struct spatializer_node
-        {
-            ma_node_base base;
-            uint32_t channelsIn;
-            uint32_t channelsOut;
-            ma_engine_node* targetEngineNode = nullptr;
-
-            Scope<VBAPData> vbap = nullptr;
-
-            // This accessed from audio callback to set Miniaudio's spatializer doppler pitch
-            std::atomic<float> DopplerPitch;
-
-            std::atomic_flag fGainsUpToDate;
-            bool IsDirty() { return !fGainsUpToDate.test_and_set(); }
-
-            spatializer_node() = default;
-            spatializer_node(const spatializer_node&);
-        };
 
 		struct Source
 		{
             // Static data
             //------------
-            uint32_t SourceID;                  // ID of the sound source this Source is associated to
+            uint32_t SourceID{};                  // ID of the sound source this Source is associated to
             bool bInitialized = false;
             bool bInitialPositionSet = false;
             uint32_t InternalChannelCount = 4;  // Number of virtual speakers used to calculate VBAP gains
 
             spatializer_node SpatializerNode;
-            ma_channel_converter Converter;
-            ma_channel InternalChannelMap[MA_MAX_CHANNELS];
-            ma_channel SourceChannelMap[MA_MAX_CHANNELS];
+            ma_channel_converter Converter{};
+            ma_channel InternalChannelMap[MA_MAX_CHANNELS]{};
+            ma_channel SourceChannelMap[MA_MAX_CHANNELS]{};
             Ref<SpatializationConfig> SpatializationConfig;
 
             // Dynamic data
             //-------------
-            float Spread;
-            float Focus;
+            float Spread{};
+            float Focus{};
 
-            float vbapAzimuth;                // Direction angle in XZ plane used to calculate VBAP gains
-            float Distance;                   // Distance from the source to Listener
-            float DistanceAttenuationFactor;  // Current distance attenuation factor
-            float AngleAttenuationFactor;     // Current cone angle attenuation factor
-            glm::vec3 PositionRelative;       // Position relative to Listener
-            Transform Transform;       // Absolute position, orientation and up vector
-            glm::vec3 RelativeDir;            // Direction of Listener relative to the Source
+            float vbapAzimuth{};                // Direction angle in XZ plane used to calculate VBAP gains
+            float Distance{};                   // Distance from the source to Listener
+            float DistanceAttenuationFactor{};  // Current distance attenuation factor
+            float AngleAttenuationFactor{};     // Current cone angle attenuation factor
+            glm::vec3 PositionRelative{};       // Position relative to Listener
+            Audio::Transform Transform;       // Absolute position, orientation and up vector
+            glm::vec3 RelativeDir{};            // Direction of Listener relative to the Source
 
             glm::vec3 Velocity = glm::vec3(0.0f, 0.0f, 0.0f);   // For doppler pitch calculation.
 		};
@@ -119,7 +117,7 @@ namespace Almond::Audio::DSP
 		std::unordered_map<uint32_t, Source> m_Sources;
 
         // Listener
-        Transform m_ListenerTransform;
-        glm::vec3 m_ListenerVelocity;
+        Audio::Transform m_ListenerTransform;
+        glm::vec3 m_ListenerVelocity{};
 	};
 }

@@ -1,13 +1,18 @@
 ﻿#pragma once
-#include <filesystem>
 
 namespace Almond
 {
     struct ApplicationSettings
     {
+        //---------- Scripting ------------
+        bool ShowHiddenFields = false;
+        
         //---------- Content Browser ------------
         bool ContentBrowserShowAssetTypes = true;
         int ContentBrowserThumbnailSize = 128;
+		
+        //---------- Almond Library ------------
+        bool AdvancedMode = false;
 
         //---------- External Programs ------------
         std::unordered_map<std::string, std::filesystem::path> ExternalPrograms{};
@@ -23,5 +28,4 @@ namespace Almond
         static void LoadSettings();
         static void SaveSettings();
     };
-
 }

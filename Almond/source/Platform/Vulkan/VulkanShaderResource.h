@@ -8,13 +8,13 @@
 
 #include <string>
 
-namespace Almond {
-
-	namespace ShaderResource {
-
+namespace Almond
+{
+	namespace ShaderResource
+	{
 		struct UniformBuffer
 		{
-			VkDescriptorBufferInfo Descriptor;
+			VkDescriptorBufferInfo Descriptor{};
 			uint32_t Size = 0;
 			uint32_t BindingPoint = 0;
 			std::string Name;
@@ -42,7 +42,7 @@ namespace Almond {
 		struct StorageBuffer
 		{
 			VmaAllocation MemoryAlloc = nullptr;
-			VkDescriptorBufferInfo Descriptor;
+			VkDescriptorBufferInfo Descriptor{};
 			uint32_t Size = 0;
 			uint32_t BindingPoint = 0;
 			std::string Name;
@@ -117,6 +117,5 @@ namespace Almond {
 
 			operator bool() const { return !(StorageBuffers.empty() && UniformBuffers.empty() && ImageSamplers.empty() && StorageImages.empty()); }
 		};
-
 	}
 }

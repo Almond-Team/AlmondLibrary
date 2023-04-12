@@ -113,7 +113,7 @@ namespace Almond
 		{
 			std::scoped_lock sl(m_Lock);
 			const auto file = GetFileForKey(key);
-			const uint64_t fileSize = std::filesystem::exists(file) ? std::filesystem::file_size(file) : 0;
+			const uint64_t fileSize = std::filesystem::exists(file) ? (uint64_t)std::filesystem::file_size(file) : 0;
 
 			if (fileSize == 0)
 			{
@@ -125,11 +125,13 @@ namespace Almond
 
 			auto readEntireFile = [&]() -> bool
 			{
-				if (std::ifstream fin(file.c_str(), std::ios::binary | std::ios::ate); fin.good())
+				std::ifstream fin(file.c_str(), std::ios::binary | std::ios::ate);
+
+				if (fin.good())
 				{
-					const std::streampos end = fin.tellg();
+					const auto end = fin.tellg();
 					fin.seekg(0, std::ios::beg);
-					const uint32_t size = static_cast<uint32_t>(end - fin.tellg());
+					const auto size = end - fin.tellg();
 					AL_CORE_ASSERT(size != 0);
 
 					if (destSize != size)
@@ -142,7 +144,7 @@ namespace Almond
 					{
 						return true;
 					}
-
+					
 					StoreCacheResult({ key, EError::FailedToReadFile });
 					return false;
 				}
@@ -153,7 +155,7 @@ namespace Almond
 
 			if (!readEntireFile()) return 0;
 
-			std::filesystem::last_write_time(file, std::filesystem::_File_time_clock::now());
+			std::filesystem::last_write_time(file, std::filesystem::file_time_type::clock::now());
 
 			return fileSize;
 		}
@@ -161,16 +163,16 @@ namespace Almond
 		bool PurgeOldestFiles(uint32_t maxNumFilesToRetain) const
 		{
 			using filepath = std::filesystem::path;
+			std::vector<filepath> files;
 
 			bool anyFailed = false;
 
 			{
-				std::vector<filepath> files;
 				std::scoped_lock sl(m_Lock);
 
 				for (const auto& dirEntry : std::filesystem::directory_iterator(m_Folder))
 				{
-					if (dirEntry.path().filename().string()._Starts_with(GetFilePrefix()))
+					if (dirEntry.path().filename().string().rfind(GetFilePrefix(), 0) == 0)
 					{
 						files.push_back(dirEntry.path());
 					}
@@ -199,5 +201,4 @@ namespace Almond
 		uint32_t m_MaxNumFiles;
 		std::filesystem::path m_Folder;
 	};
-
 }

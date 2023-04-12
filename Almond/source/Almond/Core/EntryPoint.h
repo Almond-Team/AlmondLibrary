@@ -1,30 +1,29 @@
 ﻿#pragma once
-#include "Application.h"
 
-#ifdef AL_PLATFORM_WINDOWS
+#include "Almond/Core/Application.h"
 
+extern Almond::Application* Almond::CreateApplication(int argc, char** argv);
 inline bool g_ApplicationRunning = true;
 
-namespace Almond
-{
-	inline int Main(int argc, char** argv)
+namespace Almond {
+
+	int Main(int argc, char** argv)
 	{
 		while (g_ApplicationRunning)
 		{
-			Almond::InitializeCore();
-			Almond::Application* app = Almond::CreateApplication(argc, argv);
-			AL_CORE_ASSERT(app, "Client Application is null!");
+			InitializeCore();
+			Application* app = CreateApplication(argc, argv);
+			AL_CORE_ASSERT(app, "Client Application is null!")
 			app->Run();
 			delete app;
-			Almond::ShutdownCore();
+			ShutdownCore();
 		}
-
 		return 0;
 	}
 
 }
 
-#ifdef AL_DIST
+#if AL_DIST && AL_PLATFORM_WINDOWS
 
 int APIENTRY WinMain(HINSTANCE hInst, HINSTANCE hInstPrev, PSTR cmdline, int cmdshow)
 {
@@ -38,6 +37,4 @@ int main(int argc, char** argv)
 	return Almond::Main(argc, argv);
 }
 
-#endif // AL_DIST
-
-#endif // AL_PLATFORM_WINDOWS
+#endif

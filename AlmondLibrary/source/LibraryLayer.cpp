@@ -15,33 +15,36 @@
 #include "Almond/Library/Library.h"
 #include "Almond/Library/LibrarySerializer.h"
 
+#include <filesystem>
+#include <ranges>
+
 #include <glm/gtx/matrix_decompose.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
-#include "Almond/Physics/3D/PhysicsSystem.h"
-#include "Almond/Physics/3D/Debug/PhysXDebugger.h"
-#include "Almond/Physics/3D/PhysicsLayer.h"
+#include "Almond/Physics/PhysicsSystem.h"
+#include "Almond/Physics/PhysicsLayer.h"
 #include "Almond/Utils/FileSystem.h"
 #include "Almond/Audio/AudioEngine.h"
-
-#include "Almond/Editor/EditorConsolePanel.h"
-#include "Panels/SettingsPanel.h"
-#include "Panels/ContentBrowserPanel.h"
-#include "Panels/LibrarySettingsWindow.h"
 
 #include "Panels/PhysicsStatsPanel.h"
 #include "Panels/AssetManagerPanel.h"
 #include "Panels/MaterialsPanel.h"
+#include "Panels/SceneRendererPanel.h"
+#include "Panels/ContentBrowserPanel.h"
+#include "Panels/LibrarySettingsWindow.h"
 
 #include "Almond/Renderer/RendererAPI.h"
 
 #include "Almond/Audio/AudioEvents/AudioCommandRegistry.h"
 
+#include "Almond/Debug/Profiler.h"
+#include "Almond/Editor/EditorConsolePanel.h"
+
 #include "Almond/Serialization/AssetPack.h"
+#include "Almond/Serialization/TextureRuntimeSerializer.h"
 
 #include "GLFW/include/GLFW/glfw3.h"
-
-#include <filesystem>
+#include "Panels/PhysicsCapturesPanel.h"
 
 namespace Almond
 {
@@ -49,7 +52,8 @@ namespace Almond
 	#define MAX_LIBRARY_FILEPATH_LENGTH 512
 
 	static char* s_LibraryNameBuffer = new char[MAX_LIBRARY_NAME_LENGTH];
-	static char* s_LibraryFilePathBuffer = new char[MAX_LIBRARY_FILEPATH_LENGTH];
+	static char* s_OpenLibraryFilePathBuffer = new char[MAX_LIBRARY_FILEPATH_LENGTH];
+	static char* s_NewLibraryFilePathBuffer = new char[MAX_LIBRARY_FILEPATH_LENGTH];
 	
 	#define SCENE_HIERARCHY_PANEL_ID "SceneHierarchyPanel"
 	#define ECS_DEBUG_PANEL_ID "ECSDebugPanel"
@@ -61,15 +65,33 @@ namespace Almond
 	#define MATERIALS_PANEL_ID "MaterialsPanel"
 	#define AUDIO_EVENTS_EDITOR_PANEL_ID "AudioEventsEditor"
 	#define APPLICATION_SETTINGS_PANEL_ID "ApplicationSettingsPanel"
+	#define SCENE_RENDERER_PANEL_ID "SceneRendererPanel"
+	#define PHYSICS_CAPTURES_PANEL_ID "PhysicsCapturesPanel"
 
 	LibraryLayer::LibraryLayer(const Ref<UserPreferences>& userPreferences)
-		: Layer("LibraryLayer"), m_EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f), m_SecondEditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f), m_UserPreferences(userPreferences)
+		: m_EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f), m_SecondEditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f), m_UserPreferences(userPreferences)
 	{
 		m_SettingsPanel.AddExternalPrograms({ {"Blender", ""}, {"Photoshop", ""} });
+		
+		for (auto it = m_UserPreferences->RecentLibraries.begin(); it != m_UserPreferences->RecentLibraries.end(); )
+		{
+			if (!std::filesystem::exists(it->second.FilePath))
+			{
+				it = m_UserPreferences->RecentLibraries.erase(it);
+			}
+			else
+			{
+				++it;
+			}
+		}
 	}
 
 	void LibraryLayer::OnAttach()
 	{
+		memset(s_LibraryNameBuffer, 0, MAX_LIBRARY_NAME_LENGTH);
+		memset(s_OpenLibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+		memset(s_NewLibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+		
 		// Should we ever want to actually show editor layer panels in Almond::Runtime
 		// then these lines need to be added to RuntimeLayer::Attach()
 		EditorResources::Init();
@@ -78,19 +100,28 @@ namespace Almond
 		m_PanelManager = CreateScope<PanelManager>();
 
 		Ref<SceneHierarchyPanel> sceneHierarchyPanel = m_PanelManager->AddPanel<SceneHierarchyPanel>(PanelCategory::View, SCENE_HIERARCHY_PANEL_ID, "Scene Hierarchy", true, m_EditorScene, SelectionContext::Scene);
-		sceneHierarchyPanel->SetEntityDeletedCallback([this](Entity entity) { OnEntityDeleted(entity); });
-		sceneHierarchyPanel->SetMeshAssetConvertCallback([this](Entity entity, const Ref<MeshSource>& meshSource) { OnCreateMeshFromMeshSource(entity, meshSource); });
-		sceneHierarchyPanel->SetInvalidMetadataCallback([this](Entity entity, const AssetHandle& handle) { SceneHierarchyInvalidMetadataCallback(entity, handle); });
+		sceneHierarchyPanel->SetEntityDeletedCallback([this](const Entity& entity) { OnEntityDeleted(entity); });
+		sceneHierarchyPanel->SetMeshAssetConvertCallback([this](const Entity& entity, const Ref<MeshSource>& meshSource) { OnCreateMeshFromMeshSource(entity, meshSource); });
+		sceneHierarchyPanel->SetInvalidMetadataCallback([this](const Entity& entity, const AssetHandle& handle) { SceneHierarchyInvalidMetadataCallback(entity, handle); });
+		sceneHierarchyPanel->AddEntityContextMenuPlugin([this](const Entity& entity) { SceneHierarchySetEditorCameraTransform(entity); });
+
+		Ref<ContentBrowserPanel> contentBrowser = m_PanelManager->AddPanel<ContentBrowserPanel>(PanelCategory::View, CONTENT_BROWSER_PANEL_ID, "Content Browser", true);
+		contentBrowser->RegisterItemActivateCallbackForType(AssetType::Scene, [this](const AssetMetadata& metadata)
+		{
+			OpenScene(metadata);
+		});
 
 		m_PanelManager->AddPanel<LibrarySettingsWindow>(PanelCategory::Edit, LIBRARY_SETTINGS_PANEL_ID, "Library Settings", false);
 		m_PanelManager->AddPanel<AudioEventsEditor>(PanelCategory::Edit, AUDIO_EVENTS_EDITOR_PANEL_ID, "Audio Events", false);
 		m_PanelManager->AddPanel<SettingsPanel>(PanelCategory::Edit, APPLICATION_SETTINGS_PANEL_ID, "Application Settings", false);
 		m_PanelManager->AddPanel<ECSDebugPanel>(PanelCategory::View, ECS_DEBUG_PANEL_ID, "ECS Debug", false, m_EditorScene);
 		m_PanelManager->AddPanel<EditorConsolePanel>(PanelCategory::View, CONSOLE_PANEL_ID, "Log", true);
-		m_PanelManager->AddPanel<ContentBrowserPanel>(PanelCategory::View, CONTENT_BROWSER_PANEL_ID, "Content Browser", true);
 		m_PanelManager->AddPanel<MaterialsPanel>(PanelCategory::View, MATERIALS_PANEL_ID, "Materials", true);
 		m_PanelManager->AddPanel<PhysicsStatsPanel>(PanelCategory::View, PHYSICS_DEBUG_PANEL_ID, "Physics Stats", false);
 		m_PanelManager->AddPanel<AssetManagerPanel>(PanelCategory::View, ASSET_MANAGER_PANEL_ID, "Asset Manager", false);
+		m_PanelManager->AddPanel<PhysicsCapturesPanel>(PanelCategory::View, PHYSICS_CAPTURES_PANEL_ID, "Physics Captures", false);
+
+		Ref<SceneRendererPanel> sceneRendererPanel = m_PanelManager->AddPanel<SceneRendererPanel>(PanelCategory::View, SCENE_RENDERER_PANEL_ID, "Scene Renderer", true);
 
 		////////////////////////////////////////////////////////
 
@@ -102,12 +133,35 @@ namespace Almond
 		}
 		else
 		{
-			AL_CORE_VERIFY(false, "No library provided!");
+			AL_CORE_VERIFY(false, "No library provided!")
 		}
-		
+
+		if (!Library::GetActive())
+		{
+			EmptyLibrary();
+		}
+
+		if (false)
+		{
+			Ref<AssetPack> assetPack = AssetPack::LoadActiveLibrary();
+			Ref<Scene> scene = assetPack->LoadScene(461541584939857254);
+			m_CurrentScene = scene;
+			m_EditorScene = scene;
+			// NOTE(Peter): We set the scene context to nullptr here to make sure all old script entities have been destroyed
+
+			UpdateWindowTitle(scene->GetName());
+			m_PanelManager->SetSceneContext(m_EditorScene);
+			MiniAudioEngine::SetSceneContext(m_EditorScene);
+			AssetEditorPanel::SetSceneContext(m_EditorScene);
+		}
+
+		//AssetManager::UnloadAllAssetPacks();
+		//AssetManager::AddAssetPack(assetPack);
+
 		m_ViewportRenderer = Ref<SceneRenderer>::Create(m_CurrentScene);
 		m_SecondViewportRenderer = Ref<SceneRenderer>::Create(m_CurrentScene);
 		m_FocusedRenderer = m_ViewportRenderer;
+		sceneRendererPanel->SetContext(m_FocusedRenderer);
 
 		AssetEditorPanel::RegisterDefaultEditors();
 
@@ -127,9 +181,7 @@ namespace Almond
 		for (const auto& [file, metadata] : reg.GetMap())
 		{
 			if (AssetManager::IsAssetHandleValid(metadata.Handle))
-			{
 				assetPack.AddAsset(AssetManager::GetAsset<Asset>(metadata.Handle));
-			}
 		}
 
 		assetPack.Serialize();
@@ -140,7 +192,6 @@ namespace Almond
 	{
 		EditorResources::Shutdown();
 		CloseLibrary(false);
-		FileSystem::StopWatching();
 		AssetEditorPanel::UnregisterAllEditors();
 	}
 
@@ -148,12 +199,15 @@ namespace Almond
 	{
 		SelectionManager::DeselectAll();
 
+		m_ViewportRenderer->GetOptions().ShowGrid = false;
+
 		m_SceneState = SceneState::Play;
 
 		m_RuntimeScene = Ref<Scene>::Create();
 		m_EditorScene->CopyTo(m_RuntimeScene);
-		m_RuntimeScene->SetSceneTransitionCallback([this](const std::string& scene) { QueueSceneTransition(scene); });
+		m_RuntimeScene->SetSceneTransitionCallback([this](const AssetHandle& scene) { QueueSceneTransition(scene); });
 		AssetEditorPanel::SetSceneContext(m_RuntimeScene);
+		m_ViewportRenderer->GetOptions().ShowGrid = false;
 		m_RuntimeScene->OnRuntimeStart();
 		m_PanelManager->SetSceneContext(m_RuntimeScene);
 		m_CurrentScene = m_RuntimeScene;
@@ -163,9 +217,12 @@ namespace Almond
 	{
 		SelectionManager::DeselectAll();
 
+		m_ViewportRenderer->GetOptions().ShowGrid = true;
+
 		m_RuntimeScene->OnRuntimeStop();
 		m_SceneState = SceneState::Edit;
 		m_ViewportRenderer->SetOpacity(1.0f);
+		m_ViewportRenderer->GetOptions().ShowGrid = true;
 		Input::SetCursorMode(CursorMode::Normal);
 
 		// Unload runtime scene
@@ -195,7 +252,7 @@ namespace Almond
 	void LibraryLayer::OnSceneStopSimulation()
 	{
 		SelectionManager::DeselectAll();
-		
+
 		m_SimulationScene->OnSimulationStop();
 		m_SceneState = SceneState::Edit;
 		m_SimulationScene = nullptr;
@@ -205,9 +262,9 @@ namespace Almond
 		m_CurrentScene = m_EditorScene;
 	}
 
-	void LibraryLayer::QueueSceneTransition(const std::string& scene)
+	void LibraryLayer::QueueSceneTransition(const AssetHandle& scene)
 	{
-		m_PostSceneUpdateQueue.emplace_back([this, scene]() { OnSceneTransition(scene); });
+		m_PostSceneUpdateQueue.emplace_back([this, scene] { OnSceneTransition(scene); });
 	}
 
 	void LibraryLayer::BuildShaderPack()
@@ -215,15 +272,64 @@ namespace Almond
 		ShaderPack::CreateFromLibrary(Renderer::GetShaderLibrary(), "Resources/ShaderPack.hsp");
 		UI::ShowSimpleMessageBox<AL_MESSAGE_BOX_OK_BUTTON>(
 			"Created ShaderPack!",
-			"Successfully create shader pack. File Path: {0}", std::filesystem::absolute("Resources/ShaderPack.hsp").string()
+			"Successfully created shader pack. File Path: {0}", std::filesystem::absolute("Resources/ShaderPack.hsp").string()
 		);
 	}
 
-	void LibraryLayer::OnSceneTransition(const std::string& scene)
+	void LibraryLayer::BuildAssetPack()
+	{
+		if (m_AssetPackBuildInProgress) return;
+
+		AL_CONSOLE_LOG_INFO("Building Asset Pack...");
+
+		m_AssetPackBuildProgress = 0.0f;
+		std::packaged_task task([this] {
+			AssetPack::CreateFromActiveLibrary(m_AssetPackBuildProgress);
+		});
+
+		m_AssetPackFuture = task.get_future();
+		m_AssetPackThread = std::thread(std::move(task));
+		m_AssetPackBuildInProgress = true;
+
+		m_OpenAssetPackDialog = true;
+#if 0
+		UI::ShowSimpleMessageBox<HZ_MESSAGE_BOX_OK_BUTTON>(
+			"Created AssetPack!",
+			"Successfully created asset pack. File Path: {0}", "path"
+		);
+#endif
+	}
+
+	void LibraryLayer::SerializeEnvironmentMap()
+	{
+		const auto skyLights = m_EditorScene->GetAllEntitiesWith<SkyLightComponent>();
+		for (const auto e : skyLights)
+		{
+			auto& skyLight = skyLights.get<SkyLightComponent>(e);
+			if (!skyLight.DynamicSky && skyLight.SceneEnvironment)
+			{
+				if (AssetManager::IsAssetHandleValid(skyLight.SceneEnvironment))
+				{
+					Ref<Environment> environment = AssetManager::GetAsset<Environment>(skyLight.SceneEnvironment);
+					if (environment->RadianceMap)
+					{
+						Ref<TextureCube> radianceMap = environment->RadianceMap;
+						FileStreamWriter writer("RadianceMap.textureCube");
+						TextureRuntimeSerializer::SerializeToFile(radianceMap, writer);
+					}
+				}
+			}
+		}
+	}
+
+	void LibraryLayer::OnSceneTransition(const AssetHandle& scene)
 	{
 		Ref<Scene> newScene = Ref<Scene>::Create();
 		SceneSerializer serializer(newScene);
-		if (serializer.Deserialize((Library::GetAssetDirectory() / scene).string()))
+
+		const std::filesystem::path scenePath = Library::GetEditorAssetManager()->GetMetadata(scene).FilePath;
+
+		if (serializer.Deserialize((Library::GetAssetDirectory() / scenePath).string()))
 		{
 			newScene->SetViewportSize(m_ViewportRenderer->GetViewportWidth(), m_ViewportRenderer->GetViewportHeight());
 
@@ -232,7 +338,7 @@ namespace Almond
 			SelectionManager::DeselectAll();
 
 			m_RuntimeScene = newScene;
-			m_RuntimeScene->SetSceneTransitionCallback([this](const std::string& scene) { QueueSceneTransition(scene); });
+			m_RuntimeScene->SetSceneTransitionCallback([this](const AssetHandle& scene) { QueueSceneTransition(scene); });
 			AssetEditorPanel::SetSceneContext(m_RuntimeScene);
 			m_RuntimeScene->OnRuntimeStart();
 			m_PanelManager->SetSceneContext(m_RuntimeScene);
@@ -248,7 +354,7 @@ namespace Almond
 	{
 		AL_CORE_VERIFY(RendererAPI::Current() == RendererAPIType::Vulkan, "Only Vulkan is supported!");
 		const std::string rendererAPI = "Vulkan";
-		const std::string title = fmt::format("{0} ({1}) - Almond Library - {2} ({3}) Renderer: {4}", sceneName, Library::GetActive()->GetConfig().Name, Application::GetPlatformName(), Application::GetConfigurationName(), rendererAPI);
+		const std::string title = fmt::format("{0} ({1}) - Almondnut - {2} ({3}) Renderer: {4}", sceneName, Library::GetActive()->GetConfig().Name, Application::GetPlatformName(), Application::GetConfigurationName(), rendererAPI);
 		Application::Get().GetWindow().SetTitle(title);
 	}
 
@@ -304,12 +410,10 @@ namespace Almond
 					{
 						UI_ShowNewLibraryPopup();
 					}
-
 					if (ImGui::MenuItem("Open Library...", "Ctrl+O"))
 					{
 						OpenLibrary();
 					}
-
 					if (ImGui::BeginMenu("Open Recent"))
 					{
 						size_t i = 0;
@@ -319,23 +423,24 @@ namespace Almond
 
 							if (ImGui::MenuItem(it->second.Name.c_str()))
 							{
-								// stash filepath away and defer actual opening of project until it is "safe" to do so
-								strcpy_s(s_LibraryFilePathBuffer, sizeof(s_LibraryFilePathBuffer), it->second.FilePath.data());
+								// stash filepath away and defer actual opening of Library until it is "safe" to do so
+								strcpy(s_OpenLibraryFilePathBuffer, it->second.FilePath.data());
 
-								RecentLibrary libraryEntry;
-								libraryEntry.Name = it->second.Name;
-								libraryEntry.FilePath = it->second.FilePath;
-								libraryEntry.LastOpened = time(nullptr);
+								RecentLibrary LibraryEntry;
+								LibraryEntry.Name = it->second.Name;
+								LibraryEntry.FilePath = it->second.FilePath;
+								LibraryEntry.LastOpened = time(nullptr);
 
 								it = m_UserPreferences->RecentLibraries.erase(it);
 
-								m_UserPreferences->RecentLibraries[libraryEntry.LastOpened] = libraryEntry;
+								m_UserPreferences->RecentLibraries[LibraryEntry.LastOpened] = LibraryEntry;
 
 								UserPreferencesSerializer preferencesSerializer(m_UserPreferences);
 								preferencesSerializer.Serialize(m_UserPreferences->FilePath);
 
 								break;
 							}
+
 							i++;
 						}
 						ImGui::EndMenu();
@@ -345,7 +450,7 @@ namespace Almond
 						SaveLibrary();
 					}
 					ImGui::Separator();
-					if (ImGui::MenuItem("New Scene", "Ctrl+N"))
+					if (ImGui::MenuItem("New Scene"))
 					{
 						UI_ShowNewScenePopup();
 					}
@@ -357,11 +462,32 @@ namespace Almond
 					{
 						SaveSceneAs();
 					}
+
 					ImGui::Separator();
-					if (ImGui::MenuItem("Build shader pack"))
+					if (ImGui::MenuItem("Build Shader Pack"))
 					{
 						BuildShaderPack();
 					}
+					if (ImGui::MenuItem("Build Sound Bank"))
+					{
+						if (!MiniAudioEngine::BuildSoundBank())
+						{
+							UI::ShowSimpleMessageBox<AL_MESSAGE_BOX_OK_BUTTON>(":[", "Failed to build Sound Bank.");
+						}
+					}
+					if (ImGui::MenuItem("Unload Current Sound Bank"))
+					{
+						MiniAudioEngine::UnloadCurrentSoundBank();
+					}
+					if (ImGui::MenuItem("Build Asset Pack"))
+					{
+						BuildAssetPack();
+					}
+					if (ImGui::MenuItem("Serialize Environment Map"))
+					{
+						SerializeEnvironmentMap();
+					}
+
 					ImGui::Separator();
 					if (ImGui::MenuItem("Exit", "Alt + F4"))
 					{
@@ -395,8 +521,6 @@ namespace Almond
 
 					ImGui::Separator();
 
-					ImGui::MenuItem("Second Viewport", nullptr, &m_ShowSecondViewport);
-
 					ImGui::PopStyleColor();
 					ImGui::EndMenu();
 				}
@@ -419,10 +543,19 @@ namespace Almond
 
 					for (auto& panelData : m_PanelManager->GetPanels(PanelCategory::View) | std::views::values)
 					{
-						ImGui::MenuItem(panelData.Name, nullptr, &panelData.IsOpen);
+						if (ImGui::MenuItem(panelData.Name, nullptr, &panelData.IsOpen))
+						{
+							m_PanelManager->Serialize();
+						}
 					}
 
 					ImGui::MenuItem("Statistics", nullptr, &m_ShowStatisticsPanel);
+
+					Ref<PhysicsCaptureManager> captureManager = PhysicsSystem::GetAPI()->GetCaptureManager();
+					if (ImGui::MenuItem("Recent Physics Capture", nullptr, nullptr, captureManager != nullptr))
+					{
+						captureManager->OpenRecentCapture();
+					}
 
 					ImGui::PopStyleColor();
 					ImGui::EndMenu();
@@ -435,7 +568,7 @@ namespace Almond
 			}
 
 #ifdef AL_DEBUG
-			{
+			/*{
 				bool colourPushed = pushDarkTextIfActive("Debug");
 
 				if (ImGui::BeginMenu("Debug"))
@@ -448,16 +581,12 @@ namespace Almond
 					if (PhysXDebugger::IsDebugging())
 					{
 						if (ImGui::MenuItem("Stop PhysX Debugging"))
-						{
 							PhysXDebugger::StopDebugging();
-						}
 					}
 					else
 					{
 						if (ImGui::MenuItem("Start PhysX Debugging"))
-						{
 							PhysXDebugger::StartDebugging((Library::GetActive()->GetLibraryDirectory() / "PhysXDebugInfo").string(), PhysicsSystem::GetSettings().DebugType == PhysicsDebugType::LiveDebug);
-						}
 					}
 
 					ImGui::PopStyleColor();
@@ -465,10 +594,8 @@ namespace Almond
 				}
 
 				if (colourPushed)
-				{
 					ImGui::PopStyleColor();
-				}
-			}
+			}*/
 #endif
 
 			{
@@ -544,9 +671,9 @@ namespace Almond
 
 		// Logo
 		{
-			const auto logoHeight = static_cast<float>(EditorResources::AlmondLogoTexture->GetHeight());
-			const auto logoWidth = static_cast<float>(EditorResources::AlmondLogoTexture->GetWidth());
-			const ImVec2 logoOffset(14.0f + windowPadding.x, 8.0f + windowPadding.y);
+			const int logoWidth = EditorResources::AlmondLogoTexture->GetWidth();
+			const int logoHeight = EditorResources::AlmondLogoTexture->GetHeight();
+			const ImVec2 logoOffset(16.0f + windowPadding.x, 8.0f + windowPadding.y);
 			const ImVec2 logoRectStart = { ImGui::GetItemRectMin().x + logoOffset.x, ImGui::GetItemRectMin().y + logoOffset.y };
 			const ImVec2 logoRectMax = { logoRectStart.x + logoWidth, logoRectStart.y + logoHeight };
 			drawList->AddImage(UI::GetTextureID(EditorResources::AlmondLogoTexture), logoRectStart, logoRectMax);
@@ -580,11 +707,11 @@ namespace Almond
 			moveOffsetY = point.y - rect.Min.y;
 
 		}
-		
+
 		if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && ImGui::IsItemHovered())
 		{
 			auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
-			if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED))
+			if (static_cast<bool>(glfwGetWindowAttrib(window, GLFW_MAXIMIZED)))
 			{
 				glfwRestoreWindow(window);
 			}
@@ -641,7 +768,8 @@ namespace Almond
 
 		// Library name
 		{
-			UI::ScopedColor textColor(ImGuiCol_Text, Colors::Theme::textDarker);
+
+			UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::textDarker);
 			UI::ScopedColor border(ImGuiCol_Border, IM_COL32(40, 40, 40, 255));
 
 			const std::string title = Library::GetActive()->GetConfig().Name;
@@ -650,19 +778,21 @@ namespace Almond
 			ImGui::SameLine();
 			ImGui::SetCursorPosX(ImGui::GetWindowWidth() - rightOffset - textSize.x);
 			UI::ShiftCursorY(1.0f + windowPadding.y);
+
 			{
 				UI::ScopedFont boldFont(ImGui::GetIO().Fonts->Fonts[0]);
 				ImGui::Text(title.c_str());
 			}
-			UI::SetTooltip("Current library (" + Library::GetActive()->GetConfig().LibraryFileName + ")");
+			UI::SetTooltip("Current Library (" + Library::GetActive()->GetConfig().LibraryFileName + ")");
 
 			UI::DrawBorder(UI::RectExpanded(UI::GetItemRect(), 24.0f, 68.0f), 1.0f, 3.0f, 0.0f, -60.0f);
 		}
 
 		// Current Scene name
 		{
-			UI::ScopedColor textColor(ImGuiCol_Text, Colors::Theme::text);
-			const std::string sceneName = m_CurrentScene->GetName();
+			UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::text);
+			//const std::string sceneName = m_CurrentScene->GetName();
+			const std::string sceneName = Utils::RemoveExtension(std::filesystem::path(m_SceneFilePath).filename().string());
 
 			ImGui::SetCursorPosX(menuBarRight);
 			UI::ShiftCursorX(50.0f);
@@ -692,7 +822,7 @@ namespace Almond
 		// Window buttons
 		const ImU32 buttonColN = UI::ColorWithMultipliedValue(Colors::Theme::text, 0.9f);
 		const ImU32 buttonColH = UI::ColorWithMultipliedValue(Colors::Theme::text, 1.2f);
-		constexpr ImU32 buttonColP = Colors::Theme::textDarker;
+		const ImU32 buttonColP = Colors::Theme::textDarker;
 		constexpr float buttonWidth = 14.0f;
 		constexpr float buttonHeight = 14.0f;
 
@@ -776,6 +906,7 @@ namespace Almond
 		{
 			// On Windows we hook into the GLFW win32 window internals
 #ifndef AL_PLATFORM_WINDOWS
+
 			glfwSetWindowPos(window, newPosition.x, newPosition.y);
 			glfwSetWindowSize(window, newSize.x, newSize.y);
 #endif
@@ -829,7 +960,11 @@ namespace Almond
 				const float height = std::min(static_cast<float>(icon->GetHeight()), buttonSize) - paddingY * 2.0f;
 				const float width = static_cast<float>(icon->GetWidth()) / static_cast<float>(icon->GetHeight()) * height;
 				const bool clicked = ImGui::InvisibleButton(UI::GenerateID(), ImVec2(width, height));
-				UI::DrawButtonImage(icon, tint, tint, tint, UI::RectOffset(UI::GetItemRect(), 0.0f, paddingY));
+				UI::DrawButtonImage(icon,
+					tint,
+					tint,
+					tint,
+					UI::RectOffset(UI::GetItemRect(), 0.0f, paddingY));
 
 				return clicked;
 			};
@@ -927,15 +1062,17 @@ namespace Almond
 				const float height = std::min(static_cast<float>(icon->GetHeight()), buttonSize) - paddingY * 2.0f;
 				const float width = static_cast<float>(icon->GetWidth()) / static_cast<float>(icon->GetHeight()) * height;
 				const bool clicked = ImGui::InvisibleButton(UI::GenerateID(), ImVec2(width, height));
-				UI::DrawButtonImage(icon, tint, tint, tint, UI::RectOffset(UI::GetItemRect(), 0.0f, paddingY));
+				UI::DrawButtonImage(icon,
+					tint,
+					tint,
+					tint,
+					UI::RectOffset(UI::GetItemRect(), 0.0f, paddingY));
 
 				return clicked;
 			};
 
 			if (imageButton(EditorResources::GearIcon, c_UnselectedGizmoButtonColor))
-			{
 				openSettingsPopup = true;
-			}
 			UI::SetTooltip("Viewport Settings");
 		}
 		ImGui::Spring();
@@ -956,10 +1093,10 @@ namespace Almond
 					UI::ShiftCursorY(5.5f);
 				}
 
-				ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[0]);
+				UI::Fonts::PushFont("Bold");
 				ImGui::TextUnformatted(name);
-				ImGui::PopFont();
-				UI::Draw::Underline(true);
+				UI::Fonts::PopFont();
+				UI::Draw::Underline(Colors::Theme::backgroundDark);
 				UI::ShiftCursorY(3.5f);
 
 				const bool result = ImGui::BeginTable("##section_table", 2, ImGuiTableFlags_SizingStretchSame);
@@ -973,7 +1110,7 @@ namespace Almond
 				return result;
 			};
 
-			auto endSection = []()
+			auto endSection = []
 			{
 				ImGui::EndTable();
 			};
@@ -1067,6 +1204,9 @@ namespace Almond
 					static const char* selectionModes[] = { "Entity", "Submesh" };
 					dropdown("Selection Mode", selectionModes, 2, reinterpret_cast<int32_t*>(&m_SelectionMode));
 
+					static const char* s_TransformTargetNames[] = { "Median Point", "Individual Origins" };
+					dropdown("Multi-Transform Target", s_TransformTargetNames, 2, reinterpret_cast<int32_t*>(&m_MultiTransformTarget));
+
 					endSection();
 				}
 
@@ -1128,8 +1268,8 @@ namespace Almond
 
 			for (uint64_t i = 0; i < count; i++)
 			{
-				const AssetHandle assetHandle = *(static_cast<AssetHandle*>(data->Data) + i);
-				const AssetMetadata& assetData = AssetManager::GetMetadata(assetHandle);
+				AssetHandle assetHandle = *(static_cast<AssetHandle*>(data->Data) + i);
+				const AssetMetadata& assetData = Library::GetEditorAssetManager()->GetMetadata(assetHandle);
 
 				// We can't really support dragging and dropping scenes when we're dropping multiple assets
 				if (count == 1 && assetData.Type == AssetType::Scene)
@@ -1142,9 +1282,7 @@ namespace Almond
 				{
 					if (asset->GetAssetType() == AssetType::MeshSource)
 					{
-						m_CreateNewMeshPopupData.MeshToCreate = asset.As<MeshSource>();
-						m_CreateNewMeshPopupData.TargetEntity = {};
-						UI_ShowCreateNewMeshPopup();
+						OnCreateMeshFromMeshSource({}, asset.As<MeshSource>());
 					}
 					else if (asset->GetAssetType() == AssetType::Mesh)
 					{
@@ -1157,7 +1295,7 @@ namespace Almond
 					else if (asset->GetAssetType() == AssetType::StaticMesh)
 					{
 						Ref<StaticMesh> staticMesh = asset.As<StaticMesh>();
-						auto& assetData = AssetManager::GetMetadata(staticMesh->Handle);
+						auto& assetData = Library::GetEditorAssetManager()->GetMetadata(staticMesh->Handle);
 						Entity entity = m_EditorScene->CreateEntity(assetData.FilePath.stem().string());
 						entity.AddComponent<StaticMeshComponent>(staticMesh->Handle);
 						SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
@@ -1178,34 +1316,34 @@ namespace Almond
 	{
 		UI::ShowMessageBox("New Library", [this]
 		{
-			UI::ScopedStyle(ImGuiStyleVar_FramePadding, ImVec2(10, 7));
+			UI::ScopedStyle padding(ImGuiStyleVar_FramePadding, ImVec2(10, 7));
 
-			UI::PushFontBold();
-			const std::string fullLibraryPath = strlen(s_LibraryFilePathBuffer) > 0 ? std::string(s_LibraryFilePathBuffer) + "/" + std::string(s_LibraryNameBuffer) : "";
-			ImGui::Text("Full Project Path: %s", fullLibraryPath.c_str());
-			ImGui::PopFont();
+			UI::Fonts::PushFont("Bold");
+			const std::string fullLibraryPath = strlen(s_NewLibraryFilePathBuffer) > 0 ? std::string(s_NewLibraryFilePathBuffer) + "/" + std::string(s_LibraryNameBuffer) : "";
+			ImGui::Text("Full Library Path: %s", fullLibraryPath.c_str());
+			UI::Fonts::PopFont();
 
 			ImGui::SetNextItemWidth(-1);
-			ImGui::InputTextWithHint("##new_library_name", "Library Name", s_LibraryNameBuffer, MAX_LIBRARY_NAME_LENGTH);
+			ImGui::InputTextWithHint("##new_Library_name", "Library Name", s_LibraryNameBuffer, MAX_LIBRARY_NAME_LENGTH);
 
 			const ImVec2 label_size = ImGui::CalcTextSize("...", nullptr, true);
 			const auto& style = ImGui::GetStyle();
 			const ImVec2 button_size = ImGui::CalcItemSize(ImVec2(0, 0), label_size.x + style.FramePadding.x * 2.0f, label_size.y + style.FramePadding.y * 2.0f);
 
 			ImGui::SetNextItemWidth(590 - button_size.x - style.FramePadding.x * 2.0f - style.ItemInnerSpacing.x - 1);
-			ImGui::InputTextWithHint("##new_library_location", "Library Location", s_LibraryFilePathBuffer, MAX_LIBRARY_FILEPATH_LENGTH);
+			ImGui::InputTextWithHint("##new_Library_location", "Library Location", s_NewLibraryFilePathBuffer, MAX_LIBRARY_FILEPATH_LENGTH);
 
 			ImGui::SameLine();
 
 			if (ImGui::Button("..."))
 			{
 				const std::string result = FileSystem::OpenFolderDialog().string();
-				memcpy(s_LibraryFilePathBuffer, result.data(), result.length());
+				memcpy(s_NewLibraryFilePathBuffer, result.data(), result.length());
 			}
 
 			ImGui::Separator();
 
-			UI::PushFontBold();
+			UI::Fonts::PushFont("Bold");
 			if (ImGui::Button("Create"))
 			{
 				CreateLibrary(fullLibraryPath);
@@ -1216,24 +1354,45 @@ namespace Almond
 
 			if (ImGui::Button("Cancel"))
 			{
-				memset(s_LibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
-
+				memset(s_NewLibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
 				ImGui::CloseCurrentPopup();
 			}
-
-			ImGui::PopFont();
+			UI::Fonts::PopFont();
 		}, 600);
 	}
 
-	void LibraryLayer::DeleteEntity(Entity entity)
+	void LibraryLayer::UI_ShowLoadAutoSavePopup()
 	{
-		SelectionManager::Deselect(SelectionContext::Scene, entity.GetUUID());
+		UI::ShowMessageBox("LoadAutoSave", [this]()
+		{
+			ImGui::Text("The scene has a newer auto-save file.");
+			ImGui::Text("Do you want to load the auto-saved scene instead?");
+
+			if (ImGui::Button("Yes"))
+			{
+				OpenScene(m_LoadAutoSavePopupData.FilePathAuto, false);
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::SameLine();
+			if (ImGui::Button("No"))
+			{
+				OpenScene(m_LoadAutoSavePopupData.FilePath, false);
+				ImGui::CloseCurrentPopup();
+			}
+
+		}, 400);
+	}
+
+	void LibraryLayer::DeleteEntity(const Entity& entity)
+	{
+		if (!entity) return;
 		m_EditorScene->DestroyEntity(entity);
 	}
 
 	void LibraryLayer::UpdateSceneRendererSettings()
 	{
-		std::array renderers = { m_ViewportRenderer, m_SecondViewportRenderer };
+		const std::array renderers = { m_ViewportRenderer, m_SecondViewportRenderer };
 
 		for (Ref<SceneRenderer> renderer : renderers)
 		{
@@ -1255,10 +1414,9 @@ namespace Almond
 		{
 			case SceneState::Edit:
 			{
-				if (!(m_EditorScene && m_CurrentScene)) break;
-
 				m_EditorCamera.SetActive(m_AllowViewportCameraEvents);
 				m_EditorCamera.OnUpdate(ts);
+				m_EditorScene->OnUpdateEditor(ts);
 				m_EditorScene->OnRenderEditor(m_ViewportRenderer, ts, m_EditorCamera);
 
 				if (m_ShowSecondViewport)
@@ -1283,10 +1441,19 @@ namespace Almond
 			}
 			case SceneState::Play:
 			{
-				if (!(m_ActiveScene && m_CurrentScene)) break;
+				m_RuntimeScene->OnUpdateRuntime(ts);
 
-				m_RuntimeScene->OnUpdate(ts);
-				m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer, ts, m_EditorCamera);
+				if (m_EditorCameraInRuntime)
+				{
+					m_EditorCamera.SetActive(m_ViewportPanelMouseOver || m_AllowViewportCameraEvents);
+					m_EditorCamera.OnUpdate(ts);
+					m_RuntimeScene->OnRenderEditor(m_ViewportRenderer, ts, m_EditorCamera);
+					OnRender2D();
+				}
+				else
+				{
+					m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer, ts, m_EditorCamera);
+				}
 
 				for (auto& fn : m_PostSceneUpdateQueue)
 				{
@@ -1297,18 +1464,14 @@ namespace Almond
 			}
 			case SceneState::Simulate:
 			{
-				if (!(m_ActiveScene && m_CurrentScene)) break;
-
 				m_EditorCamera.SetActive(m_AllowViewportCameraEvents);
 				m_EditorCamera.OnUpdate(ts);
-				m_SimulationScene->OnUpdate(ts);
+				m_SimulationScene->OnUpdateRuntime(ts);
 				m_SimulationScene->OnRenderSimulation(m_ViewportRenderer, ts, m_EditorCamera);
 				break;
 			}
 			case SceneState::Pause:
 			{
-				if (!(m_ActiveScene && m_CurrentScene)) break;
-
 				m_EditorCamera.SetActive(m_ViewportPanelMouseOver);
 				m_EditorCamera.OnUpdate(ts);
 
@@ -1317,14 +1480,14 @@ namespace Almond
 			}
 		}
 
-		if (Input::IsMouseButtonPressed(MouseButton::Right) && !m_StartedRightClickInViewport && m_ViewportPanelFocused && m_ViewportPanelMouseOver)
+		if (((Input::IsKeyDown(KeyCode::LeftAlt) && (Input::IsMouseButtonDown(MouseButton::Left) || (Input::IsMouseButtonDown(MouseButton::Middle)))) || Input::IsMouseButtonDown(MouseButton::Right)) && !m_StartedCameraClickInViewport && m_ViewportPanelFocused && m_ViewportPanelMouseOver)
 		{
-			m_StartedRightClickInViewport = true;
+			m_StartedCameraClickInViewport = true;
 		}
 
-		if (!Input::IsMouseButtonPressed(MouseButton::Right))
+		if (!Input::IsMouseButtonDown(MouseButton::Right) && !(Input::IsKeyDown(KeyCode::LeftAlt) && (Input::IsMouseButtonDown(MouseButton::Left) || (Input::IsMouseButtonDown(MouseButton::Middle)))))
 		{
-			m_StartedRightClickInViewport = false;
+			m_StartedCameraClickInViewport = false;
 		}
 
 		AssetEditorPanel::OnUpdate(ts);
@@ -1347,7 +1510,7 @@ namespace Almond
 		// }
 	}
 
-	void LibraryLayer::OnEntityDeleted(Entity e)
+	void LibraryLayer::OnEntityDeleted(const Entity& e)
 	{
 		SelectionManager::Deselect(SelectionContext::Scene, e.GetUUID());
 	}
@@ -1370,60 +1533,63 @@ namespace Almond
 
 					if (entity.HasComponent<MeshComponent>())
 					{
-						auto mesh = AssetManager::GetAsset<Mesh>(entity.GetComponent<MeshComponent>().Mesh);
-						if (m_ShowBoundingBoxSubmeshes)
+						if (auto mesh = AssetManager::GetAsset<Mesh>(entity.GetComponent<MeshComponent>().Mesh))
 						{
-							const auto& submeshIndices = mesh->GetSubmeshes();
-							const auto& meshAsset = mesh->GetMeshSource();
-							const auto& submeshes = meshAsset->GetSubmeshes();
-
-							for (const uint32_t submeshIndex : submeshIndices)
+							if (m_ShowBoundingBoxSubmeshes)
 							{
-								glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
-								const AABB& aabb = submeshes[submeshIndex].BoundingBox;
-								m_Renderer2D->DrawAABB(aabb, transform * submeshes[submeshIndex].Transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+								const auto& submeshIndices = mesh->GetSubmeshes();
+								const auto& meshAsset = mesh->GetMeshSource();
+								const auto& submeshes = meshAsset->GetSubmeshes();
+
+								for (uint32_t submeshIndex : submeshIndices)
+								{
+									glm::mat4 transform = m_CurrentScene->GetWorldSpaceTransformMatrix(entity);
+									const AABB& aabb = submeshes[submeshIndex].BoundingBox;
+									m_Renderer2D->DrawAABB(aabb, transform * submeshes[submeshIndex].Transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+								}
 							}
-						}
-						else
-						{
-							glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
-							const AABB& aabb = mesh->GetMeshSource()->GetBoundingBox();
-							m_Renderer2D->DrawAABB(aabb, transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+							else
+							{
+								glm::mat4 transform = m_CurrentScene->GetWorldSpaceTransformMatrix(entity);
+								const AABB& aabb = mesh->GetMeshSource()->GetBoundingBox();
+								m_Renderer2D->DrawAABB(aabb, transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+							}
 						}
 					}
 					else if (entity.HasComponent<StaticMeshComponent>())
 					{
-						auto mesh = AssetManager::GetAsset<StaticMesh>(entity.GetComponent<StaticMeshComponent>().StaticMesh);
-
-						if (m_ShowBoundingBoxSubmeshes)
+						if (auto mesh = AssetManager::GetAsset<StaticMesh>(entity.GetComponent<StaticMeshComponent>().StaticMesh))
 						{
-							const auto& submeshIndices = mesh->GetSubmeshes();
-							const auto& meshAsset = mesh->GetMeshSource();
-							const auto& submeshes = meshAsset->GetSubmeshes();
-
-							for (const uint32_t submeshIndex : submeshIndices)
+							if (m_ShowBoundingBoxSubmeshes)
 							{
-								glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
-								const AABB& aabb = submeshes[submeshIndex].BoundingBox;
-								m_Renderer2D->DrawAABB(aabb, transform * submeshes[submeshIndex].Transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+								const auto& submeshIndices = mesh->GetSubmeshes();
+								const auto& meshAsset = mesh->GetMeshSource();
+								const auto& submeshes = meshAsset->GetSubmeshes();
+
+								for (uint32_t submeshIndex : submeshIndices)
+								{
+									glm::mat4 transform = m_CurrentScene->GetWorldSpaceTransformMatrix(entity);
+									const AABB& aabb = submeshes[submeshIndex].BoundingBox;
+									m_Renderer2D->DrawAABB(aabb, transform * submeshes[submeshIndex].Transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+								}
 							}
-						}
-						else
-						{
-							glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
-							const AABB& aabb = mesh->GetMeshSource()->GetBoundingBox();
-							m_Renderer2D->DrawAABB(aabb, transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+							else
+							{
+								glm::mat4 transform = m_CurrentScene->GetWorldSpaceTransformMatrix(entity);
+								const AABB& aabb = mesh->GetMeshSource()->GetBoundingBox();
+								m_Renderer2D->DrawAABB(aabb, transform, glm::vec4{ 1.0f, 1.0f, 1.0f, 1.0f });
+							}
 						}
 					}
 				}
 			}
 			else
 			{
-				const auto dynamicMeshEntities = m_CurrentScene->GetAllEntitiesWith<MeshComponent>();
-				for (const auto e : dynamicMeshEntities)
+				auto dynamicMeshEntities = m_CurrentScene->GetAllEntitiesWith<MeshComponent>();
+				for (auto e : dynamicMeshEntities)
 				{
 					Entity entity = { e, m_CurrentScene.Raw() };
-					glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
+					glm::mat4 transform = m_CurrentScene->GetWorldSpaceTransformMatrix(entity);
 					if (auto mesh = AssetManager::GetAsset<Mesh>(entity.GetComponent<MeshComponent>().Mesh))
 					{
 						const AABB& aabb = mesh->GetMeshSource()->GetBoundingBox();
@@ -1431,11 +1597,11 @@ namespace Almond
 					}
 				}
 
-				const auto staticMeshEntities = m_CurrentScene->GetAllEntitiesWith<StaticMeshComponent>();
-				for (const auto e : staticMeshEntities)
+				auto staticMeshEntities = m_CurrentScene->GetAllEntitiesWith<StaticMeshComponent>();
+				for (auto e : staticMeshEntities)
 				{
 					Entity entity = { e, m_CurrentScene.Raw() };
-					glm::mat4 transform = entity.GetComponent<TransformComponent>().GetTransform();
+					glm::mat4 transform = m_CurrentScene->GetWorldSpaceTransformMatrix(entity);
 					if (auto mesh = AssetManager::GetAsset<StaticMesh>(entity.GetComponent<StaticMeshComponent>().StaticMesh))
 					{
 						const AABB& aabb = mesh->GetMeshSource()->GetBoundingBox();
@@ -1448,40 +1614,40 @@ namespace Almond
 		if (m_ShowIcons)
 		{
 			{
-				const auto entities = m_CurrentScene->GetAllEntitiesWith<PointLightComponent>();
-				for (const auto e : entities)
+				auto entities = m_CurrentScene->GetAllEntitiesWith<PointLightComponent>();
+				for (auto e : entities)
 				{
 					Entity entity = { e, m_CurrentScene.Raw() };
-					auto& tc = entity.GetComponent<TransformComponent>();
-					auto& plc = entity.GetComponent<PointLightComponent>();
 					m_Renderer2D->DrawQuadBillboard(m_CurrentScene->GetWorldSpaceTransform(entity).Translation, { 1.0f, 1.0f }, EditorResources::PointLightIcon);
 				}
 			}
-		}
 
-		if (m_ViewportRenderer->GetOptions().ShowPhysicsColliders)
-		{
-			// TODO: Show 3D Physics Colliders in 2D
+			{
+				auto entities = m_CurrentScene->GetAllEntitiesWith<SpotLightComponent>();
+				for (auto e : entities)
+				{
+					Entity entity = { e, m_CurrentScene.Raw() };
+					m_Renderer2D->DrawQuadBillboard(m_CurrentScene->GetWorldSpaceTransform(entity).Translation, { 1.0f, 1.0f }, EditorResources::SpotLightIcon);
+				}
+			}
+
 			// {
-			// 	auto entities = m_CurrentScene->GetAllEntitiesWith<BoxCollider2DComponent>();
+			// 	auto entities = m_CurrentScene->GetAllEntitiesWith<CameraComponent>();
 			// 	for (auto e : entities)
 			// 	{
 			// 		Entity entity = { e, m_CurrentScene.Raw() };
-			// 		auto& tc = entity.GetComponent<TransformComponent>();
-			// 		auto& bc2d = entity.GetComponent<BoxCollider2DComponent>();
-			// 		m_Renderer2D->DrawRotatedRect({ tc.Translation.x, tc.Translation.y }, (2.0f * bc2d.Size) * glm::vec2(tc.Scale), tc.Rotation.z, { 0.25f, 0.6f, 1.0f, 1.0f });
+			// 		m_Renderer2D->DrawQuadBillboard(m_CurrentScene->GetWorldSpaceTransform(entity).Translation, { 1.0f, 1.0f }, EditorResources::CameraIcon);
 			// 	}
 			// }
-			// {
-			// 	auto entities = m_CurrentScene->GetAllEntitiesWith<CircleCollider2DComponent>();
-			// 	for (auto e : entities)
-			// 	{
-			// 		Entity entity = { e, m_CurrentScene.Raw() };
-			// 		auto& tc = entity.GetComponent<TransformComponent>();
-			// 		auto& cc2d = entity.GetComponent<CircleCollider2DComponent>();
-			// 		m_Renderer2D->DrawCircle({ tc.Translation.x, tc.Translation.y, 0.0f }, glm::vec3(0.0f), cc2d.Radius * tc.Scale.x, { 0.25f, 0.6f, 1.0f, 1.0f });
-			// 	}
-			// }
+
+			{
+				auto entities = m_CurrentScene->GetAllEntitiesWith<AudioComponent>();
+				for (auto e : entities)
+				{
+					Entity entity = { e, m_CurrentScene.Raw() };
+					m_Renderer2D->DrawQuadBillboard(m_CurrentScene->GetWorldSpaceTransform(entity).Translation, { 1.0f, 1.0f }, EditorResources::AudioIcon);
+				}
+			}
 		}
 
 		const auto& selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
@@ -1533,7 +1699,7 @@ namespace Almond
 		{
 			// premake5.lua
 			std::ifstream stream(libraryPath / "premake5.lua");
-			AL_CORE_VERIFY(stream.is_open());
+			AL_CORE_VERIFY(stream.is_open())
 			std::stringstream ss;
 			ss << stream.rdbuf();
 			stream.close();
@@ -1547,7 +1713,7 @@ namespace Almond
 		}
 
 		{
-			// Project File
+			// Library File
 			std::ifstream stream(libraryPath / "Library.allib");
 			AL_CORE_VERIFY(stream.is_open());
 			std::stringstream ss;
@@ -1561,24 +1727,8 @@ namespace Almond
 			ostream << str;
 			ostream.close();
 
-			std::string newProjectFileName = std::string(s_LibraryNameBuffer) + ".allib";
-			std::filesystem::rename(libraryPath / "Library.allib", libraryPath / newProjectFileName);
-		}
-
-		{
-			// VS Project Gen File
-			std::ifstream stream(libraryPath / "Win-CreateScriptProjects.bat");
-			AL_CORE_VERIFY(stream.is_open());
-			std::stringstream ss;
-			ss << stream.rdbuf();
-			stream.close();
-
-			std::string str = ss.str();
-			ReplaceToken(str, "$LIBRARY_NAME$", s_LibraryNameBuffer);
-
-			std::ofstream ostream(libraryPath / "Win-CreateScriptProjects.bat");
-			ostream << str;
-			ostream.close();
+			std::string newLibraryFileName = std::string(s_LibraryNameBuffer) + ".allib";
+			std::filesystem::rename(libraryPath / "Library.allib", libraryPath / newLibraryFileName);
 		}
 
 		std::filesystem::create_directories(libraryPath / "Assets" / "Audio");
@@ -1588,38 +1738,104 @@ namespace Almond
 		std::filesystem::create_directories(libraryPath / "Assets" / "Scripts" / "Source");
 		std::filesystem::create_directories(libraryPath / "Assets" / "Textures");
 
-		std::string batchFilePath = libraryPath.string();
-		std::ranges::replace(batchFilePath, '/', '\\'); // Only windows
-		batchFilePath += "\\Win-CreateScriptProjects.bat";
-		system(batchFilePath.c_str());
+		//NOTE (Tim) : Copying meshes from resources, change this in the future to just a vertex buffer thats built into 
+		//			   the engine since we wouldn't really want to modify these meshes and hence there's no point to have gltf files...
+		{
+			std::filesystem::path originalFilePath = almondRootDirectoryString + "/AlmondLibrary/Resources/Meshes/Default";
+			std::filesystem::path targetPath = libraryPath / "Assets" / "Meshes" / "Default" / "Source";
+			AL_CORE_VERIFY(std::filesystem::exists(originalFilePath));
+
+			for (const auto& dirEntry : std::filesystem::directory_iterator(originalFilePath))
+			{
+				std::filesystem::copy(dirEntry.path(), targetPath);
+			}
+		}
+
+		{
+			RecentLibrary libraryEntry;
+			libraryEntry.Name = s_LibraryNameBuffer;
+			libraryEntry.FilePath = (libraryPath / (std::string(s_LibraryNameBuffer) + ".allib")).string();
+			libraryEntry.LastOpened = time(nullptr);
+			m_UserPreferences->RecentLibraries[libraryEntry.LastOpened] = libraryEntry;
+
+			UserPreferencesSerializer preferencesSerializer(m_UserPreferences);
+			preferencesSerializer.Serialize(m_UserPreferences->FilePath);
+		}
 
 		OpenLibrary(libraryPath.string() + "/" + std::string(s_LibraryNameBuffer) + ".allib");
 	}
 
+	void LibraryLayer::EmptyLibrary()
+	{
+		if (Library::GetActive())
+		{
+			CloseLibrary();
+		}
+
+		const Ref<Library> library = Ref<Library>::Create();
+		Library::SetActive(library);
+
+		m_PanelManager->OnLibraryChanged(library);
+		NewScene();
+
+		SelectionManager::DeselectAll();
+
+		FileSystem::StartWatching();
+
+		// Reset cameras
+		m_EditorCamera = EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f);
+		m_SecondEditorCamera = EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f);
+
+		memset(s_LibraryNameBuffer, 0, MAX_LIBRARY_NAME_LENGTH);
+		memset(s_OpenLibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+		memset(s_NewLibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+	}
+
+	void LibraryLayer::UpdateCurrentLibrary()
+	{
+		std::filesystem::copy("Resources/NewLibraryTemplate/premake5.lua", Library::GetLibraryDirectory() / "premake5.lua", std::filesystem::copy_options::overwrite_existing);
+
+		{
+			// premake5.lua
+			std::ifstream stream(Library::GetLibraryDirectory() / "premake5.lua");
+			AL_CORE_VERIFY(stream.is_open());
+			std::stringstream ss;
+			ss << stream.rdbuf();
+			stream.close();
+
+			std::string str = ss.str();
+			ReplaceToken(str, "$LIBRARY_NAME$", Library::GetLibraryName());
+
+			std::ofstream ostream(Library::GetLibraryDirectory() / "premake5.lua");
+			ostream << str;
+			ostream.close();
+		}
+	}
+
 	void LibraryLayer::OpenLibrary()
 	{
-		const std::filesystem::path filepath = FileSystem::OpenFileDialog("Almond Library (*.allib)\0*.allib\0");
+		const std::filesystem::path filepath = FileSystem::OpenFileDialog({{"Almond Library", "allib"}});
 
 		if (filepath.empty()) return;
 
-		// stash the filepath away.  Actual opening of project is deferred until it is "safe" to do so.
-		strcpy_s(s_LibraryFilePathBuffer, sizeof(s_LibraryFilePathBuffer), filepath.string().data());
+		// stash the filepath away.  Actual opening of Library is deferred until it is "safe" to do so.
+		strcpy(s_OpenLibraryFilePathBuffer, filepath.string().data());
 
-		RecentLibrary projectEntry;
-		projectEntry.Name = Utils::RemoveExtension(filepath.filename().string());
-		projectEntry.FilePath = filepath.string();
-		projectEntry.LastOpened = time(nullptr);
+		RecentLibrary libraryEntry;
+		libraryEntry.Name = Utils::RemoveExtension(filepath.filename().string());
+		libraryEntry.FilePath = filepath.string();
+		libraryEntry.LastOpened = time(nullptr);
 
 		for (auto it = m_UserPreferences->RecentLibraries.begin(); it != m_UserPreferences->RecentLibraries.end(); ++it)
 		{
-			if (it->second.Name == projectEntry.Name)
+			if (it->second.Name == libraryEntry.Name)
 			{
 				m_UserPreferences->RecentLibraries.erase(it);
 				break;
 			}
 		}
 
-		m_UserPreferences->RecentLibraries[projectEntry.LastOpened] = projectEntry;
+		m_UserPreferences->RecentLibraries[libraryEntry.LastOpened] = libraryEntry;
 
 		UserPreferencesSerializer serializer(m_UserPreferences);
 		serializer.Serialize(m_UserPreferences->FilePath);
@@ -1630,7 +1846,7 @@ namespace Almond
 		if (!FileSystem::Exists(filepath))
 		{
 			AL_CORE_ERROR("Tried to open a library that doesn't exist. Library path: {0}", filepath);
-			memset(s_LibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+			memset(s_OpenLibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
 			return;
 		}
 
@@ -1646,11 +1862,13 @@ namespace Almond
 
 		m_PanelManager->OnLibraryChanged(library);
 
-		if (!library->GetConfig().StartScene.empty())
+		bool hasScene = !library->GetConfig().StartScene.empty();
+		if (hasScene)
 		{
-			OpenScene((Library::GetAssetDirectory() / library->GetConfig().StartScene).string());
+			hasScene = OpenScene((Library::GetAssetDirectory() / library->GetConfig().StartScene).string(), true);
 		}
-		else
+
+		if (!hasScene)
 		{
 			NewScene();
 		}
@@ -1664,19 +1882,29 @@ namespace Almond
 		m_SecondEditorCamera = EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f);
 
 		memset(s_LibraryNameBuffer, 0, MAX_LIBRARY_NAME_LENGTH);
-		memset(s_LibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+		memset(s_OpenLibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+		memset(s_NewLibraryFilePathBuffer, 0, MAX_LIBRARY_FILEPATH_LENGTH);
+		
+		if (false && m_LibraryUpdateNeeded)
+		{
+			UpdateCurrentLibrary();
+			m_ShowLibraryUpdatedPopup = true;
+		}
 	}
 
 	void LibraryLayer::SaveLibrary()
 	{
 		if (!Library::GetActive())
 		{
-			AL_CORE_ASSERT(false); // TODO
+			AL_CORE_ASSERT(false) // TODO
 		}
 
 		auto library = Library::GetActive();
 		LibrarySerializer serializer(library);
 		serializer.Serialize(library->GetConfig().LibraryDirectory + "/" + library->GetConfig().LibraryFileName);
+
+		m_PanelManager->Serialize();
+		AudioEventsEditor::Serialize();
 	}
 
 	void LibraryLayer::CloseLibrary(bool unloadLibrary)
@@ -1687,11 +1915,11 @@ namespace Almond
 
 		// There are several things holding references to the scene.
 		// These all need to be set back to nullptr so that you end up with a zero reference count and the scene is destroyed.
-		// If you do not do this, then after opening the new project (and possibly loading script assemblies that are un-related to the old scene)
+		// If you do not do this, then after opening the new Library (and possibly loading script assemblies that are un-related to the old scene)
 		// you still have the old scene kicking around => Not ideal.
 		// Of course you could just wait until all of these things (eventually) get pointed to the new scene, and then when the old scene is
-		// finally decref'd to zero it will be destroyed.  However, that will be after the project has been closed, and the new project has
-		// been opened, which is out of order.  Seems safter to make sure the old scene is cleaned up before closing project.
+		// finally decref'd to zero it will be destroyed.  However, that will be after the Library has been closed, and the new Library has
+		// been opened, which is out of order.  Seems safter to make sure the old scene is cleaned up before closing Library.
 		m_PanelManager->SetSceneContext(nullptr);
 		MiniAudioEngine::SetSceneContext(nullptr);
 		AssetEditorPanel::SetSceneContext(nullptr);
@@ -1701,7 +1929,7 @@ namespace Almond
 		m_CurrentScene = nullptr;
 
 		// Check that m_EditorScene is the last one (so setting it null here will destroy the scene)
-		AL_CORE_ASSERT(m_EditorScene->GetRefCount() == 1, "Scene will not be destroyed after project is closed - something is still holding scene refs!");
+		AL_CORE_ASSERT(m_EditorScene->GetRefCount() == 1, "Scene will not be destroyed after Library is closed - something is still holding scene refs!");
 		m_EditorScene = nullptr;
 
 		PhysicsLayerManager::ClearLayers();
@@ -1736,21 +1964,36 @@ namespace Almond
 		}
 	}
 
-	void LibraryLayer::OpenScene()
+	bool LibraryLayer::OpenScene()
 	{
-		const std::filesystem::path filepath = FileSystem::OpenFileDialog(SceneSerializer::FileFilter.data());
+		const std::filesystem::path filepath = FileSystem::OpenFileDialog({{"Almond Library", "allib"}});
 		if (!filepath.empty())
 		{
-			OpenScene(filepath);
+			return OpenScene(filepath, true);
 		}
+
+		return false;
 	}
 
-	void LibraryLayer::OpenScene(const std::filesystem::path& filepath)
+	bool LibraryLayer::OpenScene(const std::filesystem::path& filepath, bool checkAutoSave)
 	{
 		if (!FileSystem::Exists(filepath))
 		{
 			AL_CORE_ERROR("Tried loading a non-existing scene: {0}", filepath);
-			return;
+			return false;
+		}
+
+		if (checkAutoSave)
+		{
+			auto filepathAuto = filepath;
+			filepathAuto += ".auto";
+			if (FileSystem::Exists(filepathAuto) && FileSystem::IsNewer(filepathAuto, filepath))
+			{
+				m_LoadAutoSavePopupData.FilePath = filepath.string();
+				m_LoadAutoSavePopupData.FilePathAuto = filepathAuto.string();
+				UI_ShowLoadAutoSavePopup();
+				return false;
+			}
 		}
 
 		if (m_SceneState == SceneState::Play)
@@ -1768,6 +2011,10 @@ namespace Almond
 		m_EditorScene = newScene;
 		m_SceneFilePath = filepath.string();
 		std::ranges::replace(m_SceneFilePath, '\\', '/');
+		if ((m_SceneFilePath.size() >= 5) && (m_SceneFilePath.substr(m_SceneFilePath.size() - 5) == ".auto"))
+		{
+			m_SceneFilePath = m_SceneFilePath.substr(0, m_SceneFilePath.size() - 5);
+		}
 
 		UpdateWindowTitle(filepath.filename().string());
 		m_PanelManager->SetSceneContext(m_EditorScene);
@@ -1786,12 +2033,14 @@ namespace Almond
 		{
 			m_SecondViewportRenderer->SetScene(m_CurrentScene);
 		}
+
+		return true;
 	}
 
-	void LibraryLayer::OpenScene(const AssetMetadata& assetMetadata)
+	bool LibraryLayer::OpenScene(const AssetMetadata& assetMetadata)
 	{
 		const std::filesystem::path workingDirPath = Library::GetAssetDirectory() / assetMetadata.FilePath;
-		OpenScene(workingDirPath.string());
+		return OpenScene(workingDirPath, true);
 	}
 
 	void LibraryLayer::SaveScene()
@@ -1800,8 +2049,6 @@ namespace Almond
 		{
 			SceneSerializer serializer(m_EditorScene);
 			serializer.Serialize(m_SceneFilePath);
-
-			AudioCommandRegistry::WriteRegistryToFile(Library::GetAudioCommandsRegistryPath().string());
 
 			m_TimeSinceLastSave = 0.0f;
 		}
@@ -1822,7 +2069,14 @@ namespace Almond
 			SceneSerializer serializer(m_EditorScene);
 			serializer.Serialize(m_SceneFilePath + ".auto"); // this isn't perfect as there is a non-zero chance (admittedly small) of overwriting some existing .auto file that the user actually wanted)
 
-			AudioCommandRegistry::WriteRegistryToFile(Library::GetAudioCommandsRegistryPath().string() + ".auto");
+			// Need to save the audio command registry also, as otherwise there's a chance .auto saved scene refers to non-existent audio asset ids
+			// Note that the main asset registry is saved whenever it is changed, so there should be no need to periodically auto save it.
+			// TODO: JP. ACR shouldn't be coupled with the scene, it's scope is Library.
+			if (auto& activeACR = AudioCommandRegistry::GetActive())
+			{
+				activeACR->WriteRegistryToFile(Library::GetAudioCommandsRegistryPath().string() + ".auto");
+				AudioEventsEditor::Serialize();
+			}
 
 			m_TimeSinceLastSave = 0.0f;
 		}
@@ -1832,7 +2086,7 @@ namespace Almond
 	{
 		std::lock_guard guard(ContentBrowserPanel::s_LockMutex);
 
-		std::filesystem::path filepath = FileSystem::SaveFileDialog(SceneSerializer::FileFilter.data());
+		std::filesystem::path filepath = FileSystem::SaveFileDialog({{"Almond Library", "allib"}});
 
 		if (filepath.empty()) return;
 
@@ -1854,13 +2108,15 @@ namespace Almond
 	{
 		UI::ShowMessageBox("Welcome", [this]()
 		{
-			ImGui::Text("Welcome to Almond!");
+			ImGui::Text("Welcome to Almond Library!");
 			ImGui::Separator();
-			ImGui::TextWrapped("Almond is an early-stage interactive application and rendering engine for Windows.");
-			ImGui::TextWrapped("Please report bugs to hazelengine.com/bugs");
+			ImGui::TextWrapped("Almond Library is an early-stage interactive application and rendering engine for Windows.");
+			ImGui::TextWrapped("Please report bugs by opening an issue on the Almond.");
 
 			if (ImGui::Button("OK"))
+			{
 				ImGui::CloseCurrentPopup();
+			}
 			ImGui::SameLine(250.0f);
 			ImGui::TextUnformatted("Don't Show Again");
 			ImGui::SameLine(365.0f);
@@ -1876,29 +2132,29 @@ namespace Almond
 
 	void LibraryLayer::UI_ShowAboutPopup()
 	{
-		UI::ShowMessageBox("About Almond Library", []()
+		UI::ShowMessageBox("About Almond Library", []
 		{
-			UI::PushFontLarge();
+			UI::Fonts::PushFont("Large");
 			ImGui::Text("Almond Library");
-			ImGui::PopFont();
+			UI::Fonts::PopFont();
 
 			ImGui::Separator();
-			ImGui::TextWrapped("Almond Library is an early-stage interactive application and rendering engine for Windows.");
+			ImGui::TextWrapped("Almond is an early-stage interactive application and rendering engine for Windows.");
 			ImGui::Separator();
 
-			UI::PushFontBold();
+			UI::Fonts::PushFont("Bold");
 			ImGui::Text("Almond Library Team");
-			ImGui::PopFont();
-			ImGui::Text("Vladislav Khitrov aka Vlayd Detect");
+			UI::Fonts::PopFont();
+			ImGui::Text("Vlayd Detect");
 			ImGui::Separator();
 
-			ImGui::TextUnformatted("For more info, visit: https://hazelengine.com/");
+			ImGui::TextUnformatted("For more info, visit: https://Almondengine.com/");
 
 			ImGui::Separator();
 
-			UI::PushFontBold();
+			UI::Fonts::PushFont("Bold");
 			ImGui::TextUnformatted("Third-Party Info");
-			ImGui::PopFont();
+			UI::Fonts::PopFont();
 
 			ImGui::Text("ImGui Version: %s (%d)", IMGUI_VERSION, IMGUI_VERSION_NUM);
 			ImGui::TextColored(ImVec4{ 0.7f, 0.7f, 0.7f, 1.0f }, "This software contains source code provided by NVIDIA Corporation.");
@@ -1910,130 +2166,362 @@ namespace Almond
 		});
 	}
 
+	void LibraryLayer::UI_BuildAssetPackDialog()
+	{
+		if (m_AssetPackFuture.valid())
+		{
+			using namespace std::chrono_literals;
+			const auto status = m_AssetPackFuture.wait_for(0s);
+			if (status == std::future_status::ready)
+			{
+				m_AssetPackBuildInProgress = false;
+				if (m_AssetPackThread.joinable())
+				{
+					m_AssetPackThread.join();
+				}
+
+				m_AssetPackFuture = {};
+				AL_CONSOLE_LOG_INFO("Asset Pack build done!");
+			}
+		}
+
+		if (m_OpenAssetPackDialog)
+		{
+			ImGui::OpenPopup("Building Asset Pack");
+			m_OpenAssetPackDialog = false;
+		}
+
+		if (!m_OpenAssetPackDialog && !ImGui::IsPopupOpen("Building Asset Pack") && m_AssetPackBuildProgress < 1.0f && m_AssetPackBuildProgress > 0.0f)
+		{
+			ImGui::OpenPopup("Building Asset Pack");
+		}
+
+		if (ImGui::BeginPopupModal("Building Asset Pack", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		{
+			const float progress = m_AssetPackBuildProgress;
+			ImGui::ProgressBar(progress, ImVec2(0, 0));
+
+			if (progress >= 1.0f)
+			{
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::EndPopup();
+		}
+	}
+
 	void LibraryLayer::UI_ShowCreateNewMeshPopup()
 	{
-		UI::ShowMessageBox("Create New Mesh", [&]()
+		static std::array gridColumn0Widths = { 0, 0 };
+
+		const std::string meshAssetPathLabel = fmt::format("mesh: {0}/", Library::GetActive()->GetConfig().MeshPath);
+		const std::string skeletonAssetPathLabel = fmt::format("skeleton: {0}/", Library::GetActive()->GetConfig().AnimationPath);
+		const std::string animationAssetPathLabel = fmt::format("animations: {0}/", Library::GetActive()->GetConfig().AnimationPath);
+		const int maxAssetPathWidth = static_cast<int>(std::max({
+			160.0f, ImGui::CalcTextSize(meshAssetPathLabel.c_str()).x, ImGui::CalcTextSize(skeletonAssetPathLabel.c_str()).x,
+			ImGui::CalcTextSize(animationAssetPathLabel.c_str()).x
+		})) + 30.0f;
+
+		gridColumn0Widths = { maxAssetPathWidth, maxAssetPathWidth };
+
+		UI::ShowMessageBox("Create New Mesh", [this, meshAssetPathLabel, skeletonAssetPathLabel, animationAssetPathLabel]()
 		{
+
+
 			ImGui::TextWrapped("A Mesh asset must be created from this Mesh Source file (eg. FBX) before it can be added to your scene. More options can be accessed by double-clicking a Mesh Source file in the Content Browser panel.");
-			const std::string& meshAssetPath = Library::GetActive()->GetConfig().MeshPath;
 			ImGui::AlignTextToFramePadding();
 
 			// Import settings
-			static bool isStatic = false;
-			UI::BeginPropertyGrid();
-			if (UI::Property("Static", isStatic))
+			enum MeshType
 			{
-				m_CreateNewMeshPopupData.CreateMeshFilenameBuffer[0] = 0; // Recreate filepath
+				Static,
+				Dynamic
+			};
+			
+			static int meshType;
+			static bool doImportMesh = true;
+			static bool doImportSkeleton = false;
+			static bool doImportAnimations = false;
+			static bool doCreateAnimationController = false;
+			static bool doGenerateColliders = true;
+
+			ImGui::Text("Import Settings:");
+			UI::Draw::Underline();
+			int grid = 0;
+			{
+				UI::ScopedID gridId(grid);
+				UI::BeginPropertyGrid();
+				if (gridColumn0Widths[grid])
+				{
+					ImGui::SetColumnWidth(0, gridColumn0Widths[grid]);
+					gridColumn0Widths[grid] = 0;
+				}
+
+				if (UI::PropertyRadio(
+					"Import as",
+					meshType,
+					{
+						{MeshType::Static, "Static Mesh"},
+						{MeshType::Dynamic, "Dynamic Mesh"}
+					},
+					"",
+					{
+						{MeshType::Static, "Everything in the source asset will be imported into a single mesh.  Static is good for things like scene background entities where you do not need be able to manipulate parts of the source asset independently."},
+						{MeshType::Dynamic, "The structure of the source asset will be preserved.  Adding a dynamic mesh to a scene will result in multiple entities with hierarchy mirroring the structure of the source asset.  Dynamic is needed for rigged or animated entities, or where you need to be able to manipulate individual parts of the source asset independently."}
+					}
+				))
+				{
+					m_CreateNewMeshPopupData.CreateMeshFilenameBuffer[0] = 0; // Force re-creation of filepath when user changes static/dynamic choice
+					if (meshType == MeshType::Static)
+					{
+						doImportMesh = true;
+						doImportSkeleton = false;
+						doImportAnimations = false;
+						doCreateAnimationController = false;
+					}
+				}
+
+				{
+					UI::ScopedDisable disable(meshType == MeshType::Static);
+					UI::Property("Import Mesh", doImportMesh, "Controls whether mesh(es) will be imported from source asset.");
+					UI::Property("Import Skeleton", doImportSkeleton, "Controls whether skeletal animation rig (if present) will be imported from source asset.");
+					UI::Property("Import Animations", doImportAnimations, "Controls whether animations (if present) will be imported from source asset.");
+					{
+						UI::ScopedDisable disable2(!doImportSkeleton);
+						doCreateAnimationController = doCreateAnimationController && doImportSkeleton;
+						UI::Property("Create Animation Controller", doCreateAnimationController, "Controls whether an animation controller will be created, and pre-populated with the imported asset(s).  The animation controller requires at least a skeleton asset.");
+					}
+				}
+
+				UI::Property("Generate Colliders", doGenerateColliders, "Controls whether physics components (collider and rigid body) will be added to the newly created entity.");
+
+				UI::EndPropertyGrid();
+				grid++;
 			}
 
-			static bool generateColliders = true;
-			UI::Property("Generate Colliders", generateColliders);
-
-			UI::EndPropertyGrid();
-
-			ImGui::Text("Path: %s/", meshAssetPath.c_str());
-			ImGui::SameLine();
-
-			AL_CORE_ASSERT(m_CreateNewMeshPopupData.MeshToCreate);
-
-			const AssetMetadata& assetData = AssetManager::GetMetadata(m_CreateNewMeshPopupData.MeshToCreate->Handle);
-
-			const std::string filepath = fmt::format("{0}/{1}.{2}", m_CurrentScene->GetName(), assetData.FilePath.stem().string(), isStatic ? "alsmesh" : "almesh");
+			const AssetMetadata& assetData = Library::GetEditorAssetManager()->GetMetadata(m_CreateNewMeshPopupData.MeshToCreate->Handle);
+			std::string filepathMesh = fmt::format("{0}/{1}.{2}", m_CurrentScene->GetName(), assetData.FilePath.stem().string(), meshType == MeshType::Static ? "asmesh" : "amesh");
+			std::string filepathSkeleton = fmt::format("{0}/{1}.{2}", m_CurrentScene->GetName(), assetData.FilePath.stem().string(), "askel");
+			std::string filepathAnimation = fmt::format("{0}/{1}.{2}", m_CurrentScene->GetName(), assetData.FilePath.stem().string(), "aanim");
 
 			if (!m_CreateNewMeshPopupData.CreateMeshFilenameBuffer[0])
 			{
-				strcpy_s(m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.data(), m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.size(), filepath.c_str());
+				strcpy(m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.data(), filepathMesh.c_str());
+				strcpy(m_CreateNewMeshPopupData.CreateSkeletonFilenameBuffer.data(), filepathSkeleton.c_str());
+				strcpy(m_CreateNewMeshPopupData.CreateAnimationFilenameBuffer.data(), filepathAnimation.c_str());
 			}
 
-			ImGui::InputText("##meshPath", m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.data(), 256);
+			ImGui::Text("Asset Paths:");
+			UI::Draw::Underline();
+			{
+				UI::ScopedID gridId(grid);
+				UI::BeginPropertyGrid();
+				if (gridColumn0Widths[grid])
+				{
+					ImGui::SetColumnWidth(0, gridColumn0Widths[grid]);
+					gridColumn0Widths[grid] = 0;
+				}
+				{
+					UI::ScopedDisable disable(!doImportMesh);
+					UI::Property(meshAssetPathLabel.c_str(), m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.data(), 256);
+				}
+				{
+					UI::ScopedDisable disable(!doImportSkeleton);
+					UI::Property(skeletonAssetPathLabel.c_str(), m_CreateNewMeshPopupData.CreateSkeletonFilenameBuffer.data(), 256);
+				}
+				{
+					UI::ScopedDisable disable(!doImportAnimations);
+					UI::Property(animationAssetPathLabel.c_str(), m_CreateNewMeshPopupData.CreateAnimationFilenameBuffer.data(), 256);
+				}
+				UI::EndPropertyGrid();
+				grid++;
+			}
+
+			AL_CORE_ASSERT(m_CreateNewMeshPopupData.MeshToCreate);
 
 			if (ImGui::Button("Create"))
 			{
 				SelectionManager::DeselectAll(SelectionContext::Scene);
-
-				const std::string serializePath = m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.data();
-				const std::filesystem::path path = Library::GetActive()->GetMeshPath() / serializePath;
-				if (!FileSystem::Exists(path.parent_path()))
+				Entity entity;
+				if (doImportMesh)
 				{
-					FileSystem::CreateDirectory(path.parent_path());
+					if (!m_CreateNewMeshPopupData.MeshToCreate->GetSubmeshes().empty())
+					{
+						std::string serializePath = m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.data();
+						std::filesystem::path path = Library::GetActive()->GetMeshPath() / serializePath;
+						if (!FileSystem::Exists(path.parent_path()))
+						{
+							FileSystem::CreateDirectory(path.parent_path());
+						}
+
+						if (meshType == MeshType::Static)
+						{
+							Ref<StaticMesh> mesh = Library::GetEditorAssetManager()->CreateNewAsset<StaticMesh>(path.filename().string(), path.parent_path().string(), m_CreateNewMeshPopupData.MeshToCreate);
+
+							entity = m_CreateNewMeshPopupData.TargetEntity;
+							if (entity)
+							{
+								if (!entity.HasComponent<StaticMeshComponent>())
+								{
+									entity.AddComponent<StaticMeshComponent>();
+								}
+
+								StaticMeshComponent& mc = entity.GetComponent<StaticMeshComponent>();
+								mc.StaticMesh = mesh->Handle;
+							}
+							else
+							{
+								const auto& meshMetadata = Library::GetEditorAssetManager()->GetMetadata(mesh->Handle);
+								entity = m_EditorScene->CreateEntity(meshMetadata.FilePath.stem().string());
+								entity.AddComponent<StaticMeshComponent>(mesh->Handle);
+								SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
+							}
+
+							if (doGenerateColliders && !entity.HasComponent<MeshColliderComponent>())
+							{
+								auto& colliderComponent = entity.AddComponent<MeshColliderComponent>();
+								Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(entity, colliderComponent);
+								colliderComponent.ColliderAsset = colliderAsset->Handle;
+								colliderComponent.SubmeshIndex = 0;
+								colliderComponent.UseSharedShape = colliderAsset->AlwaysShareShape;
+							}
+
+							if (doGenerateColliders && entity.HasComponent<RigidBodyComponent>())
+							{
+								entity.AddComponent<RigidBodyComponent>();
+							}
+						}
+						else
+						{
+							Ref<Mesh> mesh = Library::GetEditorAssetManager()->CreateNewAsset<Mesh>(path.filename().string(), path.parent_path().string(), m_CreateNewMeshPopupData.MeshToCreate);
+
+							entity = m_CreateNewMeshPopupData.TargetEntity;
+							if (entity)
+							{
+								if (!entity.HasComponent<MeshComponent>())
+								{
+									entity.AddComponent<MeshComponent>();
+								}
+
+								MeshComponent& mc = entity.GetComponent<MeshComponent>();
+								mc.Mesh = mesh->Handle;
+							}
+							else
+							{
+								entity = m_EditorScene->InstantiateMesh(mesh, doGenerateColliders);
+								SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
+							}
+						}
+					}
+					else
+					{
+						UI_ShowNoMeshPopup();
+					}
 				}
 
-				if (isStatic)
+				Ref<SkeletonAsset> skeletonAsset;
+				Ref<AnimationAsset> animationAsset;
+				if (doImportSkeleton)
 				{
-					Ref<StaticMesh> mesh = AssetManager::CreateNewAsset<StaticMesh>(path.filename().string(), path.parent_path().string(), m_CreateNewMeshPopupData.MeshToCreate);
+					if (m_CreateNewMeshPopupData.MeshToCreate->HasSkeleton())
+					{
+						std::string serializePath = m_CreateNewMeshPopupData.CreateSkeletonFilenameBuffer.data();
+						std::filesystem::path path = Library::GetActive()->GetAnimationPath() / serializePath;
+						if (!FileSystem::Exists(path.parent_path()))
+						{
+							FileSystem::CreateDirectory(path.parent_path());
+						}
 
-					Entity entity = m_CreateNewMeshPopupData.TargetEntity;
+						skeletonAsset = Library::GetEditorAssetManager()->CreateNewAsset<SkeletonAsset>(path.filename().string(), path.parent_path().string(), m_CreateNewMeshPopupData.MeshToCreate);
+					}
+					else
+					{
+						UI_ShowNoSkeletonPopup();
+					}
+				}
+
+				if (doImportAnimations)
+				{
+					if (m_CreateNewMeshPopupData.MeshToCreate->GetAnimationCount() > 0)
+					{
+						std::string serializePath = m_CreateNewMeshPopupData.CreateAnimationFilenameBuffer.data();
+						std::filesystem::path path = Library::GetActive()->GetAnimationPath() / serializePath;
+						if (!FileSystem::Exists(path.parent_path()))
+						{
+							FileSystem::CreateDirectory(path.parent_path());
+						}
+
+						animationAsset = Library::GetEditorAssetManager()->CreateNewAsset<AnimationAsset>(path.filename().string(), path.parent_path().string(), m_CreateNewMeshPopupData.MeshToCreate);
+					}
+					else
+					{
+						UI_ShowNoAnimationPopup();
+					}
+				}
+
+				if (doCreateAnimationController)
+				{
+					std::string serializePath = m_CreateNewMeshPopupData.CreateAnimationFilenameBuffer.data();
+					std::filesystem::path path = Library::GetActive()->GetAnimationPath() / serializePath;
+					path.replace_extension(".aanimc");
+					if (!FileSystem::Exists(path.parent_path()))
+					{
+						FileSystem::CreateDirectory(path.parent_path());
+					}
+
+					auto animationController = Library::GetEditorAssetManager()->CreateNewAsset<AnimationController>(path.filename().string(), path.parent_path().string());
+					animationController->SetSkeletonAsset(skeletonAsset);
+					if (animationAsset)
+					{
+						for (uint32_t i = 0; i < animationAsset->GetAnimationCount(); ++i)
+						{
+							auto state = Ref<AnimationState>::Create(animationAsset, i);
+							state->SetValid(
+								animationAsset &&
+								animationAsset->GetMeshSource() &&
+								animationAsset->GetMeshSource()->IsValid() &&
+								skeletonAsset &&
+								skeletonAsset->IsValid() &&
+								animationAsset->GetMeshSource()->IsCompatibleSkeleton(i, skeletonAsset->GetSkeleton())
+							);
+							animationController->AddState("", state);
+						}
+					}
+					AssetImporter::Serialize(animationController);
+
 					if (entity)
 					{
-						if (!entity.HasComponent<StaticMeshComponent>())
+						if (!entity.HasComponent<AnimationComponent>())
 						{
-							entity.AddComponent<StaticMeshComponent>();
+							entity.AddComponent<AnimationComponent>();
 						}
 
-						StaticMeshComponent& mc = entity.GetComponent<StaticMeshComponent>();
-						mc.StaticMesh = mesh->Handle;
-						mc.MaterialTable = Ref<MaterialTable>::Create(mesh->GetMaterials());
-					}
-					else
-					{
-						const auto& meshMetadata = AssetManager::GetMetadata(mesh->Handle);
-						entity = m_EditorScene->CreateEntity(meshMetadata.FilePath.stem().string());
-						entity.AddComponent<StaticMeshComponent>(mesh->Handle);
-						SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
-					}
-
-					if (generateColliders && !entity.HasComponent<MeshColliderComponent>())
-					{
-						auto& colliderComponent = entity.AddComponent<MeshColliderComponent>();
-						Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(entity, colliderComponent);
-						colliderComponent.ColliderAsset = colliderAsset->Handle;
-						colliderComponent.SubmeshIndex = 0;
-						colliderComponent.UseSharedShape = colliderAsset->AlwaysShareShape;
-						entity.AddComponent<RigidBodyComponent>();
+						auto& anim = entity.GetComponent<AnimationComponent>();
+						anim.AnimationController = animationController->Handle;
+						const auto& skeleton = animationController->GetSkeletonAsset()->GetSkeleton();
+						anim.AnimationData->Resize(skeleton.GetNumBones());
+						anim.AnimationData->SetLocalTransforms(skeleton.GetBoneTranslations(), skeleton.GetBoneRotations(), skeleton.GetBoneScales());
+						anim.AnimationData->m_StateIndex = 0;
+						anim.BoneEntityIds = m_CurrentScene->FindBoneEntityIds(entity, entity, animationController);
 					}
 				}
-				else
-				{
-					Ref<Mesh> mesh = AssetManager::CreateNewAsset<Mesh>(path.filename().string(), path.parent_path().string(), m_CreateNewMeshPopupData.MeshToCreate);
-
-					if (Entity entity = m_CreateNewMeshPopupData.TargetEntity)
-					{
-						if (!entity.HasComponent<MeshComponent>())
-						{
-							entity.AddComponent<MeshComponent>();
-						}
-
-						MeshComponent& mc = entity.GetComponent<MeshComponent>();
-						mc.Mesh = mesh->Handle;
-						mc.MaterialTable = Ref<MaterialTable>::Create(mesh->GetMaterials());
-					}
-					else
-					{
-						const auto& submeshIndices = mesh->GetSubmeshes();
-						const auto& submeshes = mesh->GetMeshSource()->GetSubmeshes();
-						const Entity rootEntity = m_EditorScene->InstantiateMesh(mesh, generateColliders);
-						SelectionManager::Select(SelectionContext::Scene, rootEntity.GetUUID());
-					}
-				}
-
-
 				m_CreateNewMeshPopupData = {};
 				ImGui::CloseCurrentPopup();
 			}
 
 			ImGui::SameLine();
-			
+
 			if (ImGui::Button("Cancel"))
 			{
 				m_CreateNewMeshPopupData = {};
 				ImGui::CloseCurrentPopup();
 			}
-		}, 400);
+		}, 600);
 	}
 
 	void LibraryLayer::UI_ShowInvalidAssetMetadataPopup()
 	{
-		UI::ShowMessageBox("Invalid Asset Metadata", [&]()
+		UI::ShowMessageBox("Invalid Asset Metadata", [&]
 		{
 			ImGui::TextWrapped("You tried to use an asset with invalid metadata. This can happen when an asset has a reference to another non-existent asset, or when as asset is empty.");
 			ImGui::Separator();
@@ -2052,11 +2540,47 @@ namespace Almond
 		}, 400);
 	}
 
+	void LibraryLayer::UI_ShowNoMeshPopup()
+	{
+		UI::ShowMessageBox("No Mesh", []()
+		{
+			ImGui::TextWrapped("A mesh asset was not created because no meshes were found in the source asset.");
+			if (ImGui::Button("OK"))
+			{
+				ImGui::CloseCurrentPopup();
+			}
+		}, 400);
+	}
+
+	void LibraryLayer::UI_ShowNoSkeletonPopup()
+	{
+		UI::ShowMessageBox("No Skeleton", []()
+		{
+			ImGui::TextWrapped("A skeleton asset was not created because no skeletal animation rig was found in the source asset.  (Note: if the source asset does contain a skeleton but is unskinned (i.e. no mesh), then Assimp will not load that skeleton).");
+			if (ImGui::Button("OK"))
+			{
+				ImGui::CloseCurrentPopup();
+			}
+		}, 400);
+	}
+
+	void LibraryLayer::UI_ShowNoAnimationPopup()
+	{
+		UI::ShowMessageBox("No Animation", []()
+		{
+			ImGui::TextWrapped("An animation asset was not created because no animations were found in the source asset.");
+			if (ImGui::Button("OK"))
+			{
+				ImGui::CloseCurrentPopup();
+			}
+		}, 400);
+	}
+
 	void LibraryLayer::UI_ShowNewScenePopup()
 	{
 		static char s_NewSceneName[128];
 
-		UI::ShowMessageBox("New Scene", [this]()
+		UI::ShowMessageBox("New Scene", [this]
 		{
 			ImGui::BeginVertical("NewSceneVertical");
 			ImGui::InputTextWithHint("##scene_name_input", "Name", s_NewSceneName, 128);
@@ -2090,7 +2614,7 @@ namespace Almond
 			constexpr ImGuiTabBarFlags tab_bar_flags = ImGuiTabBarFlags_None;
 			if (ImGui::BeginTabBar("StatisticsTabs", tab_bar_flags))
 			{
-				const Application& app = Application::Get();
+				Application& app = Application::Get();
 
 				if (ImGui::BeginTabItem("Renderer"))
 				{
@@ -2109,7 +2633,7 @@ namespace Almond
 						std::string free = Utils::BytesToString(memoryStats.Free);
 						ImGui::Text("Used VRAM: %s", used.c_str());
 						ImGui::Text("Free VRAM: %s", free.c_str());
-						ImGui::Text("Descriptor Allocs: %d", VulkanRenderer::GetDescriptorAllocationCount(Renderer::GetCurrentFrameIndex()));
+						ImGui::Text("Descriptor Allocs: %d", VulkanRenderer::GetDescriptorAllocationCount(Renderer::RT_GetCurrentFrameIndex()));
 					}
 #endif
 					bool vsync = app.GetWindow().IsVSync();
@@ -2127,14 +2651,12 @@ namespace Almond
 					const std::string events = std::to_string(audioStats.ActiveEvents);
 					const std::string active = std::to_string(audioStats.NumActiveSounds);
 					const std::string max = std::to_string(audioStats.TotalSources);
-					const std::string numAC = std::to_string(audioStats.NumAudioComps);
 					const std::string ramEn = Utils::BytesToString(audioStats.MemEngine);
 					const std::string ramRM = Utils::BytesToString(audioStats.MemResManager);
 					ImGui::Text("Audio Objects: %s", objects.c_str());
 					ImGui::Text("Active Events: %s", events.c_str());
-					ImGui::Text("Active Sounds: %s", active.c_str());
+					ImGui::Text("Active Sources: %s", active.c_str());
 					ImGui::Text("Max Sources: %s", max.c_str());
-					ImGui::Text("Audio Components: %s", numAC.c_str());
 					ImGui::Separator();
 					ImGui::Text("Frame Time: %.3fms\n", audioStats.FrameTime);
 					ImGui::Text("Used RAM (Engine - backend): %s", ramEn.c_str());
@@ -2166,7 +2688,7 @@ namespace Almond
 						ImGui::Text("Total freed %s", totalFreedStr.c_str());
 						ImGui::Text("Current usage: %s", totalUsedStr.c_str());
 					}
-					
+
 					ImGui::Separator();
 
 					static std::string searchedString;
@@ -2216,9 +2738,9 @@ namespace Almond
 						}
 					}
 #else
-					ImGui::TextColored(ImVec4(0.9f, 0.35f, 0.3f, 1.0f), "Memory is not being tracked because AL_TRACK_MEMORY is not defined!");
+					ImGui::TextColored(ImVec4(0.9f, 0.35f, 0.3f, 1.0f), "Memory is not being tracked because HZ_TRACK_MEMORY is not defined!");
 #endif
-					
+
 					ImGui::EndTabItem();
 				}
 				ImGui::EndTabBar();
@@ -2230,22 +2752,29 @@ namespace Almond
 		ImGui::End();
 	}
 
-	void LibraryLayer::OnCreateMeshFromMeshSource(Entity entity, Ref<MeshSource> meshSource)
+	void LibraryLayer::OnCreateMeshFromMeshSource(const Entity& entity, const Ref<MeshSource>& meshSource)
 	{
 		m_CreateNewMeshPopupData.MeshToCreate = meshSource;
 		m_CreateNewMeshPopupData.TargetEntity = entity;
+		m_CreateNewMeshPopupData.CreateMeshFilenameBuffer.fill(0);
 		UI_ShowCreateNewMeshPopup();
 	}
 	
-	void LibraryLayer::SceneHierarchyInvalidMetadataCallback(Entity entity, AssetHandle handle)
+	void LibraryLayer::SceneHierarchyInvalidMetadataCallback(Entity entity, const AssetHandle& handle)
 	{
-		m_InvalidAssetMetadataPopupData.Metadata = AssetManager::GetMetadata(handle);
+		m_InvalidAssetMetadataPopupData.Metadata = Library::GetEditorAssetManager()->GetMetadata(handle);
 		UI_ShowInvalidAssetMetadataPopup();
+	}
+
+	void LibraryLayer::SceneHierarchySetEditorCameraTransform(Entity entity)
+	{
+		TransformComponent& tc = entity.Transform();
+		tc.SetTransform(glm::inverse(m_EditorCamera.GetViewMatrix()));
 	}
 
 	void LibraryLayer::OnImGuiRender()
 	{
-		AL_PROFILE_FUNC();
+		AL_PROFILE_FUNC()
 
 		// ImGui::ShowDemoWindow();
 
@@ -2255,7 +2784,7 @@ namespace Almond
 		auto boldFont = io.Fonts->Fonts[0];
 		auto largeFont = io.Fonts->Fonts[1];
 
-		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !m_StartedRightClickInViewport))
+		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !m_StartedCameraClickInViewport))
 		{
 			if (m_SceneState != SceneState::Play)
 			{
@@ -2266,6 +2795,8 @@ namespace Almond
 
 		io.ConfigWindowsResizeFromEdges = io.BackendFlags & ImGuiBackendFlags_HasMouseCursors;
 
+		// We are using the ImGuiWindowFlags_NoDocking flag to make the parent window not dockable into,
+		// because it would be confusing to have two docking targets within each others.
 		ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDocking;
 
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -2280,15 +2811,21 @@ namespace Almond
 		auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
 		const bool isMaximized = static_cast<bool>(glfwGetWindowAttrib(window, GLFW_MAXIMIZED));
 
+#ifdef AL_PLATFORM_WINDOWS
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, isMaximized ? ImVec2(6.0f, 6.0f) : ImVec2(1.0f, 1.0f));
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 3.0f);
+#else
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+#endif
+
 		ImGui::PushStyleColor(ImGuiCol_MenuBarBg, ImVec4{ 0.0f, 0.0f, 0.0f, 0.0f });
 		ImGui::Begin("DockSpace Demo", nullptr, window_flags);
 		ImGui::PopStyleColor(); // MenuBarBg
 		ImGui::PopStyleVar(2);
 
 		ImGui::PopStyleVar(2);
-		
+
 		{
 			UI::ScopedColor windowBorder(ImGuiCol_Border, IM_COL32(50, 50, 50, 255));
 			// Draw window border if the window is not maximized
@@ -2307,24 +2844,28 @@ namespace Almond
 		style.WindowMinSize.x = 370.0f;
 		ImGui::DockSpace(ImGui::GetID("MyDockspace"));
 		style.WindowMinSize.x = minWinSizeX;
-		
+
 		// Editor Panel ------------------------------------------------------------------------------
+		//ImGui::ShowDemoWindow();
+
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 		ImGui::Begin("Viewport");
 		{
 			m_ViewportPanelMouseOver = ImGui::IsWindowHovered();
+			if (m_EditorCameraInRuntime)
+			{
+				m_ViewportPanelMouseOver = true;
+			}
 			m_ViewportPanelFocused = ImGui::IsWindowFocused();
 
-			Application::Get().GetImGuiLayer()->AllowInputEvents(!(m_ViewportPanelMouseOver && Input::IsMouseButtonPressed(MouseButton::Right)));
+			Application::Get().GetImGuiLayer()->AllowInputEvents(!(m_ViewportPanelMouseOver && Input::IsMouseButtonDown(MouseButton::Right)));
 
 			const auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
 			const auto viewportSize = ImGui::GetContentRegionAvail();
 			m_ViewportRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
 			m_EditorScene->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
 			if (m_RuntimeScene)
-			{
 				m_RuntimeScene->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
-			}
 			m_EditorCamera.SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
 
 			// Render viewport image
@@ -2340,9 +2881,9 @@ namespace Almond
 			ImVec2 maxBound = { minBound.x + windowSize.x, minBound.y + windowSize.y };
 			m_ViewportBounds[0] = { minBound.x, minBound.y };
 			m_ViewportBounds[1] = { maxBound.x, maxBound.y };
-			
-			m_AllowViewportCameraEvents = (ImGui::IsMouseHoveringRect(minBound, maxBound) && m_ViewportPanelFocused) || m_StartedRightClickInViewport;
-	
+
+			m_AllowViewportCameraEvents = (ImGui::IsMouseHoveringRect(minBound, maxBound) && m_ViewportPanelFocused) || m_StartedCameraClickInViewport;
+
 			UI_CentralToolbar();
 			UI_ViewportSettings();
 
@@ -2419,8 +2960,6 @@ namespace Almond
 			m_FocusedRenderer = m_SecondViewportRenderer;
 		}
 
-		m_FocusedRenderer->OnImGuiRender();
-
 		if (m_ShowMetricsTool)
 		{
 			ImGui::ShowMetricsWindow(&m_ShowMetricsTool);
@@ -2441,14 +2980,15 @@ namespace Almond
 		ImGui::End();
 
 		UI_StatisticsPanel();
+		UI_BuildAssetPackDialog();
 
 		UI::RenderMessageBoxes();
 
 		AssetEditorPanel::OnImGuiRender();
 
-		if (strlen(s_LibraryFilePathBuffer) > 0)
+		if (strlen(s_OpenLibraryFilePathBuffer) > 0)
 		{
-			OpenLibrary(s_LibraryFilePathBuffer);
+			OpenLibrary(s_OpenLibraryFilePathBuffer);
 		}
 
 		m_TreeContentBrowserPanel.OnImGuiRender(m_EditorCamera);
@@ -2458,7 +2998,7 @@ namespace Almond
 	{
 		AssetEditorPanel::OnEvent(e);
 		m_PanelManager->OnEvent(e);
-		
+
 		if (m_SceneState == SceneState::Edit)
 		{
 			if (m_AllowViewportCameraEvents)
@@ -2483,7 +3023,7 @@ namespace Almond
 
 		EventDispatcher dispatcher(e);
 		dispatcher.Dispatch<KeyPressedEvent>([this](const KeyPressedEvent& event) { return OnKeyPressed(event); });
-		dispatcher.Dispatch<MouseButtonPressedEvent>([this](MouseButtonPressedEvent& event) { return OnMouseButtonPressed(event); });
+		dispatcher.Dispatch<MouseButtonPressedEvent>([this](const MouseButtonPressedEvent& event) { return OnMouseButtonPressed(event); });
 		dispatcher.Dispatch<WindowTitleBarHitTestEvent>([this](const WindowTitleBarHitTestEvent& event)
 		{
 			event.SetHit(UI_TitleBarHitTest(event.GetX(), event.GetY()));
@@ -2502,6 +3042,7 @@ namespace Almond
 
 			return false; // give other things a chance to react to window close
 		});
+
 		dispatcher.Dispatch<EditorExitPlayModeEvent>([this](EditorExitPlayModeEvent& event)
 		{
 			if ((m_SceneState == SceneState::Play) || (m_SceneState == SceneState::Pause))
@@ -2514,9 +3055,9 @@ namespace Almond
 
 	bool LibraryLayer::OnKeyPressed(const KeyPressedEvent& e)
 	{
-		if (GImGui->ActiveId == 0)
+		if (UI::IsWindowFocused("Viewport") || UI::IsWindowFocused("Scene Hierarchy"))
 		{
-			if ((m_ViewportPanelMouseOver || m_ViewportPanel2MouseOver) && !Input::IsMouseButtonPressed(MouseButton::Right) && m_CurrentScene != m_RuntimeScene)
+			if ((m_ViewportPanelMouseOver || m_ViewportPanel2MouseOver) && !Input::IsMouseButtonDown(MouseButton::Right) && m_CurrentScene != m_RuntimeScene)
 			{
 				switch (e.GetKeyCode())
 				{
@@ -2526,11 +3067,12 @@ namespace Almond
 
 						// TODO(Peter): Maybe compute average location to focus on? Or maybe cycle through all the selected entities?
 						const UUID selectedEntityID = SelectionManager::GetSelections(SelectionContext::Scene).front();
-						Entity selectedEntity = m_CurrentScene->GetEntityWithUUID(selectedEntityID);
-						m_EditorCamera.Focus(selectedEntity.Transform().Translation);
+						const Entity selectedEntity = m_CurrentScene->GetEntityWithUUID(selectedEntityID);
+						m_EditorCamera.Focus(m_CurrentScene->GetWorldSpaceTransform(selectedEntity).Translation);
 						break;
 					}
 				}
+
 			}
 
 			switch (e.GetKeyCode())
@@ -2542,7 +3084,7 @@ namespace Almond
 				}
 				case KeyCode::P:
 				{
-					if (Input::IsKeyPressed(KeyCode::LeftAlt))
+					if (Input::IsKeyDown(KeyCode::LeftAlt))
 					{
 						if (m_SceneState == SceneState::Play)
 						{
@@ -2559,16 +3101,16 @@ namespace Almond
 				{
 					// NOTE(Peter): Intentional copy since DeleteEntity modifies the selection map
 					const auto selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
-					for (const auto entityID : selectedEntities)
+					for (const auto& entityID : selectedEntities)
 					{
-						DeleteEntity(m_CurrentScene->GetEntityWithUUID(entityID));
+						DeleteEntity(m_CurrentScene->TryGetEntityWithUUID(entityID));
 					}
 					break;
 				}
 			}
 		}
 
-		if (Input::IsKeyPressed(AL_KEY_LEFT_CONTROL) && !Input::IsMouseButtonPressed(MouseButton::Right))
+		if (Input::IsKeyDown(AL_KEY_LEFT_CONTROL) && !Input::IsMouseButtonDown(MouseButton::Right))
 		{
 			switch (e.GetKeyCode())
 			{
@@ -2602,11 +3144,6 @@ namespace Almond
 					viewportRendererOptions.ShowPhysicsColliders = !viewportRendererOptions.ShowPhysicsColliders;
 					break;
 				}
-				case KeyCode::N:
-				{
-					NewScene();
-					break;
-				}
 				case KeyCode::O:
 				{
 					OpenScene();
@@ -2619,7 +3156,7 @@ namespace Almond
 				}
 			}
 
-			if (Input::IsKeyPressed(AL_KEY_LEFT_SHIFT))
+			if (Input::IsKeyDown(AL_KEY_LEFT_SHIFT))
 			{
 				switch (e.GetKeyCode())
 				{
@@ -2637,27 +3174,41 @@ namespace Almond
 			Input::SetCursorMode(CursorMode::Normal);
 		}
 
+		if (m_SceneState == SceneState::Play && Input::IsKeyDown(AL_KEY_LEFT_ALT))
+		{
+			if (e.GetRepeatCount() == 0)
+			{
+				switch (e.GetKeyCode())
+				{
+					case KeyCode::C:
+					{
+						m_EditorCameraInRuntime = !m_EditorCameraInRuntime;
+						break;
+					}
+				}
+			}
+		}
+
 		return false;
 	}
 
 	bool LibraryLayer::OnMouseButtonPressed(const MouseButtonPressedEvent& e)
 	{
-		auto [mx, my] = Input::GetMousePosition();
-
 		if (m_CurrentScene == m_RuntimeScene) return false;
 
 		if (e.GetMouseButton() != MouseButton::Left) return false;
 
 		if (!m_ViewportPanelMouseOver && !m_ViewportPanel2MouseOver) return false;
 
-		if (Input::IsKeyPressed(KeyCode::LeftAlt) || Input::IsMouseButtonPressed(MouseButton::Right)) return false;
+		if (Input::IsKeyDown(KeyCode::LeftAlt) || Input::IsMouseButtonDown(MouseButton::Right)) return false;
 
 		ImGui::ClearActiveID();
+
+		std::vector<SelectionData> selectionData;
 
 		auto [mouseX, mouseY] = GetMouseViewportSpace(m_ViewportPanelMouseOver);
 		if (mouseX > -1.0f && mouseX < 1.0f && mouseY > -1.0f && mouseY < 1.0f)
 		{
-			std::vector<SelectionData> selectionData;
 			const auto& camera = m_ViewportPanelMouseOver ? m_EditorCamera : m_SecondEditorCamera;
 			auto [origin, direction] = CastRay(camera, mouseX, mouseY);
 
@@ -2730,20 +3281,30 @@ namespace Almond
 
 			std::ranges::sort(selectionData, [](auto& a, auto& b) { return a.Distance < b.Distance; });
 
-			if (!Input::IsKeyPressed(KeyCode::LeftControl))
+			bool ctrlDown = Input::IsKeyDown(KeyCode::LeftControl) || Input::IsKeyDown(KeyCode::RightControl);
+			bool shiftDown = Input::IsKeyDown(KeyCode::LeftShift) || Input::IsKeyDown(KeyCode::RightShift);
+			if (!ctrlDown)
 			{
 				SelectionManager::DeselectAll();
 			}
 
-			if (selectionData.size())
+			if (!selectionData.empty())
 			{
-				if (SelectionManager::IsSelected(SelectionContext::Scene, selectionData[0].Entity.GetUUID()) && Input::IsKeyPressed(KeyCode::LeftControl))
+				Entity entity = selectionData.front().Entity;
+				if (shiftDown)
 				{
-					SelectionManager::Deselect(SelectionContext::Scene, selectionData[0].Entity.GetUUID());
+					while (entity.GetParent())
+					{
+						entity = entity.GetParent();
+					}
+				}
+				if (SelectionManager::IsSelected(SelectionContext::Scene, entity.GetUUID()) && ctrlDown)
+				{
+					SelectionManager::Deselect(SelectionContext::Scene, entity.GetUUID());
 				}
 				else
 				{
-					SelectionManager::Select(SelectionContext::Scene, selectionData[0].Entity.GetUUID());
+					SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
 				}
 			}
 		}

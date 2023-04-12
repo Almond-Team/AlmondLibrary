@@ -17,10 +17,10 @@ namespace Almond
 
         bool SetParameter(std::string_view name, const choc::value::ValueView& value);
         bool SetParameter(uint32_t handle, const choc::value::ValueView& value);
-        [[nodiscard]] bool HasParameter(std::string_view name) const;
-        [[nodiscard]] bool HasParameter(uint32_t handle) const;
-        [[nodiscard]] choc::value::ValueView GetParameter(std::string_view name) const;
-        [[nodiscard]] choc::value::ValueView GetParameter(std::string_view name, const choc::value::Value& defaultReturnValue) const;
+        bool HasParameter(std::string_view name) const;
+        bool HasParameter(uint32_t handle) const;
+        choc::value::ValueView GetParameter(std::string_view name) const;
+        choc::value::ValueView GetParameter(std::string_view name, const choc::value::Value& defaultReturnValue) const;
 
         struct Parameter
         {
@@ -30,14 +30,17 @@ namespace Almond
             Flag Changed;
         };
 
-        [[nodiscard]] const Parameter* begin() const;
-        [[nodiscard]] const Parameter* end() const;
-        [[nodiscard]] size_t size() const;
+        const Parameter* begin() const;
+        const Parameter* end() const;
+        size_t size() const;
 
         /** Retrurn pointer to the next after last changed parameter.
             Parameters are sorted by 'changed' flag when value changed.
         */
-        [[nodiscard]] const Parameter* GetLastChangedParameter() const;
+        const Parameter* GetLastChangedParameter() const;
+
+        /** Check from real-time thread if any of the parameters have changed. */
+        mutable AtomicFlag Updated;
 
     private:
         void AddParameter(Parameter&& newParameter);
@@ -59,4 +62,4 @@ namespace Almond
 
         Parameter* m_ChangedRangeEnd = nullptr;
     };
-} 
+}

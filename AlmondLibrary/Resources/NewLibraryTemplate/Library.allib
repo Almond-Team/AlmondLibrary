@@ -6,3 +6,4 @@ Library:
   MeshPath: Assets/Meshes
   MeshSourcePath: Assets/Meshes/Source
   ScriptModulePath: Assets/Scripts/Binaries
+  DefaultNamespace: $LIBRARY_NAME$

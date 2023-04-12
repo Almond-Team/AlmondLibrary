@@ -27,13 +27,13 @@ namespace Almond
 
 			static CommandID FromUnsignedInt(uint32_t ID)
 			{
-				CommandID commandID;
-				commandID.ID = ID;
+				CommandID commandID; 
+				commandID.ID = ID; 
 				return commandID;
 			}
 
 			static CommandID InvalidID()
-			{
+			{ 
 				return CommandID("");
 			}
 		};

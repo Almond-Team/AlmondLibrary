@@ -14,10 +14,8 @@ namespace Almond
 		if (!pUtils)
 		{
 			DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(&pUtils));
-			if (FAILED(pUtils->CreateDefaultIncludeHandler(&s_DefaultIncludeHandler)))
-			{
-				AL_CORE_ASSERT(false, "Failed to create default include handler!");
-			}
+			const HRESULT result = pUtils->CreateDefaultIncludeHandler(&s_DefaultIncludeHandler);
+			AL_CORE_ASSERT(SUCCEEDED(result), "Failed to create default include handler!");
 		}
 
 		const std::filesystem::path filePath = pFilename;
@@ -53,5 +51,4 @@ namespace Almond
 		*ppIncludeSource = pEncoding;
 		return S_OK;
 	}
-
 }

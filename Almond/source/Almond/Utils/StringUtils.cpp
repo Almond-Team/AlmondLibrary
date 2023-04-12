@@ -1,6 +1,8 @@
 #include "alpch.h"
 #include "StringUtils.h"
 
+#include "choc/text/choc_StringUtilities.h"
+
 #include <filesystem>
 #include <sstream>
 #include <algorithm>
@@ -10,21 +12,23 @@
 
 namespace Almond::Utils
 {
-	namespace String {
-
+	namespace String
+	{
 		bool EqualsIgnoreCase(const std::string_view a, const std::string_view b)
 		{
 			if (a.size() != b.size()) return false;
 
-			return std::ranges::equal(a, b, [](const char a, const char b)
-			{
-				return std::tolower(a) == std::tolower(b);
-			});
+			return std::ranges::equal(a, b,
+			                          [](const char a, const char b)
+			                          {
+				                          return std::tolower(a) == std::tolower(b);
+			                          });
 		}
 
 		std::string& ToLower(std::string& string)
 		{
-			std::ranges::transform(string, string.begin(), [](const unsigned char c) { return std::tolower(c); });
+			std::ranges::transform(string, string.begin(),
+			                       [](const unsigned char c) { return std::tolower(c); });
 			return string;
 		}
 
@@ -56,13 +60,40 @@ namespace Almond::Utils
 
 			return string.substr(offset, count);
 		}
+
+		const std::string WHITESPACE = " \n\r\t\f\v";
+
+		std::string TrimWhitespace(const std::string& str)
+		{
+			const size_t start = str.find_first_not_of(WHITESPACE);
+			const std::string trimmed = (start == std::string::npos) ? "" : str.substr(start);
+
+			const size_t end = trimmed.find_last_not_of(WHITESPACE);
+			return (end == std::string::npos) ? "" : trimmed.substr(0, end + 1);
+		}
+
+		std::string GetCurrentTimeString(bool includeDate, bool useDashes)
+		{
+			const time_t currentTime = time(nullptr);
+			std::stringstream timeString;
+			const tm* timeBuffer = localtime(&currentTime);
+			timeString << std::put_time(timeBuffer, includeDate ? "%Y:%m:%d:%T" : "%T");
+			std::string str = timeString.str();
+
+			if (useDashes)
+			{
+				std::ranges::replace(str, ':', '-');
+			}
+
+			return str;
+		}
 	}
 
 	std::string_view GetFilename(const std::string_view filepath)
 	{
 		const std::vector<std::string> parts = SplitString(filepath, "/\\");
 
-		if (parts.size() > 0) return parts[parts.size() - 1];
+		if (!parts.empty()) return parts[parts.size() - 1];
 
 		return "";
 	}
@@ -81,17 +112,19 @@ namespace Almond::Utils
 		return filename.substr(0, filename.find_last_of('.'));
 	}
 
+#if 0 // Replaced by constexpr version
 	bool StartsWith(const std::string& string, const std::string& start)
 	{
 		return string.find(start) == 0;
 	}
+#endif
 
 	std::vector<std::string> SplitStringAndKeepDelims(std::string str)
 	{
 
 		const static std::regex re(R"((^\W|^\w+)|(\w+)|[:()])", std::regex_constants::optimize);
 
-		std::regex_iterator<std::string::iterator> rit(str.begin(), str.end(), re);
+		std::regex_iterator rit(str.begin(), str.end(), re);
 		std::regex_iterator<std::string::iterator> rend;
 		std::vector<std::string> result;
 
@@ -131,6 +164,22 @@ namespace Almond::Utils
 		return SplitString(string, std::string(1, delimiter));
 	}
 
+	std::string SplitAtUpperCase(std::string_view string, std::string_view delimiter, bool ifLowerCaseOnTheRight /*= true*/)
+	{
+		std::string str(string);
+		for (int i = static_cast<int>(string.size()) - 1; i > 0; --i)
+		{
+			const auto rightIsLower = [&] { return i < static_cast<int>(string.size()) && std::islower(str[i + 1]); };
+
+			if (std::isupper(str[i]) && (!ifLowerCaseOnTheRight || rightIsLower()))
+			{
+				str.insert(i, delimiter);
+			}
+		}
+
+		return str;
+	}
+
 	std::string ToLower(const std::string_view& string)
 	{
 		std::string result;
@@ -159,26 +208,26 @@ namespace Almond::Utils
 		constexpr uint64_t MB = 1024 * 1024;
 		constexpr uint64_t KB = 1024;
 
-		char buffer[32];
+		char buffer[32 + 1] {};
 
 		if (bytes > GB)
 		{
-			sprintf_s(buffer, "%.2f GB", static_cast<double>(bytes) / static_cast<double>(GB));
+			snprintf(buffer, 32, "%.2f GB", static_cast<float>(bytes) / static_cast<float>(GB));
 		}
 		else if (bytes > MB)
 		{
-			sprintf_s(buffer, "%.2f MB", static_cast<double>(bytes) / static_cast<double>(MB));
+			snprintf(buffer, 32, "%.2f MB", static_cast<float>(bytes) / static_cast<float>(MB));
 		}
 		else if (bytes > KB)
 		{
-			sprintf_s(buffer, "%.2f KB", static_cast<double>(bytes) / static_cast<double>(KB));
+			snprintf(buffer, 32, "%.2f KB", static_cast<float>(bytes) / static_cast<float>(KB));
 		}
 		else
 		{
-			sprintf_s(buffer, "%.2f bytes", static_cast<double>(bytes));
+			snprintf(buffer, 32, "%.2f bytes", static_cast<float>(bytes));
 		}
 
-		return { buffer };
+		return {buffer};
 	}
 
 	std::string DurationToString(std::chrono::duration<double> duration)
@@ -190,6 +239,28 @@ namespace Almond::Utils
 			<< std::setfill('0') << std::setw(2) << std::get<1>(durations).count() << '.'
 			<< std::setfill('0') << std::setw(3) << std::get<2>(durations).count();
 		return durSs.str();
+	}
+
+	std::string TemplateToParenthesis(std::string_view name)
+	{
+		std::string str(name);
+
+		if (!choc::text::contains(name, "<") || !choc::text::contains(name, ">")) return str;
+
+		const auto i = str.find('<');
+		if (i > 1 && str[i - 1] != ' ')
+		{
+			str.insert(i, " ");
+		}
+
+		str[i + 2] = std::toupper(str[i + 2]);
+
+		return choc::text::replace(str, "<", "(", ">", ")");
+	}
+
+	std::string CreateUserFriendlyTypeName(std::string_view name)
+	{
+		return TemplateToParenthesis(SplitAtUpperCase(RemoveNamespace(name)));
 	}
 
 	int SkipBOM(std::istream& in)
@@ -214,7 +285,7 @@ namespace Almond::Utils
 		if (in)
 		{
 			in.seekg(0, std::ios::end);
-			auto fileSize = static_cast<uint32_t>(in.tellg());
+			auto fileSize = in.tellg();
 			const int skippedChars = SkipBOM(in);
 
 			fileSize -= skippedChars - 1;

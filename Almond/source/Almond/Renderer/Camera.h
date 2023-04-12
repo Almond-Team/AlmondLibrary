@@ -3,8 +3,6 @@
 #include <glm/glm.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
 
-#include "Almond/Scene/Entity.h"
-
 namespace Almond
 {
 	class Camera

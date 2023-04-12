@@ -41,7 +41,7 @@ namespace Almond::Audio::DSP
             std::vector<int> VirtualSourceIDs;                          // Virtual sources associated to this channel group
 
             RealtimeGains Gains;                                        // Accumulated and normalized gains of virtual sources associated to this channel group.
-            ma_gainer Gainer{};                                           // Interpolating changes in gain for the virtual sources of the group.
+            ma_gainer Gainer;                                           // Interpolating changes in gain for the virtual sources of the group.
 
             ChannelGroup();
             ChannelGroup(uint32_t numberOfOutputChannels, uint32_t channel, float angle = 0.0f);
@@ -50,7 +50,7 @@ namespace Almond::Audio::DSP
         };
 
     public:
-        static bool InitVBAP(VBAPData* vbap, const size_t numOfInputs, const size_t numOfOutputs, const ma_channel* sourceChannelMap, const ma_channel* outPutChannelMap);
+        static bool InitVBAP(VBAPData* vbap, const uint32_t numOfInputs, const uint32_t numOfOutputs, const ma_channel* sourceChannelMap, const ma_channel* outPutChannelMap);
         static void ClearVBAP(VBAPData* vbap);
 
         // Update gains each Virtual Source contributing to the output channels based on the new positional data
@@ -87,11 +87,11 @@ namespace Almond::Audio::DSP
 
 
     // Calculate angle in XZ where -Z is forward direction
-    static inline float VectorAngle(const glm::vec3& vec)
+    static float VectorAngle(const glm::vec3& vec)
     {
         const glm::vec3 norm = glm::normalize(vec);
-        const float x = norm.x;
-        const float y = norm.z;
+        float x = norm.x;
+        float y = norm.z;
 
         // Special cases
         if (x == 0.0f) return glm::radians((y < 0.0f) ? 0.0f : (y == 0.0f) ? 0.0f : 180.0f);
@@ -119,17 +119,17 @@ namespace Almond::Audio::DSP
         return glm::radians(ret);
     }
 
-    static inline float VectorAngle(const glm::vec2& vec)
+    static float VectorAngle(const glm::vec2& vec)
     {
         const glm::vec2 norm = glm::normalize(vec);
-        const float x = norm.x;
-        const float y = norm.y;
+        float x = norm.x;
+        float y = norm.y;
 
         // Spacial cases
         if (x == 0.0f) return glm::radians((y < 0.0f) ? 0.0f : (y == 0.0f) ? 0.0f : 180.0f);
         if (y == 0.0f) return glm::radians((x > 0.0f) ? 90.0f : x < 0.0f ? -90.0f : 0.0f);
 
-        float ret = glm::degrees(atanf(x / y));
+        float ret = glm::degrees(atanf((float)x / y));
 
         if (x < 0.0f && y < 0.0f)   // IV
         {

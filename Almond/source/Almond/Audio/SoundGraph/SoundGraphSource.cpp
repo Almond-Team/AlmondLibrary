@@ -1,6 +1,5 @@
-﻿#include "alpch.h"
+﻿#include <alpch.h>
 #include "SoundGraphSource.h"
-
 #include "WaveSource.h"
 
 #include "Almond/Core/Hash.h"
@@ -25,14 +24,15 @@ namespace Almond
         auto& reader = context->Readers.at(buffer.WaveHandle);
         buffer.TotalFrames = reader.TotalFrames;
 
-        // Check how many samples needs to be refilled
-        const int32_t samplesToRefill = numFrames - buffer.Channels.Available() / numChannels;
-        assert(samplesToRefill <= 960 / 2);
+        // Check how many samples we need to refill
+		const int32_t available = buffer.Channels.Available() / numChannels;
+        const int32_t samplesToRefill = numFrames - available;
+        AL_CORE_ASSERT(samplesToRefill <= 960 / 2);
 
         if (samplesToRefill > 0 /*buffer.Channels[0].available() < numFrames*/)
         {
             // Read sample data from data source
-            const uint32_t samplesRead = reader.Read(readBuffer, samplesToRefill, buffer.ReadPosition, buffer.StartPosition);
+            const int samplesRead = static_cast<int>(reader.Read(readBuffer, samplesToRefill, buffer.ReadPosition + available, buffer.StartPosition));
 
             // Fill WaveSource with interleaved sample data
             buffer.Channels.PushMultiple(readBuffer, samplesRead * 2);
@@ -67,14 +67,14 @@ namespace Almond
         // Set up callback to recieve outgoing events from SoundGraph
         m_HandleOutgoingEvent = [&](uint64_t frameIndex, Identifier endpointID, const choc::value::ValueView& eventData)
         {
-			const char* endpointName = endpointID.GetDBGName() ? endpointID.GetDBGName() : "unknown";
-            AL_CORE_INFO("[SoundGraph Patch Event] Endpoint name: {0} | frame index: {1} | event data: {2}", endpointName, frameIndex, choc::json::toString(eventData));
+			const auto endpointName = !endpointID.GetDBGName().empty() ? endpointID.GetDBGName() : "unknown";
+            
+			//? DBG
+			//AL_CORE_INFO("[SoundGraph Patch Event] Endpoint name: {0} | frame index: {1} | event data: {2}", endpointName, frameIndex, choc::json::toString(eventData));
 
 			if (endpointID == SoundGraph::SoundGraph::IDs::OnFinished)
 			{
 				bIsFinished = true;
-				//SendStopEvent(); // TODO: might want to straight up suspend processing instead
-				SuspendProcessing(true);
 			}
         };
     }
@@ -88,10 +88,7 @@ namespace Almond
 
         for (auto& waveAsset : dataSources)
         {
-            if (!m_DataSourceMap.InitializeReader(m_Engine->pResourceManager, waveAsset))
-            {
-                result = false;
-            }
+            if (!m_DataSourceMap.InitializeReader(m_Engine->pResourceManager, waveAsset)) result = false;
         }
 
         return result;
@@ -112,32 +109,40 @@ namespace Almond
         //! Set up base node of inherited AudioCallback as a data source for an engine node
         ma_engine_node_config nodeConfig = ma_engine_node_config_init(m_Engine, ma_engine_node_type_group, MA_SOUND_FLAG_NO_SPATIALIZATION);
 
+        const uint32_t numInChannels[1]{ 2 };
         //const uint32_t numOutChannels[1]{ 2 }; //? must match endpoint input channel count, or use channel converter
         nodeConfig.channelsIn = *config.InputBuses.data();
         nodeConfig.channelsOut = *config.OutputBuses.data();
 
         ma_result result = ma_engine_node_init(&nodeConfig, nullptr, &m_EngineNode);
-        AL_CORE_ASSERT(result == MA_SUCCESS);
+        AL_CORE_ASSERT(result == MA_SUCCESS)
 
         result = ma_node_attach_output_bus(GetNode(), 0u, &m_EngineNode, 0u);
-        AL_CORE_ASSERT(result == MA_SUCCESS);
+        AL_CORE_ASSERT(result == MA_SUCCESS)
 
         result = ma_node_attach_output_bus(&m_EngineNode, 0u, &m_Engine->nodeGraph.endpoint, 0u);
 
         return result == MA_SUCCESS;
     }
 
-    void SoundGraphSource::ProcessBlock(const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut)
+    void SoundGraphSource::ProcessBlock(const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, const ma_uint32* pFrameCountOut)
     {
+		if (flag_SuspendProcessing.CheckAndResetIfDirty())
+		{
+			m_Suspended.store(true);
+			m_IsPlaying.store(false);
+		}
+
         if (m_Graph != nullptr && m_Graph->IsPlayable() && !IsSuspended())
         {
+
             // If parameters changed, send update events
             // 
             // Before we send Play event we need to update parameters, set initial preset values,
             // otherwise Play event will fail because Wave Source ID might be invalid / not set yet.
             if (flag_PresetUpToDate.CheckAndResetIfDirty())
             {
-                if (const bool allParametersSet = ApplyParameterPresetInternal())
+                if (ApplyParameterPresetInternal())
                 {
                     m_PresetIsInitialized = true;
                 }
@@ -153,19 +158,11 @@ namespace Almond
 
                 if (flag_PlayRequested.CheckAndResetIfDirty())
                 {
-                    m_Graph->InEvent(SoundGraph::SoundGraph::IDs::Play) << (2.0f);
+					m_Graph->SendInputEvent(SoundGraph::SoundGraph::IDs::Play, choc::value::Value(2.0f));
 
                     //AL_CORE_WARN("Play request sent");
                     m_CurrentFrame.store(0);
                     m_IsPlaying.store(true);
-                }
-
-                if (flag_StopRequested.CheckAndResetIfDirty())
-                {
-                    m_Graph->SendInputEvent(SoundGraph::SoundGraph::IDs::Stop, choc::value::Value(2.0f));
-
-                    m_CurrentFrame.store(0);
-                    m_IsPlaying.store(false); // TODO: should we wait for Stop event to be handled by the graph internally first?
                 }
 
                 // TODO: consider not even rendering SoundGraph if Play event hasn't been set.
@@ -174,6 +171,7 @@ namespace Almond
                 // miniaudio might request different amount of frames based on pitch settings 
                 //AL_CORE_ASSERT(numFramesRequested <= outBuffer[0].getNumFrames());
                 const uint32_t numFrames = *pFrameCountOut;
+                constexpr uint32_t numOutChannels = 2; // TODO: ???
                 float* mainOutputBus = ppFramesOut[0];
 
                 // TODO: wrap all render parameters into a render context struct
@@ -183,7 +181,6 @@ namespace Almond
                 
                 for (uint32_t i = 0; i < numFrames; ++i)
                 {
-                    constexpr uint32_t numOutChannels = 2;
                     m_Graph->Process();
 
                     for (uint32_t ch = 0; ch < numOutChannels; ++ch)
@@ -197,28 +194,21 @@ namespace Almond
 
                 m_Graph->HandleOutgoingEvents(this, HandleEvent, HandleConsole);
 
-                if (m_IsPlaying) //? this might be 'false' but we still have processed this block of samples ?
-                {
+                //if (m_IsPlaying) //? this might be 'false' but we still have processed this block of samples ?
                     m_CurrentFrame.fetch_add(numFrames, std::memory_order_relaxed);
-                }
 
                 //m_RMSMeter.ProcessBlock(outBuffer[0]);
             }
             else
             {
-                if (ppFramesIn)
-                {
-                    memcpy(ppFramesOut[0], ppFramesIn[0], std::min(*pFrameCountIn, *pFrameCountOut) * sizeof(float));
-                }
+				//? assuming we have 2 channels
+				ma_silence_pcm_frames(ppFramesOut[0], *pFrameCountOut, ma_format_f32, 2);
             }
         }
         else
         {
-            // TODO: shouldn't really have more than one Bus?
-            if (ppFramesIn)
-            {
-                memcpy(ppFramesOut[0], ppFramesIn[0], std::min(*pFrameCountIn, *pFrameCountOut) * sizeof(float));
-            }
+			//? assuming we have 2 channels
+			ma_silence_pcm_frames(ppFramesOut[0], *pFrameCountOut, ma_format_f32, 2);
         }
     }
 
@@ -233,11 +223,23 @@ namespace Almond
 
     void SoundGraphSource::SuspendProcessing(bool shouldBeSuspended)
     {
-        m_Suspended.store(shouldBeSuspended);
-        if (!shouldBeSuspended)
+		if (shouldBeSuspended)
+		{
+			flag_SuspendProcessing.SetDirty();
+		}
+		else
         {
+			// Unpausing (unsuspending)
             m_IsPlaying.store(false);
             m_CurrentFrame.store(0);
+
+			bIsFinished = false;
+			m_GraphOutgoingEvents.reset();
+			m_GraphOutgoingMessages.reset();
+
+			// In case the flag was just set and not yet processed
+			flag_SuspendProcessing.CheckAndResetIfDirty();
+			m_Suspended.store(false);
         }
     }
 
@@ -245,6 +247,8 @@ namespace Almond
     /// Audio Update thread
     void SoundGraphSource::Update(float deltaTime)
     {
+		const bool wasFinished = bIsFinished;
+
 		// Handle outgoing events from audio render thread
 		std::function<void()> outEvent;
 		while (m_GraphOutgoingEvents.pop(outEvent))
@@ -258,12 +262,19 @@ namespace Almond
         {
             outMessage();
         }
+
+        if (!wasFinished && bIsFinished)
+		{
+			SuspendProcessing(true);
+		}
     }
 
     //==============================================================================
     /// SoundGraph Interface
     void SoundGraphSource::ReplacePlayer(const Ref<SoundGraph::SoundGraph>& newGraph)
     {
+		if (newGraph == m_Graph) return;
+
         m_Graph = newGraph;
 
         m_Graph->SetRefillWavePlayerBufferCallback(&RefillWavePlayerBuffer, &m_DataSourceMap, m_BlockSize);
@@ -275,26 +286,28 @@ namespace Almond
 
     //==============================================================================
     /// Patch Parameter Interface
-    bool SoundGraphSource::SetParameter(std::string_view parameter, choc::value::ValueView value)
+    bool SoundGraphSource::SetParameter(std::string_view parameter, const choc::value::ValueView& value)
     {
-        AL_PROFILE_FUNC();
+        AL_PROFILE_FUNC()
 
         if (!m_Graph || value.isVoid())
         {
-            AL_CORE_ASSERT(false);
+            AL_CORE_ASSERT(false)
             return false;
         }
 
         return SetParameter(Hash::GenerateFNVHash(parameter.data()), value);
     }
 
-    bool SoundGraphSource::SetParameter(uint32_t parameterID, choc::value::ValueView value)
+    bool SoundGraphSource::SetParameter(uint32_t parameterID, const choc::value::ValueView& value)
     {
-        AL_PROFILE_FUNC();
+        AL_PROFILE_FUNC()
 
         const auto& parameterInfo = m_ParameterHandles.find(parameterID);
         if (parameterInfo != m_ParameterHandles.end())
         {
+			//AL_CONSOLE_LOG_INFO("Parameter: id {0}, value {1}", parameterInfo->first, choc::json::toString(value));
+
             PresetWrite presetSafe(m_Preset);
             return presetSafe->SetParameter(parameterInfo->second.Handle, value);
         }
@@ -307,11 +320,11 @@ namespace Almond
     {
         if (!m_Graph)
         {
-            AL_CORE_ASSERT(false);
+            AL_CORE_ASSERT(false)
             return false;
         }
 
-        AL_CORE_ASSERT(!m_ParameterHandles.empty());
+        AL_CORE_ASSERT(!m_ParameterHandles.empty())
 
         const std::vector<std::string>& names = preset.GetNames();
         std::vector<uint32_t> handles;
@@ -320,9 +333,18 @@ namespace Almond
         //? might need to make a "safe identifier" before hashing
         //? to make sure property name would be the same as endpoint
         for (const auto& name : names)
-        {
-            handles.emplace_back(m_ParameterHandles.at(Hash::GenerateFNVHash(choc::text::replace(name, " ", ""))).Handle);
-        }
+		{
+			const uint32_t parameterId = Hash::GenerateFNVHash(choc::text::replace(name, " ", ""));
+			if (m_ParameterHandles.contains(parameterId))
+			{
+				handles.emplace_back(m_ParameterHandles.at(parameterId).Handle);
+			}
+			else
+			{
+				AL_CORE_WARN_TAG("SoundGraphSource", "ApplyParameterPreset - SoundGraphSource doesn't have parameter '{}'", name);
+				return false;
+			}
+		}
 
         PresetWrite presetSafe(m_Preset);
         presetSafe->InitializeFromPropertySet(preset, handles);
@@ -343,7 +365,7 @@ namespace Almond
         // Events of the Main Graph, other input event types
         const auto parameters = m_Graph->GetParameters();
 
-        const uint32_t totalNumberOfParameters = endpoints.size() + parameters.size();
+        const size_t totalNumberOfParameters = endpoints.size() + parameters.size();
 
         m_ParameterHandles.clear();
         m_ParameterHandles.reserve(totalNumberOfParameters);
@@ -369,14 +391,15 @@ namespace Almond
 
     bool SoundGraphSource::ApplyParameterPresetInternal()
     {
-        AL_CORE_ASSERT(m_Graph);
+        AL_CORE_ASSERT(m_Graph)
 
         const PresetRead presetSafe(m_Preset);
         uint32_t numParametersSet = 0;
 
         for (const SoundGraphPatchPreset::Parameter& parameter : *presetSafe)
         {
-            if (m_Graph->SendInputValue(parameter.Handle, parameter.Value))
+			// Set parameters without interpolation
+            if (m_Graph->SendInputValue(parameter.Handle, parameter.Value, false))
             {
                 ++numParametersSet;
                 //? DBG. Careful, too many calls can caus audio glitches.
@@ -395,18 +418,18 @@ namespace Almond
 
     void SoundGraphSource::UpdateChangedParameters()
     {
-        AL_CORE_ASSERT(m_Graph);
+        AL_CORE_ASSERT(m_Graph)
 
         const PresetRead presetSafe(m_Preset);
         const auto* changedEnd = presetSafe->GetLastChangedParameter();
-        if (!changedEnd || changedEnd == presetSafe->end()) return;
+        if (!presetSafe->Updated.CheckAndResetIfDirty() || !changedEnd || changedEnd == presetSafe->begin()) return;
 
         for (const auto* param = presetSafe->begin(); param != changedEnd; ++param)
         {
             //? DBG
             //auto endpoint = m_Player->getEndpointDetails(param->Name.c_str());
 
-            if (m_Graph->SendInputValue(param->Handle, param->Value))
+            if (m_Graph->SendInputValue(param->Handle, param->Value, true))
             {
                 //? DBG. Careful, too many calls can caus audio glitches.
                /* AL_CORE_INFO("parameter set: {}", param->Name);
@@ -418,10 +441,17 @@ namespace Almond
                 AL_CORE_ASSERT(false, "Failed to send input event to SoundGraph instance. Most likely endpoint handle was invalid.")
             }
         }
+
+		
     }
 
 
-    //==============================================================================
+	int SoundGraphSource::GetNumDataSources() const
+	{
+		return static_cast<int>(m_DataSourceMap.Readers.size());
+	}
+
+	//==============================================================================
     /// Playback Interface
     bool SoundGraphSource::AreAllDataSourcesAtEnd()
     {
@@ -435,12 +465,4 @@ namespace Almond
         flag_PlayRequested.SetDirty();
         return true;
     }
-
-    bool SoundGraphSource::SendStopEvent()
-    {
-        if (!m_Graph) return false;
-		
-        flag_StopRequested.SetDirty();
-        return true;
-    }
-} 
+}

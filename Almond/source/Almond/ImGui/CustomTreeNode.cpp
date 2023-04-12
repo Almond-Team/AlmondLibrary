@@ -3,6 +3,7 @@
 
 #include "Almond/ImGui/Colors.h"
 #include "Almond/ImGui/ImGuiUtilities.h"
+#include "Almond/ImGui/UICore.h"
 
 namespace ImGui
 {
@@ -44,7 +45,7 @@ namespace ImGui
 		return opened;
 	}
 
-    bool TreeNodeWithIcon(Almond::Ref<Almond::Texture2D> icon, ImGuiID id, ImGuiTreeNodeFlags flags, const char* label, const char* label_end, ImColor iconTint/* = IM_COL32_WHITE*/)
+    bool TreeNodeWithIcon(Almond::Ref<Almond::Texture2D> icon, ImGuiID id, ImGuiTreeNodeFlags flags, const char* label, const char* label_end, ImColor iconTint)
     {
         ImGuiWindow* window = GetCurrentWindow();
         if (window->SkipItems) return false;
@@ -172,7 +173,7 @@ namespace ImGui
                 }
                 if (flags & ImGuiTreeNodeFlags_OpenOnArrow)
                 {
-                	toggled |= is_mouse_x_over_arrow && !g.NavDisableMouseHover; // Lightweight equivalent of IsMouseHoveringRect() since ButtonBehavior() already did the job
+	                toggled |= is_mouse_x_over_arrow && !g.NavDisableMouseHover; // Lightweight equivalent of IsMouseHoveringRect() since ButtonBehavior() already did the job
                 }
                 if ((flags & ImGuiTreeNodeFlags_OpenOnDoubleClick) && g.IO.MouseDoubleClicked[0])
                 {
@@ -258,6 +259,7 @@ namespace ImGui
                 // Draw icon image which messes up last item data
                 constexpr float pad = 3.0f;
                 constexpr float arrowWidth = 20.0f + 1.0f;
+                auto cursorPos = ImGui::GetCursorPos();
                 Almond::UI::ShiftCursorY(-frame_height + pad);
                 Almond::UI::ShiftCursorX(arrowWidth);
                 Almond::UI::Image(icon, { frame_height - pad * 2.0f, frame_height - pad * 2.0f }, ImVec2(0, 0), ImVec2(1, 1), iconTint /*selected ? colourDark : tintFloat*/);
@@ -320,6 +322,7 @@ namespace ImGui
                 // Draw icon image which messes up last item data
                 constexpr float pad = 3.0f;
                 constexpr float arrowWidth = 20.0f + 1.0f;
+                auto cursorPos = ImGui::GetCursorPos();
                 Almond::UI::ShiftCursorY(-frame_height + pad);
                 Almond::UI::ShiftCursorX(arrowWidth);
                 Almond::UI::Image(icon, { frame_height - pad * 2.0f, frame_height - pad * 2.0f }, ImVec2(0, 0), ImVec2(1, 1), iconTint /*selected ? colourDark : tintFloat*/);
@@ -348,7 +351,7 @@ namespace ImGui
         return is_open;
     }
 
-    bool TreeNodeWithIcon(Almond::Ref<Almond::Texture2D> icon, const void* ptr_id, ImGuiTreeNodeFlags flags, ImColor iconTint, const char* fmt, ...)
+    bool TreeNodeWithIcon(const Almond::Ref<Almond::Texture2D>& icon, const void* ptr_id, ImGuiTreeNodeFlags flags, ImColor iconTint, const char* fmt, ...)
     {
         va_list args;
         va_start(args, fmt);
@@ -364,7 +367,7 @@ namespace ImGui
         return is_open;
     }
 
-    bool TreeNodeWithIcon(Almond::Ref<Almond::Texture2D> icon, const char* label, ImGuiTreeNodeFlags flags, ImColor iconTint)
+    bool TreeNodeWithIcon(const Almond::Ref<Almond::Texture2D>& icon, const char* label, ImGuiTreeNodeFlags flags, ImColor iconTint /*= IM_COL32_WHITE*/)
     {
         ImGuiWindow* window = GetCurrentWindow();
         if (window->SkipItems) return false;

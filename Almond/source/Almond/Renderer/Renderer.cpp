@@ -18,6 +18,7 @@
 #include "Platform/Vulkan/VulkanContext.h"
 
 #include <filesystem>
+#include <ranges>
 
 namespace std
 {
@@ -54,17 +55,17 @@ namespace Almond
 	};
 	static GlobalShaderInfo s_GlobalShaderInfo;
 
-	void Renderer::RegisterShaderDependency(Ref<Shader> shader, const Ref<PipelineCompute>& computePipeline)
+	void Renderer::RegisterShaderDependency(Ref<Shader> shader, Ref<PipelineCompute> computePipeline)
 	{
 		s_ShaderDependencies[shader->GetHash()].ComputePipelines.push_back(computePipeline);
 	}
 
-	void Renderer::RegisterShaderDependency(Ref<Shader> shader, const Ref<Pipeline>& pipeline)
+	void Renderer::RegisterShaderDependency(Ref<Shader> shader, Ref<Pipeline> pipeline)
 	{
 		s_ShaderDependencies[shader->GetHash()].Pipelines.push_back(pipeline);
 	}
 
-	void Renderer::RegisterShaderDependency(Ref<Shader> shader, const Ref<Material>& material)
+	void Renderer::RegisterShaderDependency(Ref<Shader> shader, Ref<Material> material)
 	{
 		s_ShaderDependencies[shader->GetHash()].Materials.push_back(material);
 	}
@@ -91,9 +92,15 @@ namespace Almond
 		}
 	}
 
+	uint32_t Renderer::RT_GetCurrentFrameIndex()
+	{
+		// Swapchain owns the Render Thread frame index
+		return Application::Get().GetWindow().GetSwapChain().GetCurrentBufferIndex();
+	}
+
 	uint32_t Renderer::GetCurrentFrameIndex()
 	{
-		return Application::Get().GetWindow().GetSwapChain().GetCurrentBufferIndex();
+		return Application::Get().GetCurrentFrameIndex();
 	}
 
 	void RendererAPI::SetAPI(RendererAPIType api)
@@ -119,7 +126,9 @@ namespace Almond
 
 	static RendererConfig s_Config;
 	static RendererData* s_Data = nullptr;
-	static RenderCommandQueue* s_CommandQueue = nullptr;
+	constexpr static uint32_t s_RenderCommandQueueCount = 2;
+	static RenderCommandQueue* s_CommandQueue[s_RenderCommandQueueCount];
+	static std::atomic<uint32_t> s_RenderCommandQueueSubmissionIndex = 0;
 	static RenderCommandQueue s_ResourceFreeQueue[3];
 
 	static RendererAPI* InitRendererAPI()
@@ -135,7 +144,8 @@ namespace Almond
 	void Renderer::Init()
 	{
 		s_Data = hnew RendererData();
-		s_CommandQueue = hnew RenderCommandQueue();
+		s_CommandQueue[0] = hnew RenderCommandQueue();
+		s_CommandQueue[1] = hnew RenderCommandQueue();
 
 		// Make sure we don't have more frames in flight than swapchain images
 		s_Config.FramesInFlight = glm::min<uint32_t>(s_Config.FramesInFlight, Application::Get().GetWindow().GetSwapChain().GetImageCount());
@@ -146,93 +156,107 @@ namespace Almond
 
 		if (!s_Config.ShaderPackPath.empty())
 		{
-			GetShaderLibrary()->LoadShaderPack(s_Config.ShaderPackPath);
+			Renderer::GetShaderLibrary()->LoadShaderPack(s_Config.ShaderPackPath);
 		}
 
 		// NOTE: some shaders (compute) need to have optimization disabled because of a shaderc internal error
-		GetShaderLibrary()->Load("Resources/Shaders/AlmondPBR_Static.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/AlmondPBR_Transparent.glsl");
-		// Renderer::GetShaderLibrary()->LoadResources/Shaders("assets/shaders/AlmondPBR_Anim.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/Grid.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/Wireframe.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/Skybox.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/DirShadowMap.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/ALB.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/AlmondPBR_Static.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/AlmondPBR_Transparent.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/AlmondPBR_Anim.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/Grid.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/Wireframe.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/Wireframe_Anim.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/Skybox.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/DirShadowMap.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/DirShadowMap_Anim.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/SpotShadowMap.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/SpotShadowMap_Anim.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/HZB.glsl");
 
 		// HBAO
-		GetShaderLibrary()->Load("Resources/Shaders/Deinterleaving.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/Reinterleaving.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/HBAOBlur.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/HBAO.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/Deinterleaving.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/Reinterleaving.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/HBAOBlur.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/HBAO.glsl");
 
 		// GTAO
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/GTAO.hlsl");
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/GTAO-Denoise.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/GTAO.hlsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/GTAO-Denoise.glsl");
 
 		// AO
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/AO-Composite.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/AO-Composite.glsl");
 
 		//SSR
-		GetShaderLibrary()->Load("Resources/shaders/Pre-Integration.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/Pre-Convolution.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/SSR.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/SSR-Composite.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/shaders/Pre-Integration.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/Pre-Convolution.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/SSR.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/SSR-Composite.glsl");
 
 		// Environment compute shaders
-		GetShaderLibrary()->Load("Resources/Shaders/EnvironmentMipFilter.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/EquirectangularToCubeMap.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/EnvironmentIrradiance.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/PreethamSky.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/EnvironmentMipFilter.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/EquirectangularToCubeMap.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/EnvironmentIrradiance.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PreethamSky.glsl");
 
 		// Post-processing
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/Bloom.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/DOF.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/SceneComposite.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/Bloom.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/DOF.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/EdgeDetection.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PostProcessing/SceneComposite.glsl");
 
 		// Light-culling
-		GetShaderLibrary()->Load("Resources/Shaders/PreDepth.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/LightCulling.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PreDepth.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/PreDepth_Anim.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/LightCulling.glsl");
 
 		// Renderer2D Shaders
-		GetShaderLibrary()->Load("Resources/Shaders/Renderer2D.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/Renderer2D_Line.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/Renderer2D_Circle.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/Renderer2D_Text.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/Renderer2D.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/Renderer2D_Line.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/Renderer2D_Circle.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/Renderer2D_Text.glsl");
 
 		// Jump Flood Shaders
-		GetShaderLibrary()->Load("Resources/Shaders/JumpFlood_Init.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/JumpFlood_Pass.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/JumpFlood_Composite.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/JumpFlood_Init.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/JumpFlood_Pass.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/JumpFlood_Composite.glsl");
 
 		// Misc
-		GetShaderLibrary()->Load("Resources/Shaders/SelectedGeometry.glsl");
-		GetShaderLibrary()->Load("Resources/Shaders/TexturePass.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/SelectedGeometry.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/SelectedGeometry_Anim.glsl");
+		Renderer::GetShaderLibrary()->Load("Resources/Shaders/TexturePass.glsl");
 
 		// Compile shaders
-		WaitAndRender();
+		Application::Get().GetRenderThread().Pump();
 
 		constexpr uint32_t whiteTextureData = 0xffffffff;
-		s_Data->WhiteTexture = Texture2D::Create(ImageFormat::RGBA, 1, 1, &whiteTextureData);
+		TextureSpecification spec;
+		spec.Format = ImageFormat::RGBA;
+		spec.Width = 1;
+		spec.Height = 1;
+		s_Data->WhiteTexture = Texture2D::Create(spec, Buffer(&whiteTextureData, sizeof(uint32_t)));
 
 		constexpr uint32_t blackTextureData = 0xff000000;
-		s_Data->BlackTexture = Texture2D::Create(ImageFormat::RGBA, 1, 1, &blackTextureData);
+		s_Data->BlackTexture = Texture2D::Create(spec, Buffer(&blackTextureData, sizeof(uint32_t)));
 
 		{
-			TextureProperties props;
-			props.SamplerWrap = TextureWrap::Clamp;
-			s_Data->BRDFLutTexture = Texture2D::Create("Resources/Renderer/BRDF_LUT.tga", props);
+			TextureSpecification spec;
+			spec.SamplerWrap = TextureWrap::Clamp;
+			s_Data->BRDFLutTexture = Texture2D::Create(spec, Buffer("Resources/Renderer/BRDF_LUT.tga"));
 		}
 
 		constexpr uint32_t blackCubeTextureData[6] = { 0xff000000, 0xff000000, 0xff000000, 0xff000000, 0xff000000, 0xff000000 };
-		s_Data->BlackCubeTexture = TextureCube::Create(ImageFormat::RGBA, 1, 1, &blackCubeTextureData);
+		s_Data->BlackCubeTexture = TextureCube::Create(spec, Buffer(&blackTextureData, sizeof(blackCubeTextureData)));
 
 		s_Data->EmptyEnvironment = Ref<Environment>::Create(s_Data->BlackCubeTexture, s_Data->BlackCubeTexture);
 
 		// Hilbert look-up texture! It's a 64 x 64 uint16 texture
 		{
-			TextureProperties props;
-			props.SamplerWrap = TextureWrap::Clamp;
-			props.SamplerFilter = TextureFilter::Nearest;
+			TextureSpecification spec;
+			spec.Format = ImageFormat::RED16UI;
+			spec.Width = 64;
+			spec.Height = 64;
+			spec.SamplerWrap = TextureWrap::Clamp;
+			spec.SamplerFilter = TextureFilter::Nearest;
 
 			constexpr auto HilbertIndex = [](uint32_t posX, uint32_t posY)
 			{
@@ -256,17 +280,17 @@ namespace Almond
 				return index;
 			};
 
-			auto* data = new uint16_t[static_cast<size_t>(64 * 64)];
+			auto data = new uint16_t[static_cast<size_t>(64 * 64)];
 			for (int x = 0; x < 64; x++)
 			{
 				for (int y = 0; y < 64; y++)
 				{
 					const uint16_t r2index = HilbertIndex(x, y);
-					AL_CORE_ASSERT(r2index < 65536);
+					AL_CORE_ASSERT(r2index < 65536)
 					data[x + 64 * y] = r2index;
 				}
 			}
-			s_Data->HilbertLut = Texture2D::Create(ImageFormat::RED16UI, 64, 64, data, props);
+			s_Data->HilbertLut = Texture2D::Create(spec, Buffer(data, 1));
 			delete[] data;
 
 		}
@@ -284,11 +308,12 @@ namespace Almond
 		// Resource release queue
 		for (uint32_t i = 0; i < s_Config.FramesInFlight; i++)
 		{
-			auto& queue = GetRenderResourceReleaseQueue(i);
+			auto& queue = Renderer::GetRenderResourceReleaseQueue(i);
 			queue.Execute();
 		}
 
-		delete s_CommandQueue;
+		delete s_CommandQueue[0];
+		delete s_CommandQueue[1];
 	}
 
 	RendererCapabilities& Renderer::GetCapabilities()
@@ -301,36 +326,77 @@ namespace Almond
 		return s_Data->m_ShaderLibrary;
 	}
 
-	void Renderer::WaitAndRender()
+	void Renderer::RenderThreadFunc(RenderThread* renderThread)
 	{
-		AL_PROFILE_FUNC();
-		AL_SCOPE_PERF("Renderer::WaitAndRender");
-		s_CommandQueue->Execute();
+		AL_PROFILE_THREAD("Render Thread");
+
+		while (renderThread->IsRunning())
+		{
+			WaitAndRender(renderThread);
+		}
 	}
 
-	void Renderer::BeginRenderPass(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<RenderPass> renderPass, bool explicitClear)
+	void Renderer::WaitAndRender(RenderThread* renderThread)
 	{
-		AL_CORE_ASSERT(renderPass, "Render pass cannot be null!");
+		AL_PROFILE_FUNC()
+		auto& performanceTimers = Application::Get().m_PerformanceTimers;
+
+		// Wait for kick, then set render thread to busy
+		{
+			AL_PROFILE_FUNC("Wait")
+			const Timer waitTimer;
+			renderThread->WaitAndSet(RenderThread::State::Kick, RenderThread::State::Busy);
+			performanceTimers.RenderThreadWaitTime = waitTimer.ElapsedMillis();
+		}
+
+		const Timer workTimer;
+		s_CommandQueue[GetRenderQueueIndex()]->Execute();
+		// ExecuteRenderCommandQueue();
+
+		// Rendering has completed, set state to idle
+		renderThread->Set(RenderThread::State::Idle);
+
+		performanceTimers.RenderThreadWorkTime = workTimer.ElapsedMillis();
+	}
+
+	void Renderer::SwapQueues()
+	{
+		s_RenderCommandQueueSubmissionIndex = (s_RenderCommandQueueSubmissionIndex + 1) % s_RenderCommandQueueCount;
+	}
+
+	uint32_t Renderer::GetRenderQueueIndex()
+	{
+		return (s_RenderCommandQueueSubmissionIndex + 1) % s_RenderCommandQueueCount;
+	}
+
+	uint32_t Renderer::GetRenderQueueSubmissionIndex()
+	{
+		return s_RenderCommandQueueSubmissionIndex;
+	}
+
+	void Renderer::BeginRenderPass(const Ref<RenderCommandBuffer>& renderCommandBuffer, Ref<RenderPass> renderPass, bool explicitClear)
+	{
+		AL_CORE_ASSERT(renderPass, "Render pass cannot be null!")
 
 		s_RendererAPI->BeginRenderPass(renderCommandBuffer, renderPass, explicitClear);
 	}
 
-	void Renderer::EndRenderPass(Ref<RenderCommandBuffer> renderCommandBuffer)
+	void Renderer::EndRenderPass(const Ref<RenderCommandBuffer>& renderCommandBuffer)
 	{
 		s_RendererAPI->EndRenderPass(renderCommandBuffer);
 	}
 
-	void Renderer::RT_InsertGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer, const std::string& label, const glm::vec4& color)
+	void Renderer::RT_InsertGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer, const std::string& label, const glm::vec4& color)
 	{
 		s_RendererAPI->RT_InsertGPUPerfMarker(renderCommandBuffer, label, color);
 	}
 
-	void Renderer::RT_BeginGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer, const std::string& label, const glm::vec4& markerColor)
+	void Renderer::RT_BeginGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer, const std::string& label, const glm::vec4& markerColor)
 	{
 		s_RendererAPI->RT_BeginGPUPerfMarker(renderCommandBuffer, label, markerColor);
 	}
 
-	void Renderer::RT_EndGPUPerfMarker(Ref<RenderCommandBuffer> renderCommandBuffer)
+	void Renderer::RT_EndGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer)
 	{
 		s_RendererAPI->RT_EndGPUPerfMarker(renderCommandBuffer);
 	}
@@ -345,9 +411,9 @@ namespace Almond
 		s_RendererAPI->EndFrame();
 	}
 
-	void Renderer::SetSceneEnvironment(Ref<SceneRenderer> sceneRenderer, Ref<Environment> environment, Ref<Image2D> shadow)
+	void Renderer::SetSceneEnvironment(const Ref<SceneRenderer>& sceneRenderer, const Ref<Environment>& environment, const Ref<Image2D>& shadow, const Ref<Image2D>& spotShadow)
 	{
-		s_RendererAPI->SetSceneEnvironment(sceneRenderer, environment, shadow);
+		s_RendererAPI->SetSceneEnvironment(sceneRenderer, environment, shadow, spotShadow);
 	}
 
 	std::pair<Ref<TextureCube>, Ref<TextureCube>> Renderer::CreateEnvironmentMap(const std::string& filepath)
@@ -355,12 +421,12 @@ namespace Almond
 		return s_RendererAPI->CreateEnvironmentMap(filepath);
 	}
 
-	void Renderer::LightCulling(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<PipelineCompute> computePipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Material> material, const glm::uvec3& workGroups)
+	void Renderer::LightCulling(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<PipelineCompute>& computePipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<StorageBufferSet>& storageBufferSet, const Ref<Material>& material, const glm::uvec3& workGroups)
 	{
 		s_RendererAPI->LightCulling(renderCommandBuffer, computePipeline, uniformBufferSet, storageBufferSet, material, workGroups);
 	}
 
-	void Renderer::DispatchComputeShader(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<PipelineCompute> computePipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Material> material, const glm::uvec3& workGroups, const Buffer additionalUniforms)
+	void Renderer::DispatchComputeShader(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<PipelineCompute>& computePipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<StorageBufferSet>& storageBufferSet, const Ref<Material>& material, const glm::uvec3& workGroups, const Buffer additionalUniforms)
 	{
 		s_RendererAPI->DispatchComputeShader(renderCommandBuffer, computePipeline, uniformBufferSet, storageBufferSet, material, workGroups, additionalUniforms);
 	}
@@ -370,44 +436,46 @@ namespace Almond
 		return s_RendererAPI->CreatePreethamSky(turbidity, azimuth, inclination);
 	}
 
-	void Renderer::RenderStaticMesh(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<StaticMesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, uint32_t instanceCount)
+	void Renderer::RenderStaticMesh(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<StorageBufferSet>& storageBufferSet, const Ref<StaticMesh>& mesh, uint32_t submeshIndex, const Ref<MaterialTable>& materialTable, const Ref<VertexBuffer>& transformBuffer, uint32_t transformOffset, uint32_t instanceCount)
 	{
 		s_RendererAPI->RenderStaticMesh(renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, materialTable, transformBuffer, transformOffset, instanceCount);
 	}
 
+#if 0
 	void Renderer::RenderSubmesh(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, const glm::mat4& transform)
 	{
 		s_RendererAPI->RenderSubmesh(renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, materialTable, transform);
 	}
+#endif
 
-	void Renderer::RenderSubmeshInstanced(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Mesh> mesh, uint32_t submeshIndex, Ref<MaterialTable> materialTable, Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, uint32_t instanceCount)
+	void Renderer::RenderSubmeshInstanced(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<StorageBufferSet>& storageBufferSet, const Ref<Mesh>& mesh, uint32_t submeshIndex, const Ref<MaterialTable>& materialTable, const Ref<VertexBuffer>& transformBuffer, uint32_t transformOffset, const std::vector<Ref<StorageBuffer>>& boneTransformUBs, uint32_t boneTransformsOffset, uint32_t instanceCount)
 	{
-		s_RendererAPI->RenderSubmeshInstanced(renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, materialTable, transformBuffer, transformOffset, instanceCount);
+		s_RendererAPI->RenderSubmeshInstanced(renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, materialTable, transformBuffer, transformOffset, boneTransformUBs, boneTransformsOffset, instanceCount);
 	}
 
-	void Renderer::RenderMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Mesh> mesh, uint32_t submeshIndex, Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, uint32_t instanceCount, Ref<Material> material, Buffer additionalUniforms)
+	void Renderer::RenderMeshWithMaterial(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<StorageBufferSet>& storageBufferSet, const Ref<Mesh>& mesh, uint32_t submeshIndex, const Ref<VertexBuffer>& transformBuffer, uint32_t transformOffset, const std::vector<Ref<StorageBuffer>>& boneTransformUBs, uint32_t boneTransformsOffset, uint32_t instanceCount, Ref<Material> material, Buffer additionalUniforms)
 	{
-		s_RendererAPI->RenderMeshWithMaterial(renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, material, transformBuffer, transformOffset, instanceCount, additionalUniforms);
+		s_RendererAPI->RenderMeshWithMaterial(renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, material, transformBuffer, transformOffset, boneTransformUBs, boneTransformsOffset, instanceCount, additionalUniforms);
 	}
 
-	void Renderer::RenderStaticMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<StaticMesh> mesh, uint32_t submeshIndex, Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, uint32_t instanceCount, Ref<Material> material, Buffer additionalUniforms)
+	void Renderer::RenderStaticMeshWithMaterial(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<StorageBufferSet>& storageBufferSet, const Ref<Mesh>& mesh, uint32_t submeshIndex, const Ref<VertexBuffer>& transformBuffer, uint32_t transformOffset, uint32_t instanceCount, const Ref<Material>& material, Buffer additionalUniforms)
 	{
 		s_RendererAPI->RenderStaticMeshWithMaterial(renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, mesh, submeshIndex, material, transformBuffer, transformOffset, instanceCount, additionalUniforms);
 	}
 
-	void Renderer::RenderQuad(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Material> material, const glm::mat4& transform)
+	void Renderer::RenderQuad(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<StorageBufferSet>& storageBufferSet, const Ref<Material>& material, const glm::mat4& transform)
 	{
 		s_RendererAPI->RenderQuad(renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, material, transform);
 	}
 
-	void Renderer::RenderGeometry(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Material> material, Ref<VertexBuffer> vertexBuffer, Ref<IndexBuffer> indexBuffer, const glm::mat4& transform, uint32_t indexCount /*= 0*/)
+	void Renderer::RenderGeometry(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<StorageBufferSet>& storageBufferSet, const Ref<Material>& material, const Ref<VertexBuffer>& vertexBuffer, const Ref<IndexBuffer>& indexBuffer, const glm::mat4& transform, uint32_t indexCount /*= 0*/)
 	{
 		s_RendererAPI->RenderGeometry(renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, material, vertexBuffer, indexBuffer, transform, indexCount);
 	}
 
-	void Renderer::SubmitQuad(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Material> material, const glm::mat4& transform)
+	void Renderer::SubmitQuad(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Material>& material, const glm::mat4& transform)
 	{
-		AL_CORE_ASSERT(false, "Not Implemented");
+		AL_CORE_ASSERT(false, "Not Implemented")
 		/*bool depthTest = true;
 		if (material)
 		{
@@ -425,22 +493,27 @@ namespace Almond
 		Renderer::DrawIndexed(6, PrimitiveType::Triangles, depthTest);*/
 	}
 
-	void Renderer::ClearImage(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Image2D> image)
+	void Renderer::ClearImage(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Image2D>& image)
 	{
 		s_RendererAPI->ClearImage(renderCommandBuffer, image);
 	}
 
-	void Renderer::SubmitFullscreenQuad(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<Material> material)
+	void Renderer::CopyImage(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Image2D>& sourceImage, const Ref<Image2D>& destinationImage)
+	{
+		s_RendererAPI->CopyImage(renderCommandBuffer, sourceImage, destinationImage);
+	}
+
+	void Renderer::SubmitFullscreenQuad(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<Material>& material)
 	{
 		s_RendererAPI->SubmitFullscreenQuad(renderCommandBuffer, pipeline, uniformBufferSet, material);
 	}
 
-	void Renderer::SubmitFullscreenQuad(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<StorageBufferSet> storageBufferSet, Ref<Material> material)
+	void Renderer::SubmitFullscreenQuad(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<StorageBufferSet>& storageBufferSet, const Ref<Material>& material)
 	{
 		s_RendererAPI->SubmitFullscreenQuad(renderCommandBuffer, pipeline, uniformBufferSet, storageBufferSet, material);
 	}
 
-	void Renderer::SubmitFullscreenQuadWithOverrides(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<UniformBufferSet> uniformBufferSet, Ref<Material> material, Buffer vertexShaderOverrides, Buffer fragmentShaderOverrides)
+	void Renderer::SubmitFullscreenQuadWithOverrides(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<UniformBufferSet>& uniformBufferSet, const Ref<Material>& material, Buffer vertexShaderOverrides, Buffer fragmentShaderOverrides)
 	{
 		s_RendererAPI->SubmitFullscreenQuadWithOverrides(renderCommandBuffer, pipeline, uniformBufferSet, material, vertexShaderOverrides, fragmentShaderOverrides);
 	}
@@ -511,7 +584,7 @@ namespace Almond
 
 	RenderCommandQueue& Renderer::GetRenderCommandQueue()
 	{
-		return *s_CommandQueue;
+		return *s_CommandQueue[s_RenderCommandQueueSubmissionIndex];
 	}
 
 	RenderCommandQueue& Renderer::GetRenderResourceReleaseQueue(uint32_t index)
@@ -543,6 +616,12 @@ namespace Almond
 		}
 	}
 
+	void Renderer::SetMacroInShader(Ref<Shader> shader, const std::string& name, const std::string& value)
+	{
+		shader->SetMacro(name, value);
+		s_GlobalShaderInfo.DirtyShaders.emplace(shader.Raw());
+	}
+
 	void Renderer::SetGlobalMacroInShaders(const std::string& name, const std::string& value)
 	{
 		if (s_Data->GlobalShaderMacros.contains(name))
@@ -558,10 +637,10 @@ namespace Almond
 			return;
 		}
 
-		AL_CORE_ASSERT(s_GlobalShaderInfo.ShaderGlobalMacrosMap.contains(name), "Macro has not been passed from any shader!");
+		AL_CORE_ASSERT(s_GlobalShaderInfo.ShaderGlobalMacrosMap.contains(name), "Macro has not been passed from any shader!")
 		for (auto& shader : s_GlobalShaderInfo.ShaderGlobalMacrosMap.at(name) | std::views::values)
 		{
-			AL_CORE_ASSERT(shader.IsValid(), "Shader is deleted!");
+			AL_CORE_ASSERT(shader.IsValid(), "Shader is deleted!")
 			s_GlobalShaderInfo.DirtyShaders.emplace(shader);
 		}
 	}
@@ -579,5 +658,4 @@ namespace Almond
 
 		return updatedAnyShaders;
 	}
-
 }

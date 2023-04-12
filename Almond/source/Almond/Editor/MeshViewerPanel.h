@@ -3,7 +3,6 @@
 #include "Almond/Renderer/Mesh.h"
 
 #include "Almond/Scene/Scene.h"
-#include "Almond/Scene/Entity.h"
 
 #include "Almond/Editor/EditorCamera.h"
 
@@ -11,7 +10,6 @@
 
 namespace Almond
 {
-
     // NOTE(Yan): this is SEVERELY WIP
     class MeshViewerPanel : public AssetEditor
     {
@@ -31,9 +29,10 @@ namespace Almond
             bool m_ResetDockspace = true;
             bool m_IsViewportVisible = false;
         };
+        
     public:
         MeshViewerPanel();
-        ~MeshViewerPanel() = default;
+        ~MeshViewerPanel();
 
         virtual void OnUpdate(Timestep ts) override;
         virtual void OnEvent(Event& e) override;
@@ -42,14 +41,17 @@ namespace Almond
 
         virtual void SetAsset(const Ref<Asset>& asset) override;
 
+        virtual void OnOpen() override {}
         virtual void OnClose() override {}
         virtual void Render() override {}
 
         void ResetCamera(EditorCamera& camera);
+        
     private:
         void RenderMeshTab(ImGuiID dockspaceID, const std::shared_ptr<MeshScene>& sceneData);
         void DrawMeshNode(const Ref<MeshSource>& meshAsset, const Ref<Mesh>& mesh);
-        void MeshNodeHierarchy(const Ref<MeshSource>& meshAsset, Ref<Mesh> mesh, aiNode* node, const glm::mat4& parentTransform = glm::mat4(1.0f), uint32_t level = 0);
+        void MeshNodeHierarchy(const Ref<MeshSource>& meshAsset, Ref<Mesh> mesh, uint32_t nodeIndex, const glm::mat4& parentTransform = glm::mat4(1.0f), uint32_t level = 0);
+        
     private:
         bool m_ResetDockspace = true;
 	
@@ -60,5 +62,4 @@ namespace Almond
 
         std::string m_TabToFocus;
     };
-
 }

@@ -22,10 +22,10 @@ namespace Almond {
 
         struct ShaderModuleInfo
         {
-            uint64_t PackedOffset;
-            uint64_t PackedSize; // size of data only
-            uint8_t Version;
-            uint8_t Stage;
+            uint64_t PackedOffset{};
+            uint64_t PackedSize{}; // size of data only
+            uint8_t Version{};
+            uint8_t Stage{};
             uint32_t Flags = 0;
             static void Serialize(StreamWriter* writer, const ShaderModuleInfo& info) { writer->WriteRaw(info); }
             static void Deserialize(StreamReader* reader, ShaderModuleInfo& info) { reader->ReadRaw(info); }
@@ -33,7 +33,7 @@ namespace Almond {
 
         struct ShaderProgramInfo
         {
-            uint64_t ReflectionDataOffset;
+            uint64_t ReflectionDataOffset{};
             std::vector<uint32_t> ModuleIndices;
         };
 
@@ -51,14 +51,14 @@ namespace Almond {
 
         struct FileHeader
         {
-            char HEADER[4] = { 'H','Z','S','P' };
+            char HEADER[4] = { 'A','L','S','P' };
             uint32_t Version = 1;
             uint32_t ShaderProgramCount, ShaderModuleCount;
         };
 
         FileHeader Header;
         ShaderIndex Index;
-        ShaderData* Data;
+        ShaderData* Data{};
 
     };
 

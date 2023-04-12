@@ -14,7 +14,7 @@ namespace Almond
 
 		virtual void OnImGuiRender(bool& isOpen) = 0;
 		virtual void OnEvent(Event& e) {}
-		virtual void OnLibraryChanged(const Ref<Library>& project) {}
+		virtual void OnLibraryChanged(const Ref<Library>& library) {}
 		virtual void SetSceneContext(const Ref<Scene>& context) {}
 	};
 }

@@ -22,31 +22,105 @@ namespace Almond::SoundGraph
 {
 	struct StreamWriter;
 
+	namespace Utils {
+
+		inline int GetSeedFromCurrentTime() noexcept
+		{
+			const int64_t timeSinceEpoch = std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::system_clock::now()).time_since_epoch().count();
+
+			// NOTE(Yan): Time is used for seed, so 32-bits is fine
+			return static_cast<int>(timeSinceEpoch);
+		}
+
+	}
+
+#if 0//! Pulling inputs API (not used, slow on performance)
+
+	struct ValueGetterBase
+	{
+		virtual ~ValueGetterBase() = default;
+	};
+
+	template<typename T>	/// Get this type T when parsing, if pointer - inpout, non-pointer - output
+	struct ValueGetter : public ValueGetterBase
+	{
+		virtual ~ValueGetter() = default;
+		virtual T Get() = 0;
+	};
+
+	template<typename T>
+	struct Constant : public ValueGetter<T>
+	{
+		Constant(T value) : Value(value) {}
+
+		T Value;
+		T Get() final
+		{
+			return Value;
+		}
+
+		inline operator T() const { return Value; }
+	};
+
+	template<typename T>
+	struct ValueCb : public ValueGetter<T>
+	{
+		T* in_Value = nullptr;	/// named input
+		T Get() final			/// named output
+		{
+			return operator T();
+		}
+
+		inline operator T() const { return *in_Value; }
+	};
+
+	template<typename T>
+	struct SubtractCb : public ValueGetter<T>
+	{
+		ValueGetter<T>* in_Value1_Raw = nullptr;
+		ValueGetter<T>* in_Value2_Raw = nullptr;
+
+		T Get() final { return operator T(); }
+
+		inline operator T() const { return in_Value1_Raw->Get() - in_Value2_Raw->Get(); }
+	};
+
+	template<typename T>
+	struct MultiplyCb : public ValueGetter<T>
+	{
+		ValueGetter<T>* in_Value = nullptr;
+		ValueGetter<T>* in_Multiplier = nullptr;
+
+		T Get() final { return operator T(); }
+
+		inline operator T() const { return in_Value->Get() * in_Multiplier->Get(); }
+	};
+#endif
+
 	//==============================================================================
 	/// NodeProcessor
 	struct NodeProcessor
 	{
-		explicit NodeProcessor(const char* dbgName, UUID id) noexcept
+		explicit NodeProcessor(const char* dbgName, const UUID& id) noexcept
 			: dbgName(dbgName), ID(id)
 		{
 		}
 
-		// Factory method
-		virtual NodeProcessor* MakeEmptyCopy() { return new NodeProcessor(dbgName.c_str(), ID); }
-
 		std::string dbgName;
 		UUID ID;
 
+		//? this base struct is unnecessary
 		struct Input
 		{
-			Input() { throw std::invalid_argument("Must not construct Input using default constructor"); }
+			Input() { throw std::invalid_argument("Must not construct Input using default constuctor"); }
 			explicit Input(NodeProcessor& owner) noexcept : node(&owner) {}
 			NodeProcessor* node = nullptr;
 		};
 
+		//? this base struct is unnecessary
 		struct Output
 		{
-			Output() { throw std::invalid_argument("Must not construct Output using default constructor"); }
+			Output() { throw std::invalid_argument("Must not construct Output using default constuctor"); }
 			Output(NodeProcessor& owner) noexcept : node(&owner) {}
 			NodeProcessor* node = nullptr;
 		};
@@ -60,7 +134,7 @@ namespace Almond::SoundGraph
 			{
 			}
 
-			virtual void operator<<(float value) noexcept // TODO: value type?
+			virtual void operator()(float value) noexcept // TODO: value type?
 			{
 				Event(value);
 			}
@@ -69,53 +143,52 @@ namespace Almond::SoundGraph
 			TEvent Event;
 		};
 
-		struct DummyInputEvent : InputEvent
-		{
-			explicit DummyInputEvent(NodeProcessor& owner) noexcept
-				: InputEvent(owner, nullptr)
-			{
-			}
-			void operator<<(float value) noexcept final {}
-		};
-
 		struct OutputEvent : Output
 		{
-			explicit OutputEvent(NodeProcessor& owner, InputEvent* dest) noexcept
+			explicit OutputEvent(NodeProcessor& owner) noexcept
 				: Output(owner)
 			{
-				dest ? Destination = std::make_shared<InputEvent>(*dest)
-					: Destination = std::make_shared<DummyInputEvent>(owner);
 			}
 
-			inline void operator<<(float value) const noexcept
+			void operator()(float value) noexcept
 			{
-				(*Destination) << value;
+				for (auto& out : DestinationEvs)
+				{
+					(*out)(value);
+				}
+			}
+
+			void AddDestination(const std::shared_ptr<InputEvent>& dest)
+			{
+				DestinationEvs.push_back(dest);
 			}
 
 			// OutputEvent should always have destination Input to call
-			std::shared_ptr<InputEvent> Destination; // TODO: should be replaced by reference?
+			std::vector<std::shared_ptr<InputEvent>> DestinationEvs;
+			//std::vector<std::function<void(float)>> DestinationEvs;
 		};
 
 
-		InputEvent& AddInEvent( /* Type */ Identifier id, InputEvent::TEvent function = nullptr)
+		InputEvent& AddInEvent(const Identifier id, InputEvent::TEvent function = nullptr)
 		{
 			const auto& [element, inserted] = InEvs.try_emplace(id, *this, function);
-			AL_CORE_ASSERT(inserted);
+			AL_CORE_ASSERT(inserted)
 			return element->second;
 		}
 
-		OutputEvent& AddOutEvent(/* Type */ Identifier id, InputEvent* destination = nullptr)
+		void AddOutEvent(/* Type */ Identifier id, OutputEvent& out)
 		{
-			const auto& [element, inserted] = OutEvs.try_emplace(id, *this, destination);
-			AL_CORE_ASSERT(inserted);
-			return element->second;
+			const auto& [element, inserted] = OutEvs.insert({ id, out });
+			AL_CORE_ASSERT(inserted)
 		}
 
-		choc::value::ValueView& AddInStream(/* Type */Identifier id, const choc::value::ValueView* source = nullptr)
+		choc::value::ValueView& AddInStream(/* Type */Identifier id, choc::value::ValueView* source = nullptr)
 		{
 			const auto& [element, inserted] = Ins.try_emplace(id);
 			if (source)
+			{
 				element->second = *source;
+			}
 
 			AL_CORE_ASSERT(inserted);
 			return element->second;
@@ -125,7 +198,10 @@ namespace Almond::SoundGraph
 		choc::value::ValueView& AddOutStream(/* Type */ Identifier id, T& memberVariable)
 		{
 			// TODO: add overload to refer to "external" value (node's member variable)
-			const auto& [element, inserted] = Outs.try_emplace(id, choc::value::ValueView(choc::value::Type::createPrimitive<T>(), &memberVariable, nullptr));
+			const auto& [element, inserted] = Outs.try_emplace(id,
+															   choc::value::ValueView(choc::value::Type::createPrimitive<T>(),
+																					  &memberVariable,
+																					  nullptr));
 			
 			AL_CORE_ASSERT(inserted);
 			return element->second;
@@ -135,7 +211,7 @@ namespace Almond::SoundGraph
 		virtual void Process() {}
 
 		std::unordered_map<Identifier, InputEvent> InEvs;
-		std::unordered_map<Identifier, OutputEvent> OutEvs;
+		std::unordered_map<Identifier, OutputEvent&> OutEvs;
 
 		std::unordered_map<Identifier, choc::value::ValueView> Ins;
 		std::unordered_map<Identifier, choc::value::ValueView> Outs;
@@ -153,19 +229,17 @@ namespace Almond::SoundGraph
 
 	//==============================================================================
 	/// StreamWriter
-	struct StreamWriter : public NodeProcessor
+	struct StreamWriter : NodeProcessor
 	{
 		template<typename T>
-		explicit StreamWriter(choc::value::ValueView& destination, T&& externalObjectOrDefaultValue, Identifier destinationID, UUID id = UUID()) noexcept
+		explicit StreamWriter(choc::value::ValueView& destination, T&& externalObjectOrDefaultValue, Identifier destinationID, const UUID id = UUID()) noexcept
 			: NodeProcessor("Stream Writer", id)
 			, DestinationID(destinationID)
 			, outV(std::move(externalObjectOrDefaultValue))
 			, DestinationV(destination)
 		{
-			DestinationV = outV;
+			DestinationV = outV; //? does this make `destination` constructor argument unnecessary?
 		}
-
-		NodeProcessor* MakeEmptyCopy() override { AL_CORE_ASSERT(false, "Must not create copies of StreamWriter"); return nullptr; }
 
 		void operator<<(float value) noexcept
 		{
@@ -199,6 +273,7 @@ namespace Almond::SoundGraph
 		choc::value::Value outV;
 		choc::value::ValueView& DestinationV;
 	};
+
 }
 
 #undef LOG_DBG_MESSAGES

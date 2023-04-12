@@ -1,27 +1,20 @@
 ﻿#include "alpch.h"
 #include "ImGuiWidgets.h"
 
-#include "Almond/Asset/AssetManager.h"
-#include "ImGui.h"
-#include "Almond/Editor/EditorResources.h"
+#include <ranges>
 
-template<typename T>
-ImVec2 operator*(const ImVec2& v, T scalar)
-{
-	return { v.x * scalar, v.y * scalar };
-}
+#include "Almond/Asset/AssetManager.h"
+#include "Almond/Scene/Components.h"
 
 namespace Almond::UI
 {
-	bool Widgets::AssetSearchPopup(const char* ID, AssetType assetType, AssetHandle& selected, bool* cleared, const char* hint, const ImVec2& size)
+	bool Widgets::AssetSearchPopup(const char* ID, AssetType assetType, AssetHandle& selected, bool* cleared, const char* hint, ImVec2 size)
 	{
 		UI::ScopedColor popupBG(ImGuiCol_PopupBg, UI::ColorWithMultipliedValue(Colors::Theme::background, 1.6f));
 
 		bool modified = false;
 
-		std::string preview;
-
-		const auto& assetRegistry = AssetManager::GetAssetRegistry();
+		const auto& assetRegistry = Library::GetEditorAssetManager()->GetAssetRegistry();
 		AssetHandle current = selected;
 
 		ImGui::SetNextWindowSize({ size.x, 0.0f });
@@ -74,12 +67,11 @@ namespace Almond::UI
 				UI::ScopedColor listBoxBorder(ImGuiCol_Border, IM_COL32_DISABLE);
 
 				const ImGuiID listID = ImGui::GetID("##SearchListBox");
-				//if (ImGui::BeginChild(listID, ImVec2(-FLT_MIN, itemHeight * 10.0f), false))
 				if (ImGui::BeginListBox("##SearchListBox", ImVec2(-FLT_MIN, 0.0f)))
 				{
 					bool forwardFocus = false;
 
-					const ImGuiContext& g = *GImGui;
+					ImGuiContext& g = *GImGui;
 					if (g.NavJustMovedToId != 0)
 					{
 						if (g.NavJustMovedToId == listID)
@@ -94,6 +86,8 @@ namespace Almond::UI
 					for (const auto& metadata : assetRegistry | std::views::values)
 					{
 						if (metadata.Type != assetType) continue;
+
+						if (metadata.IsMemoryAsset) continue;
 
 						const std::string assetName = metadata.FilePath.stem().string();
 
@@ -131,15 +125,13 @@ namespace Almond::UI
 		return modified;
 	}
 
-	bool Widgets::AssetSearchPopup(const char* ID, AssetType assetType, AssetHandle& selected, bool allowMemoryOnlyAssets, bool* cleared, const char* hint /*= "Search Assets"*/, const ImVec2& size)
+	bool Widgets::AssetSearchPopup(const char* ID, AssetType assetType, AssetHandle& selected, bool allowMemoryOnlyAssets, bool* cleared, const char* hint, ImVec2 size)
 	{
 		UI::ScopedColor popupBG(ImGuiCol_PopupBg, UI::ColorWithMultipliedValue(Colors::Theme::background, 1.6f));
 
 		bool modified = false;
 
-		std::string preview;
-
-		const auto& assetRegistry = AssetManager::GetAssetRegistry();
+		const auto& assetRegistry = Library::GetEditorAssetManager()->GetAssetRegistry();
 		AssetHandle current = selected;
 
 		ImGui::SetNextWindowSize({ size.x, 0.0f });
@@ -192,18 +184,17 @@ namespace Almond::UI
 				UI::ScopedColor listBoxBorder(ImGuiCol_Border, IM_COL32_DISABLE);
 
 				const ImGuiID listID = ImGui::GetID("##SearchListBox");
-				//if (ImGui::BeginChild(listID, ImVec2(-FLT_MIN, itemHeight * 10.0f), false))
 				if (ImGui::BeginListBox("##SearchListBox", ImVec2(-FLT_MIN, 0.0f)))
 				{
 					bool forwardFocus = false;
 
-					const ImGuiContext& g = *GImGui;
+					ImGuiContext& g = *GImGui;
 					if (g.NavJustMovedToId != 0)
 					{
 						if (g.NavJustMovedToId == listID)
 						{
 							forwardFocus = true;
-							// ActivateItem moves keyboard navigation focus inside of the window
+							// ActivateItem moves keyboard navigation focuse inside of the window
 							ImGui::ActivateItem(listID);
 							ImGui::SetKeyboardFocusHere(1);
 						}
@@ -237,7 +228,6 @@ namespace Almond::UI
 						}
 					}
 
-					//ImGui::EndChild();
 					ImGui::EndListBox();
 				}
 			}
@@ -252,15 +242,13 @@ namespace Almond::UI
 		return modified;
 	}
 
-	bool Widgets::AssetSearchPopup(const char* ID, AssetHandle& selected, bool* cleared, const char* hint, const ImVec2& size, std::initializer_list<AssetType> assetTypes)
+	bool Widgets::AssetSearchPopup(const char* ID, AssetHandle& selected, bool* cleared, const char* hint, ImVec2 size, std::initializer_list<AssetType> assetTypes)
 	{
 		UI::ScopedColor popupBG(ImGuiCol_PopupBg, UI::ColorWithMultipliedValue(Colors::Theme::background, 1.6f));
 
 		bool modified = false;
 
-		std::string preview;
-
-		const auto& assetRegistry = AssetManager::GetAssetRegistry();
+		const auto& assetRegistry = Library::GetEditorAssetManager()->GetAssetRegistry();
 		AssetHandle current = selected;
 
 		ImGui::SetNextWindowSize({ size.x, 0.0f });
@@ -313,18 +301,17 @@ namespace Almond::UI
 				UI::ScopedColor listBoxBorder(ImGuiCol_Border, IM_COL32_DISABLE);
 
 				const ImGuiID listID = ImGui::GetID("##SearchListBox");
-				//if (ImGui::BeginChild(listID, ImVec2(-FLT_MIN, itemHeight * 10.0f), false))
 				if (ImGui::BeginListBox("##SearchListBox", ImVec2(-FLT_MIN, 0.0f)))
 				{
 					bool forwardFocus = false;
 
-					const ImGuiContext& g = *GImGui;
+					ImGuiContext& g = *GImGui;
 					if (g.NavJustMovedToId != 0)
 					{
 						if (g.NavJustMovedToId == listID)
 						{
 							forwardFocus = true;
-							// ActivateItem moves keyboard navigation focus inside of the window
+							// ActivateItem moves keyboard navigation focuse inside of the window
 							ImGui::ActivateItem(listID);
 							ImGui::SetKeyboardFocusHere(1);
 						}
@@ -334,7 +321,7 @@ namespace Almond::UI
 					{
 						bool isValidType = false;
 
-						for (const AssetType type : assetTypes)
+						for (AssetType type : assetTypes)
 						{
 							if (metadata.Type == type)
 							{
@@ -381,7 +368,6 @@ namespace Almond::UI
 						}
 					}
 
-					//ImGui::EndChild();
 					ImGui::EndListBox();
 				}
 			}
@@ -396,22 +382,116 @@ namespace Almond::UI
 		return modified;
 	}
 
-	bool Widgets::OptionsButton()
+	bool Widgets::EntitySearchPopup(const char* ID, Ref<Scene> scene, UUID& selected, bool* cleared /*= nullptr*/, const char* hint /*= "Search Entities"*/, ImVec2 size /*= { 250.0f, 350.0f }*/)
 	{
+		UI::ScopedColor popupBG(ImGuiCol_PopupBg, UI::ColorWithMultipliedValue(Colors::Theme::background, 1.6f));
+
+		bool modified = false;
+
+		const auto entities = scene->GetAllEntitiesWith<IDComponent, TagComponent>();
+		UUID current = selected;
+
+		ImGui::SetNextWindowSize({ size.x, 0.0f });
+
+		static bool s_GrabFocus = true;
+
+		if (UI::BeginPopup(ID, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize))
 		{
-			const bool clicked = ImGui::InvisibleButton("##options", ImVec2{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() });
+			static std::string searchString;
 
-			const float spaceAvail = std::min(ImGui::GetItemRectSize().x, ImGui::GetItemRectSize().y);
-			constexpr float desiredIconSize = 15.0f;
-			const float padding = std::max((spaceAvail - desiredIconSize) / 2.0f, 0.0f);
+			if (ImGui::GetCurrentWindow()->Appearing)
+			{
+				s_GrabFocus = true;
+				searchString.clear();
+			}
 
-			constexpr auto buttonColor = Colors::Theme::text;
-			const auto value = static_cast<uint8_t>(ImColor(buttonColor).Value.x * 255);
-			UI::DrawButtonImage(EditorResources::GearIcon, IM_COL32(value, value, value, 200),
-				IM_COL32(value, value, value, 255),
-				IM_COL32(value, value, value, 150),
-				UI::RectExpanded(UI::GetItemRect(), -padding, -padding));
-			return clicked;
+			// Search widget
+			UI::ShiftCursor(3.0f, 2.0f);
+			ImGui::SetNextItemWidth(ImGui::GetWindowWidth() - ImGui::GetCursorPosX() * 2.0f);
+			SearchWidget(searchString, hint, &s_GrabFocus);
+
+			const bool searching = !searchString.empty();
+
+			// Clear property button
+			if (cleared != nullptr)
+			{
+				UI::ScopedColorStack buttonColors(
+					ImGuiCol_Button, UI::ColorWithMultipliedValue(Colors::Theme::background, 1.0f),
+					ImGuiCol_ButtonHovered, UI::ColorWithMultipliedValue(Colors::Theme::background, 1.2f),
+					ImGuiCol_ButtonActive, UI::ColorWithMultipliedValue(Colors::Theme::background, 0.9f));
+
+				UI::ScopedStyle border(ImGuiStyleVar_FrameBorderSize, 0.0f);
+
+				ImGui::SetCursorPosX(0);
+
+				ImGui::PushItemFlag(ImGuiItemFlags_NoNav, searching);
+
+				if (ImGui::Button("CLEAR", { ImGui::GetWindowWidth(), 0.0f }))
+				{
+					*cleared = true;
+					modified = true;
+				}
+
+				ImGui::PopItemFlag();
+			}
+
+			// List of entities
+			{
+				UI::ScopedColor listBoxBg(ImGuiCol_FrameBg, IM_COL32_DISABLE);
+				UI::ScopedColor listBoxBorder(ImGuiCol_Border, IM_COL32_DISABLE);
+
+				const ImGuiID listID = ImGui::GetID("##SearchListBox");
+				if (ImGui::BeginListBox("##SearchListBox", ImVec2(-FLT_MIN, 0.0f)))
+				{
+					bool forwardFocus = false;
+
+					const ImGuiContext& g = *GImGui;
+					if (g.NavJustMovedToId != 0)
+					{
+						if (g.NavJustMovedToId == listID)
+						{
+							forwardFocus = true;
+							// ActivateItem moves keyboard navigation focus inside of the window
+							ImGui::ActivateItem(listID);
+							ImGui::SetKeyboardFocusHere(1);
+						}
+					}
+
+					for (auto enttID : entities)
+					{
+						const auto& idComponent = entities.get<IDComponent>(enttID);
+						const auto& tagComponent = entities.get<TagComponent>(enttID);
+
+						if (!searchString.empty() && !UI::IsMatchingSearch(tagComponent.Tag, searchString)) continue;
+
+						const bool is_selected = current == idComponent.ID;
+						if (ImGui::Selectable(tagComponent.Tag.c_str(), is_selected))
+						{
+							current = selected = idComponent.ID;
+							modified = true;
+						}
+
+						if (forwardFocus)
+						{
+							forwardFocus = false;
+						}
+						else if (is_selected)
+						{
+							ImGui::SetItemDefaultFocus();
+						}
+					}
+
+					ImGui::EndListBox();
+				}
+			}
+			if (modified)
+			{
+				ImGui::CloseCurrentPopup();
+			}
+
+			UI::EndPopup();
 		}
+
+		return modified;
 	}
 }

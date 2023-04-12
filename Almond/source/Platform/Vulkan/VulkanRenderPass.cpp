@@ -1,8 +1,8 @@
 #include "alpch.h"
 #include "VulkanRenderPass.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	VulkanRenderPass::VulkanRenderPass(const RenderPassSpecification& spec)
 		: m_Specification(spec)
 	{
@@ -11,5 +11,4 @@ namespace Almond {
 	VulkanRenderPass::~VulkanRenderPass()
 	{
 	}
-
 }

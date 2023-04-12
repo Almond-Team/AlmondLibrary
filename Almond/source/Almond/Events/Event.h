@@ -15,7 +15,7 @@ namespace Almond
 		WindowClose, WindowMinimize, WindowResize, WindowFocus, WindowLostFocus, WindowMoved, WindowTitleBarHitTest,
 		AppTick, AppUpdate, AppRender,
 		KeyPressed, KeyReleased, KeyTyped,
-		MouseButtonPressed, MouseButtonReleased, MouseMoved, MouseScrolled,
+		MouseButtonPressed, MouseButtonReleased, MouseButtonDown, MouseMoved, MouseScrolled,
 		ScenePreStart, ScenePostStart, ScenePreStop, ScenePostStop,
 		EditorExitPlayMode,
 		SelectionChanged
@@ -33,9 +33,15 @@ namespace Almond
 		EventCategoryEditor			= BIT(6)
 	};
 
-#define EVENT_CLASS_TYPE(type) static EventType GetStaticType() { return EventType::##type; }\
-							   virtual EventType GetEventType() const override { return GetStaticType(); }\
-							   virtual const char* GetName() const override { return #type; }
+#ifdef AL_COMPILER_MSVC
+	#define EVENT_CLASS_TYPE(type) static EventType GetStaticType() { return EventType::##type; }\
+									virtual EventType GetEventType() const override { return GetStaticType(); }\
+									virtual const char* GetName() const override { return #type; }
+#else
+	#define EVENT_CLASS_TYPE(type) static EventType GetStaticType() { return EventType::type; }\
+									virtual EventType GetEventType() const override { return GetStaticType(); }\
+									virtual const char* GetName() const override { return #type; }
+#endif
 
 #define EVENT_CLASS_CATEGORY(category) virtual int GetCategoryFlags() const override { return category; }
 	

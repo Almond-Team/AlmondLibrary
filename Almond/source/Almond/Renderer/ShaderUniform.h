@@ -37,6 +37,7 @@ namespace Almond
             deserializer->ReadRaw(instance.m_Register);
             deserializer->ReadRaw(instance.m_Count);
         }
+        
     private:
         std::string m_Name;
         uint32_t m_Register = 0;

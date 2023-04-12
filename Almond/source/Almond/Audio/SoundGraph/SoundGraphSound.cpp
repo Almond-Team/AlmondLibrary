@@ -1,6 +1,5 @@
 ﻿#include "alpch.h"
 #include "SoundGraphSound.h"
-
 #include "Almond/Audio/AudioEngine.h"
 #include "Almond/Audio/SoundGraph/SoundGraphSource.h"
 #include "Almond/Audio/SoundGraph/SoundGraph.h"
@@ -10,7 +9,6 @@
 #include "Almond/Editor/NodeGraphEditor/NodeGraphAsset.h"
 
 #include "Almond/Debug/Profiler.h"
-#include "Almond/Utils/StringUtils.h"
 
 namespace Almond
 {
@@ -26,15 +24,32 @@ namespace Almond
     //==============================================================================
     SoundGraphSound::SoundGraphSound()
     {
-        m_Source = CreateScope<SoundGraphSource>();
-        Audio::AudioCallback::BusConfig busConfig;
-        busConfig.InputBuses.push_back(2);
-        busConfig.OutputBuses.push_back(2);
-        m_Source->Initialize(MiniAudioEngine::GetMiniaudioEngine(), busConfig);
-
-        // Need to make sure the Context / Player is running before posting any events or parameter changes
-        m_Source->StartNode();
     }
+
+    SoundGraphSound::~SoundGraphSound()
+    {
+        // Technically, we should never have to unitit source here, because they are persistant with pool
+        // and uninitialized when the engine is shut down. At least at this moment.
+    }
+
+	bool SoundGraphSound::InitializeAudioCallback()
+	{
+		bool result = true;
+
+		m_Source = CreateScope<SoundGraphSource>();
+		Audio::AudioCallback::BusConfig busConfig;
+		busConfig.InputBuses.push_back(2);
+		busConfig.OutputBuses.push_back(2);
+		
+		result = m_Source->Initialize(MiniAudioEngine::GetMiniaudioEngine(), busConfig);
+
+		if (!result) return false;
+
+		// Need to make sure the Context / Player is running before posting any events or parameter changes
+		result = m_Source->StartNode();
+
+		return result;
+	}
 
     bool SoundGraphSound::InitializeDataSource(const Ref<SoundConfig>& config, MiniAudioEngine* audioEngine, const Ref<SoundGraph::SoundGraph>& source)
     {
@@ -50,15 +65,31 @@ namespace Almond
 
         if (!config->DataSourceAsset) return false;
 
-        auto& assetMetadata = AssetManager::GetMetadata(config->DataSourceAsset);
-        if (assetMetadata.Type != AssetType::SoundGraphSound)
+
+        const AssetType type = AssetManager::GetAssetType(config->DataSourceAsset);
+        if (type != AssetType::SoundGraphSound)
         {
             AL_CORE_ASSERT(false);
             return false;
         }
-        const std::string filepath = AssetManager::GetFileSystemPathString(assetMetadata);
-        m_DebugName = Utils::GetFilename(filepath);
 
+		if (Application::IsRuntime())
+		{
+			m_DebugName = std::to_string(config->DataSourceAsset);
+		}
+		else
+		{
+            const auto filepath = Library::GetEditorAssetManager()->GetFileSystemPath(config->DataSourceAsset);
+			m_DebugName = Utils::GetFilename(filepath.string());
+		}
+
+		const bool callbackInitialized = InitializeAudioCallback();
+
+		if (!callbackInitialized)
+		{
+			AL_CORE_ASSERT(false, "Failed to initialize Audio Callback for SoundGraphSound.");
+			return false;
+		}
 
         // 4. Prepare streaming wave sources
         m_Source->UninitializeDataSources();
@@ -124,8 +155,10 @@ namespace Almond
         m_HighPass.Initialize(engine, currentHeaderNode);
         currentHeaderNode = m_HighPass.GetNode();
 
-        m_LowPass.SetCutoffValue(config->LPFilterValue);
-        m_HighPass.SetCutoffValue(config->HPFilterValue);
+		// m_LowPass.SetCutoffValue(config->LPFilterValue);
+		// m_HighPass.SetCutoffValue(config->HPFilterValue);
+		m_LowPass.SetCutoffFrequency(Audio::NormalizedToFrequency(config->LPFilterValue));
+		m_HighPass.SetCutoffFrequency(Audio::NormalizedToFrequency(config->HPFilterValue));
 
         // Reverb send
 
@@ -180,7 +213,7 @@ namespace Almond
             if (m_MasterSplitter.base.pCachedData != nullptr && m_MasterSplitter.base._pHeap != nullptr)
             {
                 const ma_allocation_callbacks* allocationCallbacks = &m_Source->GetEngineNode()->pEngine->pResourceManager->config.allocationCallbacks;
-                // ma_engine could have been uninitialized by this point, in which case allocation callbacs would've been invalidated
+                // ma_engine could have been uninitialized by this point, in which case allocation callbacks would've been invalidated
                 if (!allocationCallbacks->onFree)
                 {
                     allocationCallbacks = nullptr;
@@ -239,9 +272,9 @@ namespace Almond
                 m_NextPlayState = EPlayState::Starting;
                 break;
             }
-        case EPlayState::FadingOut:
-        case EPlayState::FadingIn:
-        default: break;
+            case EPlayState::FadingOut:
+            case EPlayState::FadingIn:
+            default: break;
         }
 
         bFinished = false;
@@ -273,18 +306,13 @@ namespace Almond
                 m_NextPlayState = EPlayState::Stopping;
                 break;
             }
-            case EPlayState::Playing:
+        case EPlayState::Playing:
             {
                 result = StopFade(STOPPING_FADE_MS);
                 m_NextPlayState = EPlayState::Stopping;
                 break;
             }
             case EPlayState::Pausing:
-            {
-                StopNow(NotifyPlaybackComplete | ResetPlaybackPosition);
-                m_NextPlayState = EPlayState::Stopping;
-                break;
-            }
             case EPlayState::Paused:
             {
                 StopNow(NotifyPlaybackComplete | ResetPlaybackPosition);
@@ -296,9 +324,13 @@ namespace Almond
                 StopNow(NotifyPlaybackComplete | ResetPlaybackPosition);
                 break;
             }
-        case EPlayState::FadingOut:
-        case EPlayState::FadingIn:
-        default: break;
+            case EPlayState::FadingOut:
+            case EPlayState::FadingIn:
+            {
+                StopNow();
+                break;
+            }
+            default: break;
         }
         m_LastFadeOutDuration = static_cast<float>(STOPPING_FADE_MS) / 1000.0f;
         LOG_PLAYBACK(StringFromState(m_PlayState));
@@ -485,6 +517,14 @@ namespace Almond
             }
         };
 
+        auto isNodePlaying = [&]
+        {
+            if (!graph) return false;
+
+            const ma_node_state state = ma_node_get_state(m_Source->GetNode());
+            return state == ma_node_state_started;
+        };
+
         auto isFadeFinished = [&]
         {
             return m_StopFadeTime <= 0.0;
@@ -534,7 +574,6 @@ namespace Almond
                         AL_CORE_ASSERT("Failed to post Play event to SoundGraph instance.");
                     }
                 }
-        
 #if 0
                 if (isNodePlaying())
                 {
@@ -562,7 +601,8 @@ namespace Almond
                         AL_CORE_ERROR("Failed to set VolumePar");
                 }*/
 
-                if (!m_Source->IsAnyDataSourceReading() || m_Source->IsFinished())
+                //if (!m_Source->IsAnyDataSourceReading() || m_Source->IsFinished())
+			    if (m_Source->IsFinished())
                 {
                     m_NextPlayState = EPlayState::Stopped;
                     LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState) + "->" + StringFromState(m_NextPlayState));
@@ -600,7 +640,7 @@ namespace Almond
     {
         // TODO: if !resetPlaybackPosition, just suspend processing?
 
-        if (Ref<SoundGraph::SoundGraph> graph = m_Source->GetGraph())
+        if (auto graph = m_Source->GetGraph())
         {
             // TODO: fade out before stopping?
             // TODO: clear buffer
@@ -677,6 +717,4 @@ namespace Almond
 
         //~return (float)currentFrame / (float)totalFrames;
     }
-
-} 
-
+}

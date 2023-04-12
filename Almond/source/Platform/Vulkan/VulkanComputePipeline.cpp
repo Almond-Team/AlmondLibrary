@@ -148,6 +148,24 @@ namespace Almond {
 		vkCmdBindPipeline(m_ActiveComputeCommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, m_ComputePipeline);
 	}
 
+	void VulkanComputePipeline::RT_Begin(Ref<RenderCommandBuffer> renderCommandBuffer)
+	{
+		AL_CORE_ASSERT(!m_ActiveComputeCommandBuffer);
+
+		if (renderCommandBuffer)
+		{
+			const uint32_t frameIndex = Renderer::RT_GetCurrentFrameIndex();
+			m_ActiveComputeCommandBuffer = renderCommandBuffer.As<VulkanRenderCommandBuffer>()->GetCommandBuffer(frameIndex);
+			m_UsingGraphicsQueue = true;
+		}
+		else
+		{
+			m_ActiveComputeCommandBuffer = VulkanContext::GetCurrentDevice()->GetCommandBuffer(true, true);
+			m_UsingGraphicsQueue = false;
+		}
+		vkCmdBindPipeline(m_ActiveComputeCommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, m_ComputePipeline);
+	}
+
 	void VulkanComputePipeline::Dispatch(VkDescriptorSet descriptorSet, uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ) const
 	{
 		AL_CORE_ASSERT(m_ActiveComputeCommandBuffer);

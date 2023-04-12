@@ -3,8 +3,8 @@
 
 namespace Almond
 {
-	namespace Tiering {
-	
+	namespace Tiering
+	{
 		namespace Renderer
 		{
 			enum class ShadowQualitySetting
@@ -28,12 +28,12 @@ namespace Almond
 
 				// Shadows
 				bool EnableShadows = true;
-				ShadowQualitySetting ShadowQuality = ShadowQualitySetting::High;
-				ShadowResolutionSetting ShadowResolution = ShadowResolutionSetting::High;
+				Renderer::ShadowQualitySetting ShadowQuality = Renderer::ShadowQualitySetting::High;
+				Renderer::ShadowResolutionSetting ShadowResolution = Renderer::ShadowResolutionSetting::High;
 
 				// Ambient Occlusion
 				bool EnableAO = true;
-				AmbientOcclusionTypeSetting AOType = AmbientOcclusionTypeSetting::GTAO;
+				Renderer::AmbientOcclusionTypeSetting AOType = Renderer::AmbientOcclusionTypeSetting::GTAO;
 
 				bool EnableBloom = true;
 
@@ -41,8 +41,8 @@ namespace Almond
 				bool EnableSSR = false;
 			};
 
-			namespace Utils
-			{
+			namespace Utils {
+
 				inline const char* ShadowQualitySettingToString(ShadowQualitySetting shadowQualitySetting)
 				{
 					switch (shadowQualitySetting)
@@ -86,6 +86,7 @@ namespace Almond
 
 					return ShadowResolutionSetting::None;
 				}
+
 			}
 		}
 
@@ -93,5 +94,6 @@ namespace Almond
 		{
 			Renderer::RendererTieringSettings RendererTS;
 		};
+
 	}
 }

@@ -9,16 +9,17 @@ namespace Almond
 	inline static std::unordered_map<std::string, AssetType> s_AssetExtensionMap =
 	{
 		// Almond types
-		{ ".alscene", AssetType::Scene },
-		{ ".almesh", AssetType::Mesh },
-		{ ".almesh", AssetType::StaticMesh },
-		{ ".almesh", AssetType::SkeletalMesh },
-		{ ".almaterial", AssetType::Material },
-		{ ".alprefab", AssetType::Prefab },
-		{ ".alsoundc", AssetType::SoundConfig },
-		{ ".alpm", AssetType::PhysicsMat },
-
-		// Meshes
+		{ ".ascene", AssetType::Scene },
+		{ ".amesh", AssetType::Mesh },
+		{ ".asmesh", AssetType::StaticMesh },
+		{ ".amaterial", AssetType::Material },
+		{ ".askel", AssetType::Skeleton },
+		{ ".aanim", AssetType::Animation },
+		{ ".aanimc", AssetType::AnimationController },
+		{ ".asoundc", AssetType::SoundConfig },
+		{ ".apm", AssetType::PhysicsMat },
+		
+		// mesh/animation source
 		{ ".fbx", AssetType::MeshSource },
 		{ ".gltf", AssetType::MeshSource },
 		{ ".glb", AssetType::MeshSource },
@@ -38,9 +39,9 @@ namespace Almond
 		{ ".ttf", AssetType::Font },
 		{ ".ttc", AssetType::Font },
 		{ ".otf", AssetType::Font },
-
+		
 		// Mesh Collider
-		{ ".almc", AssetType::MeshCollider },
+		{ ".amc", AssetType::MeshCollider },
 
 		// Graphs
 		{ ".sound_graph", AssetType::SoundGraphSound }

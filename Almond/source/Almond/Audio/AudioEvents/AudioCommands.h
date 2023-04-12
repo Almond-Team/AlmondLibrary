@@ -3,100 +3,102 @@
 #include "Almond/Audio/Sound.h"
 #include "Almond/Audio/Editor/OrderedVector.h"
 
-namespace Almond
+namespace Almond::Audio
 {
-	namespace Audio
+	enum EActionType : int
 	{
-		enum EActionType : int
+		Play, Stop, StopAll, Pause, PauseAll, Resume, ResumeAll, Break, Seek, SeekAll, PostTrigger, ReleaseEnvelope
+	};
+
+	enum class EActionTypeOnPlayingEvent : int
+	{
+		Stop, Pause, Resume, Break, ReleaseEnvelope
+	};
+
+	enum EActionContext : int
+	{
+		GameObject, Global
+	};
+
+
+	enum class ECommandType
+	{
+		Trigger, Switch, State, Parameter
+	};
+
+	struct TriggerAction
+	{
+		EActionType Type;
+		Ref<SoundConfig> Target;
+		EActionContext Context;
+
+		bool Handled = false;
+
+		bool operator==(const TriggerAction& other) const
 		{
-			Play, Stop, StopAll, Pause, PauseAll, Resume, ResumeAll, Break, Seek, SeekAll, PostTrigger
-		};
+			return Type == other.Type && Target == other.Target && Context == other.Context && Handled == other.Handled;
+		}
+	};
 
-		enum EActionContext : int
+	struct CommandBase
+	{
+		std::string DebugName;
+		bool Handled = false;
+		virtual ECommandType GetType() const = 0;
+	};
+
+	struct TriggerCommand :  CommandBase
+	{
+		virtual ECommandType GetType() const override { return ECommandType::Trigger; }
+		OrderedVector<TriggerAction> Actions;
+
+		/* This is used when need to skip executing the Event to the next Update, e.g. waiting for "stop-fade"
+		   It might be useful to have in a base class, or in some other, more generic form. */
+		bool DelayExecution = false; 
+
+		TriggerCommand& operator=(const TriggerCommand& other)
 		{
-			GameObject, Global
-		};
+			if (this == &other) return *this;
 
+			Actions.SetValues(other.Actions.GetVector());
+			DebugName = other.DebugName;
+			return *this;
+		}
 
-		enum class ECommandType
-		{
-			Trigger, Switch, State, Parameter
-		};
+	};
 
-		struct TriggerAction
-		{
-			EActionType Type;
-			Ref<SoundConfig> Target;
-			EActionContext Context;
+	struct SwitchCommand : CommandBase
+	{
+		virtual ECommandType GetType() const override { return ECommandType::Switch; }
+	};
 
-			bool Handled = false;
+	struct StateCommand : CommandBase
+	{
+		virtual ECommandType GetType() const override { return ECommandType::State; }
+	};
 
-			bool operator==(const TriggerAction& other) const
-			{
-				return Type == other.Type && Target == other.Target && Context == other.Context && Handled == other.Handled;
-			}
-		};
-
-		struct CommandBase
-		{
-			std::string DebugName;
-			bool Handled = false;
-			virtual ECommandType GetType() const = 0;
-		};
-
-		struct TriggerCommand : CommandBase
-		{
-			virtual ECommandType GetType() const override { return ECommandType::Trigger; }
-			OrderedVector<TriggerAction> Actions;
-
-			/* This is used when need to skip executing the Event to the next Update, e.g. waiting for "stop-fade"
-			   It might be useful to have in a base class, or in some other, more generic form. */
-			bool DelayExecution = false;
-
-			TriggerCommand& operator=(const TriggerCommand& other)
-			{
-				if (this == &other)
-					return *this;
-
-				Actions.SetValues(other.Actions.GetVector());
-				DebugName = other.DebugName;
-				return *this;
-			}
-
-		};
-
-		struct SwitchCommand : CommandBase
-		{
-			virtual ECommandType GetType() const override { return ECommandType::Switch; }
-		};
-
-		struct StateCommand : CommandBase
-		{
-			virtual ECommandType GetType() const override { return ECommandType::State; }
-		};
-
-		struct ParameterCommand : CommandBase
-		{
-			virtual ECommandType GetType() const override { return ECommandType::Parameter; }
-		};
-	}
+	struct ParameterCommand: CommandBase
+	{
+		virtual ECommandType GetType() const override { return ECommandType::Parameter; }
+	};
 }
 
-namespace Almond::Utils
-{
+namespace Almond::Utils {
+
 	inline Audio::EActionType AudioActionTypeFromString(const std::string& actionType)
 	{
-		if (actionType == "Play")		 return Audio::EActionType::Play;
-		if (actionType == "Stop")		 return Audio::EActionType::Stop;
-		if (actionType == "StopAll")	 return Audio::EActionType::StopAll;
-		if (actionType == "Pause")		 return Audio::EActionType::Pause;
-		if (actionType == "PauseAll")	 return Audio::EActionType::PauseAll;
-		if (actionType == "Resume")		 return Audio::EActionType::Resume;
-		if (actionType == "ResumeAll")	 return Audio::EActionType::ResumeAll;
-		if (actionType == "Break")		 return Audio::EActionType::Break;
-		if (actionType == "Seek")		 return Audio::EActionType::Seek;
-		if (actionType == "SeekAll")	 return Audio::EActionType::SeekAll;
-		if (actionType == "PostTrigger") return Audio::EActionType::PostTrigger;
+		if (actionType == "Play")		return Audio::EActionType::Play;
+		if (actionType == "Stop")		return Audio::EActionType::Stop;
+		if (actionType == "StopAll")	return Audio::EActionType::StopAll;
+		if (actionType == "Pause")		return Audio::EActionType::Pause;
+		if (actionType == "PauseAll")	return Audio::EActionType::PauseAll;
+		if (actionType == "Resume")		return Audio::EActionType::Resume;
+		if (actionType == "ResumeAll")	return Audio::EActionType::ResumeAll;
+		if (actionType == "Break")		return Audio::EActionType::Break;
+		if (actionType == "Seek")		return Audio::EActionType::Seek;
+		if (actionType == "SeekAll")	return Audio::EActionType::SeekAll;
+		if (actionType == "PostTrigger")return Audio::EActionType::PostTrigger;
+		
 		AL_CORE_ASSERT(false, "Unknown Action Type");
 		return Audio::EActionType::Play;
 	}
@@ -142,4 +144,5 @@ namespace Almond::Utils
 		AL_CORE_ASSERT(false, "Unknown Context Type");
 		return "None";
 	}
+
 }

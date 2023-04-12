@@ -1,25 +1,20 @@
-﻿#include "alpch.h"
+﻿#include <alpch.h>
 #include "NodeGraphEditor.h"
 
-#include <ranges>
-
-#include "Almond/Asset/AssetManager.h"
 #include "NodeGraphAsset.h"
 #include "NodeEditorModel.h"
-#include "imgui-node-editor/imgui_node_editor.h"
-#include "imgui-node-editor/imgui_node_editor_internal.h"
 
-#include "imgui-node-editor/builders.h"
-#include "Almond/Vendor/imgui-node-editor/widgets.h"
-
+#include "Almond/Asset/AssetManager.h"
+#include "Almond/Core/Input.h"
+#include "Almond/Editor/EditorResources.h"
 #include "Almond/ImGui/ImGuiUtilities.h"
 #include "Almond/ImGui/Colors.h"
-#include "Almond/Core/Input.h"
-
-#include "Almond/Editor/EditorResources.h"
+#include "Almond/Vendor/imgui-node-editor/widgets.h"
 
 #include "choc/text/choc_StringUtilities.h"
 #include "choc/text/choc_FloatToString.h"
+#include "imgui-node-editor/builders.h"
+#include "imgui-node-editor/imgui_node_editor_internal.h"
 
 namespace ed = ax::NodeEditor;
 namespace utils = ax::NodeEditor::Utilities;
@@ -31,10 +26,58 @@ static ax::NodeEditor::Detail::EditorContext* GetEditorContext()
 
 namespace Almond
 {
-	void NodeGraphEditorBase::InitializeEditorStyle(ax::NodeEditor::Style* style)
+	//==================================================================================
+	float GetBestWidthForEnumCombo(const std::vector<Token>& enumTokens)
+	{
+		float width = 40.0f;
+		for (const auto& token : enumTokens)
+		{
+			const float strWidth = ImGui::CalcTextSize(token.name.data()).x;
+			if (strWidth > width)
+			{
+				width = strWidth;
+			}
+		}
+		return width + GImGui->Style.WindowPadding.x * 2.0f;
+	}
+
+
+	//==================================================================================
+	/// AssetHandle choc::Value utilities
+	uint64_t NodeGraphEditorBase::GetAssetHandleValue(const choc::value::ValueView& v)
+	{
+		AL_CORE_ASSERT(IsAssetHandle(v));
+
+		// Assuming asset handle value stored as int64 [Data]["Value"] member in choc Value object
+		return static_cast<uint64_t>(v.isInt64() ? v.getInt64() : v["Value"].getInt64());
+	}
+
+	void NodeGraphEditorBase::SetAssetHandleValue(choc::value::Value& v, uint64_t value)
+	{
+		v = ValueFrom(UUID(value));
+	}
+
+	void NodeGraphEditorBase::SetAssetHandleValue(choc::value::ValueView& v, uint64_t value)
+	{
+		if (v.isInt64())
+		{
+			AL_CORE_ERROR_TAG("SetAssetHandleValue", "Using old API - storing AssetHandle as int64 Value instead of Value Class Object.");
+			v.set(static_cast<int64_t>(value));
+		}
+		else if (v.hasObjectMember("Value"))
+		{
+			choc::value::ValueView data = v["Value"];
+			if (data.isInt64())
+			{
+				data.set(static_cast<int64_t>(value));
+			}
+		}
+	}
+
+	//==================================================================================
+	void NodeGraphEditorBase::InitializeEditorStyle(ax::NodeEditor::Style& editorStyle)
 	{
 		// Style
-		auto& editorStyle = ed::GetStyle();
 		editorStyle.NodePadding = { 0.0f, 4.0f, 0.0f, 0.0f }; // This mostly affects Comment nodes
 		editorStyle.NodeRounding = 3.0f;
 		editorStyle.NodeBorderWidth = 1.0f;
@@ -50,7 +93,10 @@ namespace Almond
 		editorStyle.GroupBorderWidth = 0.0f;
 		editorStyle.GridSnap = 8.0f;
 
+		editorStyle.HighlightConnectedLinks = 1.0f;
+
 		// Extra (for now just using defaults)
+		editorStyle.SnapLinkToPinDir = 0.0f;
 		editorStyle.PivotAlignment = ImVec2(0.5f, 0.5f);    // This one is changed in Draw
 		editorStyle.PivotSize = ImVec2(0.0f, 0.0f);         // This one is changed in Draw
 		editorStyle.PivotScale = ImVec2(1, 1);              // This one is not used
@@ -61,7 +107,7 @@ namespace Almond
 
 		// Colours
 		editorStyle.Colors[ed::StyleColor_Bg] = ImColor(23, 24, 28, 200);
-		editorStyle.Colors[ed::StyleColor_Grid] = ImColor(60, 60, 60, 40);
+		editorStyle.Colors[ed::StyleColor_Grid] = ImColor(21, 21, 21, 255);// ImColor(60, 60, 60, 40);
 		editorStyle.Colors[ed::StyleColor_NodeBg] = ImColor(31, 33, 38, 255);
 		editorStyle.Colors[ed::StyleColor_NodeBorder] = ImColor(51, 54, 62, 140);
 		editorStyle.Colors[ed::StyleColor_HovNodeBorder] = ImColor(60, 180, 255, 150);
@@ -78,24 +124,18 @@ namespace Almond
 		editorStyle.Colors[ed::StyleColor_FlowMarker] = ImColor(255, 128, 64, 255);
 		editorStyle.Colors[ed::StyleColor_GroupBg] = ImColor(255, 255, 255, 30);
 		editorStyle.Colors[ed::StyleColor_GroupBorder] = ImColor(0, 0, 0, 0);
+
+		editorStyle.Colors[ed::StyleColor_HighlightLinkBorder] = ImColor(255, 255, 255, 140);
 	}
 
-	struct NodeGraphEditorBase::ContextState
-	{
-		bool CreateNewNode = false;
-		Pin* NewNodeLinkPin = nullptr;
-		Pin* NewLinkPin = nullptr;
-		bool DraggingInputField = false;
-
-		ed::NodeId ContextNodeId = 0;
-		ed::LinkId ContextLinkId = 0;
-		ed::PinId ContextPinId = 0;
-	};
-
-	NodeGraphEditorBase::NodeGraphEditorBase()
-		: AssetEditor("Node Editor")
+	NodeGraphEditorBase::NodeGraphEditorBase(const char* id)
+		: AssetEditor(id)
 	{
 		m_State = std::make_unique<ContextState>();
+	}
+
+	void NodeGraphEditorBase::OnOpen()
+	{
 	}
 
 	void NodeGraphEditorBase::OnClose()
@@ -115,6 +155,23 @@ namespace Almond
 	{
 		m_GraphAsset = asset;
 	}
+	
+	std::vector<UUID> NodeGraphEditorBase::GetSelectedNodes() const
+	{
+		std::vector<ed::NodeId> selectedNodes;
+		selectedNodes.resize(ed::GetSelectedObjectCount());
+		const int nodeCount = ed::GetSelectedNodes(selectedNodes.data(), static_cast<int>(selectedNodes.size()));
+		selectedNodes.resize(nodeCount);
+
+		std::vector<UUID> ids;
+		for (const auto& nodeID : selectedNodes)
+		{
+			ids.emplace_back(nodeID.Get());
+		}
+
+		return ids;
+	}
+
 
 	bool NodeGraphEditorBase::InitializeEditor()
 	{
@@ -123,6 +180,16 @@ namespace Almond
 		ed::Config config;
 		config.SettingsFile = nullptr;
 		config.UserPointer = this;
+
+		// Set up custom zeoom levels
+		{
+			// Limitting max zoom in to 1:1
+			static constexpr float zooms[] = { 0.1f, 0.15f, 0.20f, 0.25f, 0.33f, 0.5f, 0.75f, 1.0f };
+			for (float zoom : zooms)
+			{
+				config.CustomZoomLevels.push_back(zoom);
+			}
+		}
 
 		// Save graph state
 		config.SaveSettings = [](const char* data, size_t size, ed::SaveReasonFlags reason, void* userPointer) -> bool
@@ -136,17 +203,11 @@ namespace Almond
 		{
 			auto* nodeEditor = static_cast<NodeGraphEditorBase*>(userPointer);
 			const std::string& graphState = nodeEditor->GetModel()->LoadGraphState();
-
-			if (!data)
+			if (data)
 			{
-				// return size
-				return graphState.size();
-			}
-			else
-			{
-				// load data
 				memcpy(data, graphState.data(), graphState.size());
 			}
+			return graphState.size();
 		};
 
 		// Restore node location
@@ -175,7 +236,10 @@ namespace Almond
 			if (!nodeEditor->GetModel()) return false;
 
 			const auto node = nodeEditor->GetModel()->FindNode(UUID(nodeId.Get()));
-			if (!node) return false;
+			if (!node)
+			{
+				return false;
+			}
 
 			node->State.assign(data, size);
 
@@ -187,10 +251,7 @@ namespace Almond
 		m_Editor = ed::CreateEditor(&config);
 		ed::SetCurrentEditor(m_Editor);
 
-		InitializeEditorStyle(&ed::GetStyle());
-
-		// Centre viewport around content of the graph
-		ed::NavigateToContent();
+		InitializeEditorStyle(ed::GetStyle());
 
 		return true;
 	}
@@ -202,6 +263,7 @@ namespace Almond
 		if (node)
 		{
 			ImGui::Text("ID: %s", std::to_string(node->ID).c_str());
+			ImGui::Text("Sort index: %d", node->SortIndex);
 			ImGui::Text("Inputs: %d", static_cast<int>(node->Inputs.size()));
 			ImGui::Text("Outputs: %d", static_cast<int>(node->Outputs.size()));
 		}
@@ -224,18 +286,20 @@ namespace Almond
 			const bool isArray = v.isArray();
 			const choc::value::Type type = isArray ? v.getType().getElementType() : v.getType();
 
-			if (type.isFloat())  return "Float";
-			if (type.isInt32())  return "Int";
-			if (type.isBool())   return "Bool";
-			if (type.isString()) return "String";
-			if (type.isInt64())  return "AssetHandle"; //? might not be desireable in all cases to reserve int64 to AssetHandles
+			if (type.isFloat())	return "Float";
+			if (type.isInt32())	return "Int";
+			if (type.isBool())		return "Bool";
+			if (type.isString())	return "String";
+			if (IsAssetHandle(type))  return "AssetHandle";
 			if (type.isObject())
 			{
-				if (isArray && v[0].hasObjectMember("TypeName"))	return v[0]["TypeName"].get<std::string>();
-				if (v.hasObjectMember("TypeName"))					return v["TypeName"].get<std::string>();
+				if (isArray && v[0].hasObjectMember("TypeName")) return v[0]["TypeName"].get<std::string>();
+				if (v.hasObjectMember("TypeName")) return v["TypeName"].get<std::string>();
+				if (v.hasObjectMember("Type")) return v["Type"].get<std::string>();
+				if (isArray && v[0].hasObjectMember("Type")) return v[0]["Type"].get<std::string>();
 			}
 
-			else return "invalid";
+			return "invalid";
 		};
 
 		ImGui::TextUnformatted("Pin Context Menu");
@@ -298,6 +362,19 @@ namespace Almond
 
 	static SelectAssetPinContext s_SelectAssetContext;
 
+	struct EnumPinContext
+	{
+		UUID PinID = 0;
+		int SelectedValue = 0;
+
+		/*	Implementation might want to store enum value as a member of an object, or as int32.
+			This callback allows implementation to construct choc::Value from selected item on change. 
+		*/
+		std::function<choc::value::Value(int selected)> ConstructValue;
+	};
+
+	static EnumPinContext s_SelectedEnumContext;
+
 	void NodeGraphEditorBase::Render()
 	{
 		if (!GetModel()) return;
@@ -312,7 +389,7 @@ namespace Almond
 		ImGuiDockNodeFlags dockFlags = ImGuiDockNodeFlags_AutoHideTabBar;
 		m_MainDockID = ImGui::DockSpace(ImGui::GetID("NodeEditor"), ImVec2(0, 0), dockFlags);
 
-		UI::ScopedStyle stylePadding(ImGuiStyleVar_WindowPadding, ImVec2(2.0f, 2.0f));
+		UI::ScopedStyle stylePadding(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 2.0f));
 
 		// TODO: this might have to be unique ID of the asset to prevend docking with other graph windows
 		m_WindowClass.ClassId = ImGui::GetID("NodeEditor");
@@ -337,7 +414,7 @@ namespace Almond
 		ed::LinkId& contextLinkId = m_State->ContextLinkId;
 		ed::PinId& contextPinId = m_State->ContextPinId;
 		auto& createNewNode = m_State->CreateNewNode;
-		auto& newNodeLinkPin = m_State->NewNodeLinkPin;
+		auto& newNodeLinkPinId = m_State->NewNodeLinkPinId;
 		auto& newLinkPin = m_State->NewLinkPin;
 
 		// Set to 'true' to prevent editor from creating selection rectangle
@@ -363,7 +440,9 @@ namespace Almond
 			// Draw dragging Link
 			if (!createNewNode)
 			{
-				if (ed::BeginCreate(ImColor(255, 255, 255), 2.0f))
+				const ImColor draggedLinkColour = ImColor(255, 255, 255);
+				constexpr float lineThickness = 2.0f;
+				if (ed::BeginCreate(draggedLinkColour, lineThickness))
 				{
 					auto showLabel = [](const char* label, ImColor color)
 					{
@@ -404,7 +483,11 @@ namespace Almond
 								m_AcceptingLinkPins.first = startPin;
 								m_AcceptingLinkPins.second = endPin;
 								showLabel("+ Create Link", ImColor(32, 45, 32, 180));
-								if (ed::AcceptNewItem(ImColor(128, 255, 128), 4.0f))
+
+								// Set link colour when attacking to a compatible pin
+								const ImColor linkColor = GetIconColor(startPin->GetType());
+				
+								if (ed::AcceptNewItem(linkColor, 4.0f))
 								{
 									GetModel()->CreateLink(startPin, endPin);
 								}
@@ -433,6 +516,12 @@ namespace Almond
 										ed::RejectNewItem(ImColor(255, 0, 0), 1.0f);
 										break;
 									}
+									case NodeEditorModel::LinkQueryResult::CausesLoop:
+									{
+										showLabel("x Connection causes loop", ImColor(45, 32, 32, 180));
+										ed::RejectNewItem(ImColor(255, 0, 0), 1.0f);
+										break;
+									}
 									case NodeEditorModel::LinkQueryResult::InvalidStartPin:
 									case NodeEditorModel::LinkQueryResult::InvalidEndPin:
 									default: break;
@@ -450,20 +539,13 @@ namespace Almond
 							showLabel("+ Create Node", ImColor(32, 45, 32, 180));
 						}
 
-						/*if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
-						{
-							createNewNode = true;
-							newNodeLinkPin = GetModel()->FindPin(pinId.Get());
-							newLinkPin = nullptr;
+						const ImColor draggedLinkColour = newLinkPin ? GetIconColor(newLinkPin->GetType()) : ImColor(255, 255, 255);
+						const float lineThickness = 2.0f;
 
-							ed::Suspend();
-							ImGui::OpenPopup("Create New Node");
-							ed::Resume();
-						}*/
-						if (ed::AcceptNewItem())
+						if (ed::AcceptNewItem(draggedLinkColour, lineThickness))
 						{
 							createNewNode = true;
-							newNodeLinkPin = GetModel()->FindPin(pinId.Get());
+							newNodeLinkPinId = pinId.Get();
 							newLinkPin = nullptr;
 
 							ed::Suspend();
@@ -503,6 +585,17 @@ namespace Almond
 				ed::EndDelete();
 			}
 
+			// Alt + Click to remove links connected to clicked pin
+			if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::GetIO().KeyAlt)
+			{
+				if (auto hoveredPinId = static_cast<UUID>(ed::GetHoveredPin().Get()))
+				{
+					auto* model = GetModel();
+					std::vector<UUID> links = model->GetAllLinkIDsConnectedToPin(hoveredPinId);
+					model->RemoveLinks(links);
+				}
+			}
+
 			ImGui::SetCursorScreenPos(cursorTopLeft);
 
 			ed::Suspend();
@@ -523,7 +616,7 @@ namespace Almond
 			{
 				ImGui::OpenPopup("Create New Node");
 				s_NewNodePopupOpening = true;
-				newNodeLinkPin = nullptr;
+				newNodeLinkPinId = 0;
 			}
 			ed::Resume();
 			ed::Suspend();
@@ -558,136 +651,185 @@ namespace Almond
 				UI::EndPopup();
 			}
 
-			if (UI::BeginPopup("Create New Node"))
+			bool isNewNodePopuped = false;
+
+			static ImVec2 newNodePosition{ 0.0f, 0.0f };
+
 			{
-				auto newNodePosition = ed::ScreenToCanvas(ImGui::GetMousePosOnOpeningCurrentPopup());
+				UI::ScopedStyle scrollListStyle(ImGuiStyleVar_WindowPadding, ImVec2(4.0f, 4.0f));
 
-				Node* node = nullptr;
-
-				// Search widget
-				static bool grabFocus = true;
-				static std::string searchString;
-				if (ImGui::GetCurrentWindow()->Appearing)
+				if (UI::BeginPopup("Create New Node"))
 				{
-					grabFocus = true;
-					searchString.clear();
-				}
-				UI::ShiftCursorX(4.0f);
-				UI::Widgets::SearchWidget(searchString, "Search nodes...", &grabFocus);
+					isNewNodePopuped = true;
 
-				{
-					const bool searching = !searchString.empty();
-					UI::ScopedColorStack headerColours(ImGuiCol_Header, IM_COL32(255, 255, 255, 0),
-					                                    ImGuiCol_HeaderActive, IM_COL32(45, 46, 51, 255),
-					                                    ImGuiCol_HeaderHovered, IM_COL32(0, 0, 0, 80));
+					newNodePosition = ed::ScreenToCanvas(ImGui::GetMousePosOnOpeningCurrentPopup());
 
-					// If subclass graph editor has any custom nodes,
-					// the popup items for them can be added here
-					if (onNodeListPopup)
+					Node* node = nullptr;
+
+					// Search widget
+					static bool grabFocus = true;
+					static std::string searchString;
+					if (ImGui::GetCurrentWindow()->Appearing)
 					{
-						node = onNodeListPopup(searching, searchString);
+						grabFocus = true;
+						searchString.clear();
 					}
+					UI::ShiftCursorX(4.0f);
+					UI::ShiftCursorY(2.0f);
+					UI::Widgets::SearchWidget(searchString, "Search nodes...", &grabFocus);
+					const bool searching = !searchString.empty();
 
-					const auto& nodeRegistry = GetModel()->GetNodeTypes();
-
-					for (const auto& [categoryName, category] : nodeRegistry)
 					{
+						UI::ScopedColorStack headerColours(ImGuiCol_Header, IM_COL32(255, 255, 255, 0),
+															ImGuiCol_HeaderActive, IM_COL32(45, 46, 51, 255),
+															ImGuiCol_HeaderHovered, IM_COL32(0, 0, 0, 80));
 
-						// Can use this instead of the collapsing header
-						//UI::PopupMenuHeader(categoryName, true, false);
+						//UI::ScopedColour scrollList(ImGuiCol_ChildBg, IM_COL32(255, 255, 255, 0));
+						//UI::ScopedStyle scrollListStyle(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+						UI::ShiftCursorY(GImGui->Style.WindowPadding.y + 2.0f);
 
-						if (searching)
+						if (ImGui::BeginChild("##new_node_scroll_list", ImVec2(0.0f, 350.0f)))
 						{
-							ImGui::SetNextItemOpen(true);
-						}
-
-						ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(170, 170, 170, 255));
-						if (ImGui::CollapsingHeader(categoryName.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
-						{
-							ImGui::PopStyleColor(); // header Text
-							ImGui::Separator();
-
-							ImGui::Indent();
-							//-------------------------------------------------
-							if (searching)
+							// If subclass graph editor has any custom nodes,
+							// the popup items for them can be added here
+							if (onNodeListPopup)
 							{
-								for (const auto& nodeName : category | std::views::keys)
-								{
-									const std::string nameNoUnderscores = choc::text::replace(nodeName, "_", " ");
+								node = onNodeListPopup(searching, searchString);
+							}
 
-									if (UI::IsMatchingSearch(categoryName, searchString) || UI::IsMatchingSearch(nodeName, searchString))
+							const auto& nodeRegistry = GetModel()->GetNodeTypes();
+
+							for (const auto& [categoryName, category] : nodeRegistry)
+							{
+
+								// Can use this instead of the collapsing header
+								//UI::PopupMenuHeader(categoryName, true, false);
+
+								if (searching)
+								{
+									ImGui::SetNextItemOpen(true);
+								}
+
+								ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(140, 140, 140, 255));
+								if (UI::ContextMenuHeader(categoryName.c_str()))
+								{
+									ImGui::PopStyleColor(); // header Text
+									//ImGui::Separator();
+
+									ImGui::Indent();
+									//-------------------------------------------------
+									if (searching)
 									{
-										if (ImGui::MenuItem(nameNoUnderscores.c_str()))
+										for (const auto& nodeName : category | std::views::keys)
 										{
-											node = GetModel()->CreateNode(categoryName, nodeName);
+											const std::string nameNoUnderscores = choc::text::replace(nodeName, "_", " ");
+
+											if (UI::IsMatchingSearch(categoryName, searchString) || UI::IsMatchingSearch(nodeName, searchString))
+											{
+												if (ImGui::MenuItem(nameNoUnderscores.c_str()))
+												{
+													node = GetModel()->CreateNode(categoryName, nodeName);
+												}
+											}
 										}
 									}
-								}
-							}
-							else
-							{
-								for (const auto& nodeName : category | std::views::keys)
-								{
-									if (ImGui::MenuItem(choc::text::replace(nodeName, "_", " ").c_str()))
+									else
 									{
-										node = GetModel()->CreateNode(categoryName, nodeName);
+										for (const auto& nodeName : category | std::views::keys)
+										{
+											if (ImGui::MenuItem(choc::text::replace(nodeName, "_", " ").c_str()))
+											{
+												node = GetModel()->CreateNode(categoryName, nodeName);
+											}
+										}
 									}
+
+									if (nodeRegistry.contains(categoryName))
+									{
+										ImGui::Spacing();
+									}
+									ImGui::Unindent();
+								}
+								else
+								{
+									ImGui::PopStyleColor(); // header Text
 								}
 							}
-
-							if (nodeRegistry.contains(categoryName))
-							{
-								ImGui::Spacing();
-							}
-							ImGui::Unindent();
 						}
-						else
-						{
-							ImGui::PopStyleColor(); // header Text
-						}
+						ImGui::EndChild();
 					}
-				}
 
-				if (node)
+					if (node)
+					{
+						createNewNode = false;
+
+						ed::SetNodePosition(ed::NodeId(node->ID), newNodePosition);
+
+						if (auto* startPin = GetModel()->FindPin(newNodeLinkPinId))
+						{
+							auto& pins = startPin->Kind == PinKind::Input ? node->Outputs : node->Inputs;
+
+							AL_CORE_ASSERT(!pins.empty());
+
+							for (auto& pin : pins)
+							{
+								if (GetModel()->CanCreateLink(startPin, pin))
+								{
+									auto endPin = pin;
+									if (startPin->Kind == PinKind::Input)
+									{
+										std::swap(startPin, endPin);
+									}
+
+									GetModel()->CreateLink(startPin, endPin);
+
+									break;
+								}
+							}
+						}
+
+						ImGui::CloseCurrentPopup();
+					}
+					auto* popupWindow = ImGui::GetCurrentWindow();
+					auto shadowRect = ImRect(popupWindow->Pos, popupWindow->Pos + popupWindow->Size);
+
+					s_NewNodePopupOpening = false;
+
+					UI::EndPopup();
+					UI::DrawShadow(EditorResources::ShadowTexture, 14, shadowRect, 1.3f);
+
+				}
+				else
 				{
 					createNewNode = false;
-
-					ed::SetNodePosition(ed::NodeId(node->ID), newNodePosition);
-
-					if (auto startPin = newNodeLinkPin)
-					{
-						auto& pins = startPin->Kind == PinKind::Input ? node->Outputs : node->Inputs;
-
-						for (auto& pin : pins)
-						{
-							if (GetModel()->CanCreateLink(startPin, &pin))
-							{
-								auto endPin = &pin;
-								if (startPin->Kind == PinKind::Input)
-								{
-									std::swap(startPin, endPin);
-								}
-
-								GetModel()->CreateLink(startPin, endPin);
-
-								break;
-							}
-						}
-					}
 				}
-				auto* popupWindow = ImGui::GetCurrentWindow();
-				auto shadowRect = ImRect(popupWindow->Pos, popupWindow->Pos + popupWindow->Size);
-
-				s_NewNodePopupOpening = false;
-
-				UI::EndPopup();
-				UI::DrawShadow(EditorResources::ShadowTexture, 14.0f, shadowRect, 1.3f);
-
 			}
-			else
-				createNewNode = false;
 
 			ed::Resume();
+
+			if (isNewNodePopuped && newNodeLinkPinId)
+			{
+				if (const auto* newNodeLinkPin = GetModel()->FindPin(newNodeLinkPinId))
+				{
+					constexpr float lineThickness = 2.0f;
+					auto& creator = GetEditorContext()->GetItemCreator();
+					if (creator.m_IsActive)
+					{
+						creator.SetStyle(GetIconColor(newNodeLinkPin->GetType()), lineThickness);
+					}
+
+					// this is needed to fix the case when if you move mouse fast when release dragged link,
+					// the link end droppes along the way behind the actual popup position
+					auto& draggedPivot = newNodeLinkPin->Kind == PinKind::Output
+															  ? creator.m_lastEndPivot
+															  : creator.m_lastStartPivot;
+
+					const ImVec2 offset = newNodePosition - draggedPivot.GetCenter();
+					draggedPivot.Translate(offset);
+
+					ed::DrawLastLink();
+				}
+			}
 		}
 
 		//? This is a bit ugly, but works. Should be changed later and moved to DrawNodes()
@@ -709,11 +851,9 @@ namespace Almond
 			Ref<AudioFile> asset;
 			if (UI::PropertyAssetDropdown(s_AssetComboPopupID, asset, s_AssetComboSize, &s_AssetComboSelectedHandle))
 			{
-				AL_CORE_INFO("Asset selected");
-				/*choc::value::Value customValueType = choc::value::createObject("AssetHandle",
-																			   "TypeName", "AssetHandle",
-																			   "Value", std::to_string((uint64_t)s_AssetComboSelectedHandle));*/
-				s_AssetComboPin->Value = choc::value::Value(static_cast<int64_t>(s_AssetComboSelectedHandle));
+				//AL_CORE_INFO("Asset selected");
+
+				SetAssetHandleValue(s_AssetComboPin->Value, s_AssetComboSelectedHandle);
 
 				if (GetModel()->onPinValueChanged)
 				{
@@ -742,7 +882,7 @@ namespace Almond
 			ImGui::GetWindowDrawList()->AddText(zoomLabelPos, IM_COL32(255, 255, 255, 60), zoomLabelText.c_str());
 		}
 
-		UI::DrawShadowInner(EditorResources::ShadowTexture, 50.0f, editorMin, editorMax, 0.3f, (editorMax.y - editorMin.y) / 4.0f);
+		UI::DrawShadowInner(EditorResources::ShadowTexture, 50, editorMin, editorMax, 0.3f, (editorMax.y - editorMin.y) / 4.0f);
 
 		// A big of a hack to prevent editor from dragging and selecting while dragging an input field
 		// It still draws a dot where the Selection Action should be, but it's not too bad
@@ -791,91 +931,335 @@ namespace Almond
 		}
 	}
 
+	ImColor NodeGraphEditorBase::GetIconColor(int pinTypeID) const
+	{
+		return GetModel()->GetIconColor(pinTypeID);
+	};
+
 	//static ed::PinId s_CurrentComboPinID;
+
+	//=================================================================
+	/// NodeEditor Draw Utilities
+#pragma region Node Editor Draw Utilities
+
+	void DrawItemActivityOutline(float rounding = 0.0f)
+	{
+		auto* drawList = ImGui::GetWindowDrawList();
+		if (ImGui::IsItemHovered() && !ImGui::IsItemActive())
+		{
+			drawList->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+				ImColor(60, 60, 60), rounding, 0, 1.5f);
+		}
+		if (ImGui::IsItemActive())
+		{
+			drawList->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+				ImColor(50, 50, 50), rounding, 0, 1.0f);
+		}
+	}
+
+	bool NodeEditorDraw::PropertyBool(choc::value::Value& value)
+	{
+		bool modified = false;
+
+		bool pinValue = !value.isVoid() ? value.get<bool>() : false;
+			
+		if (ImGui::Checkbox("##bool", &pinValue))
+		{
+			value = choc::value::createBool(pinValue);
+			modified = true;
+		}
+
+		DrawItemActivityOutline(2.5f);
+
+		return modified;
+	}
+
+	bool NodeEditorDraw::PropertyFloat(choc::value::Value& value)
+	{
+		bool modified = false;
+
+		float pinValue = !value.isVoid() ? value.get<float>() : 0.0f;
+
+		const float valueWidth = ImGui::CalcTextSize(std::to_string(pinValue).c_str()).x + GImGui->Style.FramePadding.y * 2.0f;
+		ImGui::PushItemWidth(glm::max(valueWidth, 40.0f));
+
+		if (ImGui::DragFloat("##floatIn", &pinValue, 0.01f, 0.0f, 0.0f, "%g"))
+		{
+			value = choc::value::createFloat32(pinValue);
+			modified = true;
+		}
+
+		DrawItemActivityOutline(2.5f);
+
+		ImGui::PopItemWidth();
+
+		return modified;
+	}
+
+	bool NodeEditorDraw::PropertyInt(choc::value::Value& value)
+	{
+		bool modified = false;
+
+		int pinValue = !value.isVoid() ? value.get<int>() : 0;
+
+		const float valueWidth = ImGui::CalcTextSize(std::to_string(pinValue).c_str()).x + GImGui->Style.FramePadding.y * 2.0f;
+		ImGui::PushItemWidth(glm::max(valueWidth, 30.0f));
+
+		if (ImGui::DragInt("##int", &pinValue, 0.1f))
+		{
+			value = choc::value::createInt32(pinValue);
+			modified = true;
+		}
+
+		DrawItemActivityOutline(2.5f);
+
+		ImGui::PopItemWidth();
+
+		return modified;
+	}
+
+	bool NodeEditorDraw::PropertyString(choc::value::Value& value)
+	{
+		bool modified = false;
+
+		static char buffer[128]{};
+		if (!value.isVoid())
+		{
+			memset(buffer, 0, sizeof(buffer));
+			memcpy(buffer, value.get<std::string>().data(), std::min(value.get<std::string>().size(), sizeof(buffer)));
+		}
+
+		ImGui::PushItemWidth(100.0f);
+			
+		constexpr auto inputTextFlags = ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue;
+		ImGui::InputText("##edit", buffer, 127, inputTextFlags);
+
+		DrawItemActivityOutline(2.5f);
+
+		ImGui::PopItemWidth();
+
+		if (ImGui::IsItemDeactivatedAfterEdit())
+		{
+			value = choc::value::createString(std::string(buffer));
+			modified = true;
+		}
+
+		return modified;
+	}
+
+	bool NodeEditorDraw::PropertyObject(choc::value::Value& value, const Pin* inputPin, bool& openAssetPopup, const NodeEditorModel* model)
+	{
+		AL_CORE_VERIFY(inputPin && model)
+
+		bool modified = false;
+
+		// TODO: asset type needs to be retrieved from the model, or from the node
+
+		AssetHandle selected = 0;
+		Ref<AudioFile> asset;
+
+		// TODO: position popup below the property button
+		//auto canvaslPos = ImGui::GetCursorScreenPos();
+		//auto screenPos = ed::ScreenToCanvas(canvaslPos);
+
+		bool assetDropped = false;
+		ImGui::SetNextItemWidth(90.0f);
+
+		if (NodeGraphEditorBase::IsAssetHandle(value))
+		{
+			selected = NodeGraphEditorBase::GetAssetHandleValue(value);
+		}
+
+		if (AssetManager::IsAssetHandleValid(selected))
+		{
+			asset = AssetManager::GetAsset<AudioFile>(selected);
+		}
+		// TODO: get supported asset type from the pin
+		//		Initialize choc::Value class object with correct asset type using helper function
+		if (UI::AssetReferenceDropTargetButton("SoundFile", asset, AssetType::Audio, assetDropped))
+		{
+			//AL_CORE_WARN("Asset clicked");
+			openAssetPopup = true;
+
+			s_SelectAssetContext = { inputPin->ID, selected };
+		}
+		DrawItemActivityOutline(2.5f);
+
+		if (assetDropped)
+		{
+			NodeGraphEditorBase::SetAssetHandleValue(value, asset->Handle);
+			modified = true;
+		}
+
+#if 0
+		//? This is a bit ugly, but works. Should be changed in the future.
+		if (input->Value.isObjectWithClassName("AssetHandle"))
+		{
+			auto handleStr = input->Value["Value"].get<std::string>();
+			selected = std::stoull(handleStr);
+
+			if (AssetManager::IsAssetHandleValid(selected))
+			{
+				asset = AssetManager::GetAsset<AudioFile>(selected);
+			}
+
+			if (asset)
+			{
+				if (!asset->IsFlagSet(AssetFlag::Missing))
+					s_ComboPreview = Project::GetEditorAssetManager()->GetMetadata(asset->Handle).FilePath.stem().string();
+				else
+					s_ComboPreview = "Missing";
+			}
+			else
+			{
+				s_ComboPreview = "Null";
+			}
+		}
+
+		if (UI::DrawComboPreview(s_ComboPreview.c_str()))
+		{
+			s_AssetComboSelectedHandle = selected;
+			s_AssetComboNode = &node;
+			s_AssetComboPin = &input;
+			ed::NodeId hoveredNode = ed::GetHoveredNode();
+			ImVec2 canvasPosition = ed::GetNodePosition(hoveredNode);
+			canvasPosition.y += ed::GetNodeSize(hoveredNode).y;
+			s_AssetComboStart = ed::CanvasToScreen(canvasPosition);
+			// Uncomment this to have the popup scale with the canvas (I don't recommend it since the font size doesn't scale)
+			//s_ComboNodeSize = ed::GetNodeSize(hoveredNode) / ed::GetCurrentZoom();
+			s_ShouldAssetComboOpen = true;
+		}
+#endif
+		return modified;
+	}
+
+	bool NodeEditorDraw::PropertyEnum(int enumValue, const Pin* pin, bool& openEnumPopup, const std::function<choc::value::Value(int)>& constructValue)
+	{
+		AL_CORE_VERIFY(pin)
+
+		constexpr bool modified = false;
+
+		const int pinValue = enumValue;
+
+		const std::optional<const std::vector<Token>*> optTokens = pin->EnumTokens;
+		if (optTokens.has_value() && optTokens.value() != nullptr)
+		{
+			AL_CORE_ASSERT(pinValue >= 0)
+			UI::ScopedColor bg(ImGuiCol_Button, ImGui::GetColorU32(ImGuiCol_FrameBg));
+
+			const auto& tokens = *optTokens.value();
+
+			ImGui::SetNextItemWidth(GetBestWidthForEnumCombo(tokens));
+			if (UI::FakeComboBoxButton("##fakeCombo", tokens[pinValue].name.data()))
+			{
+				openEnumPopup = true;
+				s_SelectedEnumContext = { pin->ID, pinValue };
+				s_SelectedEnumContext.ConstructValue = constructValue;
+			}
+		}
+
+		return modified;
+	}
+#pragma endregion
+	
+	//=================================================================
+
+	bool NodeGraphEditorBase::DrawPinPropertyEdit(PinPropertyContext& context)
+	{
+		bool modified = false;
+
+		Pin* pin = context.pin;
+
+		switch (static_cast<EPinType>(pin->GetType()))
+		{
+			case EPinType::Bool:	modified = NodeEditorDraw::PropertyBool(pin->Value); break;
+			case EPinType::Int:		modified = NodeEditorDraw::PropertyInt(pin->Value); break;
+			case EPinType::Float:	modified = NodeEditorDraw::PropertyFloat(pin->Value); break;
+			case EPinType::String:	modified = NodeEditorDraw::PropertyString(pin->Value); break;
+			case EPinType::Object:	modified = NodeEditorDraw::PropertyObject(pin->Value, pin, context.OpenAssetPopup, context.model); break;
+			case EPinType::Enum:	modified = NodeEditorDraw::PropertyEnum(pin->Value.get<int>(), pin, context.OpenEnumPopup,
+																			[](int selected) { return choc::value::createInt32(selected); }); break;
+			default: break;
+		}
+
+		return modified;
+	}
 
 	void NodeGraphEditorBase::DrawNodes()
 	{
 		utils::BlueprintNodeBuilder builder(UI::GetTextureID(EditorResources::TranslucencyTexture), EditorResources::TranslucencyTexture->GetWidth(), EditorResources::TranslucencyTexture->GetHeight());
 
-		auto drawItemActivityOutline = [](float rounding = 0.0f)
-		{
-			auto* drawList = ImGui::GetWindowDrawList();
-			if (ImGui::IsItemHovered() && !ImGui::IsItemActive())
-			{
-				drawList->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-					ImColor(60, 60, 60), rounding, 0, 1.5f);
-			}
-			if (ImGui::IsItemActive())
-			{
-				drawList->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-					ImColor(50, 50, 50), rounding, 0, 1.0f);
-			}
-		};
-
-		bool openAssetPopup = false;
+		PinPropertyContext dropDownPinContext{ nullptr, GetModel(), false, false };
 
 		//=============================================================
 		/// Basic nodes
 		for (auto& node : GetModel()->GetNodes())
 		{
-			if (node.Type != NodeType::Blueprint && node.Type != NodeType::Simple) continue;
+			if (node->Type != NodeType::Blueprint && node->Type != NodeType::Simple) continue;
 
-			const auto isSimple = node.Type == NodeType::Simple;
+			const auto isSimple = node->Type == NodeType::Simple;
 
 			bool hasOutputDelegates = false;
-			for (auto& output : node.Outputs)
+			for (auto& output : node->Outputs)
 			{
-				if (output.Type == PinType::Delegate)
+				if (output->IsType(EPinType::DelegatePin))
 				{
 					hasOutputDelegates = true;
 				}
 			}
 
-			builder.Begin(ed::NodeId(node.ID));
+			builder.Begin(ed::NodeId(node->ID));
+
+			/// Draw Header for a non-Simple node
 			if (!isSimple)
 			{
-
-				builder.Header(node.Color);
+				builder.Header(node->Color);
 				{
 					ImGui::Spring(0);
 					UI::ScopedColor headerTextColour(ImGuiCol_Text, IM_COL32(210, 210, 210, 255));
 
-					ImGui::TextUnformatted(node.Name.c_str());
+					ImGui::TextUnformatted(node->Name.c_str());
 
 					if (m_ShowNodeIDs)
 					{
-						ImGui::TextUnformatted(("(" + std::to_string(node.ID) + ")").c_str());
+						ImGui::TextUnformatted(("(" + std::to_string(node->ID) + ")").c_str());
+					}
+					if (m_ShowSortIndices)
+					{
+						ImGui::TextUnformatted(("(sort index: " + std::to_string(node->SortIndex) + ")").c_str());
 					}
 				}
 				ImGui::Spring(1);
 
 				constexpr float nodeHeaderHeight = 18.0f;
 				ImGui::Dummy(ImVec2(0, nodeHeaderHeight));
+
+				// Delegate pin
 				if (hasOutputDelegates)
 				{
 					ImGui::BeginVertical("delegates", ImVec2(0, nodeHeaderHeight));
 					ImGui::Spring(1, 0);
-					for (auto& output : node.Outputs)
+					for (auto& output : node->Outputs)
 					{
-						if (output.Type != PinType::Delegate) continue;
+						if (!output->IsType(EPinType::DelegatePin)) continue;
 
 						auto alpha = ImGui::GetStyle().Alpha;
-						if (m_State->NewLinkPin && !GetModel()->CanCreateLink(m_State->NewLinkPin, &output) && &output != m_State->NewLinkPin)
+						if (m_State->NewLinkPin && !GetModel()->CanCreateLink(m_State->NewLinkPin, output) && output != m_State->NewLinkPin)
 						{
 							alpha = alpha * (48.0f / 255.0f);
 						}
 
-						ed::BeginPin(ed::PinId(output.ID), ed::PinKind::Output);
+						ed::BeginPin(ed::PinId(output->ID), ed::PinKind::Output);
 						ed::PinPivotAlignment(ImVec2(1.0f, 0.5f));
 						ed::PinPivotSize(ImVec2(0, 0));
-						ImGui::BeginHorizontal(output.ID);
+						ImGui::BeginHorizontal(static_cast<int>(output->ID));
 						UI::ScopedStyle alphaStyle(ImGuiStyleVar_Alpha, alpha);
-						if (!output.Name.empty())
+						if (!output->Name.empty())
 						{
-							ImGui::TextUnformatted(output.Name.c_str());
+							ImGui::TextUnformatted(output->Name.c_str());
 							ImGui::Spring(0);
 						}
-						DrawPinIcon(output, GetModel()->IsPinLinked(output.ID), static_cast<int>(alpha * 255));
+						DrawPinIcon(output, GetModel()->IsPinLinked(output->ID), static_cast<int>(alpha * 255));
 						ImGui::Spring(0, ImGui::GetStyle().ItemSpacing.x / 2);
 						ImGui::EndHorizontal();
 						ed::EndPin();
@@ -888,29 +1272,31 @@ namespace Almond
 				{
 					ImGui::Spring(0);
 				}
+			
 				builder.EndHeader();
-
 			}
 
-			for (auto& input : node.Inputs)
+			for (auto& input : node->Inputs)
 			{
 				bool pinValueChanged = false;
 
 				auto alpha = ImGui::GetStyle().Alpha;
-				if (m_State->NewLinkPin && !GetModel()->CanCreateLink(m_State->NewLinkPin, &input) && &input != m_State->NewLinkPin)
+				if (m_State->NewLinkPin && !GetModel()->CanCreateLink(m_State->NewLinkPin, input) && input != m_State->NewLinkPin)
 				{
 					alpha = alpha * (48.0f / 255.0f);
 				}
 
-				builder.Input(ed::PinId(input.ID));
+				builder.Input(ed::PinId(input->ID));
 				UI::ScopedStyle alphaStyle(ImGuiStyleVar_Alpha, alpha);
-				DrawPinIcon(input, GetModel()->IsPinLinked(input.ID), static_cast<int>(alpha * 255));
+
+				// Pin icon
+				DrawPinIcon(input, GetModel()->IsPinLinked(input->ID), static_cast<int>(alpha * 255));
 				ImGui::Spring(0);
 
-				// Draw input pin name
-				if (!isSimple && !input.Name.empty())
+				// Input pin name
+				if (!isSimple && !input->Name.empty())
 				{
-					ImGui::TextUnformatted(input.Name.c_str());
+					ImGui::TextUnformatted(input->Name.c_str());
 					ImGui::Spring(0);
 				}
 
@@ -931,184 +1317,30 @@ namespace Almond
 					}
 				};
 
-				// Draw input fields for non-array pins
-				if (input.Type == PinType::Bool && input.Storage != StorageKind::Array)
+				// Draw input fields for not linked non-array pins
+				// TODO: implementation might want to draw property edit for linked pins as well(?)
+				if (input->Storage != StorageKind::Array && !GetModel()->IsPinLinked(input->ID))
 				{
-					// Draw input field if the pin is not linked
-					if (!GetModel()->IsPinLinked(input.ID))
+					UI::ScopedStyle frameRounding(ImGuiStyleVar_FrameRounding, 2.5f);
+
+					// TODO: handle implementation specific types
+					PinPropertyContext context{ input, GetModel(), false, false };
+					pinValueChanged = DrawPinPropertyEdit(context);
+					
+					if (context.OpenAssetPopup || context.OpenEnumPopup)
 					{
-						static bool wasActive = false;
-
-						UI::ScopedStyle frameRounding(ImGuiStyleVar_FrameRounding, 2.5f);
-						bool pinValue = !input.Value.isVoid() ? input.Value.get<bool>() : false;
-						if (ImGui::Checkbox("##bool", &pinValue))
-						{
-							input.Value = choc::value::createBool(pinValue);
-							pinValueChanged = true;
-						}
-
-						drawItemActivityOutline(2.5f);
-						deactivateInputIfDragging(wasActive);
-
-						ImGui::Spring(0);
+						dropDownPinContext = context;
 					}
-				}
-				if ((input.Storage != StorageKind::Array) && (input.Type == PinType::Float
-					|| input.Type == PinType::Int
-					|| input.Type == PinType::String))
-				{
-					// Draw input field if the pin is not linked
-					if (!GetModel()->IsPinLinked(input.ID))
-					{
-						UI::ScopedStyle frameRounding(ImGuiStyleVar_FrameRounding, 2.5f);
 
-						if (input.Type == PinType::Float)
-						{
-							static bool wasActive = false;
+					static bool wasActive = false;
+					deactivateInputIfDragging(wasActive); //? this might not work, if it requires unique bool for each property type, or if property edit was not even drawn
 
-							ImGui::PushItemWidth(40.0f);
-							float pinValue = !input.Value.isVoid() ? input.Value.get<float>() : 0.0f;
-							if (ImGui::DragFloat("##floatIn", &pinValue, 0.01f, 0.0f, 0.0f, "%.2f"))
-							{
-								input.Value = choc::value::createFloat32(pinValue);
-								pinValueChanged = true;
-							}
-
-							deactivateInputIfDragging(wasActive);
-						}
-						else if (input.Type == PinType::Int)
-						{
-							static bool wasActive = false;
-
-							ImGui::PushItemWidth(30.0f);
-							int pinValue = !input.Value.isVoid() ? input.Value.get<int>() : 0;
-							if (ImGui::DragInt("##int", &pinValue, 0.1f))
-							{
-								input.Value = choc::value::createInt32(pinValue);
-								pinValueChanged = true;
-							}
-
-							deactivateInputIfDragging(wasActive);
-						}
-						else if (input.Type == PinType::String)
-						{
-							static bool wasActive = false;
-
-							static char buffer[128]{};
-							if (!input.Value.isVoid())
-							{
-								memset(buffer, 0, sizeof(buffer));
-								memcpy(buffer, input.Value.get<std::string>().data(), std::min(input.Value.get<std::string>().size(), sizeof(buffer)));
-							}
-							constexpr auto inputTextFlags = ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue;
-							ImGui::PushItemWidth(100.0f);
-							ImGui::InputText("##edit", buffer, 127, inputTextFlags);
-
-							if (ImGui::IsItemDeactivatedAfterEdit())
-							{
-								input.Value = choc::value::createString(std::string(buffer));
-								pinValueChanged = true;
-							}
-
-							deactivateInputIfDragging(wasActive);
-						}
-
-						drawItemActivityOutline(2.5f);
-						ImGui::PopItemWidth();
-
-						ImGui::Spring(0);
-					}
-				}
-
-				if (input.Type == PinType::Object && input.Storage != StorageKind::Array)
-				{
-					if (!GetModel()->IsPinLinked(input.ID))
-					{
-						// TODO: asset type needs to be retrieved from the model, or from the node
-
-						AssetHandle selected = 0;
-						Ref<AudioFile> asset;
-
-						// TODO: position popup below the property button
-						//auto canvaslPos = ImGui::GetCursorScreenPos();
-						//auto screenPos = ed::ScreenToCanvas(canvaslPos);
-
-						bool assetDropped = false;
-						ImGui::SetNextItemWidth(90.0f);
-
-						if (input.Value.isInt64()) // AssetHandle
-						{
-							selected = static_cast<uint64_t>(input.Value.get<int64_t>());
-						}
-
-						if (AssetManager::IsAssetHandleValid(selected))
-						{
-							asset = AssetManager::GetAsset<AudioFile>(selected);
-						}
-						// TODO: get supported asset type from the pin
-						//		Initialize choc::Value class object with correct asset type using helper function
-						if (UI::AssetReferenceDropTargetButton("SoundFile", asset, AssetType::SoundGraphSound, assetDropped))
-						{
-							AL_CORE_WARN("Asset clicked");
-							openAssetPopup = true;
-
-							s_SelectAssetContext = { input.ID, selected };
-						}
-						drawItemActivityOutline(2.5f);
-
-						if (assetDropped)
-						{
-							if (auto* pin = GetModel()->FindPin(s_SelectAssetContext.PinID))
-							{
-								pin->Value = choc::value::Value(static_cast<int64_t>(asset->Handle));
-								pinValueChanged = true;
-							}
-						}
-#if 0
-						//? This is a bit ugly, but works. Should be changed in the future.
-						if (input.Value.isObjectWithClassName("AssetHandle"))
-						{
-							auto handleStr = input.Value["Value"].get<std::string>();
-							selected = std::stoull(handleStr);
-
-							if (AssetManager::IsAssetHandleValid(selected))
-							{
-								asset = AssetManager::GetAsset<AudioFile>(selected);
-							}
-
-							if (asset)
-							{
-								if (!asset->IsFlagSet(AssetFlag::Missing))
-									s_ComboPreview = AssetManager::GetMetadata(asset->Handle).FilePath.stem().string();
-								else
-									s_ComboPreview = "Missing";
-							}
-							else
-							{
-								s_ComboPreview = "Null";
-							}
-						}
-
-						if (UI::DrawComboPreview(s_ComboPreview.c_str()))
-						{
-							s_AssetComboSelectedHandle = selected;
-							s_AssetComboNode = &node;
-							s_AssetComboPin = &input;
-							ed::NodeId hoveredNode = ed::GetHoveredNode();
-							ImVec2 canvasPosition = ed::GetNodePosition(hoveredNode);
-							canvasPosition.y += ed::GetNodeSize(hoveredNode).y;
-							s_AssetComboStart = ed::CanvasToScreen(canvasPosition);
-							// Uncomment this to have the popup scale with the canvas (I don't recommend it since the font size doesn't scale)
-							//s_ComboNodeSize = ed::GetNodeSize(hoveredNode) / ed::GetCurrentZoom();
-							s_ShouldAssetComboOpen = true;
-						}
-#endif
-					}
+					ImGui::Spring(0);
 				}
 
 				if (pinValueChanged && GetModel()->onPinValueChanged)
 				{
-					GetModel()->onPinValueChanged(node.ID, input.ID);
+					GetModel()->onPinValueChanged(node->ID, input->ID);
 				}
 
 				builder.EndInput();
@@ -1117,6 +1349,7 @@ namespace Almond
 			// Setting colour of the Message Node input field to dark
 			UI::ScopedColor frameBgColour(ImGuiCol_FrameBg, ImVec4{ 0.08f, 0.08f, 0.08f, 1.0f });
 
+			// Large icon for Simple nodes
 			if (isSimple)
 			{
 				builder.Middle();
@@ -1125,7 +1358,7 @@ namespace Almond
 				UI::ScopedColor textColour(ImGuiCol_Text, IM_COL32(210, 210, 210, 255));
 
 				// TODO: handle simple nodes display icon properly
-				if (const char* displayIcon = GetIconForSimpleNode(node.Name))
+				if (const char* displayIcon = GetIconForSimpleNode(node->Name))
 				{
 					UI::ScopedColor textColour(ImGuiCol_Text, Colors::Theme::text);
 					UI::ScopedFont largeFont(ImGui::GetIO().Fonts->Fonts[1]);
@@ -1133,40 +1366,42 @@ namespace Almond
 				}
 				else
 				{
-					ImGui::TextUnformatted(node.Name.c_str());
+					ImGui::TextUnformatted(node->Name.c_str());
 				}
 
 				if (m_ShowNodeIDs)
 				{
-					ImGui::TextUnformatted(("(" + std::to_string(node.ID) + ")").c_str());
+					ImGui::TextUnformatted(("(" + std::to_string(node->ID) + ")").c_str());
 				}
 
 				ImGui::Spring(1, 0);
 			}
 
-			for (auto& output : node.Outputs)
+			for (auto& output : node->Outputs)
 			{
-				if (!isSimple && output.Type == PinType::Delegate) continue;
+				if (!isSimple && output->IsType(EPinType::DelegatePin)) continue;
 
 				auto alpha = ImGui::GetStyle().Alpha;
-				if (m_State->NewLinkPin && !GetModel()->CanCreateLink(m_State->NewLinkPin, &output) && &output != m_State->NewLinkPin)
+				if (m_State->NewLinkPin && !GetModel()->CanCreateLink(m_State->NewLinkPin, output) && output != m_State->NewLinkPin)
 				{
 					alpha = alpha * (48.0f / 255.0f);
 				}
 
 				UI::ScopedStyle alphaStyleOverride(ImGuiStyleVar_Alpha, alpha);
 
-				builder.Output(ed::PinId(output.ID));
+				builder.Output(ed::PinId(output->ID));
 
 				// Draw output pin name
-				if (!isSimple && !output.Name.empty() && output.Name != "Message")
+				if (!isSimple && !output->Name.empty() && output->Name != "Message")
 				{
 					ImGui::Spring(0);
-					ImGui::TextUnformatted(output.Name.c_str());
+					ImGui::TextUnformatted(output->Name.c_str());
 				}
 				ImGui::Spring(0);
-				DrawPinIcon(output, GetModel()->IsPinLinked(output.ID), static_cast<int>(alpha * 255));
+				DrawPinIcon(output, GetModel()->IsPinLinked(output->ID), static_cast<int>(alpha * 255));
 				builder.EndOutput();
+
+				// TODO: implementation might want to draw property edit for outputs as well
 			}
 
 			builder.End();
@@ -1174,12 +1409,12 @@ namespace Almond
 			int radius = EditorResources::ShadowTexture->GetHeight();// *1.4;
 			UI::DrawShadow(EditorResources::ShadowTexture, radius);
 		}
-		
+
 		//=============================================================
 		/// Comment nodes
 		for (auto& node : GetModel()->GetNodes())
 		{
-			if (node.Type != NodeType::Comment) continue;
+			if (node->Type != NodeType::Comment) continue;
 
 			//! This demonstrates low-level custom node drawing
 
@@ -1202,55 +1437,85 @@ namespace Almond
 				}
 			};
 
-			ed::PushStyleColor(ed::StyleColor_NodeBg, ImColor(255, 255, 255, 60));
-			ed::PushStyleColor(ed::StyleColor_NodeBorder, ImColor(255, 255, 255, 64));
+			//ed::PushStyleColor(ed::StyleColor_NodeBg, ImColor(255, 255, 255, 20));
+			ed::PushStyleColor(ed::StyleColor_NodeBg, node->Color);
+			ed::PushStyleColor(ed::StyleColor_NodeBorder, ImColor(255, 255, 255, 24));
 			ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32_DISABLE);
-			ed::BeginNode(ed::NodeId(node.ID));
+			ed::BeginNode(ed::NodeId(node->ID));
 			{
-				UI::ScopedStyle(ImGuiStyleVar_Alpha, commentAlpha);
+				UI::ScopedStyle nodeStyle(ImGuiStyleVar_Alpha, commentAlpha);
 
-				UI::ScopedID nodeID(node.ID);
+				UI::ScopedID nodeID(static_cast<int>(node->ID));
 				ImGui::BeginVertical("content");
 				ImGui::BeginHorizontal("horizontal");
 				{
 					UI::ShiftCursorX(6.0f);
 					UI::ScopedColor frameColour(ImGuiCol_FrameBg, IM_COL32(255, 255, 255, 0));
-					UI::ScopedColor textColour(ImGuiCol_Text, IM_COL32(210, 210, 210, 255));
+					UI::ScopedColor textColour(ImGuiCol_Text, IM_COL32(220, 220, 220, 255));
 					UI::ScopedFont largeFont(ImGui::GetIO().Fonts->Fonts[1]);
 
 					static bool wasActive = false;
 
 					static char buffer[256]{};
 					memset(buffer, 0, sizeof(buffer));
-					memcpy(buffer, node.Name.data(), std::min(node.Name.size(), sizeof(buffer)));
+					memcpy(buffer, node->Name.data(), std::min(node->Name.size(), sizeof(buffer)));
 
 					constexpr auto inputTextFlags = ImGuiInputTextFlags_AutoSelectAll;
 
-					float textWidth = ImGui::CalcTextSize((node.Name + "00").c_str()).x;
-					textWidth = std::min(textWidth, node.Size.x - 16.0f);
-
-					ImGui::PushItemWidth(textWidth);
+					// Update our node size if backend node size has been changed
+					const ImVec2 nodeSize = ed::GetNodeSize(static_cast<uint64_t>(node->ID));
+					float availableWidth = 0.0f;
+					if (nodeSize == ImVec2(0.0f, 0.0f))
 					{
-						if (ImGui::InputText("##edit", buffer, 255, inputTextFlags))
+						availableWidth = node->Size.x;
+					}
+					else
+					{
+						availableWidth = nodeSize.x;
+
+						if (nodeSize != node->Size)
 						{
-							node.Name = buffer;
+							node->Size = nodeSize;
 						}
 					}
 
+					ImVec2 textSize = ImGui::CalcTextSize((node->Name + "00").c_str());
+					textSize.x = std::min(textSize.x, availableWidth - 16.0f);
+
+					ImGui::PushItemWidth(textSize.x);
+					//ImGui::PushTextWrapPos(availableWidth); //? doesn't work
+					{
+						UI::ScopedStyle alpha(ImGuiStyleVar_Alpha, 1.0f);
+
+						// Draw text shadow
+						{
+							UI::ScopedColor textShadow(ImGuiCol_Text, IM_COL32_BLACK);
+							const auto pos = ImGui::GetCursorPos();
+							UI::ShiftCursor(4.0f, 4.0f);
+							ImGui::TextUnformatted(node->Name.c_str());
+							ImGui::SetCursorPos(pos);
+						}
+
+						if (ImGui::InputText("##edit", buffer, 255, inputTextFlags))
+						{
+							node->Name = buffer;
+						}
+					}
+					//ImGui::PopTextWrapPos();
 					ImGui::PopItemWidth();
 
 					deactivateInputIfDragging(wasActive);
 				}
 				ImGui::EndHorizontal();
-				ed::Group(node.Size);
+				ed::Group(node->Size);
 				ImGui::EndVertical();
 			}
 			ed::EndNode();
 			ImGui::PopStyleColor(); // Border
-			ed::PopStyleColor(2);
+			ed::PopStyleColor(2); // StyleColor_NodeBg, StyleColor_NodeBorder
 
 			// Pupup hint when zoomed out
-			if (ed::BeginGroupHint(ed::NodeId(node.ID)))
+			if (ed::BeginGroupHint(ed::NodeId(node->ID)))
 			{
 				auto bgAlpha = static_cast<int>(ImGui::GetStyle().Alpha * 255);
 
@@ -1258,7 +1523,7 @@ namespace Almond
 
 				ImGui::SetCursorScreenPos(min - ImVec2(-8, ImGui::GetTextLineHeightWithSpacing() + 4));
 				ImGui::BeginGroup();
-				ImGui::TextUnformatted(node.Name.c_str());
+				ImGui::TextUnformatted(node->Name.c_str());
 				ImGui::EndGroup();
 
 				auto drawList = ed::GetHintBackgroundDrawList();
@@ -1281,55 +1546,98 @@ namespace Almond
 
 
 		//=============================================================
-		/// Asset pin search popup
+		/// Deferred combo boxes
 		ed::Suspend();
-		if (openAssetPopup)
 		{
-			ImGui::OpenPopup("AssetSearch");
-		}
-
-		// TODO: get itme rect translated from canvas to screen coords and positin popup properly
-		Ref<AudioFile> asset;
-		//static AssetHandle selected;
-
-		// TODO: AssetSearchList should be combined with the button that opens it up.
-		//		At the moment they are separate.
-		bool clear = false;
-		if (UI::Widgets::AssetSearchPopup("AssetSearch", asset->GetStaticType(), s_SelectAssetContext.SelectedAssetHandle, &clear, "Search Asset", ImVec2{ 250.0f, 300.0f }))
-		{
-			if (auto* pin = GetModel()->FindPin(s_SelectAssetContext.PinID))
+			/// Asset pin search popup
 			{
-				if (clear)
+				if (dropDownPinContext.OpenAssetPopup)
 				{
-					pin->Value = choc::value::Value();
-				}
-				else
-				{
-					pin->Value = choc::value::Value(static_cast<int64_t>(s_SelectAssetContext.SelectedAssetHandle));
+					ImGui::OpenPopup("AssetSearch");
 				}
 
-				if (GetModel()->onPinValueChanged)
+				// TODO: get itme rect translated from canvas to screen coords and positin popup properly
+				Ref<AudioFile> asset;
+				//static AssetHandle selected;
+
+				// TODO: AssetSearchList should be combined with the button that opens it up.
+				//		At the moment they are separate.
+				bool clear = false;
+				if (UI::Widgets::AssetSearchPopup("AssetSearch", asset->GetStaticType(), s_SelectAssetContext.SelectedAssetHandle, &clear, "Search Asset", ImVec2{ 250.0f, 300.0f }))
 				{
-					GetModel()->onPinValueChanged(pin->NodeID, pin->ID);
+					if (auto* pin = GetModel()->FindPin(s_SelectAssetContext.PinID))
+					{
+						SetAssetHandleValue(pin->Value, clear ? AssetHandle(0) : s_SelectAssetContext.SelectedAssetHandle);
+
+						if (GetModel()->onPinValueChanged)
+						{
+							GetModel()->onPinValueChanged(pin->NodeID, pin->ID);
+						}
+					}
+
+					s_SelectAssetContext.PinID = 0;
+					s_SelectAssetContext.SelectedAssetHandle = 0;
 				}
 			}
 
-			s_SelectAssetContext.PinID = 0;
-			s_SelectAssetContext.SelectedAssetHandle = 0;
+			/// Enum combo box
+			{
+				if (dropDownPinContext.OpenEnumPopup && GetModel()->FindPin(s_SelectedEnumContext.PinID))
+				{
+					ImGui::OpenPopup("##EnumPopup");
+				}
+
+				if (auto* pin = GetModel()->FindPin(s_SelectedEnumContext.PinID))
+				{
+					bool changed = false;
+					AL_CORE_ASSERT(pin->EnumTokens.has_value() && pin->EnumTokens.value() != nullptr);
+					const auto& tokens = **pin->EnumTokens;
+
+					ImGui::SetNextWindowSize({ GetBestWidthForEnumCombo(tokens), 0.0f });
+					if (UI::BeginPopup("##EnumPopup", ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize))
+					{
+						for (int i = 0; i < tokens.size(); ++i)
+						{
+							ImGui::PushID(i);
+							const bool itemSelected = (i == s_SelectedEnumContext.SelectedValue);
+							if (ImGui::Selectable(tokens[i].name.data(), itemSelected))
+							{
+								changed = true;
+								s_SelectedEnumContext.SelectedValue = i;
+							}
+							if (itemSelected)
+							{
+								ImGui::SetItemDefaultFocus();
+							}
+							ImGui::PopID();
+						}
+						UI::EndPopup();
+					}
+
+					if (changed)
+					{
+						pin->Value = s_SelectedEnumContext.ConstructValue(s_SelectedEnumContext.SelectedValue);
+						if (GetModel()->onPinValueChanged)
+						{
+							GetModel()->onPinValueChanged(pin->NodeID, pin->ID);
+						}
+					}
+				}
+			}
 		}
 		ed::Resume();
 	}
 
-	void NodeGraphEditorBase::DrawPinIcon(const Pin& pin, bool connected, int alpha)
+	void NodeGraphEditorBase::DrawPinIcon(const Pin* pin, bool connected, int alpha)
 	{
 		const int pinIconSize = GetPinIconSize();
 
 		//IconType iconType;
-		ImColor  color = GetIconColor(pin.Type);
+		ImColor  color = GetIconColor(pin->GetType());
 		color.Value.w = alpha / 255.0f;
 
 		// Draw a highlight if hovering over this pin or its label
-		if (ed::PinId(pin.ID) == ed::GetHoveredPin())
+		if (ed::PinId(pin->ID) == ed::GetHoveredPin())
 		{
 			auto* drawList = ImGui::GetWindowDrawList();
 			const auto size = ImVec2(static_cast<float>(pinIconSize), static_cast<float>(pinIconSize));
@@ -1345,7 +1653,7 @@ namespace Almond
 		const bool acceptingLink = IsPinAcceptingLink(pin);
 
 
-		if (pin.Storage == StorageKind::Array)
+		if (pin->Storage == StorageKind::Array)
 		{
 			ax::Widgets::IconGrid(ImVec2(static_cast<float>(pinIconSize), static_cast<float>(pinIconSize)), connected || acceptingLink, color, ImColor(32, 32, 32, alpha));
 		}
@@ -1353,11 +1661,7 @@ namespace Almond
 		{
 			Ref<Texture2D> image;
 
-			if (pin.Type == PinType::Audio)
-			{
-				image = connected || acceptingLink ? EditorResources::PinAudioConnectIcon : EditorResources::PinAudioDisconnectIcon;
-			}
-			else if (pin.Type == PinType::Flow)
+			if (pin->IsType(EPinType::Flow))
 			{
 				image = connected || acceptingLink ? EditorResources::PinFlowConnectIcon : EditorResources::PinFlowDisconnectIcon;
 			}
@@ -1366,176 +1670,9 @@ namespace Almond
 				image = connected || acceptingLink ? EditorResources::PinValueConnectIcon : EditorResources::PinValueDisconnectIcon;
 			}
 
-			const float iconWidth = image->GetWidth();
-			const float iconHeight = image->GetHeight();
-			ax::Widgets::ImageIcon(ImVec2(iconWidth, iconHeight), UI::GetTextureID(image), connected, static_cast<float>(pinIconSize), color, ImColor(32, 32, 32, alpha));
-		}
-	}
-
-
-	//=============================================================================================
-	/// Demo Node Graph Editor
-	DemoNodeGraphEditor::DemoNodeGraphEditor() = default;
-	DemoNodeGraphEditor::~DemoNodeGraphEditor() = default;
-
-	ImGuiWindowFlags DemoNodeGraphEditor::GetWindowFlags()
-	{
-		return ImGuiWindowFlags_NoCollapse;
-	}
-
-	NodeEditorModel* DemoNodeGraphEditor::GetModel()
-	{
-		return m_Model.get();
-	}
-
-	void DemoNodeGraphEditor::SetAsset(const Ref<Asset>& asset)
-	{
-		// NOTE(Peter): Why... Use the reference counted object instead of allocating an entirely new object...
-		m_Model = std::make_unique<DemoNodeEditorModel>(asset.As<SoundGraphAsset>());
-		NodeGraphEditorBase::SetAsset(asset);
-	}
-
-	const char* DemoNodeGraphEditor::GetIconForSimpleNode(const std::string& simpleNodeIdentifier) const
-	{
-		if (choc::text::contains(simpleNodeIdentifier, "Mult")) return "MULT";
-		if (choc::text::contains(simpleNodeIdentifier, "Less")) return "<";
-
-		return nullptr;
-	}
-
-	void DemoNodeGraphEditor::OnRender()
-	{
-		ImGui::SetNextWindowClass(GetWindowClass());
-		ImGui::Begin("Toolbar", nullptr, ImGuiWindowFlags_NoCollapse);
-		EnsureWindowIsDocked(ImGui::GetCurrentWindow());
-		{
-			DrawToolbar();
-		}
-		ImGui::End(); // Toolbar
-
-		ImGui::SetNextWindowClass(GetWindowClass());
-		ImGui::Begin("Graph Details", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollWithMouse);
-		EnsureWindowIsDocked(ImGui::GetCurrentWindow());
-		{
-			DrawDetailsPanel();
-		}
-		ImGui::End(); // VariablesPanel
-	}
-
-	void DemoNodeGraphEditor::DrawToolbar()
-	{
-		auto* drawList = ImGui::GetWindowDrawList();
-
-		UI::ShiftCursorX(5.0f);
-
-		// Compile Button
-		{
-			const int compileIconWidth = EditorResources::CompileIcon->GetWidth() * 0.9f;
-			const int compileIconHeight = EditorResources::CompileIcon->GetWidth() * 0.9f;
-			if (ImGui::InvisibleButton("compile", ImVec2(compileIconWidth, compileIconHeight)))
-			{
-				m_Model->CompileGraph();
-			}
-			UI::DrawButtonImage(EditorResources::CompileIcon, IM_COL32(235, 165, 36, 200),
-											   IM_COL32(235, 165, 36, 255),
-											   IM_COL32(235, 165, 36, 120));
-
-			UI::SetTooltip("Compile");
-		}
-
-		ImGui::SameLine(0, 10.0f);
-
-		// Save Button
-		{
-			const int saveIconWidth = EditorResources::SaveIcon->GetWidth();
-			const int saveIconHeight = EditorResources::SaveIcon->GetWidth();
-
-			if (ImGui::InvisibleButton("saveGraph", ImVec2(saveIconWidth, saveIconHeight)))
-			{
-				m_Model->SaveAll();
-			}
-			constexpr int iconOffset = 4;
-			auto iconRect = UI::GetItemRect();
-			iconRect.Min.y += iconOffset;
-			iconRect.Max.y += iconOffset;
-
-			UI::DrawButtonImage(EditorResources::SaveIcon, IM_COL32(102, 204, 163, 200),
-											IM_COL32(102, 204, 163, 255),
-											IM_COL32(102, 204, 163, 120), iconRect);
-
-			UI::SetTooltip("Save graph");
-		}
-	}
-
-	void DemoNodeGraphEditor::DrawDetailsPanel()
-	{
-		const auto& io = ImGui::GetIO();
-		auto boldFont = io.Fonts->Fonts[0];
-
-		std::vector<ed::NodeId> selectedNodes;
-		std::vector<ed::LinkId> selectedLinks;
-		selectedNodes.resize(ed::GetSelectedObjectCount());
-		selectedLinks.resize(ed::GetSelectedObjectCount());
-
-		const int nodeCount = ed::GetSelectedNodes(selectedNodes.data(), static_cast<int>(selectedNodes.size()));
-		const int linkCount = ed::GetSelectedLinks(selectedLinks.data(), static_cast<int>(selectedLinks.size()));
-
-		selectedNodes.resize(nodeCount);
-		selectedLinks.resize(linkCount);
-
-		UI::ShiftCursorY(12.0f);
-		{
-			ImGui::CollapsingHeader("##NODES", ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_Leaf);
-			UI::DrawBorderHorizontal();
-			ImGui::SetItemAllowOverlap();
-			ImGui::SameLine();
-			UI::ShiftCursorX(-8.0f);
-			ImGui::Text("NODES");
-		}
-
-		if (ImGui::BeginListBox("##nodesListBox", ImVec2(FLT_MIN, 0)))
-		{
-			for (auto& node : m_Model->GetNodes())
-			{
-				UI::ScopedID nodeID(node.ID);
-				auto start = ImGui::GetCursorScreenPos();
-
-				bool isSelected = std::ranges::find(selectedNodes, ed::NodeId(node.ID)) != selectedNodes.end();
-				if (ImGui::Selectable((node.Name + "##" + std::to_string(node.ID)).c_str(), &isSelected))
-				{
-					if (io.KeyCtrl)
-					{
-						if (isSelected)
-						{
-							ed::SelectNode(ed::NodeId(node.ID), true);
-						}
-						else
-						{
-							ed::DeselectNode(ed::NodeId(node.ID));
-						}
-					}
-					else
-					{
-						ed::SelectNode(ed::NodeId(node.ID), false);
-					}
-
-					ed::NavigateToSelection();
-				}
-				if (UI::IsItemHovered() && !node.State.empty())
-				{
-					ImGui::SetTooltip("State: %s", node.State.c_str());
-				}
-
-				//? Display node IDs
-				/*auto id = std::string("(") + std::to_string(node.ID) + ")";
-				auto textSize = ImGui::CalcTextSize(id.c_str(), nullptr);
-
-				ImGui::SameLine();
-				ImGui::SetCursorPosX(ImGui::GetContentRegionMax().x - textSize.x);
-				ImGui::Text(id.c_str());*/
-			}
-
-			ImGui::EndListBox();
+			const auto iconWidth = image->GetWidth();
+			const auto iconHeight = image->GetHeight();
+			ax::Widgets::ImageIcon(ImVec2(static_cast<float>(iconWidth), static_cast<float>(iconHeight)), UI::GetTextureID(image), connected, (float)pinIconSize, color, ImColor(32, 32, 32, alpha));
 		}
 	}
 }

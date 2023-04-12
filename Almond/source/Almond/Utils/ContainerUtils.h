@@ -1,11 +1,17 @@
 ﻿#pragma once
 
-namespace Almond::Utils {
+namespace Almond::Utils
+{
+    template<typename Vector, typename T>
+    bool Contains(const Vector& v, T&& item)	// TODO: before we update to C++20
+    {
+        return std::find(std::begin(v), std::end(v), std::forward<T>(item)) != std::end(v);
+    }
 
     template<typename T, typename ConditionFunction>
     bool RemoveIf(std::vector<T>& vector, ConditionFunction condition)
     {
-        for (typename std::vector<T>::iterator it = vector.begin(); it != vector.end(); ++it)
+        for (auto it = vector.begin(); it != vector.end(); ++it)
         {
             if (condition(*it))
             {
@@ -17,4 +23,14 @@ namespace Almond::Utils {
         return false;
     }
 
+    template <typename Vector, typename ItemType>
+    bool Remove(Vector& v, ItemType&& itemToRemove)
+    {
+        auto found = std::find(std::begin(v), std::end(v), itemToRemove);
+
+        if (found == std::end(v)) return false;
+
+        v.erase(found);
+        return true;
+    }
 }

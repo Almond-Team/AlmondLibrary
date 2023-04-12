@@ -1,7 +1,5 @@
 ﻿#pragma once
 
-#include <ranges>
-
 #include "Almond/Core/Base.h"
 #include "Almond/Core/Logger/Log.h"
 #include "Almond/Core/Hash.h"
@@ -31,14 +29,27 @@ namespace Almond
 	{
 	public:
 		PanelManager() = default;
-		~PanelManager()
-		{
-			for (auto& map : m_Panels)
-			{
-				map.clear();
-			}
-		}
+		~PanelManager();
 
+		PanelData* GetPanelData(uint32_t panelID);
+		[[nodiscard]] const PanelData* GetPanelData(uint32_t panelID) const;
+
+		void RemovePanel(const char* strID);
+
+		void OnImGuiRender();
+
+		void OnEvent(Event& e);
+
+		void SetSceneContext(const Ref<Scene>& context);
+		void OnLibraryChanged(const Ref<Library>& library);
+
+		void Serialize() const;
+		void Deserialize();
+
+		std::unordered_map<uint32_t, PanelData>& GetPanels(PanelCategory category) { return m_Panels[static_cast<size_t>(category)]; }
+		[[nodiscard]] const std::unordered_map<uint32_t, PanelData>& GetPanels(PanelCategory category) const { return m_Panels[static_cast<size_t>(category)]; }
+
+	public:
 		template<typename TPanel>
 		Ref<TPanel> AddPanel(PanelCategory category, const PanelData& panelData)
 		{
@@ -79,7 +90,7 @@ namespace Almond
 			for (const auto& panelMap : m_Panels)
 			{
 				if (!panelMap.contains(id)) continue;
-		
+
 				return panelMap.at(id).Panel.As<TPanel>();
 			}
 
@@ -87,72 +98,7 @@ namespace Almond
 			return nullptr;
 		}
 
-		void RemovePanel(const char* strID)
-		{
-			const uint32_t id = Hash::GenerateFNVHash(strID);
-			for (auto& panelMap : m_Panels)
-			{
-				if (!panelMap.contains(id)) continue;
-
-				panelMap.erase(id);
-				return;
-			}
-
-			AL_CORE_ERROR_TAG("PanelManager", "Couldn't find panel with id '{0}'", strID);
-		}
-
-		void OnImGuiRender()
-		{
-			for (auto& panelMap : m_Panels)
-			{
-				for (auto& panelData : panelMap | std::views::values)
-				{
-					if (panelData.IsOpen)
-					{
-						panelData.Panel->OnImGuiRender(panelData.IsOpen);
-					}
-				}
-			}
-		}
-
-		void OnEvent(Event& e)
-		{
-			for (auto& panelMap : m_Panels)
-			{
-				for (auto& panelData : panelMap | std::views::values)
-				{
-					panelData.Panel->OnEvent(e);
-				}
-			}
-		}
-
-		void SetSceneContext(const Ref<Scene>& context)
-		{
-			for (auto& panelMap : m_Panels)
-			{
-				for (auto& panelData : panelMap | std::views::values)
-				{
-					panelData.Panel->SetSceneContext(context);
-				}
-			}
-		}
-
-		void OnLibraryChanged(const Ref<Library>& project)
-		{
-			for (auto& panelMap : m_Panels)
-			{
-				for (auto& panelData : panelMap | std::views::values)
-				{
-					panelData.Panel->OnLibraryChanged(project);
-				}
-			}
-		}
-
-		std::unordered_map<uint32_t, PanelData>& GetPanels(PanelCategory category) { return m_Panels[static_cast<size_t>(category)]; }
-		const std::unordered_map<uint32_t, PanelData>& GetPanels(PanelCategory category) const { return m_Panels[static_cast<size_t>(category)]; }
-
 	private:
 		std::array<std::unordered_map<uint32_t, PanelData>, static_cast<size_t>(PanelCategory::_COUNT)> m_Panels;
 	};
-
 }

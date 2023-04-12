@@ -17,7 +17,9 @@ namespace Almond::AudioFileUtils
     };
 
     std::optional<AudioFileInfo> GetFileInfo(const AssetMetadata& metadata);
-    std::optional<AudioFileInfo> GetFileInfo(const char* filepath);
+    std::optional<AudioFileInfo> GetFileInfo(const std::filesystem::path& filepath);
+
+    bool IsValidAudioFile(const std::filesystem::path& filepath);
 
     std::string ChannelsToLayoutString(uint16_t numChannels);
 }

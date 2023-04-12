@@ -6,6 +6,8 @@
 // http://www.dreampoint.co.uk
 // This code is public domain
 
+#include "comb.hpp"
+
 comb::comb()
 {
     filterstore = 0;
@@ -21,7 +23,9 @@ void comb::setbuffer(float *buf, int size)
 void comb::mute()
 {
     for (int i=0; i<bufsize; i++)
+    {
         buffer[i]=0;
+    }
 }
 
 void comb::setdamp(float val) 

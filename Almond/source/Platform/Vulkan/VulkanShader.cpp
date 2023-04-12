@@ -9,7 +9,7 @@
 #include <ranges>
 
 #include "Almond/Renderer/Renderer.h"
-#include "Almond/Renderer/ShaderPack.h"
+#include "Almond/Utils/StringUtils.h"
 
 #include "Platform/Vulkan/VulkanContext.h"
 
@@ -37,17 +37,17 @@ namespace Almond
 	{
 		auto& pipelineCIs = m_PipelineShaderStageCreateInfos;
 		Renderer::SubmitResourceFree([pipelineCIs]()
-		{
-			const auto vulkanDevice = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
-
-			for (const auto& ci : pipelineCIs)
 			{
-				if (ci.module)
+				const auto vulkanDevice = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
+
+				for (const auto& ci : pipelineCIs)
 				{
-					vkDestroyShaderModule(vulkanDevice, ci.module, nullptr);
+					if (ci.module)
+					{
+						vkDestroyShaderModule(vulkanDevice, ci.module, nullptr);
+					}
 				}
-			}
-		});
+			});
 
 		for (auto& ci : pipelineCIs)
 		{
@@ -63,15 +63,15 @@ namespace Almond
 	{
 		VkDevice device = VulkanContext::Get()->GetDevice()->GetVulkanDevice();
 		Renderer::SubmitResourceFree([device, instance = Ref(this)]()
-		{
-			for (const auto& ci : instance->m_PipelineShaderStageCreateInfos)
 			{
-				if (ci.module)
+				for (const auto& ci : instance->m_PipelineShaderStageCreateInfos)
 				{
-					vkDestroyShaderModule(device, ci.module, nullptr);
+					if (ci.module)
+					{
+						vkDestroyShaderModule(device, ci.module, nullptr);
+					}
 				}
-			}
-		});
+			});
 	}
 
 	void VulkanShader::RT_Reload(const bool forceCompile)
@@ -87,9 +87,9 @@ namespace Almond
 	void VulkanShader::Reload(bool forceCompile)
 	{
 		Renderer::Submit([instance = Ref(this), forceCompile]() mutable
-		{
-			instance->RT_Reload(forceCompile);
-		});
+			{
+				instance->RT_Reload(forceCompile);
+			});
 	}
 
 	size_t VulkanShader::GetHash() const
@@ -106,7 +106,7 @@ namespace Almond
 		std::string moduleName;
 		for (auto [stage, data] : shaderData)
 		{
-			AL_CORE_ASSERT(!data.empty());
+			AL_CORE_ASSERT(data.size());
 			VkShaderModuleCreateInfo moduleCreateInfo{};
 
 			moduleCreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -126,7 +126,7 @@ namespace Almond
 	}
 
 
-	
+
 	void VulkanShader::CreateDescriptors()
 	{
 		VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
@@ -220,7 +220,7 @@ namespace Almond
 				layoutBinding.stageFlags = storageBuffer.ShaderStage;
 				layoutBinding.pImmutableSamplers = nullptr;
 				layoutBinding.binding = binding;
-				AL_CORE_ASSERT(!shaderDescriptorSet.UniformBuffers.contains(binding), "Binding is already present!");
+				AL_CORE_ASSERT(!shaderDescriptorSet.UniformBuffers.contains(binding), "Binding is already present!")
 
 				VkWriteDescriptorSet& set = shaderDescriptorSet.WriteDescriptorSets[storageBuffer.Name];
 				set = {};
@@ -239,8 +239,8 @@ namespace Almond
 				layoutBinding.pImmutableSamplers = nullptr;
 				layoutBinding.binding = binding;
 
-				AL_CORE_ASSERT(!shaderDescriptorSet.UniformBuffers.contains(binding), "Binding is already present!");
-				AL_CORE_ASSERT(!shaderDescriptorSet.StorageBuffers.contains(binding), "Binding is already present!");
+				AL_CORE_ASSERT(!shaderDescriptorSet.UniformBuffers.contains(binding), "Binding is already present!")
+				AL_CORE_ASSERT(!shaderDescriptorSet.StorageBuffers.contains(binding), "Binding is already present!")
 
 				VkWriteDescriptorSet& set = shaderDescriptorSet.WriteDescriptorSets[imageSampler.Name];
 				set = {};
@@ -259,9 +259,9 @@ namespace Almond
 				layoutBinding.pImmutableSamplers = nullptr;
 				layoutBinding.binding = binding;
 
-				AL_CORE_ASSERT(!shaderDescriptorSet.UniformBuffers.contains(binding), "Binding is already present!");
-				AL_CORE_ASSERT(!shaderDescriptorSet.ImageSamplers.contains(binding), "Binding is already present!");
-				AL_CORE_ASSERT(!shaderDescriptorSet.StorageBuffers.contains(binding), "Binding is already present!");
+				AL_CORE_ASSERT(!shaderDescriptorSet.UniformBuffers.contains(binding), "Binding is already present!")
+				AL_CORE_ASSERT(!shaderDescriptorSet.ImageSamplers.contains(binding), "Binding is already present!")
+				AL_CORE_ASSERT(!shaderDescriptorSet.StorageBuffers.contains(binding), "Binding is already present!")
 
 				VkWriteDescriptorSet& set = shaderDescriptorSet.WriteDescriptorSets[imageSampler.Name];
 				set = {};
@@ -280,10 +280,10 @@ namespace Almond
 				layoutBinding.pImmutableSamplers = nullptr;
 				layoutBinding.binding = binding;
 
-				AL_CORE_ASSERT(!shaderDescriptorSet.UniformBuffers.contains(binding), "Binding is already present!");
-				AL_CORE_ASSERT(!shaderDescriptorSet.ImageSamplers.contains(binding), "Binding is already present!");
-				AL_CORE_ASSERT(!shaderDescriptorSet.StorageBuffers.contains(binding), "Binding is already present!");
-				AL_CORE_ASSERT(!shaderDescriptorSet.SeparateTextures.contains(binding), "Binding is already present!");
+				AL_CORE_ASSERT(!shaderDescriptorSet.UniformBuffers.contains(binding), "Binding is already present!")
+				AL_CORE_ASSERT(!shaderDescriptorSet.ImageSamplers.contains(binding), "Binding is already present!")
+				AL_CORE_ASSERT(!shaderDescriptorSet.StorageBuffers.contains(binding), "Binding is already present!")
+				AL_CORE_ASSERT(!shaderDescriptorSet.SeparateTextures.contains(binding), "Binding is already present!")
 
 				VkWriteDescriptorSet& set = shaderDescriptorSet.WriteDescriptorSets[imageSampler.Name];
 				set = {};
@@ -302,13 +302,14 @@ namespace Almond
 				layoutBinding.pImmutableSamplers = nullptr;
 
 				uint32_t binding = bindingAndSet & 0xffffffff;
+				//uint32_t descriptorSet = (bindingAndSet >> 32);
 				layoutBinding.binding = binding;
 
-				AL_CORE_ASSERT(!shaderDescriptorSet.UniformBuffers.contains(binding), "Binding is already present!");
-				AL_CORE_ASSERT(!shaderDescriptorSet.StorageBuffers.contains(binding), "Binding is already present!");
-				AL_CORE_ASSERT(!shaderDescriptorSet.ImageSamplers.contains(binding), "Binding is already present!");
-				AL_CORE_ASSERT(!shaderDescriptorSet.SeparateTextures.contains(binding), "Binding is already present!");
-				AL_CORE_ASSERT(!shaderDescriptorSet.SeparateSamplers.contains(binding), "Binding is already present!");
+				AL_CORE_ASSERT(!shaderDescriptorSet.UniformBuffers.contains(binding), "Binding is already present!")
+				AL_CORE_ASSERT(!shaderDescriptorSet.StorageBuffers.contains(binding), "Binding is already present!")
+				AL_CORE_ASSERT(!shaderDescriptorSet.ImageSamplers.contains(binding), "Binding is already present!")
+				AL_CORE_ASSERT(!shaderDescriptorSet.SeparateTextures.contains(binding), "Binding is already present!")
+				AL_CORE_ASSERT(!shaderDescriptorSet.SeparateSamplers.contains(binding), "Binding is already present!")
 
 				VkWriteDescriptorSet& set = shaderDescriptorSet.WriteDescriptorSets[imageSampler.Name];
 				set = {};
@@ -333,7 +334,7 @@ namespace Almond
 				shaderDescriptorSet.StorageImages.size());
 			if (set >= m_DescriptorSetLayouts.size())
 			{
-				m_DescriptorSetLayouts.resize((size_t)(set + 1));
+				m_DescriptorSetLayouts.resize(set + 1);
 			}
 			VK_CHECK_RESULT(vkCreateDescriptorSetLayout(device, &descriptorLayout, nullptr, &m_DescriptorSetLayouts[set]));
 		}
@@ -365,7 +366,7 @@ namespace Almond
 
 		const VkDevice device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
 
-		AL_CORE_ASSERT(m_TypeCounts.contains(set));
+		AL_CORE_ASSERT(m_TypeCounts.contains(set))
 
 		// TODO: Move this to the centralized renderer
 		VkDescriptorPoolCreateInfo descriptorPoolInfo = {};
@@ -400,19 +401,19 @@ namespace Almond
 			auto& shaderDescriptorSet = m_ReflectionData.ShaderDescriptorSets[set];
 			if (!shaderDescriptorSet) continue; // Empty descriptor set
 
-			if (shaderDescriptorSet.UniformBuffers.size())
+			if (!shaderDescriptorSet.UniformBuffers.empty())
 			{
 				VkDescriptorPoolSize& typeCount = poolSizes[set].emplace_back();
 				typeCount.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 				typeCount.descriptorCount = static_cast<uint32_t>(shaderDescriptorSet.UniformBuffers.size()) * numberOfSets;
 			}
-			if (shaderDescriptorSet.StorageBuffers.size())
+			if (!shaderDescriptorSet.StorageBuffers.empty())
 			{
 				VkDescriptorPoolSize& typeCount = poolSizes[set].emplace_back();
 				typeCount.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 				typeCount.descriptorCount = static_cast<uint32_t>(shaderDescriptorSet.StorageBuffers.size()) * numberOfSets;
 			}
-			if (shaderDescriptorSet.ImageSamplers.size())
+			if (!shaderDescriptorSet.ImageSamplers.empty())
 			{
 				VkDescriptorPoolSize& typeCount = poolSizes[set].emplace_back();
 				typeCount.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -424,7 +425,7 @@ namespace Almond
 
 				typeCount.descriptorCount = descriptorSetCount * numberOfSets;
 			}
-			if (shaderDescriptorSet.SeparateTextures.size())
+			if (!shaderDescriptorSet.SeparateTextures.empty())
 			{
 				VkDescriptorPoolSize& typeCount = poolSizes[set].emplace_back();
 				typeCount.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
@@ -436,7 +437,7 @@ namespace Almond
 
 				typeCount.descriptorCount = descriptorSetCount * numberOfSets;
 			}
-			if (shaderDescriptorSet.SeparateTextures.size())
+			if (!shaderDescriptorSet.SeparateTextures.empty())
 			{
 				VkDescriptorPoolSize& typeCount = poolSizes[set].emplace_back();
 				typeCount.type = VK_DESCRIPTOR_TYPE_SAMPLER;
@@ -448,7 +449,7 @@ namespace Almond
 
 				typeCount.descriptorCount = descriptorSetCount * numberOfSets;
 			}
-			if (shaderDescriptorSet.StorageImages.size())
+			if (!shaderDescriptorSet.StorageImages.empty())
 			{
 				VkDescriptorPoolSize& typeCount = poolSizes[set].emplace_back();
 				typeCount.type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
@@ -457,7 +458,7 @@ namespace Almond
 
 		}
 
-		AL_CORE_ASSERT(poolSizes.contains(set));
+		AL_CORE_ASSERT(poolSizes.contains(set))
 
 		// TODO: Move this to the centralized renderer
 		VkDescriptorPoolCreateInfo descriptorPoolInfo = {};
@@ -479,7 +480,7 @@ namespace Almond
 			allocInfo.descriptorSetCount = 1;
 			allocInfo.pSetLayouts = &m_DescriptorSetLayouts[set];
 
-			VK_CHECK_RESULT(vkAllocateDescriptorSets(device, &allocInfo, &result.DescriptorSets[i]));
+			VK_CHECK_RESULT(vkAllocateDescriptorSets(device, &allocInfo, &result.DescriptorSets[i]))
 		}
 		return result;
 	}

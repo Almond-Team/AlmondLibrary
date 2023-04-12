@@ -1,4 +1,4 @@
-﻿#include "alpch.h"
+#include <alpch.h>
 
 //------------------------------------------------------------------------------
 // VERSION 0.9.1
@@ -28,20 +28,20 @@ static int BuildIdList(C& container, I* list, int listSize, F&& accept)
         int count = 0;
         for (auto object : container)
         {
-            if (listSize <= 0) break;
+            if (listSize <= 0)
+                break;
 
             if (accept(object))
             {
                 list[count] = I(object->ID().AsPointer());
                 ++count;
-                --listSize;
-            }
+                --listSize;}
         }
 
         return count;
     }
-
-    return static_cast<int>(std::count_if(container.begin(), container.end(), accept));
+    else
+        return static_cast<int>(std::count_if(container.begin(), container.end(), accept));
 }
 
 
@@ -53,21 +53,35 @@ ax::NodeEditor::EditorContext* ax::NodeEditor::CreateEditor(const Config* config
 
 void ax::NodeEditor::DestroyEditor(EditorContext* ctx)
 {
-    const auto lastContext = GetCurrentEditor();
+    auto lastContext = GetCurrentEditor();
 
     // Set context we're about to destroy as current, to give callback valid context
     if (lastContext != ctx)
-    {
         SetCurrentEditor(ctx);
-    }
 
-    const auto editor = reinterpret_cast<ax::NodeEditor::Detail::EditorContext*>(ctx);
+    auto editor = reinterpret_cast<ax::NodeEditor::Detail::EditorContext*>(ctx);
 
     delete editor;
 
     if (lastContext != ctx)
-    {
         SetCurrentEditor(lastContext);
+}
+
+const ax::NodeEditor::Config& ax::NodeEditor::GetConfig(EditorContext* ctx)
+{
+    if (ctx == nullptr)
+        ctx = GetCurrentEditor();
+
+    if (ctx)
+    {
+        auto editor = reinterpret_cast<ax::NodeEditor::Detail::EditorContext*>(ctx);
+
+        return editor->GetConfig();
+    }
+    else
+    {
+        static Config s_EmptyConfig;
+        return s_EmptyConfig;
     }
 }
 
@@ -213,9 +227,10 @@ void ax::NodeEditor::EndGroupHint()
 
 ImDrawList* ax::NodeEditor::GetNodeBackgroundDrawList(NodeId nodeId)
 {
-    if (const auto node = s_Editor->FindNode(nodeId)) return s_Editor->GetNodeBuilder().GetUserBackgroundDrawList(node);
-    
-    return nullptr;
+    if (auto node = s_Editor->FindNode(nodeId))
+        return s_Editor->GetNodeBuilder().GetUserBackgroundDrawList(node);
+    else
+        return nullptr;
 }
 
 bool ax::NodeEditor::Link(LinkId id, PinId startPinId, PinId endPinId, const ImVec4& color/* = ImVec4(1, 1, 1, 1)*/, float thickness/* = 1.0f*/)
@@ -225,10 +240,8 @@ bool ax::NodeEditor::Link(LinkId id, PinId startPinId, PinId endPinId, const ImV
 
 void ax::NodeEditor::Flow(LinkId linkId, FlowDirection direction)
 {
-    if (const auto link = s_Editor->FindLink(linkId))
-    {
+    if (auto link = s_Editor->FindLink(linkId))
         s_Editor->Flow(link, direction);
-    }
 }
 
 bool ax::NodeEditor::BeginCreate(const ImVec4& color, float thickness)
@@ -240,7 +253,8 @@ bool ax::NodeEditor::BeginCreate(const ImVec4& color, float thickness)
         context.SetStyle(ImColor(color), thickness);
         return true;
     }
-    return false;
+    else
+        return false;
 }
 
 bool ax::NodeEditor::QueryNewLink(PinId* startId, PinId* endId)
@@ -258,11 +272,9 @@ bool ax::NodeEditor::QueryNewLink(PinId* startId, PinId* endId, const ImVec4& co
 
     auto& context = s_Editor->GetItemCreator();
 
-    const auto result = context.QueryLink(startId, endId);
+    auto result = context.QueryLink(startId, endId);
     if (result != Result::Indeterminate)
-    {
         context.SetStyle(ImColor(color), thickness);
-    }
 
     return result == Result::True;
 }
@@ -282,11 +294,9 @@ bool ax::NodeEditor::QueryNewNode(PinId* pinId, const ImVec4& color, float thick
 
     auto& context = s_Editor->GetItemCreator();
 
-    const auto result = context.QueryNode(pinId);
+    auto result = context.QueryNode(pinId);
     if (result != Result::Indeterminate)
-    {
         context.SetStyle(ImColor(color), thickness);
-    }
 
     return result == Result::True;
 }
@@ -306,11 +316,9 @@ bool ax::NodeEditor::AcceptNewItem(const ImVec4& color, float thickness)
 
     auto& context = s_Editor->GetItemCreator();
 
-    const auto result = context.AcceptItem();
+    auto result = context.AcceptItem();
     if (result != Result::Indeterminate)
-    {
         context.SetStyle(ImColor(color), thickness);
-    }
 
     return result == Result::True;
 }
@@ -329,9 +337,7 @@ void ax::NodeEditor::RejectNewItem(const ImVec4& color, float thickness)
     auto& context = s_Editor->GetItemCreator();
 
     if (context.RejectItem() != Result::Indeterminate)
-    {
         context.SetStyle(ImColor(color), thickness);
-    }
 }
 
 void ax::NodeEditor::EndCreate()
@@ -405,10 +411,8 @@ ImVec2 ax::NodeEditor::GetNodeSize(NodeId nodeId)
 
 void ax::NodeEditor::CenterNodeOnScreen(NodeId nodeId)
 {
-    if (const auto node = s_Editor->FindNode(nodeId))
-    {
+    if (auto node = s_Editor->FindNode(nodeId))
         node->CenterOnScreenInNextFrame();
-    }
 }
 
 void ax::NodeEditor::SetNodeZPosition(NodeId nodeId, float z)
@@ -423,10 +427,8 @@ float ax::NodeEditor::GetNodeZPosition(NodeId nodeId)
 
 void ax::NodeEditor::RestoreNodeState(NodeId nodeId)
 {
-    if (const auto node = s_Editor->FindNode(nodeId))
-    {
+    if (auto node = s_Editor->FindNode(nodeId))
         s_Editor->MarkNodeToRestoreState(node);
-    }
 }
 
 void ax::NodeEditor::Suspend()
@@ -456,7 +458,7 @@ bool ax::NodeEditor::HasSelectionChanged()
 
 int ax::NodeEditor::GetSelectedObjectCount()
 {
-    return static_cast<int>(s_Editor->GetSelectedObjects().size());
+    return (int)s_Editor->GetSelectedObjects().size();
 }
 
 int ax::NodeEditor::GetSelectedNodes(NodeId* nodes, int size)
@@ -477,16 +479,18 @@ int ax::NodeEditor::GetSelectedLinks(LinkId* links, int size)
 
 bool ax::NodeEditor::IsNodeSelected(NodeId nodeId)
 {
-    if (const auto node = s_Editor->FindNode(nodeId)) return s_Editor->IsSelected(node);
-    
-    return false;
+    if (auto node = s_Editor->FindNode(nodeId))
+        return s_Editor->IsSelected(node);
+    else
+        return false;
 }
 
 bool ax::NodeEditor::IsLinkSelected(LinkId linkId)
 {
-    if (const auto link = s_Editor->FindLink(linkId)) return s_Editor->IsSelected(link);
-    
-    return false;
+    if (auto link = s_Editor->FindLink(linkId))
+        return s_Editor->IsSelected(link);
+    else
+        return false;
 }
 
 void ax::NodeEditor::ClearSelection()
@@ -496,62 +500,52 @@ void ax::NodeEditor::ClearSelection()
 
 void ax::NodeEditor::SelectNode(NodeId nodeId, bool append)
 {
-    if (const auto node = s_Editor->FindNode(nodeId))
+    if (auto node = s_Editor->FindNode(nodeId))
     {
         if (append)
-        {
             s_Editor->SelectObject(node);
-        }
         else
-        {
             s_Editor->SetSelectedObject(node);
-        }
     }
 }
 
 void ax::NodeEditor::SelectLink(LinkId linkId, bool append)
 {
-    if (const auto link = s_Editor->FindLink(linkId))
+    if (auto link = s_Editor->FindLink(linkId))
     {
         if (append)
-        {
             s_Editor->SelectObject(link);
-        }
         else
-        {
             s_Editor->SetSelectedObject(link);
-        }
     }
 }
 
 void ax::NodeEditor::DeselectNode(NodeId nodeId)
 {
-    if (const auto node = s_Editor->FindNode(nodeId))
-    {
+    if (auto node = s_Editor->FindNode(nodeId))
         s_Editor->DeselectObject(node);
-    }
 }
 
 void ax::NodeEditor::DeselectLink(LinkId linkId)
 {
-    if (const auto link = s_Editor->FindLink(linkId))
-    {
+    if (auto link = s_Editor->FindLink(linkId))
         s_Editor->DeselectObject(link);
-    }
 }
 
 bool ax::NodeEditor::DeleteNode(NodeId nodeId)
 {
-    if (const auto node = s_Editor->FindNode(nodeId)) return s_Editor->GetItemDeleter().Add(node);
-    
-    return false;
+    if (auto node = s_Editor->FindNode(nodeId))
+        return s_Editor->GetItemDeleter().Add(node);
+    else
+        return false;
 }
 
 bool ax::NodeEditor::DeleteLink(LinkId linkId)
 {
-    if (const auto link = s_Editor->FindLink(linkId)) return s_Editor->GetItemDeleter().Add(link);
-
-    return false;
+    if (auto link = s_Editor->FindLink(linkId))
+        return s_Editor->GetItemDeleter().Add(link);
+    else
+        return false;
 }
 
 bool ax::NodeEditor::HasAnyLinks(NodeId nodeId)
@@ -574,9 +568,9 @@ int ax::NodeEditor::BreakLinks(PinId pinId)
     return s_Editor->BreakLinks(pinId);
 }
 
-void ax::NodeEditor::NavigateToContent(bool zoomIn /*= false*/, float duration)
+void ax::NodeEditor::NavigateToContent(float duration)
 {
-    s_Editor->NavigateTo(s_Editor->GetContentBounds(), zoomIn, duration);
+    s_Editor->NavigateTo(s_Editor->GetContentBounds(), true, duration);
 }
 
 void ax::NodeEditor::NavigateToSelection(bool zoomIn, float duration)
@@ -715,19 +709,26 @@ bool ax::NodeEditor::IsBackgroundDoubleClicked()
     return s_Editor->IsBackgroundDoubleClicked();
 }
 
+ImGuiMouseButton ax::NodeEditor::GetBackgroundClickButtonIndex()
+{
+    return s_Editor->GetBackgroundClickButtonIndex();
+}
+
+ImGuiMouseButton ax::NodeEditor::GetBackgroundDoubleClickButtonIndex()
+{
+    return s_Editor->GetBackgroundDoubleClickButtonIndex();
+}
+
 bool ax::NodeEditor::GetLinkPins(LinkId linkId, PinId* startPinId, PinId* endPinId)
 {
-    const auto link = s_Editor->FindLink(linkId);
-    if (!link) return false;
+    auto link = s_Editor->FindLink(linkId);
+    if (!link)
+        return false;
 
     if (startPinId)
-    {
         *startPinId = link->m_StartPin->m_ID;
-    }
     if (endPinId)
-    {
         *endPinId = link->m_EndPin->m_ID;
-    }
 
     return true;
 }
@@ -760,4 +761,9 @@ int ax::NodeEditor::GetNodeCount()
 int ax::NodeEditor::GetOrderedNodeIds(NodeId* nodes, int size)
 {
     return s_Editor->GetNodeIds(nodes, size);
+}
+
+void ax::NodeEditor::DrawLastLink()
+{
+    return s_Editor->DrawLastLink();
 }

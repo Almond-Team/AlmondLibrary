@@ -2,6 +2,7 @@
 
 #include "Almond/Core/Base.h"
 
+#include "Almond/Renderer/RendererTypes.h"
 #include "Almond/Renderer/ShaderUniform.h"
 
 #include <filesystem>
@@ -58,6 +59,7 @@ namespace Almond
 			deserializer->ReadRaw(instance.m_Size);
 			deserializer->ReadRaw(instance.m_Offset);
 		}
+		
 	private:
 		std::string m_Name;
 		ShaderUniformType m_Type = ShaderUniformType::None;

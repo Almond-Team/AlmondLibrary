@@ -16,10 +16,10 @@ namespace Almond
 		None                = 0,
 		Refresh             = BIT(0),
 		ClearSelections     = BIT(1),
-		Selected            = BIT(2),
-		Hovered             = BIT(3),
-		Renamed             = BIT(4),
-		NavigateToThis      = BIT(5),
+		Selected			= BIT(2),
+		Deselected			= BIT(3),
+		Hovered             = BIT(4),
+		Renamed             = BIT(5),
 		OpenDeleteDialogue  = BIT(6),
 		SelectToHere        = BIT(7),
 		Moved               = BIT(8),
@@ -28,7 +28,8 @@ namespace Almond
 		Reload              = BIT(11),
 		Copy				= BIT(12),
 		Duplicate			= BIT(13),
-		StartRenaming		= BIT(14)
+		StartRenaming		= BIT(14),
+		Activated			= BIT(15)
 	};
 
 	struct CBItemActionResult
@@ -47,7 +48,7 @@ namespace Almond
 			}
 		}
 
-		[[nodiscard]] bool IsSet(ContentBrowserAction flag) const { return static_cast<uint16_t>(flag) & Field; }
+		bool IsSet(ContentBrowserAction flag) const { return static_cast<uint16_t>(flag) & Field; }
 	};
 
 	class ContentBrowserItem : public RefCounted
@@ -57,9 +58,10 @@ namespace Almond
 		{
 			Directory, Asset
 		};
+		
 	public:
-		ContentBrowserItem(ItemType type, AssetHandle id, std::string name, const Ref<Texture2D>& icon);
-		virtual ~ContentBrowserItem() = default;
+		ContentBrowserItem(ItemType type, AssetHandle id, const std::string& name, const Ref<Texture2D>& icon);
+		virtual ~ContentBrowserItem() {}
 
 		void OnRenderBegin();
 		CBItemActionResult OnRender();
@@ -70,19 +72,19 @@ namespace Almond
 
 		AssetHandle GetID() const { return m_ID; }
 		ItemType GetType() const { return m_Type; }
-		const std::string& GetName() const { return m_Name; }
+		const std::string& GetName() const { return m_FileName; }
 
 		const Ref<Texture2D>& GetIcon() const { return m_Icon; }
 
-		virtual void Activate(CBItemActionResult& actionResult) {}
 		void StartRenaming();
 		void StopRenaming();
 		bool IsRenaming() const { return m_IsRenaming; }
 
 		void Rename(const std::string& newName);
+		void SetDisplayNameFromFileName();
 
 	private:
-		virtual void OnRenamed(const std::string& newName) { m_Name = newName; }
+		virtual void OnRenamed(const std::string& newName) { m_FileName = newName; }
 		virtual void RenderCustomContextItems() {}
 		virtual void UpdateDrop(CBItemActionResult& actionResult) {}
 
@@ -91,17 +93,19 @@ namespace Almond
 	protected:
 		ItemType m_Type;
 		AssetHandle m_ID;
-		std::string m_Name;
+		std::string m_DisplayName;
+		std::string m_FileName;
 		Ref<Texture2D> m_Icon;
 
 		bool m_IsRenaming = false;
 		bool m_IsDragging = false;
+		bool m_JustSelected = false;
 
 	private:
 		friend class ContentBrowserPanel;
 	};
 
-	struct DirectoryInfo : RefCounted
+	struct DirectoryInfo : public RefCounted
 	{
 		AssetHandle Handle;
 		Ref<DirectoryInfo> Parent;
@@ -125,7 +129,6 @@ namespace Almond
 		virtual bool Move(const std::filesystem::path& destination) override;
 
 	private:
-		virtual void Activate(CBItemActionResult& actionResult) override;
 		virtual void OnRenamed(const std::string& newName) override;
 		virtual void UpdateDrop(CBItemActionResult& actionResult) override;
 
@@ -147,7 +150,6 @@ namespace Almond
 		virtual bool Move(const std::filesystem::path& destination) override;
 
 	private:
-		virtual void Activate(CBItemActionResult& actionResult) override;
 		virtual void OnRenamed(const std::string& newName) override;
 
 	private:
@@ -160,8 +162,8 @@ namespace Almond
 		{
 			switch (type)
 			{
-				case ContentBrowserItem::ItemType::Asset: return "Asset";
-				case ContentBrowserItem::ItemType::Directory: return "Directory";
+			case ContentBrowserItem::ItemType::Asset: return "Asset";
+			case ContentBrowserItem::ItemType::Directory: return "Directory";
 			}
 
 			return "Unknown";

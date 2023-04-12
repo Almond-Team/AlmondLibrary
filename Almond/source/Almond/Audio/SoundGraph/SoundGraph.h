@@ -1,12 +1,12 @@
 ﻿#pragma once
 
+#include <ranges>
+
 #include "NodeProcessor.h"
 #include "WaveSource.h"
 #include "Nodes/WavePlayer.h"
 
 #include "containers/choc_SingleReaderSingleWriterFIFO.h"
-
-#include <ranges>
 
 #define LOG_DBG_MESSAGES 0
 
@@ -32,37 +32,78 @@ namespace Almond::SoundGraph
 			DECLARE_ID(OutRight);
 
 			DECLARE_ID(Play);
-			DECLARE_ID(Stop);
-
 
 			DECLARE_ID(OnFinished);
 		private:
 			IDs() = delete;
 		};
 
-		explicit SoundGraph(std::string_view dbgName, UUID id)
-			: NodeProcessor(dbgName.data(), id), EndpointOutputStreams(*this)
+		explicit SoundGraph(std::string_view dbgName, const UUID id)
+			: NodeProcessor(dbgName.data(), id), EndpointOutputStreams(static_cast<NodeProcessor>(*this))
 		{
 			AddInEvent(IDs::Play);
-			AddInEvent(IDs::Stop);
 
+			out_OnFinish.AddDestination(std::make_shared<InputEvent>(*this,
+			[&](float v)
+			{
+				static constexpr float dummyValue = 1.0f;
+				const choc::value::ValueView value(choc::value::Type::createFloat32(), (void*)&dummyValue, nullptr);
+				OutgoingEvents.push({ CurrentFrame, IDs::OnFinished, value });
+			}));
 			
-			AddOutEvent(IDs::OnFinished).Destination = std::make_shared<InputEvent>(*this,
-				[&](float v)
-				{
-					static constexpr float dummyValue = 1.0f;
-					const choc::value::ValueView value(choc::value::Type::createFloat32(), (void*)&dummyValue, nullptr);
-					OutgoingEvents.push({ CurrentFrame, IDs::OnFinished, value });
-				});
+			AddOutEvent(IDs::OnFinished, out_OnFinish);
 
 			OutgoingEvents.reset(1024);
 			OutgoingMessages.reset(1024);
+
+			out_Channels.reserve(2);
 		}
+
+		OutputEvent out_OnFinish{ *this };
 
 		std::vector<std::unique_ptr<NodeProcessor>> Nodes;
 		std::vector<WavePlayer*> WavePlayers;
 		std::vector<std::unique_ptr<StreamWriter>> EndpointInputStreams;
 		NodeProcessor EndpointOutputStreams; // TODO: outputs might get invalidated if the graph is ever relocated
+
+		struct InterpolatedValue
+		{
+			float current;
+			float target;
+			float increment;
+			int steps = 0;
+			StreamWriter* endpoint;
+			void SetTarget(float newTarget, int numSteps) noexcept
+			{
+				target = newTarget;
+				increment = (target - current) / numSteps;
+				steps = numSteps;
+			}
+			void Reset(float initialValue) noexcept
+			{
+				current = initialValue;
+				target = initialValue;
+				increment = 0.0f;
+				steps = 0;
+			}
+
+			void Process() noexcept
+			{
+				if (steps > 0)
+				{
+					current += increment;
+					steps--;
+
+					if (steps == 0)
+						current = target;
+
+					*endpoint << current;
+				}
+			}
+		};
+		std::unordered_map<Identifier, InterpolatedValue> InterpInputs;
+
+		std::vector<std::unique_ptr<StreamWriter>> LocalVariables;
 
 		std::vector<Identifier> OutputChannelIDs;
 
@@ -75,7 +116,19 @@ namespace Almond::SoundGraph
 		}
 		
 		//==============================================================================
-		NodeProcessor* FindNodeByID(UUID id)
+		NodeProcessor* FindNodeByID(const UUID& id)
+		{
+			const auto it = std::ranges::find_if(Nodes,
+			                                     [id](const std::unique_ptr<NodeProcessor>& nodePtr)
+			                                     {
+				                                     return nodePtr->ID == id;
+			                                     });
+
+			if (it != Nodes.end()) return it->get();
+			return nullptr;
+		}
+
+		const NodeProcessor* FindNodeByID(const UUID& id) const
 		{
 			const auto it = std::ranges::find_if(Nodes,
 			                                     [id](const std::unique_ptr<NodeProcessor>& nodePtr)
@@ -95,6 +148,28 @@ namespace Almond::SoundGraph
 		{
 			// TODO: concider replacing this vector with NodeProcessor with dynamic topology?
 			EndpointInputStreams.emplace_back(new StreamWriter(AddInStream(id), std::forward<T>(externalObjectOrDefaultValue), id));
+
+			if (std::is_same_v<T, float>)
+			{
+				// TODO: we don't want this interpolation for nested graphs!
+				InterpInputs.try_emplace(id, InterpolatedValue{ 0.0f, 0.0f, 0.0f, 0, EndpointInputStreams.back().get() });
+			}
+		}
+
+		template<>
+		void AddGraphInputStream(Identifier id, choc::value::Value&& externalObjectOrDefaultValue)
+		{
+			// TODO: might want to support doubles in the future, for time type of inputs
+			const bool isFloat = externalObjectOrDefaultValue.isFloat32();
+
+			// TODO: consider replacing this vector with NodeProcessor with dynamic topology?
+			EndpointInputStreams.emplace_back(new StreamWriter(AddInStream(id), std::forward<choc::value::Value>(externalObjectOrDefaultValue), id));
+
+			if (isFloat)
+			{
+				// TODO: we don't want this interpolation for nested graphs!
+				InterpInputs.try_emplace(id, InterpolatedValue{ 0.0f, 0.0f, 0.0f, 0, EndpointInputStreams.back().get() });
+			}
 		}
 
 		std::vector<float> out_Channels;
@@ -103,10 +178,14 @@ namespace Almond::SoundGraph
 			AddOutStream<float>(id, out_Channels.emplace_back(0.0f));
 			EndpointOutputStreams.AddInStream(id);
 
-			for (uint32_t ch = 0; ch < Outs.size(); ++ch)
-			{
-				AddConnection(Outs.at(id), EndpointOutputStreams.Ins.at(id));
-			}
+			AddConnection(Outs.at(id), EndpointOutputStreams.Ins.at(id));
+		}
+
+		template<typename T>
+		void AddLocalVariableStream(Identifier id, T&& externalObjectOrDefaultValue)
+		{
+			choc::value::Value dummy;
+			LocalVariables.emplace_back(new StreamWriter(dummy.getViewReference(), std::forward<T>(externalObjectOrDefaultValue), id));
 		}
 
 		void AddNode(std::unique_ptr<NodeProcessor>&& node)
@@ -117,6 +196,7 @@ namespace Almond::SoundGraph
 
 		void AddNode(NodeProcessor*&& node)
 		{
+			AL_CORE_ASSERT(node);
 			Nodes.emplace_back(std::unique_ptr<NodeProcessor>(node));
 		}
 
@@ -126,7 +206,7 @@ namespace Almond::SoundGraph
 
 		void AddConnection(OutputEvent& source, InputEvent& destination) noexcept
 		{
-			source.Destination = std::make_shared<InputEvent>(destination);
+			source.AddDestination(std::make_shared<InputEvent>(destination));
 		}
 
 		void AddConnection(const choc::value::ValueView& source, choc::value::ValueView& destination) noexcept
@@ -138,14 +218,14 @@ namespace Almond::SoundGraph
 		void AddRoute(InputEvent& source, InputEvent& destination) noexcept
 		{
 			InputEvent* dest = &destination;
-			source.Event = [dest](float v) { *dest << (v); };
+			source.Event = [dest](float v) { (*dest)(v); };
 		}
 
 		/** Connect Output Event to Output Event */
 		void AddRoute(OutputEvent& source, OutputEvent& destination) noexcept
 		{
 			OutputEvent* dest = &destination;
-			source.Destination = std::make_shared<InputEvent>(*this, [dest](float v) { *dest << (v); });
+			source.AddDestination(std::make_shared<InputEvent>(*this, [dest](const float v) { (*dest)(v); }));
 		}
 
 	public:
@@ -153,72 +233,114 @@ namespace Almond::SoundGraph
 		/// Graph Connections Public API
 
 		/** Node Output Value -> Node Input Value */
-		void AddValueConnection(UUID sourceNodeID, Identifier sourceNodeEndpointID, UUID destinationNodeID, Identifier destinationNodeEndpointID) noexcept
+		bool AddValueConnection(const UUID& sourceNodeID, Identifier sourceNodeEndpointID, const UUID& destinationNodeID, Identifier destinationNodeEndpointID) noexcept
 		{
 			auto* sourceNode = FindNodeByID(sourceNodeID);
 			auto* destinationNode = FindNodeByID(destinationNodeID);
 
-			AL_CORE_ASSERT(sourceNode);
-			AL_CORE_ASSERT(destinationNode);
+			if (!sourceNode || !destinationNode)
+			{
+				AL_CORE_ASSERT(false)
+				return false;
+			}
 
 			AddConnection(sourceNode->OutValue(sourceNodeEndpointID), destinationNode->InValue(destinationNodeEndpointID));
+			return true;
 		}
 
 		/** Node Output Event -> Node Input Event */
-		void AddEventConnection(UUID sourceNodeID, Identifier sourceNodeEndpointID, UUID destinationNodeID, Identifier destinationNodeEndpointID) noexcept
+		bool AddEventConnection(const UUID& sourceNodeID, Identifier sourceNodeEndpointID, const UUID& destinationNodeID, Identifier destinationNodeEndpointID) noexcept
 		{
 			auto* sourceNode = FindNodeByID(sourceNodeID);
 			auto* destinationNode = FindNodeByID(destinationNodeID);
 
-			AL_CORE_ASSERT(sourceNode);
-			AL_CORE_ASSERT(destinationNode);
+			if (!sourceNode || !destinationNode)
+			{
+				AL_CORE_ASSERT(false);
+				return false;
+			}
 
 			AddConnection(sourceNode->OutEvent(sourceNodeEndpointID), destinationNode->InEvent(destinationNodeEndpointID));
+			return true;
 		}
 
 		/** Graph Input Value -> Node Input Value */
-		void AddInputValueRoute(Identifier graphInputEventID, UUID destinationNodeID, Identifier destinationNodeEndpointID) noexcept
+		bool AddInputValueRoute(Identifier graphInputEventID, const UUID& destinationNodeID, Identifier destinationNodeEndpointID) noexcept
 		{
 			auto* destinationNode = FindNodeByID(destinationNodeID);
-
-			AL_CORE_ASSERT(destinationNode);
-
 			const auto endpoint = std::ranges::find_if(EndpointInputStreams,
 			                                           [graphInputEventID](const std::unique_ptr<StreamWriter>& endpoint) { return endpoint->DestinationID == graphInputEventID; });
 			
-			AL_CORE_ASSERT(endpoint != EndpointInputStreams.end());
 
+			if (!destinationNode || endpoint == EndpointInputStreams.end())
+			{
+				AL_CORE_ASSERT(false);
+				return false;
+			}
 
 			AddConnection(/*InValue(graphInputEventID)*/ (*endpoint)->outV.getViewReference(), destinationNode->InValue(destinationNodeEndpointID));
+			return true;
 		}
 
 		/** Graph Input Event -> Node Input Event */
-		void AddInputEventsRoute(Identifier graphInputEventID, UUID destinationNodeID, Identifier destinationNodeEndpointID) noexcept
+		bool AddInputEventsRoute(Identifier graphInputEventID, const UUID& destinationNodeID, Identifier destinationNodeEndpointID) noexcept
 		{
 			auto* destinationNode = FindNodeByID(destinationNodeID);
 
-			AL_CORE_ASSERT(destinationNode);
+			if (!destinationNode)
+			{
+				AL_CORE_ASSERT(false);
+				return false;
+			}
 
 			AddRoute(InEvent(graphInputEventID), destinationNode->InEvent(destinationNodeEndpointID));
+			return true;
 		}
 
 		/** Node Output Value -> Graph Output Value */
-		void AddToGraphOutputConnection(UUID sourceNodeID, Identifier sourceNodeEndpointID, Identifier graphOutValueID)
+		bool AddToGraphOutputConnection(const UUID& sourceNodeID, Identifier sourceNodeEndpointID, Identifier graphOutValueID)
 		{
 			auto* sourceNode = FindNodeByID(sourceNodeID);
 
-			AL_CORE_ASSERT(sourceNode);
+			if (!sourceNode)
+			{
+				AL_CORE_ASSERT(false);
+				return false;
+			}
 
 			AddConnection(sourceNode->OutValue(sourceNodeEndpointID), EndpointOutputStreams.InValue(graphOutValueID));
+			return true;
 		}
 
 		/** Node Output Event -> Graph Output Event */
-		void AddToGraphOutEventConnection(UUID sourceNodeID, Identifier sourceNodeEndpointID, Identifier graphOutEventID)
+		bool AddToGraphOutEventConnection(const UUID& sourceNodeID, Identifier sourceNodeEndpointID, Identifier graphOutEventID)
 		{
 			auto* sourceNode = FindNodeByID(sourceNodeID);
-			AL_CORE_ASSERT(sourceNode);
+			if (!sourceNode)
+			{
+				AL_CORE_ASSERT(false);
+				return false;
+			}
 
 			AddRoute(sourceNode->OutEvent(sourceNodeEndpointID), OutEvent(graphOutEventID));
+			return true;
+		}
+
+		/** Graph Local Variable (StreamWriter) -> Node Input Value. Local Variable must not be of function type! */
+		bool AddLocalVariableRoute(Identifier graphLocalVariableID, const UUID& destinationNodeID, Identifier destinationNodeEndpointID) noexcept
+		{
+			auto* destinationNode = FindNodeByID(destinationNodeID);
+			const auto endpoint = std::ranges::find_if(LocalVariables,
+			                                           [graphLocalVariableID](const std::unique_ptr<StreamWriter>& endpoint) { return endpoint->DestinationID == graphLocalVariableID; });
+
+			if (!destinationNode || endpoint == LocalVariables.end())
+			{
+				AL_CORE_ASSERT(false);
+				return false;
+			}
+
+			AddConnection(/*InValue(graphInputEventID)*/ (*endpoint)->outV.getViewReference(), destinationNode->InValue(destinationNodeEndpointID));
+			return true;
 		}
 
 		//==============================================================================
@@ -251,12 +373,29 @@ namespace Almond::SoundGraph
 
 		void Process() final
 		{
+			for (auto& interpValue : InterpInputs | std::views::values)
+			{
+				interpValue.Process();
+			}
+
 			for (const auto& node : Nodes)
 			{
 				node->Process(); //? This unique_ptr-> access is very heavy to do every frame
 			}
 
 			++CurrentFrame;
+		}
+
+		// This should reset nodes to their initial state
+		void Reinit()
+		{
+			OutgoingEvents.reset();
+			OutgoingMessages.reset();
+
+			for (const auto& node : Nodes)
+			{
+				node->Init();
+			}
 		}
 
 		//==============================================================================
@@ -282,7 +421,7 @@ namespace Almond::SoundGraph
 				handleEvent(userContext, outEvent.FrameIndex, outEvent.EndpointID, outEvent.value);
 			}
 
-			OutgoingMessage outMessage;
+			OutgoingMessage outMessage{};
 			while (OutgoingMessages.pop(outMessage))
 			{
 				handleConsoleMessage(userContext, outMessage.FrameIndex, outMessage.Message);
@@ -290,7 +429,7 @@ namespace Almond::SoundGraph
 		}
 
 		// TODO: should this be queued and processed at the beginning of the next callback?
-		bool SendInputValue(uint32_t endpointID, choc::value::ValueView value)
+		bool SendInputValue(uint32_t endpointID, choc::value::ValueView value, bool interpolate)
 		{
 			const auto endpoint = std::ranges::find_if(EndpointInputStreams,
 			                                           [endpointID](const std::unique_ptr<StreamWriter>& endpoint)
@@ -299,20 +438,38 @@ namespace Almond::SoundGraph
 			                                           });
 			if (endpoint == EndpointInputStreams.end()) return false;
 
-			*(*endpoint) << value;
+			if (value.isFloat32()) // TODO: the future, might want to support doubles in for time variable type
+			{
+				// interpolate
+				auto& interpInput = InterpInputs.at(endpoint->get()->DestinationID);
+				if (interpolate)
+				{
+					interpInput.SetTarget(value.getFloat32(), 480); // TODO: get this 480 samples (10ms) from actual current samplerate
+				}
+				else
+				{
+					interpInput.Reset(value.getFloat32());
+					*(*endpoint) << value;
+				}
+			}
+			else
+			{
+				*(*endpoint) << value;
+			}
 			
 			return true;
 		}
 
 		// TODO: should this be queued and processed at the beginning of the next callback?
-		bool SendInputEvent(Identifier endpointID, const choc::value::ValueView& value)
+		bool SendInputEvent(Identifier endpointID, choc::value::ValueView value)
 		{
 			const auto endpoint = InEvs.find(endpointID);
 
-			if (endpoint == InEvs.end()) return false;
+			if (endpoint == InEvs.end() || !endpoint->second.Event) return false;
 
 			// TODO: for now only handling floats, might remove function argument in the future
-			endpoint->second << static_cast<float>(value);
+			endpoint->second(static_cast<float>(value));
+			return true;
 		}
 
 		std::vector<Identifier> GetInputEventEndpoints() const
@@ -360,7 +517,7 @@ namespace Almond::SoundGraph
 		// TODO: provide access to outgoing messages and events queues thoughout the graph
 		struct OutgoingEvent
 		{
-			uint64_t FrameIndex;
+			uint64_t FrameIndex{};
 			Identifier EndpointID;
 			choc::value::ValueView value;
 		};
@@ -373,9 +530,9 @@ namespace Almond::SoundGraph
 		choc::fifo::SingleReaderSingleWriterFIFO<OutgoingMessage> OutgoingMessages;
 
 	};
-}
+
+} 
 
 #undef DECLARE_ID
 #undef LOG_DBG_MESSAGES
 #undef DBG
-

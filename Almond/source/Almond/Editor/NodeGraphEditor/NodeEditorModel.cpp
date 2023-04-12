@@ -26,14 +26,14 @@ namespace Almond
     {
         node->ID = UUID();
 
-        for (auto& input : node->Inputs)
+        for (const auto& input : node->Inputs)
         {
-            input.ID = UUID();
+	        input->ID = UUID();
         }
 
-        for (auto& output : node->Outputs)
+        for (const auto& output : node->Outputs)
         {
-            output.ID = UUID();
+	        output->ID = UUID();
         }
     }
 
@@ -42,8 +42,7 @@ namespace Almond
         if (node)
         {
             AssignIds(node);
-            GetNodes().push_back(*node);
-            delete node;
+            GetNodes().push_back(node);
         }
     }
 
@@ -57,9 +56,9 @@ namespace Almond
 
     Node* NodeEditorModel::FindNode(const UUID& id)
     {
-        for (auto& node : GetNodes())
+        for (const auto& node : GetNodes())
         {
-            if (node.ID == id) return &node;
+	        if (node->ID == id) return node;
         }
 
         return nullptr;
@@ -69,254 +68,347 @@ namespace Almond
     {
         for (auto& node : GetNodes())
         {
-            if (node.ID == id) return &node;
+	        if (node->ID == id) return node;
         }
 
         return nullptr;
-    }
+	}
 
-    Link* NodeEditorModel::FindLink(const UUID& id)
-    {
-        for (auto& link : GetLinks())
-        {
-            if (link.ID == id) return &link;
-        }
+	Link* NodeEditorModel::FindLink(const UUID& id)
+	{
+		for (auto& link : GetLinks())
+		{
+			if (link.ID == id) return &link;
+		}
 
-        return nullptr;
-    }
+		return nullptr;
+	}
 
-    const Link* NodeEditorModel::FindLink(const UUID& id) const
-    {
-        for (auto& link : GetLinks())
-        {
-            if (link.ID == id) return &link;
-        }
+	const Link* NodeEditorModel::FindLink(const UUID& id) const
+	{
+		for (auto& link : GetLinks())
+		{
+			if (link.ID == id) return &link;
+		}
 
-        return nullptr;
-    }
+		return nullptr;
+	}
 
-    Pin* NodeEditorModel::FindPin(UUID id)
-    {
-        if (!id) return nullptr;
+	Pin* NodeEditorModel::FindPin(const UUID& id)
+	{
+		if (!id) return nullptr;
 
-        for (auto& node : GetNodes())
-        {
-            for (auto& pin : node.Inputs)
-            {
-                if (pin.ID == id) return &pin;
-            }
+		for (const auto& node : GetNodes())
+		{
+			for (const auto& pin : node->Inputs)
+			{
+				if (pin->ID == id) return pin;
+			}
 
-            for (auto& pin : node.Outputs)
-            {
-                if (pin.ID == id) return &pin;
-            }
-        }
+			for (const auto& pin : node->Outputs)
+			{
+				if (pin->ID == id) return pin;
+			}
+		}
 
-        return nullptr;
-    }
+		return nullptr;
+	}
 
-    const Pin* NodeEditorModel::FindPin(UUID id) const
-    {
-        if (!id) return nullptr;
+	const Pin* NodeEditorModel::FindPin(const UUID& id) const
+	{
+		if (!id) return nullptr;
 
-        for (auto& node : GetNodes())
-        {
-            for (auto& pin : node.Inputs)
-            {
-                if (pin.ID == id) return &pin;
-            }
+		for (auto& node : GetNodes())
+		{
+			for (const auto& pin : node->Inputs)
+			{
+				if (pin->ID == id) return pin;
+			}
 
-            for (auto& pin : node.Outputs)
-            {
-                if (pin.ID == id) return &pin;
-            }
-        }
+			for (const auto& pin : node->Outputs)
+			{
+				if (pin->ID == id) return pin;
+			}
+		}
 
-        return nullptr;
-    }
+		return nullptr;
+	}
 
 #pragma endregion Find items
 
 
-    //=============================================================================
-    /// Links
+	//=============================================================================
+	/// Links
 
 #pragma region Links
 
-    Link* NodeEditorModel::GetLinkConnectedToPin(const UUID& pinID)
-    {
-        if (!pinID) return nullptr;
+	Link* NodeEditorModel::GetLinkConnectedToPin(UUID pinID)
+	{
+		if (!pinID) return nullptr;
 
-        for (auto& link : GetLinks())
-        {
-            if (link.StartPinID == pinID || link.EndPinID == pinID) return &link;
-        }
+		for (auto& link : GetLinks())
+		{
+			if (link.StartPinID == pinID || link.EndPinID == pinID) return &link;
+		}
 
-        return nullptr;
-    }
+		return nullptr;
+	}
 
-    const Link* NodeEditorModel::GetLinkConnectedToPin(UUID pinID) const
-    {
-        if (!pinID) return nullptr;
+	const Link* NodeEditorModel::GetLinkConnectedToPin(UUID pinID) const
+	{
+		if (!pinID) return nullptr;
 
-        for (auto& link : GetLinks())
-        {
-            if (link.StartPinID == pinID || link.EndPinID == pinID) return &link;
-        }
+		for (auto& link : GetLinks())
+		{
+			if (link.StartPinID == pinID || link.EndPinID == pinID) return &link;
+		}
 
-        return nullptr;
-    }
+		return nullptr;
+	}
 
-    const Node* NodeEditorModel::GetNodeForPin(UUID pinID) const
-    {
-        if (!pinID) return nullptr;
+	const Node* NodeEditorModel::GetNodeForPin(UUID pinID) const
+	{
+		if (!pinID) return nullptr;
 
-        for (const auto& node : GetNodes())
-        {
-            for (auto& pin : node.Inputs)
-            {
-                if (pin.ID == pinID) return &node;
-            }
+		for (const auto& node : GetNodes())
+		{
+			for (const auto& pin : node->Inputs)
+			{
+				if (pin->ID == pinID) return node;
+			}
 
-            for (auto& pin : node.Outputs)
-            {
-                if (pin.ID == pinID) return &node;
-            }
-        }
+			for (const auto& pin : node->Outputs)
+			{
+				if (pin->ID == pinID) return node;
+			}
+		}
 
-        return nullptr;
-    }
+		return nullptr;
+	}
 
-    bool NodeEditorModel::IsPinLinked(const UUID& pinID)
-    {
-        return GetLinkConnectedToPin(pinID) != nullptr;
-    }
+	const Node* NodeEditorModel::GetNodeConnectedToPin(const UUID& pinID) const
+	{
+		const Pin* pin = FindPin(pinID);
+		if (!pin) return nullptr;
+		const Link* link = GetLinkConnectedToPin(pin->ID);
+		if (!link) return nullptr;
+		const Pin* otherPin = FindPin(pin->Kind == PinKind::Input ? link->StartPinID : link->EndPinID);
+		if (!otherPin) return nullptr;
 
-    void NodeEditorModel::DeleteDeadLinks(UUID nodeId)
-    {
-        auto wasConnectedToTheNode = [&](const Link& link)
-        {
-            return (!FindPin(link.StartPinID)) || (!FindPin(link.EndPinID))
-                    || FindPin(link.StartPinID)->NodeID == nodeId
-                    || FindPin(link.EndPinID)->NodeID == nodeId;
-        };
+		return FindNode(otherPin->NodeID);
+	}
 
-        auto& links = GetLinks();
+	Node* NodeEditorModel::GetNodeConnectedToPin(const UUID& pinID)
+	{
+		const Pin* pin = FindPin(pinID);
+		if (!pin) return nullptr;
+		const Link* link = GetLinkConnectedToPin(pin->ID);
+		if (!link) return nullptr;
+		const Pin* otherPin = FindPin(pin->Kind == PinKind::Input ? link->StartPinID : link->EndPinID);
+		if (!otherPin) return nullptr;
 
-        // Clear pin value
-        std::ranges::for_each(links, [&](const Link& link)
-        {
-            if (FindPin(link.StartPinID)->NodeID == nodeId)
-            {
-                if (auto* pin = FindPin(link.EndPinID))
-                {
-                    pin->Value = choc::value::Value();
-                }
-            }
+		return FindNode(otherPin->NodeID);
+	}
 
-        });
+	bool NodeEditorModel::IsPinLinked(const UUID& pinID)
+	{
+		return GetLinkConnectedToPin(pinID) != nullptr;
+	}
 
-        const auto removeIt = std::ranges::remove_if(links, wasConnectedToTheNode).begin();
-        const bool linkRemoved = removeIt != links.end();
+	bool NodeEditorModel::IsPinLinked(const UUID& pinID) const
+	{
+		return GetLinkConnectedToPin(pinID) != nullptr;
+	}
 
-        links.erase(removeIt, links.end());
+	std::vector<Link*> NodeEditorModel::GetAllLinksConnectedToPin(UUID pinID)
+	{
+		if (!pinID) return {};
 
-        if (linkRemoved)
-        {
-            OnLinkDeleted();
-        }
-    }
+		std::vector<Link*> links;
 
-    NodeEditorModel::LinkQueryResult NodeEditorModel::CanCreateLink(Pin* startPin, Pin* endPin)
-    {
-        if (!startPin)                             return LinkQueryResult::InvalidStartPin;
-        if (!endPin)                               return LinkQueryResult::InvalidEndPin;
-        if (endPin == startPin)                    return LinkQueryResult::SamePin;
-        if (endPin->NodeID == startPin->NodeID)  return LinkQueryResult::SameNode;
-        if (endPin->Kind == startPin->Kind)        return LinkQueryResult::IncompatiblePinKind;
-        if (endPin->Storage != startPin->Storage)  return LinkQueryResult::IncompatibleStorageKind;
-        if (endPin->Type != startPin->Type)        return LinkQueryResult::IncompatibleType;
+		for (auto& link : GetLinks())
+		{
+			if (link.StartPinID == pinID || link.EndPinID == pinID)
+			{
+				links.push_back(&link);
+			}
+		}
 
-        return LinkQueryResult::CanConnect;
-    }
+		return links;
+	}
 
-    void NodeEditorModel::CreateLink(const Pin* startPin, Pin* endPin)
-    {
-        AL_CORE_ASSERT(startPin && endPin);
+	std::vector<UUID> NodeEditorModel::GetAllLinkIDsConnectedToPin(UUID pinID)
+	{
+		if (!pinID) return {};
 
-        auto& links = GetLinks();
+		std::vector<UUID> links;
 
-        links.emplace_back(Link(UUID(), startPin->ID, endPin->ID));
-        links.back().Color = GetIconColor(startPin->Type);
+		for (auto& link : GetLinks())
+		{
+			if (link.StartPinID == pinID || link.EndPinID == pinID)
+			{
+				links.push_back(link.ID);
+			}
+		}
 
-        // Clear pin value
-        endPin->Value = choc::value::Value(); //? this is not ideal, as it clears the type as well
+		return links;
+	}
 
-        OnLinkCreated(links.back().ID);
-    }
+	void NodeEditorModel::DeleteDeadLinks(UUID nodeId)
+	{
+		auto wasConnectedToTheNode = [&](const Link& link)
+		{
+			return (!FindPin(link.StartPinID)) || (!FindPin(link.EndPinID))
+				|| FindPin(link.StartPinID)->NodeID == nodeId
+				|| FindPin(link.EndPinID)->NodeID == nodeId;
+		};
 
-    void NodeEditorModel::RemoveLink(UUID linkId)
-    {
-        auto& links = GetLinks();
+		auto& links = GetLinks();
 
-        if (const auto id = std::ranges::find_if(links, [linkId](auto& link) { return link.ID == linkId; }); id != links.end())
-        {
-            // Clear pin value
-            if (auto* endPin = FindPin(id->EndPinID))
-            {
-                endPin->Value = choc::value::Value();
-            }
+		// Clear pin value
+		std::ranges::for_each(links, [&](const Link& link)
+		{
+			if (FindPin(link.StartPinID)->NodeID == nodeId)
+			{
+				if (auto* pin = FindPin(link.EndPinID))
+				{
+					pin->Value = choc::value::Value();
+				}
+			}
 
-            links.erase(id);
+		});
 
-            OnLinkDeleted();
-        }
-    }
+		const auto removeIt = std::ranges::remove_if(links, wasConnectedToTheNode).begin();
+		const bool linkRemoved = removeIt != links.end();
+
+		links.erase(removeIt, links.end());
+
+		if (linkRemoved)
+		{
+			OnLinkDeleted();
+		}
+	}
+
+	void NodeEditorModel::AssignSomeDefaultValue(Pin* pin)
+	{
+		if (pin->Kind == PinKind::Output) return; // implementation specific
+
+		// Reset to some sort of valid default value
+		switch (pin->GetType())
+		{
+			case EPinType::Bool:		pin->Value = choc::value::Value(true); break;
+			case EPinType::Float:	pin->Value = choc::value::Value(1.0f); break;
+			case EPinType::Int:		pin->Value = choc::value::Value(0); break;
+			case EPinType::Enum:		pin->Value = choc::value::Value(0); break;
+			case EPinType::Object:	pin->Value = choc::value::Value(static_cast<int64_t>(0)); break;
+			case EPinType::String:	pin->Value = choc::value::Value(""); break;
+			default: break;
+		}
+	}
+
+	NodeEditorModel::LinkQueryResult NodeEditorModel::CanCreateLink(Pin* startPin, Pin* endPin)
+	{
+    	if (!startPin)							   return LinkQueryResult::InvalidStartPin;
+		if (!endPin)                               return LinkQueryResult::InvalidEndPin;
+		if (endPin == startPin)                    return LinkQueryResult::SamePin;
+		if (endPin->NodeID == startPin->NodeID)    return LinkQueryResult::SameNode;
+		if (endPin->Kind == startPin->Kind)        return LinkQueryResult::IncompatiblePinKind;
+		if (endPin->Storage != startPin->Storage)  return LinkQueryResult::IncompatibleStorageKind;
+		if (!endPin->IsSameType(startPin))		   return LinkQueryResult::IncompatibleType;
+
+		return LinkQueryResult::CanConnect;
+	}
+
+	void NodeEditorModel::CreateLink(const Pin* startPin, Pin* endPin)
+	{
+		AL_CORE_ASSERT(startPin && endPin);
+
+		auto& links = GetLinks();
+
+		links.emplace_back(Link(UUID(), startPin->ID, endPin->ID));
+		
+		// TODO: get static Types factory from CRTP type and get icon colour from it?
+		links.back().Color = GetIconColor(startPin->GetType());
+
+		// Clear pin value
+		endPin->Value = choc::value::Value(); //? this is not ideal, as it clears the type as well
+
+		OnLinkCreated(links.back().ID);
+	}
+
+	void NodeEditorModel::RemoveLink(UUID linkId)
+	{
+		auto& links = GetLinks();
+
+		const auto id = std::ranges::find_if(links, [linkId](auto& link) { return link.ID == linkId; });
+		if (id != links.end())
+		{
+			// Clear pin value
+			if (auto* endPin = FindPin(id->EndPinID))
+			{
+				AssignSomeDefaultValue(endPin);
+			}
+
+			links.erase(id);
+
+			OnLinkDeleted();
+		}
+	}
+
+	void NodeEditorModel::RemoveLinks(const std::vector<UUID>& linkIds)
+	{
+		for (const auto& linkId : linkIds)
+		{
+			RemoveLink(linkId);
+		}
+	}
 
 #pragma endregion Links
 
 
-    //=============================================================================
-    /// Nodes
+	//=============================================================================
+	/// Nodes
 
 #pragma region Nodes
 
-    void NodeEditorModel::RemoveNode(UUID nodeId)
-    {
-        auto& nodes = GetNodes();
+	void NodeEditorModel::RemoveNode(UUID nodeId)
+	{
+		auto& nodes = GetNodes();
 
-        if (const auto id = std::ranges::find_if(nodes, [nodeId](auto& node) { return node.ID == nodeId; }); id != nodes.end())
-        {
-            DeleteDeadLinks(nodeId);
-            nodes.erase(id);
+		const auto id = std::ranges::find_if(nodes, [nodeId](auto& node) { return node->ID == nodeId; });
 
-            // When a node is deleted not from the end of the vector,
-            // nodes after it are moved back, which changes their address.
-            // In this case we need to rebuild nodes, i.e. assign new
-            // pointers to owner nodes to each pin.
-            BuildNodes();
+		if (id != nodes.end())
+		{
+			DeleteDeadLinks(nodeId);
+			nodes.erase(id);
 
-            OnNodeDeleted();
-        }
-    }
+			// When a node is deleted not from the end of the vector,
+			// nodes after it are moved back, which changes their address.
+			// In this case we need to rebuild nodes, i.e. assign new
+			// pointers to owner nodes to each pin.
+			BuildNodes();
 
-    void NodeEditorModel::RemoveNodes(const std::vector<UUID>& nodeIds)
-    {
-        auto& nodes = GetNodes();
+			OnNodeDeleted();
+		}
+	}
 
-        for (const auto& id : nodeIds)
-        {
-            DeleteDeadLinks(id);
-        }
+	void NodeEditorModel::RemoveNodes(const std::vector<UUID>& nodeIds)
+	{
+		auto& nodes = GetNodes();
 
-        const auto it = std::ranges::remove_if(nodes, [&nodeIds](auto& node)
-        {
-            for (const auto& id : nodeIds)
-            {
-                if (node.ID == id) return true;
-            }
-            return false;
-        }).begin();
+		for (const auto& id : nodeIds)
+		{
+			DeleteDeadLinks(id);
+		}
+
+		const auto it = std::ranges::remove_if(nodes, [&nodeIds](auto& node)
+		{
+			for (const auto& id : nodeIds)
+			{
+				if (node->ID == id) return true;
+			}
+			return false;
+		}).begin();
 
         if (it != nodes.end())
         {
@@ -334,41 +426,52 @@ namespace Almond
 
     void NodeEditorModel::BuildNode(Node* node)
     {
-        for (auto& input : node->Inputs)
+        for (const auto& input : node->Inputs)
         {
-            input.NodeID = node->ID;
-            input.Kind = PinKind::Input;
+            input->NodeID = node->ID;
+            input->Kind = PinKind::Input;
+
+			// clean up after deleted links
+			if (input->Value.isVoid() && !IsPinLinked(input->ID))
+			{
+				AssignSomeDefaultValue(input);
+			}
         }
 
-        for (auto& output : node->Outputs)
+        for (const auto& output : node->Outputs)
         {
-            output.NodeID = node->ID;
-            output.Kind = PinKind::Output;
+            output->NodeID = node->ID;
+            output->Kind = PinKind::Output;
         }
     }
 
     void NodeEditorModel::BuildNodes()
     {
-        for (auto& node : GetNodes())
+        for (auto* node : GetNodes())
         {
-            BuildNode(&node);
+	        BuildNode(node);
         }
     }
 
     Node* NodeEditorModel::CreateNode(const std::string& category, const std::string& typeID)
     {
-        const std::string safeTypeName = choc::text::replace(typeID, " ", "_");
-        const std::string safeCategory = choc::text::replace(category, " ", "_");
+        //std::string safeTypeName = choc::text::replace(typeID, " ", "_");
+        //std::string safeCategory = choc::text::replace(category, " ", "_");
 
-        OnNodeSpawned(GetNodeFactory()->SpawnNode(safeCategory, safeTypeName));
-        //BuildNode(&GetNodes().back());
-        // std::vector of nodes migh have reallocated when resized to add new node,
-        // so pointers might have been invalidated
-        BuildNodes();
+		if (auto* newNode = GetNodeFactory()->SpawnNode(category, typeID))
+		{
+			OnNodeSpawned(newNode);
+			//BuildNode(&GetNodes().back());
+			// std::vector of nodes migh have reallocated when resized to add new node,
+			// so pointers might have been invalidated
+			BuildNodes();
 
-        OnNodeCreated();
+			OnNodeCreated();
 
-        return &GetNodes().back();
+			return GetNodes().back();
+		}
+		
+    	return nullptr;
     }
 
 #pragma endregion Nodes
@@ -400,5 +503,4 @@ namespace Almond
     {
         OnCompileGraph();
     }
-        
 }

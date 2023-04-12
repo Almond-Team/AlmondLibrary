@@ -9,8 +9,8 @@
 #include "Debug/NsightAftermathGpuCrashTracker.h"
 #endif
 
-namespace Almond {
-
+namespace Almond
+{
 	////////////////////////////////////////////////////////////////////////////////////
 	// Vulkan Physical Device
 	////////////////////////////////////////////////////////////////////////////////////
@@ -40,7 +40,7 @@ namespace Almond {
 
 		if (!selectedPhysicalDevice)
 		{
-			AL_CORE_TRACE("Could not find discrete GPU.");
+			AL_CORE_TRACE_TAG("Renderer", "Could not find discrete GPU.");
 			selectedPhysicalDevice = physicalDevices.back();
 		}
 
@@ -63,11 +63,11 @@ namespace Almond {
 			std::vector<VkExtensionProperties> extensions(extCount);
 			if (vkEnumerateDeviceExtensionProperties(m_PhysicalDevice, nullptr, &extCount, &extensions.front()) == VK_SUCCESS)
 			{
-				AL_CORE_TRACE("Selected physical device has {0} extensions", extensions.size());
+				AL_CORE_TRACE_TAG("Renderer", "Selected physical device has {0} extensions", extensions.size());
 				for (const auto& ext : extensions)
 				{
 					m_SupportedExtensions.emplace(ext.extensionName);
-					AL_CORE_TRACE("  {0}", const_cast<char*>(ext.extensionName));
+					AL_CORE_TRACE_TAG("Renderer", "  {0}", ext.extensionName);
 				}
 			}
 		}
@@ -82,7 +82,7 @@ namespace Almond {
 
 		static constexpr float defaultQueuePriority(0.0f);
 
-		constexpr int requestedQueueTypes = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_TRANSFER_BIT;
+		int requestedQueueTypes = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_TRANSFER_BIT;
 		m_QueueFamilyIndices = GetQueueFamilyIndices(requestedQueueTypes);
 
 		// Graphics queue
@@ -130,11 +130,15 @@ namespace Almond {
 		AL_CORE_ASSERT(m_DepthFormat);
 	}
 
+	VulkanPhysicalDevice::~VulkanPhysicalDevice()
+	{
+	}
+
 	VkFormat VulkanPhysicalDevice::FindDepthFormat() const
 	{
 		// Since all depth formats may be optional, we need to find a suitable depth format to use
 		// Start with the highest precision packed format
-		const std::vector<VkFormat> depthFormats = {
+		const std::vector depthFormats = {
 			VK_FORMAT_D32_SFLOAT_S8_UINT,
 			VK_FORMAT_D32_SFLOAT,
 			VK_FORMAT_D24_UNORM_S8_UINT,
@@ -158,7 +162,7 @@ namespace Almond {
 		return m_SupportedExtensions.contains(extensionName);
 	}
 
-	VulkanPhysicalDevice::QueueFamilyIndices VulkanPhysicalDevice::GetQueueFamilyIndices(int flags) const
+	VulkanPhysicalDevice::QueueFamilyIndices VulkanPhysicalDevice::GetQueueFamilyIndices(int flags)
 	{
 		QueueFamilyIndices indices;
 
@@ -168,7 +172,7 @@ namespace Almond {
 		{
 			for (uint32_t i = 0; i < m_QueueFamilyProperties.size(); i++)
 			{
-				auto& queueFamilyProperties = m_QueueFamilyProperties[i];
+				const auto& queueFamilyProperties = m_QueueFamilyProperties[i];
 				if ((queueFamilyProperties.queueFlags & VK_QUEUE_COMPUTE_BIT) && ((queueFamilyProperties.queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0))
 				{
 					indices.Compute = i;
@@ -183,10 +187,10 @@ namespace Almond {
 		{
 			for (uint32_t i = 0; i < m_QueueFamilyProperties.size(); i++)
 			{
-				auto& queueFamilyProperties = m_QueueFamilyProperties[i];
+				const auto& queueFamilyProperties = m_QueueFamilyProperties[i];
 				if ((queueFamilyProperties.queueFlags & VK_QUEUE_TRANSFER_BIT) && ((queueFamilyProperties.queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0) && ((queueFamilyProperties.queueFlags & VK_QUEUE_COMPUTE_BIT) == 0))
 				{
-					indices.Transfer = static_cast<int32_t>(i);
+					indices.Transfer = i;
 					break;
 				}
 			}
@@ -199,7 +203,7 @@ namespace Almond {
 			{
 				if (m_QueueFamilyProperties[i].queueFlags & VK_QUEUE_TRANSFER_BIT)
 				{
-					indices.Transfer = static_cast<int32_t>(i);
+					indices.Transfer = i;
 				}
 			}
 
@@ -207,7 +211,7 @@ namespace Almond {
 			{
 				if (m_QueueFamilyProperties[i].queueFlags & VK_QUEUE_COMPUTE_BIT)
 				{
-					indices.Compute = static_cast<int32_t>(i);
+					indices.Compute = i;
 				}
 			}
 
@@ -215,7 +219,7 @@ namespace Almond {
 			{
 				if (m_QueueFamilyProperties[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)
 				{
-					indices.Graphics = static_cast<int32_t>(i);
+					indices.Graphics = i;
 				}
 			}
 		}
@@ -255,7 +259,7 @@ namespace Almond {
 
 		// Do we need to enable any other extensions (eg. NV_RAYTRACING?)
 		std::vector<const char*> deviceExtensions;
-		// If the device will be used for presenting to a display via a SwapChain we need to request the SwapChain extension
+		// If the device will be used for presenting to a display via a swapchain we need to request the swapchain extension
 		AL_CORE_ASSERT(m_PhysicalDevice->IsExtensionSupported(VK_KHR_SWAPCHAIN_EXTENSION_NAME));
 		deviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 
@@ -274,10 +278,10 @@ namespace Almond {
 		if (canEnableAftermath)
 		{
 			// Must be initialized ~before~ device has been created
-			auto* gpuCrashTracker = hnew GpuCrashTracker();
+			GpuCrashTracker* gpuCrashTracker = hnew GpuCrashTracker();
 			gpuCrashTracker->Initialize();
 
-			auto aftermathFlags = static_cast<VkDeviceDiagnosticsConfigFlagBitsNV>(VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_RESOURCE_TRACKING_BIT_NV |
+			VkDeviceDiagnosticsConfigFlagBitsNV aftermathFlags = static_cast<VkDeviceDiagnosticsConfigFlagBitsNV>(VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_RESOURCE_TRACKING_BIT_NV |
 				VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_AUTOMATIC_CHECKPOINTS_BIT_NV |
 				VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_SHADER_DEBUG_INFO_BIT_NV);
 
@@ -308,7 +312,7 @@ namespace Almond {
 			m_EnableDebugMarkers = true;
 		}
 
-		if (!deviceExtensions.empty())
+		if (deviceExtensions.size() > 0)
 		{
 			deviceCreateInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size());
 			deviceCreateInfo.ppEnabledExtensionNames = deviceExtensions.data();
@@ -317,40 +321,109 @@ namespace Almond {
 		VkResult result = vkCreateDevice(m_PhysicalDevice->GetVulkanPhysicalDevice(), &deviceCreateInfo, nullptr, &m_LogicalDevice);
 		AL_CORE_ASSERT(result == VK_SUCCESS);
 
-		VkCommandPoolCreateInfo cmdPoolInfo = {};
-		cmdPoolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-		cmdPoolInfo.queueFamilyIndex = m_PhysicalDevice->m_QueueFamilyIndices.Graphics;
-		cmdPoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-		VK_CHECK_RESULT(vkCreateCommandPool(m_LogicalDevice, &cmdPoolInfo, nullptr, &m_CommandPool));
-
-		cmdPoolInfo.queueFamilyIndex = m_PhysicalDevice->m_QueueFamilyIndices.Compute;
-		VK_CHECK_RESULT(vkCreateCommandPool(m_LogicalDevice, &cmdPoolInfo, nullptr, &m_ComputeCommandPool));
-
 		// Get a graphics queue from the device
 		vkGetDeviceQueue(m_LogicalDevice, m_PhysicalDevice->m_QueueFamilyIndices.Graphics, 0, &m_GraphicsQueue);
 		vkGetDeviceQueue(m_LogicalDevice, m_PhysicalDevice->m_QueueFamilyIndices.Compute, 0, &m_ComputeQueue);
 	}
 
+	VulkanDevice::~VulkanDevice()
+	{
+	}
+
 	void VulkanDevice::Destroy()
 	{
-		vkDestroyCommandPool(m_LogicalDevice, m_CommandPool, nullptr);
-		vkDestroyCommandPool(m_LogicalDevice, m_ComputeCommandPool, nullptr);
-
+		m_CommandPools.clear();
 		vkDeviceWaitIdle(m_LogicalDevice);
 		vkDestroyDevice(m_LogicalDevice, nullptr);
 	}
 
-	VkCommandBuffer VulkanDevice::GetCommandBuffer(bool begin, bool compute) const
+	VkCommandBuffer VulkanDevice::GetCommandBuffer(bool begin, bool compute)
+	{
+		return GetOrCreateThreadLocalCommandPool()->AllocateCommandBuffer(begin, compute);
+	}
+
+	void VulkanDevice::FlushCommandBuffer(VkCommandBuffer commandBuffer)
+	{
+		GetThreadLocalCommandPool()->FlushCommandBuffer(commandBuffer);
+	}
+
+	void VulkanDevice::FlushCommandBuffer(VkCommandBuffer commandBuffer, VkQueue queue)
+	{
+		GetThreadLocalCommandPool()->FlushCommandBuffer(commandBuffer);
+	}
+
+	VkCommandBuffer VulkanDevice::CreateSecondaryCommandBuffer(const char* debugName)
 	{
 		VkCommandBuffer cmdBuffer;
 
 		VkCommandBufferAllocateInfo cmdBufAllocateInfo = {};
 		cmdBufAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-		cmdBufAllocateInfo.commandPool = compute ? m_ComputeCommandPool : m_CommandPool;
-		cmdBufAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+		cmdBufAllocateInfo.commandPool = GetOrCreateThreadLocalCommandPool()->GetGraphicsCommandPool();
+		cmdBufAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY;
 		cmdBufAllocateInfo.commandBufferCount = 1;
 
 		VK_CHECK_RESULT(vkAllocateCommandBuffers(m_LogicalDevice, &cmdBufAllocateInfo, &cmdBuffer));
+		VKUtils::SetDebugUtilsObjectName(m_LogicalDevice, VK_OBJECT_TYPE_COMMAND_BUFFER, debugName, cmdBuffer);
+		return cmdBuffer;
+	}
+
+	Ref<VulkanCommandPool> VulkanDevice::GetThreadLocalCommandPool()
+	{
+		const auto threadID = std::this_thread::get_id();
+		AL_CORE_VERIFY(m_CommandPools.contains(threadID));
+
+		return m_CommandPools.at(threadID);
+	}
+
+	Ref<VulkanCommandPool> VulkanDevice::GetOrCreateThreadLocalCommandPool()
+	{
+		const auto threadID = std::this_thread::get_id();
+		const auto commandPoolIt = m_CommandPools.find(threadID);
+		if (commandPoolIt != m_CommandPools.end()) return commandPoolIt->second;
+
+		Ref<VulkanCommandPool> commandPool = Ref<VulkanCommandPool>::Create();
+		m_CommandPools[threadID] = commandPool;
+		return commandPool;
+	}
+
+	VulkanCommandPool::VulkanCommandPool()
+	{
+		auto device = VulkanContext::GetCurrentDevice();
+		const auto vulkanDevice = device->GetVulkanDevice();
+
+		VkCommandPoolCreateInfo cmdPoolInfo = {};
+		cmdPoolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+		cmdPoolInfo.queueFamilyIndex = device->GetPhysicalDevice()->GetQueueFamilyIndices().Graphics;
+		cmdPoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+		VK_CHECK_RESULT(vkCreateCommandPool(vulkanDevice, &cmdPoolInfo, nullptr, &m_GraphicsCommandPool));
+
+		cmdPoolInfo.queueFamilyIndex = device->GetPhysicalDevice()->GetQueueFamilyIndices().Compute;
+		VK_CHECK_RESULT(vkCreateCommandPool(vulkanDevice, &cmdPoolInfo, nullptr, &m_ComputeCommandPool));
+	}
+
+	VulkanCommandPool::~VulkanCommandPool()
+	{
+		auto device = VulkanContext::GetCurrentDevice();
+		const auto vulkanDevice = device->GetVulkanDevice();
+
+		vkDestroyCommandPool(vulkanDevice, m_GraphicsCommandPool, nullptr);
+		vkDestroyCommandPool(vulkanDevice, m_ComputeCommandPool, nullptr);
+	}
+
+	VkCommandBuffer VulkanCommandPool::AllocateCommandBuffer(bool begin, bool compute)
+	{
+		auto device = VulkanContext::GetCurrentDevice();
+		const auto vulkanDevice = device->GetVulkanDevice();
+
+		VkCommandBuffer cmdBuffer;
+
+		VkCommandBufferAllocateInfo cmdBufAllocateInfo = {};
+		cmdBufAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+		cmdBufAllocateInfo.commandPool = compute ? m_ComputeCommandPool : m_GraphicsCommandPool;
+		cmdBufAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+		cmdBufAllocateInfo.commandBufferCount = 1;
+
+		VK_CHECK_RESULT(vkAllocateCommandBuffers(vulkanDevice, &cmdBufAllocateInfo, &cmdBuffer));
 
 		// If requested, also start the new command buffer
 		if (begin)
@@ -363,13 +436,17 @@ namespace Almond {
 		return cmdBuffer;
 	}
 
-	void VulkanDevice::FlushCommandBuffer(VkCommandBuffer commandBuffer)
+	void VulkanCommandPool::FlushCommandBuffer(VkCommandBuffer commandBuffer)
 	{
-		FlushCommandBuffer(commandBuffer, m_GraphicsQueue);
+		auto device = VulkanContext::GetCurrentDevice();
+		FlushCommandBuffer(commandBuffer, device->GetGraphicsQueue());
 	}
 
-	void VulkanDevice::FlushCommandBuffer(VkCommandBuffer commandBuffer, VkQueue queue)
+	void VulkanCommandPool::FlushCommandBuffer(VkCommandBuffer commandBuffer, VkQueue queue)
 	{
+		auto device = VulkanContext::GetCurrentDevice();
+		const auto vulkanDevice = device->GetVulkanDevice();
+
 		constexpr uint64_t DEFAULT_FENCE_TIMEOUT = 100000000000;
 
 		AL_CORE_ASSERT(commandBuffer != VK_NULL_HANDLE);
@@ -386,30 +463,19 @@ namespace Almond {
 		fenceCreateInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
 		fenceCreateInfo.flags = 0;
 		VkFence fence;
-		VK_CHECK_RESULT(vkCreateFence(m_LogicalDevice, &fenceCreateInfo, nullptr, &fence));
+		VK_CHECK_RESULT(vkCreateFence(vulkanDevice, &fenceCreateInfo, nullptr, &fence));
 
-		// Submit to the queue
-		VK_CHECK_RESULT(vkQueueSubmit(queue, 1, &submitInfo, fence));
+		{
+			static std::mutex submissionLock;
+			std::scoped_lock<std::mutex> lock(submissionLock);
+
+			// Submit to the queue
+			VK_CHECK_RESULT(vkQueueSubmit(queue, 1, &submitInfo, fence));
+		}
 		// Wait for the fence to signal that command buffer has finished executing
-		VK_CHECK_RESULT(vkWaitForFences(m_LogicalDevice, 1, &fence, VK_TRUE, DEFAULT_FENCE_TIMEOUT));
+		VK_CHECK_RESULT(vkWaitForFences(vulkanDevice, 1, &fence, VK_TRUE, DEFAULT_FENCE_TIMEOUT));
 
-		vkDestroyFence(m_LogicalDevice, fence, nullptr);
-		vkFreeCommandBuffers(m_LogicalDevice, m_CommandPool, 1, &commandBuffer);
+		vkDestroyFence(vulkanDevice, fence, nullptr);
+		vkFreeCommandBuffers(vulkanDevice, m_GraphicsCommandPool, 1, &commandBuffer);
 	}
-
-	VkCommandBuffer VulkanDevice::CreateSecondaryCommandBuffer(const char* debugName) const
-	{
-		VkCommandBuffer cmdBuffer;
-
-		VkCommandBufferAllocateInfo cmdBufAllocateInfo = {};
-		cmdBufAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-		cmdBufAllocateInfo.commandPool = m_CommandPool;
-		cmdBufAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY;
-		cmdBufAllocateInfo.commandBufferCount = 1;
-
-		VK_CHECK_RESULT(vkAllocateCommandBuffers(m_LogicalDevice, &cmdBufAllocateInfo, &cmdBuffer));
-		VKUtils::SetDebugUtilsObjectName(m_LogicalDevice, VK_OBJECT_TYPE_COMMAND_BUFFER, debugName, cmdBuffer);
-		return cmdBuffer;
-	}
-
 }

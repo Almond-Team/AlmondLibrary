@@ -1,5 +1,5 @@
 // ---------------------------------------
-// -- Hazel Engine HBAO shader --
+// -- Almond Engine HBAO shader --
 // ---------------------------------------
 
 #version 430

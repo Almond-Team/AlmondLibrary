@@ -9,8 +9,8 @@
 
 #define AL_HAS_CONSOLE !AL_DIST
 
-namespace Almond
-{
+namespace Almond {
+
 	std::shared_ptr<spdlog::logger> Log::s_CoreLogger;
 	std::shared_ptr<spdlog::logger> Log::s_ClientLogger;
 	std::shared_ptr<spdlog::logger> Log::s_EditorConsoleLogger;
@@ -24,7 +24,7 @@ namespace Almond
 			std::filesystem::create_directories(logsDirectory);
 		}
 
-		const std::vector<spdlog::sink_ptr> almondSinks =
+		std::vector<spdlog::sink_ptr> AlmondSinks =
 		{
 			std::make_shared<spdlog::sinks::basic_file_sink_mt>("logs/ALMOND.log", true),
 #if AL_HAS_CONSOLE
@@ -36,8 +36,7 @@ namespace Almond
 		{
 			std::make_shared<spdlog::sinks::basic_file_sink_mt>("logs/APP.log", true),
 #if AL_HAS_CONSOLE
-			std::make_shared<spdlog::sinks::stdout_color_sink_mt>(),
-			std::make_shared<EditorConsoleSink>(1)
+			std::make_shared<spdlog::sinks::stdout_color_sink_mt>()
 #endif
 		};
 
@@ -49,21 +48,19 @@ namespace Almond
 #endif
 		};
 
-		almondSinks[0]->set_pattern("[%T] [%l] %n: %v");
+		AlmondSinks[0]->set_pattern("[%T] [%l] %n: %v");
 		appSinks[0]->set_pattern("[%T] [%l] %n: %v");
-		editorConsoleSinks[0]->set_pattern("[%T] [%l] %n: %v");
 
 #if AL_HAS_CONSOLE
-		almondSinks[1]->set_pattern("%^[%T] %n: %v%$");
+		AlmondSinks[1]->set_pattern("%^[%T] %n: %v%$");
 		appSinks[1]->set_pattern("%^[%T] %n: %v%$");
-		appSinks[2]->set_pattern("%^[%T] %n: %v%$");
 		for (const auto sink : editorConsoleSinks)
 		{
-			sink->set_pattern("%^[%T] %n: %v%$");
+			sink->set_pattern("%^%v%$");
 		}
 #endif
 
-		s_CoreLogger = std::make_shared<spdlog::logger>("ALMOND", almondSinks.begin(), almondSinks.end());
+		s_CoreLogger = std::make_shared<spdlog::logger>("ALMOND", AlmondSinks.begin(), AlmondSinks.end());
 		s_CoreLogger->set_level(spdlog::level::trace);
 
 		s_ClientLogger = std::make_shared<spdlog::logger>("APP", appSinks.begin(), appSinks.end());
@@ -80,5 +77,4 @@ namespace Almond
 		s_CoreLogger.reset();
 		spdlog::drop_all();
 	}
-
 }

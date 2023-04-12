@@ -22,6 +22,5 @@ namespace Almond {
 		static Ref<IndexBuffer> Create(uint32_t size);
 		static Ref<IndexBuffer> Create(void* data, uint32_t size = 0);
 	};
-
 }
 

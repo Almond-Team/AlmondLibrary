@@ -1,14 +1,15 @@
 ﻿#include "alpch.h"
 #include "SoundGraphCache.h"
+#include "Almond/Utils/FileSystem.h"
 
 namespace Almond
 {
     SoundGraphCache::SoundGraphCache(std::filesystem::path cacheFolder, uint32_t maxNumFilesToCache)
         : m_MaxNumFiles(maxNumFilesToCache), m_Folder(std::move(cacheFolder))
     {
-        if (!std::filesystem::exists(m_Folder) || !std::filesystem::is_directory(m_Folder))
+        if (!FileSystem::Exists(m_Folder) || !FileSystem::IsDirectory(m_Folder))
         {
-            std::filesystem::create_directory(m_Folder);
+            FileSystem::CreateDirectory(m_Folder);
         }
 
         PurgeOldestFiles(m_MaxNumFiles);
@@ -26,9 +27,9 @@ namespace Almond
         {
             std::scoped_lock sl(m_Lock);
             m_Folder = newCacheFolder;
-            if (!std::filesystem::exists(m_Folder) || !std::filesystem::is_directory(m_Folder))
+            if (!FileSystem::Exists(m_Folder) || !FileSystem::IsDirectory(m_Folder))
             {
-                std::filesystem::create_directory(m_Folder);
+                FileSystem::CreateDirectory(m_Folder);
             }
         }
 
@@ -37,8 +38,8 @@ namespace Almond
 
     void SoundGraphCache::StorePrototype(const char* key, const SoundGraph::Prototype& prototype)
     {
+        const auto file = GetFileForKey(key);
         {
-            const auto file = GetFileForKey(key);
             std::scoped_lock sl(m_Lock);
             FileStreamWriter writer(file);
 			
@@ -63,4 +64,3 @@ namespace Almond
         return prototype;
     }
 }
-

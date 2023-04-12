@@ -2,9 +2,6 @@
 #include "Almond/Audio/SoundGraph/NodeProcessor.h"
 #include "Almond/Audio/SoundGraph/WaveSource.h"
 
-#include <random>
-#include <chrono>
-#include <array>
 #include <type_traits>
 
 #define LOG_DBG_MESSAGES 0
@@ -26,129 +23,83 @@ namespace Almond::SoundGraph
 		{
 			DECLARE_ID(Play);
 			DECLARE_ID(Stop);
-			DECLARE_ID(StartTime);
-			DECLARE_ID(Loop);
-			DECLARE_ID(NumberofLoops);
-			DECLARE_ID(WaveAsset);
-
-			DECLARE_ID(OutLeft);
-			DECLARE_ID(OutRight);
-			DECLARE_ID(PlaybackPosition);
-
-			DECLARE_ID(OnPlay);
-			DECLARE_ID(OnFinish);
-			DECLARE_ID(OnLooped);
 		private:
 			IDs() = delete;
 		};
 
-		explicit WavePlayer(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
+		explicit WavePlayer(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
 		{
 			// Inputs
 			AddInEvent(IDs::Play, [this](float v) { Play(v); });
 			AddInEvent(IDs::Stop, [this](float v) { Stop(v); });
 
-			AddInStream(IDs::WaveAsset);
-			AddInStream(IDs::StartTime);
-			AddInStream(IDs::Loop);
-			AddInStream(IDs::NumberofLoops);
-
-			// Outputs 
-			AddOutStream(IDs::OutLeft, outputs_raw[0]);
-			AddOutStream(IDs::OutRight, outputs_raw[1]);
-			AddOutStream(IDs::PlaybackPosition, out_PlaybackPosition_Raw);
+			RegisterEndpoints();
 		}
-
-		NodeProcessor* MakeEmptyCopy() override { return new WavePlayer(dbgName.c_str(), ID); }
 
 		// TODO: maybe non-pointer variables for these could be updated at the beginning of every buffer callback
 		//		to avoid constant access for pointers
-		int64_t* in_WaveAsset_Raw = nullptr; // This should be pointing to some external data
-		float* in_StartTime_Raw = nullptr;
-		bool* in_Loop_Raw = nullptr;
-		int* in_NumberOfLoops_Raw = nullptr;
+		int64_t* in_WaveAsset = nullptr; // This is pointing to some external data
+		float* in_StartTime = nullptr;
+		bool* in_Loop = nullptr;
+		int* in_NumberOfLoops = nullptr;
 
-		float outputs_raw[2]{ 0.0f };
-		float out_PlaybackPosition_Raw{ 0.0f };
+		// these must be located together,
+		// we directly memcpy into them
+		float out_OutLeft;
+		float out_OutRight;
 
-		OutputEvent& out_OnPlay{ AddOutEvent(IDs::OnPlay) };
-		OutputEvent& out_OnFinish{ AddOutEvent(IDs::OnFinish) };
-		OutputEvent& out_OnLooped{ AddOutEvent(IDs::OnLooped) };
+		float out_PlaybackPosition{ 0.0f };
 
+		OutputEvent out_OnPlay{ *this };
+		OutputEvent out_OnFinish{ *this };
+		OutputEvent out_OnLooped{ *this };
+
+		Audio::WaveSource buffer; //? Should this be a pointer? This needs to be filled up externally, though we do access it locally most of the time
+	private:
 		//==============================================================================
 		// Internal
 
-		//! additionals in C++
 		double sampleRate = 48000.0;
-
-		uint64_t waveAsset = 0; // CONST_WaveAsset
-
-		// TODO:
-		//DataStructs::Buffer nextBuffer;
-		//DataStructs::Buffer currentBuffer;
-		Audio::WaveSource buffer; //? Should this be a pointer? This needs to be filled up externally
+		uint64_t waveAsset = 0;
 
 		// State variables
 		bool isInitialized = false;
 		bool swapOnInit = false;
-
-		// Compile time constants
-		//x float startTime = 0.0f;
-		//x bool looping = false;
-		//x int numLoops = -1;
-
 
 		bool playing = false;
 
 		// Dynamic members
 		int64_t totalFrames = 0;
 		int64_t frameNumber = 0;
-		//int64_t readPosition = 0;
 
 		int64_t startSample = 0;
+		// current loop count since playback started
 		int loopCount = 0;
 
 		double framePlaybackFraction = 0.0;
 
-		// TODO
-		/*void SwapBuffer()
-		{
-			currentBuffer = nextBuffer;
-			readPosition = 0;
-		}*/
+		Flag fPlay;
+		Flag fStop;
 
+	public:
 		void Play(float)
 		{
 			DBG("PLAY EVENT");
-			StartPlayback();
+			fPlay.SetDirty();
 		}
 
 		void Stop(float)
 		{
 			DBG("STOP EVENT");
-			StopPlayback(true);
+			fStop.SetDirty();
 		}
-
-#if 0
-		void StartTime(float time)
-		{
-			startTime = time;
-		}
-
-		void Loop(float shouldLoop)
-		{
-			looping = (bool)shouldLoop;
-		}
-
-		void NumberOfLoops(float num) //? for some reason this is still an event
-		{
-			numLoops = num;
-		}
-#endif
 
 	private:
 		//=============================================================================
 		/// Internal
+		void RegisterEndpoints();
+		void InitializeInputs();
+
 		void StartPlayback()
 		{
 			if (!isInitialized)
@@ -157,7 +108,7 @@ namespace Almond::SoundGraph
 				return;
 			}
 
-			startSample = static_cast<int64_t>(*in_StartTime_Raw * sampleRate /*currentBuffer.sampleRate*/);
+			startSample = static_cast<int64_t>(*in_StartTime * sampleRate /*currentBuffer.sampleRate*/);
 			AL_CORE_ASSERT(startSample >= 0);
 
 			loopCount = 0; // TODO: might not want to reset loopCount in some cases
@@ -168,13 +119,16 @@ namespace Almond::SoundGraph
 			// If Wave Asset was changed while playing, need to refill the buffer now
 			UpdateWaveSourceIfNeeded();
 
+			// It is valid to request to play 0 handle,
+			// in such case we just ignore the playback request and stop
 			if (!buffer.WaveHandle)
 			{
-				// TODO: error handling
 				// TODO: proper console out
+				// TODO: log macros should be sending to output message queue, for thread safety
+				//AL_CORE_WARN("!WavePlayer::Play() - invalid wave source id.");
 
-				AL_CORE_WARN("!WavePlayer::Play() - invalid wave source id."); // TODO: log macros should be sending to output message queue, for thread safety
-				assert(false);
+				StopPlayback(true);
+				
 				return;
 			}
 
@@ -185,7 +139,7 @@ namespace Almond::SoundGraph
 			}
 
 			playing = true;
-			out_OnPlay << (2.0f);
+			out_OnPlay(2.0f);
 		}
 
 		void StopPlayback(bool notifyOnFinish)
@@ -199,19 +153,14 @@ namespace Almond::SoundGraph
 
 			if (notifyOnFinish)
 			{
-				out_OnFinish << (2.0f);
+				out_OnFinish(2.0f);
 			}
 		}
 
 	public:
 		void Init() final
 		{
-			// Initialize input pointers
-			in_WaveAsset_Raw = static_cast<int64_t*>(InValue(IDs::WaveAsset).getRawData());
-
-			in_StartTime_Raw = static_cast<float*>(InValue(IDs::StartTime).getRawData());
-			in_Loop_Raw = static_cast<bool*>(InValue(IDs::Loop).getRawData());
-			in_NumberOfLoops_Raw = static_cast<int*>(InValue(IDs::NumberofLoops).getRawData());
+			InitializeInputs();
 
 			// TODO: take a snapshot of the initial values and restore it when new graph is initialized, or copied (?)
 
@@ -228,14 +177,23 @@ namespace Almond::SoundGraph
 			startSample = 0;
 			loopCount = 0;
 
+			buffer.Clear();
 			UpdateWaveSourceIfNeeded();
 
 			isInitialized = true;
 		}
 
-		virtual void Process() final
+		void Process() final
 		{
-			//DBG("NODE {} ::Process()", ID);
+			if (fPlay.CheckAndResetIfDirty())
+			{
+				StartPlayback();
+			}
+
+			if (fStop.CheckAndResetIfDirty())
+			{
+				StopPlayback(true);
+			}
 
 			if (playing) //? this is quite hot check, need to optimize it, possibly remove it
 			{
@@ -243,13 +201,13 @@ namespace Almond::SoundGraph
 				// to allow seamless chaining of sound waves
 				if (frameNumber >= buffer.TotalFrames)
 				{
-					if (*in_Loop_Raw)
+					if (*in_Loop)
 					{
 						++loopCount;
-						out_OnLooped << (2.0f);//++loopCount;
+						out_OnLooped(2.0f);//++loopCount;
 
 						// Stop playback if previous sample was the last one of the last loop
-						if (*in_NumberOfLoops_Raw >= 0 && loopCount > *in_NumberOfLoops_Raw)
+						if (*in_NumberOfLoops >= 0 && loopCount > *in_NumberOfLoops)
 						{
 							StopPlayback(true);
 							OutputSilence();
@@ -259,7 +217,7 @@ namespace Almond::SoundGraph
 							// If we still have loops to play, read the next frame of data
 							// and increment the counters from the 'startSample'
 
-							buffer.Channels.GetMultiple<2>(outputs_raw);
+							buffer.Channels.GetMultiple<2>(&out_OutLeft);
 
 							frameNumber = startSample;
 							buffer.ReadPosition = ++frameNumber;
@@ -277,12 +235,12 @@ namespace Almond::SoundGraph
 				else
 				{
 					// make sure we read in the right order of interleaved channels
-					buffer.Channels.GetMultiple<2>(outputs_raw);
+					buffer.Channels.GetMultiple<2>(&out_OutLeft);
 
 					buffer.ReadPosition = ++frameNumber;
 				}
 
-				out_PlaybackPosition_Raw = static_cast<float>(static_cast<double>(frameNumber) * framePlaybackFraction);
+				out_PlaybackPosition = static_cast<float>(frameNumber * framePlaybackFraction);
 			}
 			else
 			{
@@ -292,23 +250,36 @@ namespace Almond::SoundGraph
 		}
 
 	private:
+		inline void PreinitBuffer()
+		{
+			buffer.Clear();
+			buffer.StartPosition = startSample;
+			buffer.ReadPosition = frameNumber;
+			buffer.WaveHandle = waveAsset;
+		}
+
 		void UpdateWaveSourceIfNeeded()
 		{
-			waveAsset = /*(uint64_t)*/ (*in_WaveAsset_Raw);
+			waveAsset = /*(uint64_t)*/ (*in_WaveAsset);
 
 			if (buffer.WaveHandle != waveAsset)
 			{
-				buffer.Clear();
-				buffer.StartPosition = startSample;
-				buffer.ReadPosition = frameNumber;
-				buffer.WaveHandle = waveAsset;
+				PreinitBuffer();
 
-				const bool refilled = buffer.Refill();
-				AL_CORE_ASSERT(refilled);
+				if (buffer.WaveHandle)
+				{
+					const bool refilled = buffer.Refill();
+					AL_CORE_ASSERT(refilled);
 
-				totalFrames = buffer.TotalFrames;
-				framePlaybackFraction = 1.0 / static_cast<double>(totalFrames);
-				isInitialized = static_cast<bool>(waveAsset) && refilled;
+					totalFrames = buffer.TotalFrames;
+					framePlaybackFraction = 1.0 / totalFrames;
+					isInitialized = static_cast<bool>(waveAsset) && refilled;
+				}
+				else // It is valid to request to play 0 handle
+				{
+					totalFrames = 0;
+					framePlaybackFraction = 0.0f;
+				}
 			}
 		}
 
@@ -323,10 +294,10 @@ namespace Almond::SoundGraph
 
 		void OutputSilence() noexcept
 		{
-			memset(outputs_raw, 0.0f, sizeof(outputs_raw));
+			memset(&out_OutLeft, 0, sizeof(float) * 2);
 		}
 	};
-} 
+}
 
 #undef DECLARE_ID
 #undef LOG_DBG_MESSAGES

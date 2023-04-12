@@ -5,8 +5,8 @@
 
 #include "VulkanContext.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	VulkanFramebuffer::VulkanFramebuffer(const FramebufferSpecification& specification)
 		: m_Specification(specification)
 	{
@@ -17,15 +17,15 @@ namespace Almond {
 		}
 		else
 		{
-			m_Width = specification.Width * m_Specification.Scale;
-			m_Height = specification.Height * m_Specification.Scale;
+			m_Width = static_cast<uint32_t>(specification.Width * m_Specification.Scale);
+			m_Height = static_cast<uint32_t>(specification.Height * m_Specification.Scale);
 		}
 
 		// Create all image objects immediately so we can start referencing them
 		// elsewhere
+		uint32_t attachmentIndex = 0;
 		if (!m_Specification.ExistingFramebuffer)
 		{
-			uint32_t attachmentIndex = 0;
 			for (const auto& attachmentSpec : m_Specification.Attachments.Attachments)
 			{
 				if (m_Specification.ExistingImage && m_Specification.ExistingImage->GetSpecification().Layers > 1)
@@ -51,8 +51,9 @@ namespace Almond {
 					ImageSpecification spec;
 					spec.Format = attachmentSpec.Format;
 					spec.Usage = ImageUsage::Attachment;
-					spec.Width = m_Width * m_Specification.Scale;
-					spec.Height = m_Height * m_Specification.Scale;
+					spec.Transfer = m_Specification.Transfer;
+					spec.Width = static_cast<uint32_t>(m_Width * m_Specification.Scale);
+					spec.Height = static_cast<uint32_t>(m_Height * m_Specification.Scale);
 					spec.DebugName = fmt::format("{0}-DepthAttachment{1}", m_Specification.DebugName.empty() ? "Unnamed FB" : m_Specification.DebugName, attachmentIndex);
 					m_DepthAttachmentImage = Image2D::Create(spec);
 				}
@@ -61,8 +62,9 @@ namespace Almond {
 					ImageSpecification spec;
 					spec.Format = attachmentSpec.Format;
 					spec.Usage = ImageUsage::Attachment;
-					spec.Width = m_Width * m_Specification.Scale;
-					spec.Height = m_Height * m_Specification.Scale;
+					spec.Transfer = m_Specification.Transfer;
+					spec.Width = static_cast<uint32_t>(m_Width * m_Specification.Scale);
+					spec.Height = static_cast<uint32_t>(m_Height * m_Specification.Scale);
 					spec.DebugName = fmt::format("{0}-ColorAttachment{1}", m_Specification.DebugName.empty() ? "Unnamed FB" : m_Specification.DebugName, attachmentIndex);
 					m_AttachmentImages.emplace_back(Image2D::Create(spec));
 				}
@@ -70,8 +72,8 @@ namespace Almond {
 			}
 		}
 
-		AL_CORE_ASSERT(!specification.Attachments.Attachments.empty());
-		VulkanFramebuffer::Resize(m_Width, m_Height, true);
+		AL_CORE_ASSERT(specification.Attachments.Attachments.size());
+		Resize(m_Width, m_Height, true);
 	}
 
 
@@ -123,20 +125,25 @@ namespace Almond {
 	{
 		if (!forceRecreate && (m_Width == width && m_Height == height)) return;
 
-		m_Width = width * m_Specification.Scale;
-		m_Height = height * m_Specification.Scale;
-		if (!m_Specification.SwapChainTarget)
+		Ref instance = this;
+		Renderer::Submit([instance, width, height]() mutable
 		{
-			Invalidate();
-		}
-		else
-		{
-			const VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
-			m_RenderPass = swapChain.GetRenderPass();
+			instance->m_Width = static_cast<uint32_t>(width * instance->m_Specification.Scale);
+			instance->m_Height = static_cast<uint32_t>(height * instance->m_Specification.Scale);
+			if (!instance->m_Specification.SwapChainTarget)
+			{
+				instance->RT_Invalidate();
+			}
+			else
+			{
+				VulkanSwapChain& swapChain = Application::Get().GetWindow().GetSwapChain();
+				instance->m_RenderPass = swapChain.GetRenderPass();
 
-			m_ClearValues.clear();
-			m_ClearValues.emplace_back().color = { 0.0f, 0.0f, 0.0f, 1.0f };
-		}
+				instance->m_ClearValues.clear();
+				instance->m_ClearValues.emplace_back().color = { 0.0f, 0.0f, 0.0f, 1.0f };
+			}
+
+		});
 
 		for (auto& callback : m_ResizeCallbacks)
 		{
@@ -151,7 +158,7 @@ namespace Almond {
 
 	void VulkanFramebuffer::Invalidate()
 	{
-		Ref<VulkanFramebuffer> instance = this;
+		Ref instance = this;
 		Renderer::Submit([instance]() mutable
 		{
 			instance->RT_Invalidate();
@@ -160,7 +167,7 @@ namespace Almond {
 
 	void VulkanFramebuffer::RT_Invalidate()
 	{
-		// HZ_CORE_TRACE("VulkanFramebuffer::RT_Invalidate ({})", m_Specification.DebugName);
+		// AL_CORE_TRACE("VulkanFramebuffer::RT_Invalidate ({})", m_Specification.DebugName);
 
 		auto device = VulkanContext::GetCurrentDevice()->GetVulkanDevice();
 
@@ -196,7 +203,7 @@ namespace Almond {
 					Ref<VulkanFramebuffer> existingFramebuffer = m_Specification.ExistingFramebuffer.As<VulkanFramebuffer>();
 					m_DepthAttachmentImage = existingFramebuffer->GetDepthImage();
 				}
-				else if (m_Specification.ExistingImages.find(attachmentIndex) != m_Specification.ExistingImages.end())
+				else if (m_Specification.ExistingImages.contains(attachmentIndex))
 				{
 					Ref<Image2D> existingImage = m_Specification.ExistingImages.at(attachmentIndex);
 					AL_CORE_ASSERT(Utils::IsDepthFormat(existingImage->GetSpecification().Format), "Trying to attach non-depth image as depth attachment");
@@ -206,8 +213,8 @@ namespace Almond {
 				{
 					Ref<VulkanImage2D> depthAttachmentImage = m_DepthAttachmentImage.As<VulkanImage2D>();
 					auto& spec = depthAttachmentImage->GetSpecification();
-					spec.Width = m_Width * m_Specification.Scale;
-					spec.Height = m_Height * m_Specification.Scale;
+					spec.Width = static_cast<uint32_t>(m_Width * m_Specification.Scale);
+					spec.Height = static_cast<uint32_t>(m_Height * m_Specification.Scale);
 					depthAttachmentImage->RT_Invalidate(); // Create immediately
 				}
 
@@ -236,7 +243,7 @@ namespace Almond {
 			}
 			else
 			{
-				//HZ_CORE_ASSERT(!m_Specification.ExistingImage, "Not supported for color attachments");
+				//AL_CORE_ASSERT(!m_Specification.ExistingImage, "Not supported for color attachments");
 
 				Ref<VulkanImage2D> colorAttachment;
 				if (m_Specification.ExistingFramebuffer)
@@ -259,8 +266,9 @@ namespace Almond {
 						ImageSpecification spec;
 						spec.Format = attachmentSpec.Format;
 						spec.Usage = ImageUsage::Attachment;
-						spec.Width = m_Width * m_Specification.Scale;
-						spec.Height = m_Height * m_Specification.Scale;
+						spec.Transfer = m_Specification.Transfer;
+						spec.Width = static_cast<uint32_t>(m_Width * m_Specification.Scale);
+						spec.Height = static_cast<uint32_t>(m_Height * m_Specification.Scale);
 						colorAttachment = m_AttachmentImages.emplace_back(Image2D::Create(spec)).As<VulkanImage2D>();
 						AL_CORE_VERIFY(false);
 
@@ -269,8 +277,8 @@ namespace Almond {
 					{
 						Ref<Image2D> image = m_AttachmentImages[attachmentIndex];
 						ImageSpecification& spec = image->GetSpecification();
-						spec.Width = m_Width * m_Specification.Scale;
-						spec.Height = m_Height * m_Specification.Scale;
+						spec.Width = static_cast<uint32_t>(m_Width * m_Specification.Scale);
+						spec.Height = static_cast<uint32_t>(m_Height * m_Specification.Scale);
 						colorAttachment = image.As<VulkanImage2D>();
 						if (colorAttachment->GetSpecification().Layers == 1)
 						{
@@ -321,7 +329,7 @@ namespace Almond {
 		// Use subpass dependencies for layout transitions
 		std::vector<VkSubpassDependency> dependencies;
 
-		if (!m_AttachmentImages.empty())
+		if (m_AttachmentImages.size())
 		{
 			{
 				VkSubpassDependency& depedency = dependencies.emplace_back();

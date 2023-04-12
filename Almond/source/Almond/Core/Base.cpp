@@ -14,13 +14,13 @@ namespace Almond {
 		Allocator::Init();
 		Log::Init();
 
-		AL_CORE_TRACE("Almond Engine {}", static_cast<const char*>(ALMOND_BUILD_ID));
-		AL_CORE_TRACE("Initializing...");
+		AL_CORE_TRACE_TAG("Core", "Almond Engine {}", static_cast<const char*>(ALMOND_BUILD_ID));
+		AL_CORE_TRACE_TAG("Core", "Initializing...");
 	}
 
 	void ShutdownCore()
 	{
-		AL_CORE_TRACE("Shutting down...");
+		AL_CORE_TRACE_TAG("Core", "Shutting down...");
 
 		Log::Shutdown();
 	}

@@ -10,35 +10,54 @@ namespace Almond {
 #define ASSET_LOG(...)
 #endif
 
+	static std::mutex s_AssetRegistryMutex;
+
 	AssetMetadata& AssetRegistry::operator[](const AssetHandle& handle)
 	{
+		std::scoped_lock lock(s_AssetRegistryMutex);
+
 		ASSET_LOG("Retrieving handle {}", handle);
 		return m_AssetRegistry[handle];
 	}
 
 	const AssetMetadata& AssetRegistry::Get(const AssetHandle& handle) const
 	{
-		AL_CORE_ASSERT(m_AssetRegistry.contains(handle));
+		std::scoped_lock lock(s_AssetRegistryMutex);
+
+		AL_CORE_ASSERT(m_AssetRegistry.contains(handle))
 		ASSET_LOG("Retrieving const handle {}", handle);
 		return m_AssetRegistry.at(handle);
 	}
 
+	AssetMetadata& AssetRegistry::Get(const AssetHandle& handle)
+	{
+		std::scoped_lock lock(s_AssetRegistryMutex);
+
+		ASSET_LOG("Retrieving handle {}", handle);
+		return m_AssetRegistry[handle];
+	}
+
 	bool AssetRegistry::Contains(const AssetHandle& handle) const
 	{
+		std::scoped_lock lock(s_AssetRegistryMutex);
+
 		ASSET_LOG("Contains handle {}", handle);
 		return m_AssetRegistry.contains(handle);
 	}
 
 	size_t AssetRegistry::Remove(const AssetHandle& handle)
 	{
+		std::scoped_lock lock(s_AssetRegistryMutex);
+
 		ASSET_LOG("Removing handle", handle);
 		return m_AssetRegistry.erase(handle);
 	}
 
 	void AssetRegistry::Clear()
 	{
+		std::scoped_lock lock(s_AssetRegistryMutex);
+
 		ASSET_LOG("Clearing registry");
 		m_AssetRegistry.clear();
 	}
-
 }

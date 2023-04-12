@@ -1,4 +1,4 @@
-﻿#include "alpch.h"
+﻿#include <alpch.h>
 #include "AudioEventsEditor.h"
 
 #include "imgui.h"
@@ -13,16 +13,21 @@
 
 #include "Almond/Asset/AssetManager.h"
 #include "Almond/Core/Input.h"
-#include "Almond/Editor/EditorResources.h"
+#include "Almond/Renderer/Texture.h"
 
 #include "yaml-cpp/yaml.h"
 
 #include "Almond/Utils/SerializationMacros.h"
 
-#include <ranges>
+#include "Almond/ImGui/ImGui.h"
 
-namespace Almond
-{
+#include "choc/text/choc_UTF8.h"
+#include "choc/text/choc_Files.h"
+
+#include <iomanip>
+
+namespace Almond {
+
 	static bool PropertyDropdownNoLabel(const char* label, const std::vector<std::string>& options, int32_t optionCount, int32_t* selected)
 	{
 		const char* current = options[*selected].c_str();
@@ -61,8 +66,8 @@ namespace Almond
 		{
 			if (!object->IsFlagSet(AssetFlag::Missing))
 			{
-				auto assetFileName = Utils::RemoveExtension(AssetManager::GetMetadata(object->Handle).FilePath.filename().string());
-				ImGui::InputText(UI::GenerateID(), assetFileName.c_str(), 256, ImGuiInputTextFlags_ReadOnly);
+				auto assetFileName = Utils::RemoveExtension(Project::GetEditorAssetManager()->GetMetadata(object->Handle).FilePath.filename().string());
+				ImGui::InputText(UI::GenerateID(), static_cast<char*>(assetFileName.c_str()), 256, ImGuiInputTextFlags_ReadOnly);
 			}
 			else
 			{
@@ -102,8 +107,8 @@ namespace Almond
 		ImGui::NextColumn();
 		ImGui::PushItemWidth(-1);
 
-		char buffer[256];
-		strcpy_s<256>(buffer, value.c_str());
+		char buffer[256 + 1] {};
+		strncpy(buffer, value.c_str(), 256);
 
 		//s_IDBuffer[0] = '#';
 		//s_IDBuffer[1] = '#';
@@ -130,7 +135,6 @@ namespace Almond
 		return modified;
 	}
 
-
 	using namespace Audio;
 
 	std::vector <AudioEventsEditor::ReorderData> AudioEventsEditor::s_MarkedForReorder;
@@ -139,26 +143,98 @@ namespace Almond
 
 	ImGuiWindow* AudioEventsEditor::s_WindowHandle = nullptr;
 
+
+	std::filesystem::path GetTreeViewPath(const std::filesystem::path& commandsRegistryPath)
+	{
+		std::filesystem::path treeViewPath = commandsRegistryPath;
+		treeViewPath.replace_filename(treeViewPath.stem().string() + "_TreeView" + commandsRegistryPath.extension().string());
+		return treeViewPath;
+	}
+
 	AudioEventsEditor::AudioEventsEditor()
 	{
-		AudioCommandRegistry::onRegistryChange = [this] { OnRegistryChanged(); };
+		AudioCommandRegistry::onRegistryChange = [this]
+		{
+			OnRegistryChanged();
+		};
 	}
 
 	AudioEventsEditor::~AudioEventsEditor()
 	{
 		AudioCommandRegistry::onRegistryChange = nullptr;
+		Reset();
+	}
+
+	void AudioEventsEditor::OnLibraryChanged(const Ref<Library>& library)
+	{
+		if (!library)
+		{
+			// Active Project set to NONE, is this even valid??
+			Serialize();
+
+			Reset();
+		}
+		else
+		{
+
+			// Serialize current project tree view
+			Serialize();
+
+			Reset();
+
+			// Deserialize new project tree view
+
+			auto filepath = library->GetAudioCommandsRegistryPath();
+			s_CurrentRegistryPath = filepath;
+
+			const auto treeViewPath = GetTreeViewPath(s_CurrentRegistryPath);
+
+			if (FileSystem::Exists(filepath) && !FileSystem::IsDirectory(filepath))
+			{
+				// We separated editor tree view from the ACR file,
+				// but if it doesn't exist yet, we might have old version of ACR
+				// and we want to try to load the tree from it.
+				// TODO: JP. remove this at some point in the future (after next 'master' branch release)
+				if (FileSystem::Exists(treeViewPath) && !FileSystem::IsDirectory(treeViewPath))
+				{
+					filepath = treeViewPath;
+				}
+
+				const std::string data = choc::file::loadFileAsString(filepath.string());
+				std::vector<YAML::Node> documents = YAML::LoadAll(data);
+				AudioEventsEditor::DeserializeTree(documents);
+			}
+
+		}
 	}
 
 	void AudioEventsEditor::OnOpennesChange(bool opened)
 	{
 		if (!opened)
 		{
-			AudioCommandRegistry::WriteRegistryToFile(Library::GetAudioCommandsRegistryPath().string());
+			AudioCommandRegistry::Serialize();
 		}
 	}
 
 	void AudioEventsEditor::OnRegistryChanged()
 	{
+	}
+
+	void AudioEventsEditor::Reset()
+	{
+		s_CurrentRegistryPath.clear();
+
+		m_NewlyCreatedNode = nullptr;
+		m_RenamingEntry = nullptr;
+		m_Selection.Clear();
+		m_MarkedForDelete.clear();
+		s_MarkedForReorder.clear();
+
+		m_Renaming = false;
+		m_RenameConflict.clear();
+		m_RenamingActive = false;
+
+		s_Tree.RootNode.Children.clear();
 	}
 
 	bool AudioEventsEditor::OnKeyPressedEvent(KeyPressedEvent& e)
@@ -200,7 +276,7 @@ namespace Almond
 				return true;
 			}
 		}
-		//if (Input::IsKeyPressed(HZ_KEY_LEFT_SHIFT))
+		//if (Input::IsKeyPressed(AL_KEY_LEFT_SHIFT))
 		//{
 		//	switch (e.GetKeyCode())
 		//	{
@@ -344,8 +420,8 @@ namespace Almond
 
 		if (isRootNode)
 		{
-			const ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Leaf;
-			const ImGuiItemFlags itemFlags = ImGuiItemFlags_NoNav | ImGuiItemFlags_NoNavDefaultFocus;
+			constexpr ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Leaf;
+			constexpr ImGuiItemFlags itemFlags = ImGuiItemFlags_NoNav | ImGuiItemFlags_NoNavDefaultFocus;
 			ImGui::PushItemFlag(itemFlags, true);
 			UI::BeginDisabled();
 			opened = ImGui::TreeNodeWithIcon(nullptr, "##RootNode", flags);
@@ -409,7 +485,9 @@ namespace Almond
 			if (selected || isItemClicked)
 			{
 				if (isWindowFocused)
+				{
 					fillWithColour(Colors::Theme::selection);
+				}
 				else
 				{
 					const ImColor col = UI::ColorWithMultipliedValue(Colors::Theme::selection, 0.8f);
@@ -450,7 +528,10 @@ namespace Almond
 			auto isDescendant = [](CommandsTree::Node* descendant, CommandsTree::Node* treeNode, auto isDescendant) -> bool
 			{
 				const bool isFolder = !treeNode->Value.has_value();
-				if (!isFolder) return false;
+				if (!isFolder)
+				{
+					return false;
+				}
 				
 				if (treeNode->Children.contains(descendant->Name)) return true;
 
@@ -480,7 +561,7 @@ namespace Almond
 			// Draw an outline around the last selected item which details are now displayed
 			if (selected && m_Selection.GetLast() == treeNode && isWindowFocused)
 			{
-				const ImU32 frameColour = Colors::Theme::text;
+				constexpr ImU32 frameColour = Colors::Theme::text;
 				ImGui::PushStyleColor(ImGuiCol_Border, frameColour);
 				ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
 				ImGui::RenderFrameBorder(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), 0.0f);
@@ -510,7 +591,7 @@ namespace Almond
 			}
 			else if (itemClicked || UI::NavigatedTo())
 			{
-				if (Input::IsKeyPressed(KeyCode::LeftControl))
+				if (Input::IsKeyDown(KeyCode::LeftControl))
 				{
 					if (selected)
 					{
@@ -521,7 +602,7 @@ namespace Almond
 						m_Selection.PushBack(treeNode);
 					}
 				}
-				else if (Input::IsKeyPressed(KeyCode::LeftShift))
+				else if (Input::IsKeyDown(KeyCode::LeftShift))
 				{
 					// Select all items between the first one selected and this one (within this parent folder?)
 
@@ -532,32 +613,30 @@ namespace Almond
 
 					if (selectionStart != siblings.end())
 					{
-						auto thisNode = siblings.find(treeNode->Name);
+//						auto& thisNode = siblings.find(treeNode->Name);
 
 						const auto compare = siblings.key_comp();
 						const bool before = compare(treeNode->Name, selectionStart->first);
 						const bool after = compare(selectionStart->first, treeNode->Name);
 
 						if (before || after)
-						{
 							m_Selection.Clear();
-						}
 
 						if (before)
 						{
 							const auto end = siblings.find(treeNode->Name);
 							const auto rend = std::make_reverse_iterator(end);
-							auto rstart = std::make_reverse_iterator(++selectionStart);
+							auto restart = std::make_reverse_iterator(++selectionStart);
 
-							for (auto& it = rstart; it != rend; ++it)
+							for (auto& it = restart; it != rend; ++it)
 							{
 								m_Selection.PushBack(it->second.Raw());
 							}
 						}
 						else if (after)
 						{
-							const auto end = siblings.upper_bound(treeNode->Name);
-							for (auto it = siblings.lower_bound(selectionStart->first); it != end; it++)
+							auto end = siblings.upper_bound(treeNode->Name);
+							for (auto it = siblings.lower_bound(selectionStart->first); it != end; ++it)
 							{
 								m_Selection.PushBack(it->second.Raw());
 							}
@@ -584,7 +663,7 @@ namespace Almond
 				if (ImGui::MenuItem("Rename", "F2"))
 				{
 					// This prevents loosing selection when Right-Clicking to rename not selected entry
-					if (Input::IsKeyPressed(KeyCode::LeftControl))
+					if (Input::IsKeyDown(KeyCode::LeftControl))
 					{
 						if (!m_Selection.Contains(treeNode))
 						{
@@ -660,7 +739,9 @@ namespace Almond
 				// Then draw nested Events
 				for (auto& childNode : treeNode->Children | std::views::values)
 				{
-					if (childNode->Value.has_value())
+					const bool childIsFolder = !childNode->Value.has_value();
+
+					if (!childIsFolder)
 					{
 						DrawTreeNode(childNode.Raw());
 					}
@@ -705,7 +786,7 @@ namespace Almond
 			}();  // Pad with 0 if < 10;
 
 			std::string idstr = "New_Event_" + counterStr;
-			CommandID id = CommandID::FromString(idstr.c_str());
+			const CommandID id = CommandID::FromString(idstr.c_str());
 			if (AudioCommandRegistry::DoesCommandExist<TriggerCommand>(id)) return checkID(checkID);
 			return idstr;
 		};
@@ -782,7 +863,7 @@ namespace Almond
 		m_RenamingEntry = nullptr;
 	}
 
-	bool AudioEventsEditor::IsRenaming()
+	bool Almond::AudioEventsEditor::IsRenaming()
 	{
 		return ImGui::GetActiveID() == ImGui::GetID("##eventname") || m_Renaming || m_RenamingEntry;
 	}
@@ -792,7 +873,7 @@ namespace Almond
 		auto singleColumnSeparator = []
 		{
 			ImDrawList* draw_list = ImGui::GetWindowDrawList();
-			const ImVec2 p = ImGui::GetCursorScreenPos();
+			ImVec2 p = ImGui::GetCursorScreenPos();
 			draw_list->AddLine(ImVec2(p.x - 9999, p.y), ImVec2(p.x + 9999, p.y), ImGui::GetColorU32(ImGuiCol_Border));
 		};
 
@@ -962,6 +1043,7 @@ namespace Almond
 				{
 					// If moved item was selected, move all selected items
 
+
 					for (auto& selectedNode : m_Selection.GetVector())
 					{
 						// If parent folder also selected, resolve move as if moving the parent folder
@@ -1033,7 +1115,7 @@ namespace Almond
 		}
 	}
 
-	std::optional<std::string> AudioEventsEditor::CheckNameConflict(const std::string& name, CommandsTree::Node* parentNode, std::function<void()> onReplaceDestination, std::function<void()> onCancel)
+	std::optional<std::string> AudioEventsEditor::CheckNameConflict(const std::string& name, CommandsTree::Node* parentNode, const std::function<void()>& onReplaceDestination, const std::function<void()>& onCancel)
 	{
 		// Setting default spacing values in case they were changed
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { 8.0f, 4.0f });
@@ -1191,8 +1273,8 @@ namespace Almond
 		ImGui::Spacing();
 
 		auto name = trigger.DebugName;
-		char buffer[256];
-		strcpy_s(buffer, name.c_str());
+		char buffer[256 + 1] {};
+		strncpy(buffer, name.c_str(), 256);
 		ImGui::Text("Event Name: ");
 
 		ImGui::SameLine();
@@ -1291,7 +1373,7 @@ namespace Almond
 				if (ImGui::BeginDragDropSource())
 				{
 
-					auto assetName = action.Target == nullptr ? "Null" : AssetManager::GetMetadata(action.Target->Handle).FilePath.filename().string();
+					auto assetName = action.Target == nullptr ? "Null" : Library::GetEditorAssetManager()->GetMetadata(action.Target->Handle).FilePath.filename().string();
 
 					const std::string dragTooltip = std::string(Utils::AudioActionTypeToString(action.Type))
 						+ " | " + assetName
@@ -1334,7 +1416,7 @@ namespace Almond
 
 			// Sound Config field
 			// ==================
-			
+
 			//PropertyAssetReferenceNoLabel(("Target" + idstr).c_str(), action.Target, AssetType::Audio, !targetDisabled && !isPayload("audio_events_editor_action"));
 			bool dropped = false;
 			if (UI::AssetReferenceDropTargetButton(("Target" + idstr).c_str(), action.Target, AssetType::SoundConfig, dropped, !targetDisabled && !isPayload("audio_events_editor_action")))
@@ -1431,7 +1513,7 @@ namespace Almond
 					if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("audio_events_editor_action"))
 					{
 						int droppedIndex = *static_cast<int*>(payload->Data);
-						actionsToReorder.push_back({ droppedIndex, i });
+						actionsToReorder.emplace_back(droppedIndex, i);
 					}
 
 					ImGui::EndDragDropTarget();
@@ -1457,8 +1539,8 @@ namespace Almond
 
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.0f);
 
-		const float butonHeight = 50.0f;
-		auto posY = ImGui::GetWindowContentRegionMax().y - butonHeight;
+		constexpr float buttonHeight = 50.0f;
+		auto posY = ImGui::GetWindowContentRegionMax().y - buttonHeight;
 		ImGui::SetCursorPosY(posY);
 
 		ImGui::Spacing();
@@ -1509,9 +1591,9 @@ namespace Almond
 		auto* parent = selectedFolder->Parent;
 
 		auto& name = selectedFolder->Name;
-		char buffer[256];
-		strcpy_s(buffer, name.c_str());
-		ImGui::Text("Folder Name: ");
+		char buffer[256 + 1] {};
+		strncpy(buffer, name.c_str(), 256);
+ 		ImGui::Text("Folder Name: ");
 
 		ImGui::SameLine();
 		ImGui::PushStyleColor(ImGuiCol_FrameBg, { 0.08f,0.08f,0.08f,1.0f });
@@ -1519,7 +1601,7 @@ namespace Almond
 		// Fixing misalignment of name editing field and "Event Name: " Text
 		ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 3.0f);
 
-		ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll /*| ImGuiInputTextFlags_CallbackCharFilter*/;
+		constexpr ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll /*| ImGuiInputTextFlags_CallbackCharFilter*/;
 
 		if (ImGui::InputText("##foldername", buffer, 256, flags, nullptr))
 		{
@@ -1613,14 +1695,21 @@ namespace Almond
 
 		if (const auto* node = m_Selection.GetLast())
 		{
-			if (node->Value)
-			{
-				DrawEventDetails();
-			}
-			else
-			{
-				DrawFolderDetails();
-			}
+			if (node->Value) DrawEventDetails();
+			else			 DrawFolderDetails();
+		}
+	}
+
+	void AudioEventsEditor::Serialize()
+	{
+		if (!s_CurrentRegistryPath.empty())
+		{
+			const auto treeViewPath = GetTreeViewPath(s_CurrentRegistryPath);
+
+			YAML::Emitter out;
+			SerializeTree(out);
+			std::ofstream fout(treeViewPath);
+			fout << out.c_str();
 		}
 	}
 
@@ -1631,7 +1720,7 @@ namespace Almond
 
 		auto serializeNode = [&out](CommandsTree::Node* treeNode, auto serializeNode) ->void
 		{
-			if (const bool isFolder = !treeNode->Value.has_value())
+			if (!treeNode->Value.has_value())
 			{
 				// Serialize Folder
 
@@ -1653,7 +1742,7 @@ namespace Almond
 
 				out << YAML::BeginMap; // Trigger entry
 				AL_SERIALIZE_PROPERTY(Name, treeNode->Name, out);
-				AL_SERIALIZE_PROPERTY(CommandID, *treeNode->Value, out);
+				AL_SERIALIZE_PROPERTY(CommandID, (uint32_t)(*treeNode->Value), out);
 				out << YAML::EndMap;
 
 			}
@@ -1667,6 +1756,8 @@ namespace Almond
 
 	void AudioEventsEditor::DeserializeTree(std::vector<YAML::Node>& data)
 	{
+		s_Tree.RootNode.Children.clear();
+
 		const auto it = std::ranges::find_if(data, [](const YAML::Node& doc) { return doc["TriggersTreeView"].IsDefined(); });
 
 		if (it == data.end())
@@ -1684,7 +1775,7 @@ namespace Almond
 				auto folder = Ref<CommandsTree::Node>::Create();
 
 				folder->Tree = &s_Tree;
-				AL_DESERIALIZE_PROPERTY(Name, folder->Name, node, std::string(""));
+				AL_DESERIALIZE_PROPERTY(Name, folder->Name, node, std::string(""))
 				folder->Parent = parentFolder;
 
 				for (auto childNode : node["Children"])

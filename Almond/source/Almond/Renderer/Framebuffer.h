@@ -63,10 +63,13 @@ namespace Almond
 		// SwapChainTarget = screen buffer (i.e. no framebuffer)
 		bool SwapChainTarget = false;
 
+		// Will it be used for transfer ops?
+		bool Transfer = false;
+
 		// Note: these are used to attach multi-layered color/depth images 
 		Ref<Image2D> ExistingImage;
 		std::vector<uint32_t> ExistingImageLayers;
-
+		
 		// Specify existing images to attach instead of creating
 		// new images. attachment index -> image
 		std::map<uint32_t, Ref<Image2D>> ExistingImages;
@@ -102,7 +105,5 @@ namespace Almond
 
 		static Ref<Framebuffer> Create(const FramebufferSpecification& spec);
 	};
-
-
 }
 

@@ -1,5 +1,7 @@
 ﻿#pragma once
 
+#include <glm/gtc/constants.hpp>
+
 #include "Almond/Audio/SoundGraph/NodeProcessor.h"
 
 #include "Almond/Core/UUID.h"
@@ -14,67 +16,55 @@ namespace Almond::SoundGraph
 	// TODO: make an explicit NodeProcessor for each Noise type to avoid branching
 	struct Noise : NodeProcessor
 	{
-		struct IDs
-		{
-			DECLARE_ID(Seed);
-			DECLARE_ID(NoiseType);
-
-			DECLARE_ID(Value);
-
-		private:
-			IDs() = delete;
-		};
-
 		explicit Noise(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
-		{
-			AddOutStream<float>(IDs::Value, out_Value_Raw);
+		{ 
+			RegisterEndpoints();
 		}
 
-		NodeProcessor* MakeEmptyCopy() override { return new Noise(dbgName.c_str(), ID); }
+		int* in_Seed = nullptr;
+		int32_t* in_Type = nullptr;
+		float out_Value{ 0.0f };
 
-		choc::value::ValueView& in_Seed{ AddInStream(IDs::Seed) };
-		choc::value::ValueView& in_NoiseType{ AddInStream(IDs::NoiseType) };
+		void RegisterEndpoints();
+		void InitializeInputs();
 
-		float out_Value_Raw{ 0.0f };
-
-		void Init()
+		void Init() final
 		{
+			InitializeInputs();
+
 			// TODO: use current time as a seed if not specified by the used and is of default value -1
-			
-			const auto noiseType = in_NoiseType.get<int32_t>();
-			generator.Init(static_cast<int>(in_Seed), static_cast<Generator::EType>(noiseType));
+			generator.Init(*in_Seed, static_cast<ENoiseType>(*in_Type));
 		}
 
 		void Process() final
 		{
 			// TODO: update seed if changed?
 
-			out_Value_Raw = generator.GetNextValue();
+			out_Value = generator.GetNextValue();
 		}
+
+		enum ENoiseType : int32_t
+		{
+			WhiteNoise = 0, PinkNoise = 1, BrownianNoise = 2
+		};
 
 	private:
 		struct Generator
 		{
 		public:
-			enum EType : int32_t
-			{
-				White = 0, Pink = 1, Brownian = 2
-			};
-
-		public:
-			void Init(int32_t seed, EType noiseType)
+			void Init(int32_t seed, ENoiseType noiseType)
 			{
 				type = noiseType;
 				SetSeed(seed);
 
-				if (type == EType::Pink)
+				if (type == ENoiseType::PinkNoise)
 				{
-					memset(state.pink.bin, 0.0, sizeof(state.pink.bin));
+					memset(state.pink.bin, 0, sizeof(state.pink.bin));
 					state.pink.accumulation = 0.0;
 					state.pink.counter = 1;
 				}
 
-				if (type == EType::Brownian)
+				if (type == ENoiseType::BrownianNoise)
 				{
 					state.brownian.accumulation = 0;
 				}
@@ -89,16 +79,16 @@ namespace Almond::SoundGraph
 			{
 				switch (type)
 				{
-				case White: return	GetNextValueWhite();
-				case Pink: return GetNextValuePink(); 
-				case Brownian: return GetNextValueBrownian();
-				default: return	GetNextValueWhite();
+					case WhiteNoise: return	GetNextValueWhite();
+					case PinkNoise: return GetNextValuePink();
+					case BrownianNoise: return GetNextValueBrownian();
+					default: return	GetNextValueWhite();
 				}
 			}
 
 		private:
 			/** Count the number of trailing zero bits */
-			static unsigned int Tzcnt32(unsigned int x) noexcept
+			static inline unsigned int Tzcnt32(unsigned int x) noexcept
 			{
 				/* Special case for odd numbers since they should happen about half the time. */
 				if (x & 0x1) return 0;
@@ -137,7 +127,7 @@ namespace Almond::SoundGraph
 				return static_cast<float>(result);
 			}
 
-			inline float GetNextValueBrownian()
+			float GetNextValueBrownian()
 			{
 				double result = (LCG.GetFloat64() + state.brownian.accumulation);
 				result /= 1.005; /* Don't escape the -1..1 range on average. */
@@ -151,7 +141,7 @@ namespace Almond::SoundGraph
 		private:
 			static constexpr auto PINK_NOISE_BIN_SIZE = 16;
 
-			EType type;
+			ENoiseType type;
 			FastRandom LCG;
 
 			union
@@ -181,82 +171,124 @@ namespace Almond::SoundGraph
 		{
 			DECLARE_ID(Next);
 			DECLARE_ID(Reset);
-
-			DECLARE_ID(Seed);
-			DECLARE_ID(Min);
-			DECLARE_ID(Max);
-
-			DECLARE_ID(OnNext);
-			DECLARE_ID(OnReset);
-			DECLARE_ID(Value);
-
 		private:
 			IDs() = delete;
 		};
 
-		explicit Random(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
-		{
-			AddInEvent(IDs::Next, [this](float v) { Next(); });
-			AddInEvent(IDs::Reset, [this](float v) { Reset(); });
+		explicit Random(const char* dbgName, const UUID& id);
 
-			AddOutStream(IDs::Value, out_Value_Raw);
+		OutputEvent out_OnNext{ *this };
+		OutputEvent out_OnReset{ *this };
+
+		T* in_Min = nullptr;
+		T* in_Max = nullptr;
+		int* in_Seed = nullptr;
+		T out_Value{ 0 };
+
+		void Init() final;
+
+		void Next()
+		{
+			out_Value = random.GetInRange(*in_Min, *in_Max);
+			out_OnNext(1.0f);
 		}
 
-		NodeProcessor* MakeEmptyCopy() override { return new Random<T>(dbgName.c_str(), ID); }
-
-		choc::value::ValueView& in_Seed{ AddInStream(IDs::Seed) };
-		choc::value::ValueView& in_Min{ AddInStream(IDs::Min) };  // TODO: use template type T
-		choc::value::ValueView& in_Max{ AddInStream(IDs::Max) };  // TODO: use template type T
-
-		OutputEvent& out_OnNext{ AddOutEvent(IDs::OnNext) };
-		OutputEvent& out_OnReset{ AddOutEvent(IDs::OnReset) };
-
-		T* in_Min_Raw = nullptr;
-		T* in_Max_Raw = nullptr;
-		int* in_Seed_Raw = nullptr;
-		T out_Value_Raw{ 0 };
-
-		void Init() final
+		void Reset()
 		{
-			in_Min_Raw = (T*)in_Min.getRawData();
-			in_Max_Raw = (T*)in_Max.getRawData();
-			in_Seed_Raw = static_cast<int*>(in_Seed.getRawData());
-
-			seed = *in_Seed_Raw;
-			if (seed == -1)
-			{
-				// Set random seed
-				random.SetSeed(GetSeedFromCurrentTime()); // TODO: use global random generator to set different seed for every next node
-				random.GetInt32();
-				seed = random.GetInt32();
-			}
-
-			random.SetSeed(seed);
-			random.GetInt32();	 //? need to get rid of the initial 0 value the generator produces
-		}
-
-		inline void Next()
-		{
-			out_Value_Raw = random.GetInRange(*in_Min_Raw, *in_Max_Raw);
-			out_OnNext << 1.0f;
-		}
-
-		inline void Reset()
-		{
-			out_OnReset << 1.0f;
-		}
-
-	private:
-		int GetSeedFromCurrentTime() noexcept
-		{
-			return std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::system_clock::now()).time_since_epoch().count();
+			out_OnReset(1.0f);
 		}
 
 	private:
 		FastRandom random;
 		int seed = -1;
+
+		Flag fNext;
+		Flag fReset;
+
+	public:
+		void Process() final
+		{
+			if (fNext.CheckAndResetIfDirty())
+			{
+				Next();
+			}
+
+			if (fReset.CheckAndResetIfDirty())
+			{
+				Reset();
+			}
+		}
 	};
 
+	static constexpr float minFreqHz = 0.0f;
+	static constexpr float maxFreqHz = 22000.0f;
+
+	//==============================================================================
+	/// A simple sinewave oscillator which receives input events to control its frequency.
+	struct Sine : NodeProcessor
+	{
+		struct IDs
+		{
+			DECLARE_ID(ResetPhase);
+		private:
+			IDs() = delete;
+		};
+
+		explicit Sine(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
+		{
+			AddInEvent(IDs::ResetPhase, [&](float) { fResetPhase.SetDirty(); });
+			RegisterEndpoints();
+		}
+
+		float* in_Frequency = nullptr;
+		float* in_PhaseOffset = nullptr;
+		float out_Sine = 0.0f;
+
+		void ResetPhase()
+		{
+			phase = *in_PhaseOffset;
+		}
+
+	private:
+		float initialFrequency = 1000.0;
+
+		float phaseIncrement = 0.0f;
+		float phase = 0.0f;
+		double processorPeriod = 1.0 / 48000.0; // TODO: get from the graph
+
+		// TODO: phase offset
+
+		Flag fResetPhase;
+
+	private:
+		void RegisterEndpoints();
+		void InitializeInputs();
+
+	public:
+		void Init() final
+		{
+			InitializeInputs();
+
+			const float frequency = glm::clamp(*in_Frequency, minFreqHz, maxFreqHz);
+			phaseIncrement = static_cast<float>(frequency * glm::two_pi<float>() * processorPeriod);
+
+			phase = (*in_PhaseOffset);
+		}
+
+		void Process() final
+		{
+			if (fResetPhase.CheckAndResetIfDirty())
+			{
+				ResetPhase();
+			}
+
+			const float frequency = glm::clamp(*in_Frequency, minFreqHz, maxFreqHz); // TODO: not ideal to run this every frame, need value events
+			phaseIncrement = static_cast<float>(frequency * glm::two_pi<float>() * processorPeriod);
+
+			out_Sine = glm::sin(phase);
+			phase = fmodf(phase + phaseIncrement, glm::two_pi<float>());
+		}
+	};
 }
 
 #undef DECLARE_ID

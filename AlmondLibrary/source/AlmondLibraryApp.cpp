@@ -3,7 +3,9 @@
 
 #include "LibraryLayer.h"
 
-#include <Shlobj.h>
+#ifdef AL_PLATFORM_WINDOWS
+	#include <Shlobj.h>
+#endif
 
 namespace Almond {
 
@@ -19,12 +21,7 @@ namespace Almond {
 		{
 			// Persistent Storage
 			{
-				PWSTR roamingFilePath;
-				const HRESULT result = SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, nullptr, &roamingFilePath);
-				AL_CORE_ASSERT(result == S_OK);
-				std::wstring filepath = roamingFilePath;
-				std::ranges::replace(filepath, L'\\', L'/');
-				m_PersistentStoragePath = filepath + L"/AlmondLibrary";
+				m_PersistentStoragePath = Almond::FileSystem::GetPersistentStoragePath() / "AlmondLibrary";
 
 				if (!std::filesystem::exists(m_PersistentStoragePath))
 				{
@@ -52,10 +49,23 @@ namespace Almond {
 				{
 					m_LibraryPath = m_UserPreferences->StartupLibrary;
 				}
+				m_UserPreferences->StartupLibrary = "D:/Programming/C++/AlmondLibrary/TestLibraries/NewLibrary/NewLibrary.allib";
+				m_LibraryPath = "D:/Programming/C++/AlmondLibrary/TestLibraries/NewLibrary/NewLibrary.allib";
 			}
 
-			auto* libraryLayer = new LibraryLayer(m_UserPreferences);
-			PushLayer(libraryLayer);
+			// Update the ALMOND_DIR environment variable every time we launch
+			{
+				std::filesystem::path workingDirectory = std::filesystem::current_path();
+
+				if (workingDirectory.stem().string() == "AlmondLibrary")
+				{
+					workingDirectory = workingDirectory.parent_path();
+				}
+
+				FileSystem::SetEnvironmentVariable("ALMOND_DIR", workingDirectory.string());
+			}
+
+			PushLayer(new LibraryLayer(m_UserPreferences));
 		}
 
 	private:
@@ -79,6 +89,8 @@ namespace Almond {
 		specification.StartMaximized = true;
 		specification.VSync = true;
 		//specification.RenderConfig.ShaderPackPath = "Resources/ShaderPack.hsp";
+
+		specification.CoreThreadingPolicy = ThreadingPolicy::SingleThreaded;
 
 		return new AlmondLibrary(specification, libraryPath);
 	}

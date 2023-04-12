@@ -4,8 +4,8 @@
 #include "Almond/Renderer/StorageBuffer.h"
 #include "VulkanAllocator.h"
 
-namespace Almond {
-
+namespace Almond
+{
 	class VulkanStorageBuffer : public StorageBuffer
 	{
 	public:
