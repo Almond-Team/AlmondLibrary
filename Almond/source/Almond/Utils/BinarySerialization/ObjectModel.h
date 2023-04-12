@@ -51,7 +51,7 @@ namespace Almond
 			}
 
 			virtual void Pack(std::vector<uint8_t>& buffer, uint16_t& iterator) override;
-			static Primitive Unpack(const std::vector<uint8_t>& buffer, uint16_t& iterator);
+			static Ref<Primitive> Unpack(const std::vector<uint8_t>& buffer, uint16_t& iterator);
 
 			[[nodiscard]] std::vector<uint8_t> GetData() const;
 
@@ -98,7 +98,7 @@ namespace Almond
 			}
 
 			virtual void Pack(std::vector<uint8_t>& buffer, uint16_t& iterator) override;
-			static Array Unpack(const std::vector<uint8_t>& buffer, uint16_t& iterator);
+			static Ref<Array> Unpack(const std::vector<uint8_t>& buffer, uint16_t& iterator);
 
 		public:
 			Array();

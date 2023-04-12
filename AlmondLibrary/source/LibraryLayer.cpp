@@ -71,8 +71,6 @@ namespace Almond
 	LibraryLayer::LibraryLayer(const Ref<UserPreferences>& userPreferences)
 		: m_EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f), m_SecondEditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f), m_UserPreferences(userPreferences)
 	{
-		m_SettingsPanel.AddExternalPrograms({ {"Blender", ""}, {"Photoshop", ""} });
-		
 		for (auto it = m_UserPreferences->RecentLibraries.begin(); it != m_UserPreferences->RecentLibraries.end(); )
 		{
 			if (!std::filesystem::exists(it->second.FilePath))

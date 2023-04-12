@@ -39,17 +39,17 @@ namespace Almond
 			Code::Encode<uint32_t>(buffer, iterator, m_Size);
 		}
 
-		Primitive Primitive::Unpack(const std::vector<uint8_t>& buffer, uint16_t& iterator)
+		Ref<Primitive> Primitive::Unpack(const std::vector<uint8_t>& buffer, uint16_t& iterator)
 		{
-			Primitive p;
+			Ref<Primitive> p;
 
-			p.m_Wrapper = Code::Decode<uint8_t>(buffer, iterator);
-			p.m_Name = Code::Decode<std::string>(buffer, iterator);
-			p.m_NameLength = Code::Decode<uint16_t>(buffer, iterator);
-			p.m_Type = Code::Decode<uint8_t>(buffer, iterator);
-			p.m_Data = new std::vector<uint8_t>(Meta::GetTypeSize(static_cast<Meta::Type>(p.m_Type)));
-			Code::Decode(buffer, iterator, *p.m_Data);
-			p.m_Size = Code::Decode<uint32_t>(buffer, iterator);
+			p->m_Wrapper = Code::Decode<uint8_t>(buffer, iterator);
+			p->m_Name = Code::Decode<std::string>(buffer, iterator);
+			p->m_NameLength = Code::Decode<uint16_t>(buffer, iterator);
+			p->m_Type = Code::Decode<uint8_t>(buffer, iterator);
+			p->m_Data = new std::vector<uint8_t>(Meta::GetTypeSize(static_cast<Meta::Type>(p->m_Type)));
+			Code::Decode(buffer, iterator, *p->m_Data);
+			p->m_Size = Code::Decode<uint32_t>(buffer, iterator);
 
 			return p;
 		}
@@ -77,25 +77,25 @@ namespace Almond
 			Code::Encode<uint32_t>(buffer, iterator, m_Size);
 		}
 
-		Array Array::Unpack(const std::vector<uint8_t>& buffer, uint16_t& iterator)
+		Ref<Array> Array::Unpack(const std::vector<uint8_t>& buffer, uint16_t& iterator)
 		{
-			Array arr;
+			Ref<Array> arr;
 
-			arr.m_Wrapper = Code::Decode<uint8_t>(buffer, iterator);
-			arr.m_Name = Code::Decode<std::string>(buffer, iterator);
-			arr.m_NameLength = Code::Decode<uint16_t>(buffer, iterator);
-			arr.m_Type = Code::Decode<uint8_t>(buffer, iterator);
-			arr.m_Count = Code::Decode<uint32_t>(buffer, iterator);
+			arr->m_Wrapper = Code::Decode<uint8_t>(buffer, iterator);
+			arr->m_Name = Code::Decode<std::string>(buffer, iterator);
+			arr->m_NameLength = Code::Decode<uint16_t>(buffer, iterator);
+			arr->m_Type = Code::Decode<uint8_t>(buffer, iterator);
+			arr->m_Count = Code::Decode<uint32_t>(buffer, iterator);
 			if (m_Wrapper == static_cast<uint8_t>(Meta::Wrapper::ARRAY))
 			{
-				arr.m_Data = new std::vector<uint8_t>(Meta::GetTypeSize(static_cast<Meta::Type>(arr.m_Type)) * arr.m_Count);
+				arr->m_Data = new std::vector<uint8_t>(Meta::GetTypeSize(static_cast<Meta::Type>(arr->m_Type)) * arr->m_Count);
 			}
 			if (m_Wrapper == static_cast<uint8_t>(Meta::Wrapper::STRING))
 			{
-				arr.m_Data = new std::vector<uint8_t>(arr.m_Count);
+				arr->m_Data = new std::vector<uint8_t>(arr->m_Count);
 			}
-			Code::Decode(buffer, iterator, *arr.m_Data);
-			arr.m_Size = Code::Decode<uint32_t>(buffer, iterator);
+			Code::Decode(buffer, iterator, *arr->m_Data);
+			arr->m_Size = Code::Decode<uint32_t>(buffer, iterator);
 
 			return arr;
 		}
