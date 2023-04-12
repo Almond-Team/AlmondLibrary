@@ -10,7 +10,6 @@
 #include <vector>
 #include <array>
 #include <cstdio>
-#include <cassert>
 
 namespace Almond
 {

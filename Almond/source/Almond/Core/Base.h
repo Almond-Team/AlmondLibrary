@@ -1,32 +1,40 @@
 #pragma once
 
-#include "PlatformDetection.h"
-
 #include <memory>
+#include "Ref.h"
 
-#ifdef AL_DEBUG
-	#if defined(AL_PLATFORM_WINDOWS)
-		#define AL_DEBUGBREAK() __debugbreak()
-	#elif defined(AL_PLATFORM_LINUX)
-		#include <signal.h>
-		#define AL_DEBUGBREAK() raise(SIGTRAP)
-	#else
-		#error "Platform doesn't support debugbreak yet!"
-	#endif
-	#define AL_ENABLE_ASSERTS
-#else
-	#define AL_DEBUGBREAK()
+namespace Almond
+{
+	void InitializeCore();
+	void ShutdownCore();
+}
+
+#if !defined(AL_PLATFORM_WINDOWS) && !defined(AL_PLATFORM_LINUX)
+	#error Unknown platform.
 #endif
 
-#define AL_EXPAND_MACRO(x) x
-#define AL_STRINGIFY_MACRO(x) #x
+#define BIT(x) (1u << x)
 
-#define BIT(x) (1 << x)
+#ifdef AL_COMPILER_MSVC
+	#define AL_BIND_EVENT_FN(fn) std::bind(&##fn, this, std::placeholders::_1)
+#else
+	#define AL_BIND_EVENT_FN(fn) std::bind(&fn, this, std::placeholders::_1)
+#endif
 
-#define AL_BIND_EVENT_FN(fn) [this](auto&&... args) -> decltype(auto) { return this->fn(std::forward<decltype(args)>(args)...); }
+#ifdef AL_COMPILER_MSVC
+	#define AL_FORCE_INLINE __forceinline
+#elif defined(AL_COMPILER_CLANG)
+	#define AL_FORCE_INLINE __attribute__((always_inline)) inline
+#else
+	#define AL_FORCE_INLINE inline
+#endif
 
-namespace Almond {
+#include "Logger/Assert.h"
+#include "Logger/Log.h"
 
+namespace Almond
+{
+	// Pointer wrappers
 	template<typename T>
 	using Scope = std::unique_ptr<T>;
 	template<typename T, typename ... Args>
@@ -35,15 +43,39 @@ namespace Almond {
 		return std::make_unique<T>(std::forward<Args>(args)...);
 	}
 
-	template<typename T>
-	using Ref = std::shared_ptr<T>;
-	template<typename T, typename ... Args>
-	constexpr Ref<T> CreateRef(Args&& ... args)
+	using byte = uint8_t;
+
+	/** A simple wrapper for std::atomic_flag to avoid confusing
+		function names usage. The object owning it can still be
+		default copyable, but the copied flag is going to be reset.
+	*/
+	struct AtomicFlag
 	{
-		return std::make_shared<T>(std::forward<Args>(args)...);
-	}
+		AL_FORCE_INLINE void SetDirty() { flag.clear(); }
+		AL_FORCE_INLINE bool CheckAndResetIfDirty() { return !flag.test_and_set(); }
 
+		explicit AtomicFlag() noexcept { flag.test_and_set(); }
+		AtomicFlag(const AtomicFlag&) noexcept {}
+		AtomicFlag& operator=(const AtomicFlag&) noexcept { return *this; }
+		AtomicFlag(AtomicFlag&&) noexcept {};
+		AtomicFlag& operator=(AtomicFlag&&) noexcept { return *this; }
+
+	private:
+		std::atomic_flag flag;
+	};
+
+	struct Flag
+	{
+		AL_FORCE_INLINE void SetDirty() noexcept { flag = true; }
+		AL_FORCE_INLINE bool CheckAndResetIfDirty() noexcept
+		{
+			if (flag) return !(flag = !flag);
+			return false;
+		}
+
+		AL_FORCE_INLINE bool IsDirty() const noexcept { return flag; }
+
+	private:
+		bool flag = false;
+	};
 }
-
-#include "Almond/Core/Logger/Log.h"
-#include "Almond/Core/Logger/Assert.h"

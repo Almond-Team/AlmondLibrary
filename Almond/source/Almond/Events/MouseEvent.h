@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Event.h"
-#include "Almond/Core/Codes/MouseCodes.h"
+#include "Almond/Core/KeyCodes.h"
 
 namespace Almond
 {
@@ -23,6 +23,7 @@ namespace Almond
 
 		EVENT_CLASS_TYPE(MouseMoved)
 		EVENT_CLASS_CATEGORY(EventCategoryMouse | EventCategoryInput)
+		
 	private:
 		float m_MouseX, m_MouseY;
 	};
@@ -45,6 +46,7 @@ namespace Almond
 
 		EVENT_CLASS_TYPE(MouseScrolled)
 		EVENT_CLASS_CATEGORY(EventCategoryMouse | EventCategoryInput)
+		
 	private:
 		float m_XOffset, m_YOffset;
 	};
@@ -52,20 +54,20 @@ namespace Almond
 	class MouseButtonEvent : public Event
 	{
 	public:
-		[[nodiscard]] MouseCode GetMouseButton() const { return m_Button; }
+		[[nodiscard]] MouseButton GetMouseButton() const { return m_Button; }
 
-		EVENT_CLASS_CATEGORY(EventCategoryMouse | EventCategoryInput | EventCategoryMouseButton)
+		EVENT_CLASS_CATEGORY(EventCategoryMouse | EventCategoryInput)
 	protected:
-		explicit MouseButtonEvent(const MouseCode button)
+		MouseButtonEvent(const MouseButton button)
 			: m_Button(button) {}
 
-		MouseCode m_Button;
+		MouseButton m_Button;
 	};
 
 	class MouseButtonPressedEvent final : public MouseButtonEvent
 	{
 	public:
-		explicit MouseButtonPressedEvent(const MouseCode button)
+		explicit MouseButtonPressedEvent(const MouseButton button)
 			: MouseButtonEvent(button) {}
 
 		[[nodiscard]] std::string ToString() const override
@@ -81,7 +83,7 @@ namespace Almond
 	class MouseButtonReleasedEvent final : public MouseButtonEvent
 	{
 	public:
-		explicit MouseButtonReleasedEvent(const MouseCode button)
+		explicit MouseButtonReleasedEvent(const MouseButton button)
 			: MouseButtonEvent(button) {}
 
 		[[nodiscard]] std::string ToString() const override
@@ -92,5 +94,23 @@ namespace Almond
 		}
 
 		EVENT_CLASS_TYPE(MouseButtonReleased)
+	};
+
+	class MouseButtonDownEvent : public MouseButtonEvent
+	{
+	public:
+		MouseButtonDownEvent(MouseButton button)
+			: MouseButtonEvent(button)
+		{
+		}
+
+		[[nodiscard]] std::string ToString() const override
+		{
+			std::stringstream ss;
+			ss << "MouseButtonDownEvent: " << m_Button;
+			return ss.str();
+		}
+
+		EVENT_CLASS_TYPE(MouseButtonDown)
 	};
 }

@@ -1,33 +1,42 @@
-﻿#pragma once
-
-// For use by Almond applications
-
-#include "Almond/Core/Base.h"
+﻿//
+// Note:	this file is to be included in client applications ONLY
+//			NEVER include this file anywhere in the engine codebase
+//
+#pragma once
 
 #include "Almond/Core/Application.h"
-#include "Almond/Core/Layers/Layer.h"
 #include "Almond/Core/Logger/Log.h"
-#include "Almond/Core/Logger/Assert.h"
-
-#include "Almond/Core/Timestep.h"
-#include "Almond/Debug/Instrumentor.h"
-
 #include "Almond/Core/Input.h"
-#include "Almond/Core/Codes/KeyCodes.h"
-#include "Almond/Core/Codes/MouseCodes.h"
+#include "Almond/Core/TimeStep.h"
+#include "Almond/Core/Timer.h"
 
-#include "Almond/ImGui/ImGuiLayer.h"
+#include "Almond/Events/Event.h"
+#include "Almond/Events/ApplicationEvent.h"
+#include "Almond/Events/KeyEvent.h"
+#include "Almond/Events/MouseEvent.h"
+#include "Almond/Events/SceneEvents.h"
 
-#include "Almond/Scene/Scene.h"
+#include "Almond/Math/AABB.h"
+#include "Almond/Math/Ray.h"
 
-// ---Renderer------------------------
+#include "imgui/imgui.h"
+
+// --- Almond Render API ------------------------------
 #include "Almond/Renderer/Renderer.h"
-#include "Almond/Renderer/Renderer2D.h"
-#include "Almond/Renderer/RenderCommand.h"
-
-#include "Almond/Renderer/Buffer.h"
-#include "Almond/Renderer/Shader.h"
+#include "Almond/Renderer/SceneRenderer.h"
+#include "Almond/Renderer/RenderPass.h"
 #include "Almond/Renderer/Framebuffer.h"
+#include "Almond/Renderer/VertexBuffer.h"
+#include "Almond/Renderer/IndexBuffer.h"
+#include "Almond/Renderer/Pipeline.h"
 #include "Almond/Renderer/Texture.h"
-#include "Almond/Renderer/VertexArray.h"
-// -----------------------------------
+#include "Almond/Renderer/Shader.h"
+#include "Almond/Renderer/Mesh.h"
+#include "Almond/Renderer/Camera.h"
+#include "Almond/Renderer/Material.h"
+// ---------------------------------------------------
+
+// Scenes
+#include "Almond/Scene/Scene.h"
+#include "Almond/Scene/SceneSerializer.h"
+#include "Almond/Scene/Components.h"

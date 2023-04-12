@@ -1,0 +1,2740 @@
+﻿#pragma once
+
+#include "UICore.h"
+
+#include "Almond/Asset/AssetMetadata.h"
+
+#ifndef IMGUI_DEFINE_MATH_OPERATORS
+#define IMGUI_DEFINE_MATH_OPERATORS
+#endif
+#include "imgui_internal.h"
+
+#include <glm/glm.hpp>
+#include <glm/gtc/type_ptr.hpp>
+#include <filesystem>
+#include <map>
+#include <ranges>
+
+#include "Almond/Scene/Scene.h"
+#include "Almond/Asset/AssetManager.h"
+#include "Almond/Editor/AssetEditorPanelInterface.h"
+#include "Almond/ImGui/Colors.h"
+#include "Almond/ImGui/ImGuiUtilities.h"
+#include "Almond/ImGui/ImGuiWidgets.h"
+#include "Almond/ImGui/ImGuiFonts.h"
+#include "Almond/Utils/StringUtils.h"
+
+#include "choc/text/choc_StringUtilities.h"
+
+namespace Almond::UI
+{
+#define AL_MESSAGE_BOX_OK_BUTTON BIT(0)
+#define AL_MESSAGE_BOX_CANCEL_BUTTON BIT(1)
+#define AL_MESSAGE_BOX_USER_FUNC BIT(2)
+
+	static char* s_MultilineBuffer = nullptr;
+	static uint32_t s_MultilineBufferSize = 1024 * 1024 + 1; // 1KB
+
+	struct MessageBoxData
+	{
+		std::string Title;
+		std::string Body;
+		uint32_t Flags = 0;
+		uint32_t Width = 0;
+		uint32_t Height = 0;
+		std::function<void()> UserRenderFunction;
+
+		bool ShouldOpen = true;
+		bool IsOpen = false;
+	};
+	
+	static std::unordered_map<std::string, MessageBoxData> s_MessageBoxes;
+
+	// From UICore
+	template<typename T>
+	static void Table(const char* tableName, const char** columns, uint32_t columnCount, const ImVec2& size, T callback)
+	{
+		if (size.x <= 0.0f || size.y <= 0.0f) return;
+
+		constexpr float edgeOffset = 4.0f;
+
+		ScopedStyle cellPadding(ImGuiStyleVar_CellPadding, ImVec2(4.0f, 0.0f));
+		const ImColor backgroundColor = ImColor(Colors::Theme::background);
+		const ImColor colRowAlt = ColorWithMultipliedValue(backgroundColor, 1.2f);
+		ScopedColor rowColor(ImGuiCol_TableRowBg, backgroundColor);
+		ScopedColor rowAltColor(ImGuiCol_TableRowBgAlt, colRowAlt);
+		ScopedColor tableColor(ImGuiCol_ChildBg, backgroundColor);
+
+		constexpr ImGuiTableFlags flags = ImGuiTableFlags_NoPadInnerX
+			| ImGuiTableFlags_Resizable
+			| ImGuiTableFlags_Reorderable
+			| ImGuiTableFlags_ScrollY
+			| ImGuiTableFlags_RowBg;
+
+		if (!ImGui::BeginTable(tableName, columnCount, flags, size)) return;
+
+		const float cursorX = ImGui::GetCursorScreenPos().x;
+
+		for (uint32_t i = 0; i < columnCount; i++)
+		{
+			ImGui::TableSetupColumn(columns[i]);
+		}
+
+		// Headers
+		{
+			const ImColor activeColor = ColorWithMultipliedValue(backgroundColor, 1.3f);
+			ScopedColorStack headerCol(ImGuiCol_HeaderHovered, activeColor, ImGuiCol_HeaderActive, activeColor);
+
+			ImGui::TableSetupScrollFreeze(ImGui::TableGetColumnCount(), 1);
+			ImGui::TableNextRow(ImGuiTableRowFlags_Headers, 22.0f);
+
+			for (uint32_t i = 0; i < columnCount; i++)
+			{
+				ImGui::TableSetColumnIndex(i);
+				const char* columnName = ImGui::TableGetColumnName(i);
+				ImGui::PushID(columnName);
+				ShiftCursor(edgeOffset * 3.0f, edgeOffset * 2.0f);
+				ImGui::TableHeader(columnName);
+				ShiftCursor(-edgeOffset * 3.0f, -edgeOffset * 2.0f);
+				ImGui::PopID();
+			}
+			ImGui::SetCursorScreenPos(ImVec2(cursorX, ImGui::GetCursorScreenPos().y));
+			Draw::Underline(true, 0.0f, 5.0f);
+		}
+
+		callback();
+		ImGui::EndTable();
+	}
+	
+	static ImFont* FindFont(const std::string& fontName)
+	{
+		return Fonts::Get(fontName);
+	}
+
+	static void PushFontBold()
+	{
+		ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[0]);
+	}
+
+	static void PushFontLarge()
+	{
+		ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[1]);
+	}
+
+	template<uint32_t flags = 0, typename... TArgs>
+	static void ShowSimpleMessageBox(const char* title, const char* content, TArgs&&... contentArgs)
+	{
+		auto& messageBoxData = s_MessageBoxes[title];
+		messageBoxData.Title = fmt::format("{0}##MessageBox{1}", title, s_MessageBoxes.size() + 1);
+		if constexpr (sizeof...(contentArgs) > 0)
+		{
+			messageBoxData.Body = fmt::format(content, std::forward<TArgs>(contentArgs)...);
+		}
+		else
+		{
+			messageBoxData.Body = content;
+		}
+		messageBoxData.Flags = flags;
+		messageBoxData.Width = 600;
+		messageBoxData.Height = 0;
+		messageBoxData.ShouldOpen = true;
+	}
+
+	static void ShowMessageBox(const char* title, const std::function<void()>& renderFunction, uint32_t width = 600, uint32_t height = 0)
+	{
+		auto& messageBoxData = s_MessageBoxes[title];
+		messageBoxData.Title = fmt::format("{0}##MessageBox{1}", title, s_MessageBoxes.size() + 1);
+		messageBoxData.UserRenderFunction = renderFunction;
+		messageBoxData.Flags = AL_MESSAGE_BOX_USER_FUNC;
+		messageBoxData.Width = width;
+		messageBoxData.Height = height;
+		messageBoxData.ShouldOpen = true;
+	}
+
+	static void RenderMessageBoxes()
+	{
+		for (auto& messageBoxData : s_MessageBoxes | std::views::values)
+		{
+			if (messageBoxData.ShouldOpen && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))
+			{
+				ImGui::OpenPopup(messageBoxData.Title.c_str());
+				messageBoxData.ShouldOpen = false;
+				messageBoxData.IsOpen = true;
+			}
+
+			if (!messageBoxData.IsOpen) continue;
+
+			ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+			ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+			ImGui::SetNextWindowSize(ImVec2{ static_cast<float>(messageBoxData.Width), static_cast<float>(messageBoxData.Height) });
+
+			if (ImGui::BeginPopupModal(messageBoxData.Title.c_str(), &messageBoxData.IsOpen, ImGuiWindowFlags_AlwaysAutoResize))
+			{
+				if (messageBoxData.Flags & AL_MESSAGE_BOX_USER_FUNC)
+				{
+					AL_CORE_VERIFY(messageBoxData.UserRenderFunction, "No render function provided for message box!");
+					messageBoxData.UserRenderFunction();
+				}
+				else
+				{
+					ImGui::TextWrapped(messageBoxData.Body.c_str());
+
+					if (messageBoxData.Flags & AL_MESSAGE_BOX_OK_BUTTON)
+					{
+						if (ImGui::Button("Ok"))
+						{
+							ImGui::CloseCurrentPopup();
+						}
+
+						if (messageBoxData.Flags & AL_MESSAGE_BOX_CANCEL_BUTTON)
+						{
+							ImGui::SameLine();
+						}
+					}
+
+					if (messageBoxData.Flags & AL_MESSAGE_BOX_CANCEL_BUTTON && ImGui::Button("Cancel"))
+					{
+						ImGui::CloseCurrentPopup();
+					}
+				}
+
+				ImGui::EndPopup();
+			}
+		}
+	}
+
+	static bool PropertyGridHeader(const std::string& name, bool openByDefault = true)
+	{
+		ImGuiTreeNodeFlags treeNodeFlags = ImGuiTreeNodeFlags_Framed
+			| ImGuiTreeNodeFlags_SpanAvailWidth
+			| ImGuiTreeNodeFlags_AllowItemOverlap
+			| ImGuiTreeNodeFlags_FramePadding;
+
+		if (openByDefault)
+		{
+			treeNodeFlags |= ImGuiTreeNodeFlags_DefaultOpen;
+		}
+
+		bool open = false;
+		constexpr float framePaddingX = 6.0f;
+		constexpr float framePaddingY = 6.0f; // affects height of the header
+
+		UI::ScopedStyle headerRounding(ImGuiStyleVar_FrameRounding, 0.0f);
+		UI::ScopedStyle headerPaddingAndHeight(ImGuiStyleVar_FramePadding, ImVec2{ framePaddingX, framePaddingY });
+
+		//UI::PushID();
+		ImGui::PushID(name.c_str());
+		open = ImGui::TreeNodeEx("##dummy_id", treeNodeFlags, Utils::ToUpper(name).c_str());
+		//UI::PopID();
+		ImGui::PopID();
+
+		return open;
+	}
+
+	static bool TreeNodeWithIcon(const std::string& label, const Ref<Texture2D>& icon, const ImVec2& size, bool openByDefault = true)
+	{
+		ImGuiTreeNodeFlags treeNodeFlags = ImGuiTreeNodeFlags_Framed
+			| ImGuiTreeNodeFlags_SpanAvailWidth
+			| ImGuiTreeNodeFlags_AllowItemOverlap
+			| ImGuiTreeNodeFlags_FramePadding;
+
+		if (openByDefault)
+		{
+			treeNodeFlags |= ImGuiTreeNodeFlags_DefaultOpen;
+		}
+
+		bool open = false;
+		constexpr float framePaddingX = 6.0f;
+		constexpr float framePaddingY = 6.0f; // affects height of the header
+
+		UI::ScopedStyle headerRounding(ImGuiStyleVar_FrameRounding, 0.0f);
+		UI::ScopedStyle headerPaddingAndHeight(ImGuiStyleVar_FramePadding, ImVec2{ framePaddingX, framePaddingY });
+
+		ImGui::PushID(label.c_str());
+		ImVec2 contentRegionAvailable = ImGui::GetContentRegionAvail();
+		open = ImGui::TreeNodeEx("##dummy_id", treeNodeFlags, "");
+
+		float lineHeight = ImGui::GetItemRectMax().y - ImGui::GetItemRectMin().y;
+		ImGui::SameLine();
+		UI::ShiftCursorY(size.y / 2.0f - 1.0f);
+		UI::Image(icon, size);
+		ImGui::SameLine();
+		UI::ShiftCursorY(-(size.y / 2.0f) + 1.0f);
+		ImGui::TextUnformatted(Utils::ToUpper(label).c_str());
+
+		ImGui::PopID();
+
+		return open;
+	}
+
+	static void Separator()
+	{
+		ImGui::Separator();
+	}
+
+	static void BeginDisabled(bool disabled = true)
+	{
+		if (disabled)
+		{
+			ImGui::BeginDisabled(true);
+		}
+	}
+
+	static bool IsItemDisabled()
+	{
+		return ImGui::GetItemFlags() & ImGuiItemFlags_Disabled;
+	}
+
+	static void EndDisabled()
+	{
+		// NOTE(Peter): Cheeky hack to prevent ImGui from asserting (required due to the nature of UI::BeginDisabled)
+		if (GImGui->DisabledStackSize > 0)
+		{
+			ImGui::EndDisabled();
+		}
+	}
+
+	static bool Property(const char* label, std::string& value)
+	{
+		bool modified = false;
+
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		char buffer[256 + 1] {};
+		strncpy(buffer, value.c_str(), 256);
+
+		if (ImGui::InputText(fmt::format("##{0}", label).c_str(), buffer, 256))
+		{
+			value = buffer;
+			modified = true;
+		}
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyMultiline(const char* label, std::string& value)
+	{
+		bool modified = false;
+
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ImGui::PushItemWidth(-1);
+
+		if (!s_MultilineBuffer)
+		{
+			s_MultilineBuffer = hnew char[s_MultilineBufferSize];
+			memset(s_MultilineBuffer, 0, s_MultilineBufferSize);
+		}
+
+		strncpy(s_MultilineBuffer, value.c_str(), s_MultilineBufferSize - 1);
+
+		if (ImGui::InputTextMultiline(fmt::format("##{0}", label).c_str(), s_MultilineBuffer, 1024 * 1024))
+		{
+			value = s_MultilineBuffer;
+			modified = true;
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+
+		return modified;
+	}
+
+	static void Property(const char* label, const std::string& value)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+		BeginDisabled();
+		ImGui::InputText(fmt::format("##{0}", label).c_str(), const_cast<char*>(value.c_str()), value.size(), ImGuiInputTextFlags_ReadOnly);
+		EndDisabled();
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+	}
+
+	static void Property(const char* label, const char* value)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+		BeginDisabled();
+		ImGui::InputText(fmt::format("##{0}", label).c_str(), const_cast<char*>(value), 256, ImGuiInputTextFlags_ReadOnly);
+		EndDisabled();
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+	}
+
+	static bool Property(const char* label, char* value, size_t length)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::InputText(fmt::format("##{0}", label).c_str(), value, length);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	// TODO: incomplete!!!
+	static bool PropertyPath(const char* label, std::filesystem::path& value)
+	{
+		bool modified = false;
+		
+		// ShiftCursor(10.0f, 9.0f);
+		// ImGui::Text(label);
+		// ImGui::NextColumn();
+		// ShiftCursorY(4.0f);
+		// ImGui::PushItemWidth(-1);
+		//
+		char buffer[256];
+		strcpy_s(buffer, value.string().c_str());
+		//
+		// if (ImGui::InputText(GenerateID(), buffer, 256, ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue))
+		// {
+		// 	value = buffer;
+		// 	modified = true;
+		// }
+		//
+		// if (!IsItemDisabled())
+		// {
+		// 	DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		// }
+		//
+		// ImGui::PopItemWidth();
+		// ImGui::NextColumn();
+		// Draw::Underline();
+
+		if (Property(label, const_cast<char*>(value.string().c_str()), value.string().size()))
+		{
+			value = buffer;
+			modified = true;
+		}
+		
+		return modified;
+	}
+
+	static bool Property(const char* label, bool& value, const char* helpText = "")
+	{
+		bool modified = false;
+
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		if (std::strlen(helpText) != 0)
+		{
+			ImGui::SameLine();
+			HelpMarker(helpText);
+		}
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		modified = ImGui::Checkbox(fmt::format("##{0}", label).c_str(), &value);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, int8_t& value, int8_t min = 0, int8_t max = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::DragInt8(fmt::format("##{0}", label).c_str(), &value, 1.0f, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, int16_t& value, int16_t min = 0, int16_t max = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::DragInt16(fmt::format("##{0}", label).c_str(), &value, 1.0f, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, int32_t& value, int32_t min = 0, int32_t max = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::DragInt32(fmt::format("##{0}", label).c_str(), &value, 1.0f, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, int64_t& value, int64_t min = 0, int64_t max = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::DragInt64(fmt::format("##{0}", label).c_str(), &value, 1.0f, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, uint8_t& value, uint8_t minValue = 0, uint8_t maxValue = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::DragUInt8(fmt::format("##{0}", label).c_str(), &value, 1.0f, minValue, maxValue);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, uint16_t& value, uint16_t minValue = 0, uint16_t maxValue = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::DragUInt16(fmt::format("##{0}", label).c_str(), &value, 1.0f, minValue, maxValue);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, uint32_t& value, uint32_t minValue = 0, uint32_t maxValue = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::DragUInt32(fmt::format("##{0}", label).c_str(), &value, 1.0f, minValue, maxValue);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, uint64_t& value, uint64_t minValue = 0, uint64_t maxValue = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::DragUInt64(fmt::format("##{0}", label).c_str(), &value, 1.0f, minValue, maxValue);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyRadio(const char* label, int& chosen, const std::map<int, const std::string_view>& options, const char* helpText = "", const std::map<int, const std::string_view>& optionHelpTexts = {})
+	{
+		bool modified = false;
+
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		if (std::strlen(helpText) != 0)
+		{
+			ImGui::SameLine();
+			HelpMarker(helpText);
+		}
+		ImGui::NextColumn();
+		ImGui::PushItemWidth(-1);
+
+		for (auto [value, option] : options)
+		{
+			std::string radioLabel = fmt::format("{}##{}", option.data(), label);
+			if (ImGui::RadioButton(radioLabel.c_str(), &chosen, value))
+			{
+				modified = true;
+			}
+
+			if (auto optionHelpText = optionHelpTexts.find(value); optionHelpText != optionHelpTexts.end())
+			{
+				if (std::strlen(optionHelpText->second.data()) != 0)
+				{
+					ImGui::SameLine();
+					HelpMarker(optionHelpText->second.data());
+				}
+			}
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, float& value, float delta = 0.1f, float min = 0.0f, float max = 0.0f, const char* helpText = "")
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		if (std::strlen(helpText) != 0)
+		{
+			ImGui::SameLine();
+			HelpMarker(helpText);
+		}
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::DragFloat(fmt::format("##{0}", label).c_str(), &value, delta, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, double& value, float delta = 0.1f, double min = 0.0, double max = 0.0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::DragDouble(fmt::format("##{0}", label).c_str(), &value, delta, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, glm::vec2& value, float delta = 0.1f, float min = 0.0f, float max = 0.0f)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::DragFloat2(fmt::format("##{0}", label).c_str(), glm::value_ptr(value), delta, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, glm::vec3& value, float delta = 0.1f, float min = 0.0f, float max = 0.0f, const char* helpText = "")
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+
+		if (std::strlen(helpText) != 0)
+		{
+			ImGui::SameLine();
+			HelpMarker(helpText);
+		}
+
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::DragFloat3(fmt::format("##{0}", label).c_str(), glm::value_ptr(value), delta, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool Property(const char* label, glm::vec4& value, float delta = 0.1f, float min = 0.0f, float max = 0.0f)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::DragFloat4(fmt::format("##{0}", label).c_str(), glm::value_ptr(value), delta, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertySlider(const char* label, int& value, int min, int max)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::SliderInt(GenerateID(), &value, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertySlider(const char* label, float& value, float min, float max)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::SliderFloat(GenerateID(), &value, min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertySlider(const char* label, glm::vec2& value, float min, float max)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::SliderFloat2(GenerateID(), glm::value_ptr(value), min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertySlider(const char* label, glm::vec3& value, float min, float max)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::SliderFloat3(GenerateID(), glm::value_ptr(value), min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertySlider(const char* label, glm::vec4& value, float min, float max)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::SliderFloat4(GenerateID(), glm::value_ptr(value), min, max);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyInput(const char* label, int8_t& value, int8_t step = 1, int8_t stepFast = 1, ImGuiInputTextFlags flags = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::InputInt8(GenerateID(), &value, step, stepFast, flags);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyInput(const char* label, int16_t& value, int16_t step = 1, int16_t stepFast = 1, ImGuiInputTextFlags flags = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::InputInt16(GenerateID(), &value, step, stepFast, flags);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyInput(const char* label, int32_t& value, int32_t step = 1, int32_t stepFast = 1, ImGuiInputTextFlags flags = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::InputInt32(GenerateID(), &value, step, stepFast, flags);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyInput(const char* label, int64_t& value, int64_t step = 1, int64_t stepFast = 1, ImGuiInputTextFlags flags = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::InputInt64(GenerateID(), &value, step, stepFast, flags);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyInput(const char* label, uint8_t& value, uint8_t step = 1, uint8_t stepFast = 1, ImGuiInputTextFlags flags = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::InputUInt8(GenerateID(), &value, step, stepFast, flags);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyInput(const char* label, uint16_t& value, uint16_t step = 1, uint16_t stepFast = 1, ImGuiInputTextFlags flags = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::InputUInt16(GenerateID(), &value, step, stepFast, flags);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyInput(const char* label, uint32_t& value, uint32_t step = 1, uint32_t stepFast = 1, ImGuiInputTextFlags flags = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::InputUInt32(GenerateID(), &value, step, stepFast, flags);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyInput(const char* label, uint64_t& value, uint64_t step = 0, uint64_t stepFast = 0, ImGuiInputTextFlags flags = 0)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = UI::InputUInt64(GenerateID(), &value, step, stepFast, flags);
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyColor(const char* label, glm::vec3& value)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::ColorEdit3(GenerateID(), glm::value_ptr(value));
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyColor(const char* label, glm::vec4& value)
+	{
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const bool modified = ImGui::ColorEdit4(GenerateID(), glm::value_ptr(value));
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	template<typename TEnum, typename TUnderlying = int32_t>
+	static bool PropertyDropdown(const char* label, const char** options, int32_t optionCount, TEnum& selected)
+	{
+		TUnderlying selectedIndex = static_cast<TUnderlying>(selected);
+
+		const char* current = options[selectedIndex];
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		bool modified = false;
+
+		const std::string id = "##" + std::string(label);
+		if (ImGui::BeginCombo(id.c_str(), current))
+		{
+			for (int i = 0; i < optionCount; i++)
+			{
+				const bool is_selected = (current == options[i]);
+				if (ImGui::Selectable(options[i], is_selected))
+				{
+					current = options[i];
+					selected = static_cast<TEnum>(i);
+					modified = true;
+				}
+				if (is_selected)
+				{
+					ImGui::SetItemDefaultFocus();
+				}
+			}
+			ImGui::EndCombo();
+		}
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyDropdown(const char* label, const char** options, int32_t optionCount, int32_t* selected)
+	{
+		const char* current = options[*selected];
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		bool modified = false;
+
+		const std::string id = "##" + std::string(label);
+		if (ImGui::BeginCombo(id.c_str(), current))
+		{
+			for (int i = 0; i < optionCount; i++)
+			{
+				const bool is_selected = (current == options[i]);
+				if (ImGui::Selectable(options[i], is_selected))
+				{
+					current = options[i];
+					*selected = i;
+					modified = true;
+				}
+				if (is_selected)
+				{
+					ImGui::SetItemDefaultFocus();
+				}
+			}
+			ImGui::EndCombo();
+		}
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	static bool PropertyDropdownNoLabel(const char* strID, const char** options, int32_t optionCount, int32_t* selected)
+	{
+		const char* current = options[*selected];
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		bool changed = false;
+
+		const std::string id = "##" + std::string(strID);
+		if (ImGui::BeginCombo(id.c_str(), current))
+		{
+			for (int i = 0; i < optionCount; i++)
+			{
+				const bool is_selected = (current == options[i]);
+				if (ImGui::Selectable(options[i], is_selected))
+				{
+					current = options[i];
+					*selected = i;
+					changed = true;
+				}
+				if (is_selected)
+				{
+					ImGui::SetItemDefaultFocus();
+				}
+			}
+			ImGui::EndCombo();
+		}
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return changed;
+	}
+
+	static bool PropertyDropdownNoLabel(const char* strID, const std::vector<std::string>& options, int32_t* selected, bool advanceColumn = true, bool fullWidth = true)
+	{
+		const char* current = options[*selected].c_str();
+		ShiftCursorY(4.0f);
+
+		if (fullWidth)
+		{
+			ImGui::PushItemWidth(-1);
+		}
+
+		bool changed = false;
+
+		if (IsItemDisabled())
+		{
+			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.5f);
+		}
+
+		if ((GImGui->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0)
+		{
+			current = "---";
+		}
+
+		const std::string id = "##" + std::string(strID);
+		if (ImGui::BeginCombo(id.c_str(), current))
+		{
+			for (int i = 0; i < options.size(); i++)
+			{
+				const bool is_selected = (current == options[i]);
+				if (ImGui::Selectable(options[i].c_str(), is_selected))
+				{
+					current = options[i].c_str();
+					*selected = i;
+					changed = true;
+				}
+				if (is_selected)
+				{
+					ImGui::SetItemDefaultFocus();
+				}
+			}
+			ImGui::EndCombo();
+		}
+
+		if (IsItemDisabled())
+		{
+			ImGui::PopStyleVar();
+		}
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		if (fullWidth)
+		{
+			ImGui::PopItemWidth();
+		}
+
+		if (advanceColumn)
+		{
+			ImGui::NextColumn();
+			Draw::Underline();
+		}
+
+		return changed;
+	}
+
+	static bool PropertyDropdown(const char* label, const std::vector<std::string>& options, int32_t optionCount, int32_t* selected)
+	{
+		const char* current = options[*selected].c_str();
+
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		bool modified = false;
+
+		const std::string id = "##" + std::string(label);
+		if (ImGui::BeginCombo(id.c_str(), current))
+		{
+			for (int i = 0; i < optionCount; i++)
+			{
+				const bool is_selected = (current == options[i]);
+				if (ImGui::Selectable(options[i].c_str(), is_selected))
+				{
+					current = options[i].c_str();
+					*selected = i;
+					modified = true;
+				}
+				if (is_selected)
+				{
+					ImGui::SetItemDefaultFocus();
+				}
+			}
+			ImGui::EndCombo();
+		}
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return modified;
+	}
+
+	enum class PropertyAssetReferenceError
+	{
+		None = 0, InvalidMetadata
+	};
+
+	// TODO(Yan): move this somewhere better when restructuring API
+	static AssetHandle s_PropertyAssetReferenceAssetHandle;
+
+	struct PropertyAssetReferenceSettings
+	{
+		bool AdvanceToNextColumn = true;
+		bool NoItemSpacing = false; // After label
+		float WidthOffset = 0.0f;
+		bool AllowMemoryOnlyAssets = false;
+		ImVec4 ButtonLabelColor = ImGui::ColorConvertU32ToFloat4(Colors::Theme::text);
+		ImVec4 ButtonLabelColorError = ImGui::ColorConvertU32ToFloat4(Colors::Theme::textError);
+		bool ShowFullFilePath = false;
+	};
+
+	template<typename T>
+	static bool PropertyAssetReference(const char* label, AssetHandle& outHandle, PropertyAssetReferenceError* outError = nullptr, const PropertyAssetReferenceSettings& settings = {})
+	{
+		bool modified = false;
+		if (outError)
+		{
+			*outError = PropertyAssetReferenceError::None;
+		}
+
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const ImVec2 originalButtonTextAlign = ImGui::GetStyle().ButtonTextAlign;
+		{
+			ImGui::GetStyle().ButtonTextAlign = { 0.0f, 0.5f };
+			float width = ImGui::GetContentRegionAvail().x - settings.WidthOffset;
+			float itemHeight = 28.0f;
+
+			std::string buttonText = "Null";
+			bool valid = true;
+			if (AssetManager::IsAssetHandleValid(outHandle))
+			{
+				auto object = AssetManager::GetAsset<T>(outHandle);
+				valid = object && !object->IsFlagSet(AssetFlag::Invalid) && !object->IsFlagSet(AssetFlag::Missing);
+				if (object && !object->IsFlagSet(AssetFlag::Missing))
+				{
+					if (settings.ShowFullFilePath)
+					{
+						buttonText = Library::GetEditorAssetManager()->GetMetadata(outHandle).FilePath.string();
+					}
+					else
+					{
+						buttonText = Library::GetEditorAssetManager()->GetMetadata(outHandle).FilePath.stem().string();
+					}
+				}
+				else
+				{
+					buttonText = "Missing";
+				}
+			}
+
+			if ((GImGui->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0)
+			{
+				buttonText = "---";
+			}
+
+			// PropertyAssetReference could be called multiple times in same "context"
+			// and so we need a unique id for the asset search popup each time.
+			// notes
+			// - don't use GenerateID(), that's inviting id clashes, which would be super confusing.
+			// - don't store return from GenerateLabelId in a const char* here. Because its pointing to an internal
+			//   buffer which may get overwritten by the time you want to use it later on.
+			const std::string assetSearchPopupID = GenerateLabelID("ARSP");
+			{
+				UI::ScopedColor buttonLabelColor(ImGuiCol_Text, valid ? settings.ButtonLabelColor : settings.ButtonLabelColorError);
+				ImGui::Button(GenerateLabelID(buttonText), { width, itemHeight });
+
+				if (ImGui::IsItemHovered())
+				{
+					if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+					{
+						// NOTE(Peter): Ugly workaround since AssetEditorPanel includes ImGui.h (meaning ImGui.h can't include AssetEditorPanel).
+						//				Will rework those includes at a later date...
+						AssetEditorPanelInterface::OpenEditor(AssetManager::GetAsset<Asset>(outHandle));
+					}
+					else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+					{
+						ImGui::OpenPopup(assetSearchPopupID.c_str());
+					}
+				}
+			}
+
+			ImGui::GetStyle().ButtonTextAlign = originalButtonTextAlign;
+
+			bool clear = false;
+			if (Widgets::AssetSearchPopup(assetSearchPopupID.c_str(), T::GetStaticType(), outHandle, settings.AllowMemoryOnlyAssets, &clear))
+			{
+				if (clear)
+				{
+					outHandle = 0;
+				}
+				modified = true;
+				s_PropertyAssetReferenceAssetHandle = outHandle;
+			}
+		}
+
+		if (!IsItemDisabled())
+		{
+			if (ImGui::BeginDragDropTarget())
+			{
+				if (const auto data = ImGui::AcceptDragDropPayload("asset_payload"))
+				{
+					const auto assetHandle = *static_cast<AssetHandle*>(data->Data);
+					s_PropertyAssetReferenceAssetHandle = assetHandle;
+					Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
+					if (asset && asset->GetAssetType() == T::GetStaticType())
+					{
+						outHandle = assetHandle;
+						modified = true;
+					}
+				}
+			}
+		}
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		if (settings.AdvanceToNextColumn)
+		{
+			ImGui::NextColumn();
+			Draw::Underline();
+		}
+
+		return modified;
+	}
+
+	template<AssetType... TAssetTypes>
+	static bool PropertyMultiAssetReference(const char* label, AssetHandle& outHandle, PropertyAssetReferenceError* outError = nullptr, const PropertyAssetReferenceSettings& settings = PropertyAssetReferenceSettings())
+	{
+		bool modified = false;
+		if (outError)
+		{
+			*outError = PropertyAssetReferenceError::None;
+		}
+
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const std::initializer_list<AssetType> assetTypes = { TAssetTypes... };
+
+		const ImVec2 originalButtonTextAlign = ImGui::GetStyle().ButtonTextAlign;
+		{
+			ImGui::GetStyle().ButtonTextAlign = { 0.0f, 0.5f };
+			float width = ImGui::GetContentRegionAvail().x - settings.WidthOffset;
+			float itemHeight = 28.0f;
+
+			std::string buttonText = "Null";
+			if (AssetManager::IsAssetHandleValid(outHandle))
+			{
+				auto object = AssetManager::GetAsset<Asset>(outHandle);
+				if (object && !object->IsFlagSet(AssetFlag::Missing))
+				{
+					if (settings.ShowFullFilePath)
+					{
+						buttonText = Library::GetEditorAssetManager()->GetMetadata(outHandle).FilePath.string();
+					}
+					else
+					{
+						buttonText = Library::GetEditorAssetManager()->GetMetadata(outHandle).FilePath.stem().string();
+					}
+				}
+				else
+				{
+					buttonText = "Missing";
+				}
+			}
+
+			if ((GImGui->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0)
+			{
+				buttonText = "---";
+			}
+
+			// PropertyAssetReference could be called multiple times in same "context"
+			// and so we need a unique id for the asset search popup each time.
+			// notes
+			// - don't use GenerateID(), that's inviting id clashes, which would be super confusing.
+			// - don't store return from GenerateLabelId in a const char* here. Because its pointing to an internal
+			//   buffer which may get overwritten by the time you want to use it later on.
+			const std::string assetSearchPopupID = GenerateLabelID("ARSP");
+
+			ImGui::PushStyleColor(ImGuiCol_Text, settings.ButtonLabelColor);
+			ImGui::Button(GenerateLabelID(buttonText), { width, itemHeight });
+
+			if (ImGui::IsItemHovered())
+			{
+				if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+				{
+					// NOTE(Peter): Ugly workaround since AssetEditorPanel includes ImGui.h (meaning ImGui.h can't include AssetEditorPanel).
+					//				Will rework those includes at a later date...
+					AssetEditorPanelInterface::OpenEditor(AssetManager::GetAsset<Asset>(outHandle));
+				}
+				else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+				{
+					ImGui::OpenPopup(assetSearchPopupID.c_str());
+				}
+			}
+			ImGui::PopStyleColor();
+			ImGui::GetStyle().ButtonTextAlign = originalButtonTextAlign;
+
+			bool clear = false;
+			if (Widgets::AssetSearchPopup(assetSearchPopupID.c_str(), outHandle, &clear, "Search Assets", ImVec2{ 250.0f, 350.0f }, assetTypes))
+			{
+				if (clear)
+				{
+					outHandle = 0;
+				}
+				modified = true;
+				s_PropertyAssetReferenceAssetHandle = outHandle;
+			}
+		}
+
+		if (ImGui::BeginDragDropTarget())
+		{
+			if (const auto data = ImGui::AcceptDragDropPayload("asset_payload"))
+			{
+				const auto assetHandle = *static_cast<AssetHandle*>(data->Data);
+				s_PropertyAssetReferenceAssetHandle = assetHandle;
+				const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(assetHandle);
+
+				for (const AssetType type : assetTypes)
+				{
+					if (metadata.Type == type)
+					{
+						outHandle = assetHandle;
+						modified = true;
+						break;
+					}
+				}
+			}
+		}
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		if (settings.AdvanceToNextColumn)
+		{
+			ImGui::NextColumn();
+			Draw::Underline();
+		}
+
+		return modified;
+	}
+
+
+	template<typename TAssetType, typename TConversionType, typename Fn>
+	static bool PropertyAssetReferenceWithConversion(const char* label, AssetHandle& outHandle, Fn&& conversionFunc, PropertyAssetReferenceError* outError = nullptr, const PropertyAssetReferenceSettings& settings = {})
+	{
+		bool succeeded = false;
+		if (outError)
+		{
+			*outError = PropertyAssetReferenceError::None;
+		}
+
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const ImVec2 originalButtonTextAlign = ImGui::GetStyle().ButtonTextAlign;
+		ImGui::GetStyle().ButtonTextAlign = { 0.0f, 0.5f };
+		float width = ImGui::GetContentRegionAvail().x - settings.WidthOffset;
+		UI::PushID();
+
+		float itemHeight = 28.0f;
+
+		std::string buttonText = "Null";
+		bool valid = true;
+
+		if (AssetManager::IsAssetHandleValid(outHandle))
+		{
+			auto object = AssetManager::GetAsset<TAssetType>(outHandle);
+			valid = object && !object->IsFlagSet(AssetFlag::Invalid) && !object->IsFlagSet(AssetFlag::Missing);
+			if (object && !object->IsFlagSet(AssetFlag::Missing))
+			{
+				buttonText = Library::GetEditorAssetManager()->GetMetadata(outHandle).FilePath.stem().string();
+			}
+			else
+			{
+				buttonText = "Missing";
+			}
+		}
+
+		if ((GImGui->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0)
+		{
+			buttonText = "---";
+		}
+
+		// PropertyAssetReferenceWithConversion could be called multiple times in same "context"
+		// and so we need a unique id for the asset search popup each time.
+		// notes
+		// - don't use GenerateID(), that's inviting id clashes, which would be super confusing.
+		// - don't store return from GenerateLabelId in a const char* here. Because its pointing to an internal
+		//   buffer which may get overwritten by the time you want to use it later on.
+		const std::string assetSearchPopupID = GenerateLabelID("ARWCSP");
+		{
+			UI::ScopedColor buttonLabelColor(ImGuiCol_Text, valid ? settings.ButtonLabelColor : settings.ButtonLabelColorError);
+			ImGui::Button(GenerateLabelID(buttonText), { width, itemHeight });
+
+			if (ImGui::IsItemHovered())
+			{
+				if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+				{
+					// NOTE(Peter): Ugly workaround since AssetEditorPanel includes ImGui.h (meaning ImGui.h can't include AssetEditorPanel).
+					//				Will rework those includes at a later date...
+					AssetEditorPanelInterface::OpenEditor(AssetManager::GetAsset<Asset>(outHandle));
+				}
+				else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+				{
+					ImGui::OpenPopup(assetSearchPopupID.c_str());
+				}
+			}
+		}
+
+		ImGui::GetStyle().ButtonTextAlign = originalButtonTextAlign;
+
+		AssetHandle assetHandle = outHandle;
+
+		bool clear = false;
+		if (Widgets::AssetSearchPopup(assetSearchPopupID.c_str(), assetHandle, &clear, "Search Assets", ImVec2(250.0f, 350.0f), { TConversionType::GetStaticType(), TAssetType::GetStaticType() }))
+		{
+			if (clear)
+			{
+				outHandle = 0;
+				assetHandle = 0;
+				succeeded = true;
+			}
+		}
+		UI::PopID();
+
+		if (!IsItemDisabled())
+		{
+			if (ImGui::BeginDragDropTarget())
+			{
+				if (const auto data = ImGui::AcceptDragDropPayload("asset_payload"))
+				{
+					assetHandle = *static_cast<AssetHandle*>(data->Data);
+				}
+			}
+
+			if (assetHandle != outHandle && assetHandle != 0)
+			{
+				s_PropertyAssetReferenceAssetHandle = assetHandle;
+
+				if (Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle))
+				{
+					// No conversion necessary 
+					if (asset->GetAssetType() == TAssetType::GetStaticType())
+					{
+						outHandle = assetHandle;
+						succeeded = true;
+					}
+					// Convert
+					else if (asset->GetAssetType() == TConversionType::GetStaticType())
+					{
+						conversionFunc(asset.As<TConversionType>());
+						succeeded = false; // Must be handled by conversion function
+					}
+				}
+				else
+				{
+					if (outError)
+					{
+						*outError = PropertyAssetReferenceError::InvalidMetadata;
+					}
+				}
+			}
+		}
+
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		Draw::Underline();
+
+		return succeeded;
+	}
+
+	static bool PropertyEntityReference(const char* label, UUID& entityID, Ref<Scene> currentScene)
+	{
+		bool receivedValidEntity = false;
+
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const ImVec2 originalButtonTextAlign = ImGui::GetStyle().ButtonTextAlign;
+		{
+			ImGui::GetStyle().ButtonTextAlign = { 0.0f, 0.5f };
+			float width = ImGui::GetContentRegionAvail().x;
+			float itemHeight = 28.0f;
+
+			std::string buttonText = "Null";
+
+			if (Entity entity = currentScene->TryGetEntityWithUUID(entityID))
+			{
+				buttonText = entity.GetComponent<TagComponent>().Tag;
+			}
+
+			if ((GImGui->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0)
+			{
+				buttonText = "---";
+			}
+
+			// PropertyEntityReference could be called multiple times in same "context"
+			// and so we need a unique id for the asset search popup each time.
+			// notes
+			// - don't use GenerateID(), that's inviting id clashes, which would be super confusing.
+			// - don't store return from GenerateLabelId in a const char* here. Because its pointing to an internal
+			//   buffer which may get overwritten by the time you want to use it later on.
+			const std::string assetSearchPopupID = GenerateLabelID("ARSP");
+			{
+				UI::ScopedColor buttonLabelColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(Colors::Theme::text));
+				ImGui::Button(GenerateLabelID(buttonText), { width, itemHeight });
+
+				const bool isHovered = ImGui::IsItemHovered();
+				if (isHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+				{
+					ImGui::OpenPopup(assetSearchPopupID.c_str());
+				}
+			}
+
+			ImGui::GetStyle().ButtonTextAlign = originalButtonTextAlign;
+
+			bool clear = false;
+			if (Widgets::EntitySearchPopup(assetSearchPopupID.c_str(), currentScene, entityID, &clear))
+			{
+				if (clear)
+				{
+					entityID = 0;
+				}
+				receivedValidEntity = true;
+			}
+		}
+
+		if (!IsItemDisabled())
+		{
+			if (ImGui::BeginDragDropTarget())
+			{
+				if (const auto data = ImGui::AcceptDragDropPayload("scene_entity_hierarchy"))
+				{
+					entityID = *static_cast<UUID*>(data->Data);
+					receivedValidEntity = true;
+				}
+
+				ImGui::EndDragDropTarget();
+			}
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+
+		return receivedValidEntity;
+	}
+	
+	/// <summary>
+	/// Same as PropertyEntityReference, except you can pass in components that the entity is required to have.
+	/// </summary>
+	/// <typeparam name="...TComponents"></typeparam>
+	/// <param name="label"></param>
+	/// <param name="entity"></param>
+	/// <param name="requiresAllComponents">If true, the entity <b>MUST</b> have all of the components. If false the entity must have only one</param>
+	/// <returns></returns>
+	template<typename... TComponents>
+	static bool PropertyEntityReferenceWithComponents(const char* label, UUID& entityID, Ref<Scene> context, bool requiresAllComponents = true)
+	{
+		bool receivedValidEntity = false;
+
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+
+		const ImVec2 originalButtonTextAlign = ImGui::GetStyle().ButtonTextAlign;
+		{
+			ImGui::GetStyle().ButtonTextAlign = { 0.0f, 0.5f };
+			float width = ImGui::GetContentRegionAvail().x;
+			float itemHeight = 28.0f;
+
+			std::string buttonText = "Null";
+
+			if (Entity entity = context->TryGetEntityWithUUID(entityID))
+			{
+				buttonText = entity.GetComponent<TagComponent>().Tag;
+			}
+
+			if ((GImGui->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0)
+			{
+				buttonText = "---";
+			}
+
+			ImGui::Button(GenerateLabelID(buttonText), { width, itemHeight });
+		}
+		ImGui::GetStyle().ButtonTextAlign = originalButtonTextAlign;
+
+		if (ImGui::BeginDragDropTarget())
+		{
+			if (const auto data = ImGui::AcceptDragDropPayload("scene_entity_hierarchy"))
+			{
+				const UUID tempID = *static_cast<UUID*>(data->Data);
+				Entity temp = context->TryGetEntityWithUUID(tempID);
+
+				if (requiresAllComponents)
+				{
+					if (temp.HasComponent<TComponents...>())
+					{
+						entityID = tempID;
+						receivedValidEntity = true;
+					}
+				}
+				else
+				{
+					if (temp.HasAny<TComponents...>())
+					{
+						entityID = tempID;
+						receivedValidEntity = true;
+					}
+				}
+			}
+
+			ImGui::EndDragDropTarget();
+		}
+
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+
+		return receivedValidEntity;
+	}
+
+	template<typename T, typename Fn>
+	static bool PropertyAssetReferenceTarget(const char* label, const char* assetName, AssetHandle& outHandle, Fn&& targetFunc, const PropertyAssetReferenceSettings& settings = {})
+	{
+		bool modified = false;
+
+		ShiftCursor(10.0f, 9.0f);
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ShiftCursorY(4.0f);
+		ImGui::PushItemWidth(-1);
+		if (settings.NoItemSpacing)
+		{
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { 0.0f, 0.0f });
+		}
+
+		const ImVec2 originalButtonTextAlign = ImGui::GetStyle().ButtonTextAlign;
+		ImGui::GetStyle().ButtonTextAlign = { 0.0f, 0.5f };
+		float width = ImGui::GetContentRegionAvail().x - settings.WidthOffset;
+		UI::PushID();
+
+		float itemHeight = 28.0f;
+
+		std::string buttonText = "Null";
+		bool valid = true;
+
+		if (AssetManager::IsAssetHandleValid(outHandle))
+		{
+			auto source = AssetManager::GetAsset<T>(outHandle);
+			valid = source && !source->IsFlagSet(AssetFlag::Invalid) && !source->IsFlagSet(AssetFlag::Missing);
+			if (source && !source->IsFlagSet(AssetFlag::Missing))
+			{
+				if (assetName)
+				{
+					buttonText = assetName;
+				}
+				else
+				{
+					buttonText = Library::GetEditorAssetManager()->GetMetadata(outHandle).FilePath.stem().string();
+					assetName = buttonText.c_str();
+				}
+			}
+			else
+			{
+				buttonText = "Missing";
+			}
+		}
+
+		if ((GImGui->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0)
+		{
+			buttonText = "---";
+		}
+
+		// PropertyAssetReferenceTarget could be called multiple times in same "context"
+		// and so we need a unique id for the asset search popup each time.
+		// notes
+		// - don't use GenerateID(), that's inviting id clashes, which would be super confusing.
+		// - don't store return from GenerateLabelId in a const char* here. Because its pointing to an internal
+		//   buffer which may get overwritten by the time you want to use it later on.
+		const std::string assetSearchPopupID = GenerateLabelID("ARTSP");
+		{
+			UI::ScopedColor buttonLabelColor(ImGuiCol_Text, valid ? settings.ButtonLabelColor : settings.ButtonLabelColorError);
+			ImGui::Button(GenerateLabelID(buttonText), { width, itemHeight });
+
+			if (ImGui::IsItemHovered())
+			{
+				if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+				{
+					// NOTE(Peter): Ugly workaround since AssetEditorPanel includes ImGui.h (meaning ImGui.h can't include AssetEditorPanel).
+					//				Will rework those includes at a later date...
+					AssetEditorPanelInterface::OpenEditor(AssetManager::GetAsset<Asset>(outHandle));
+				}
+				else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+				{
+					ImGui::OpenPopup(assetSearchPopupID.c_str());
+				}
+			}
+		}
+
+		ImGui::GetStyle().ButtonTextAlign = originalButtonTextAlign;
+
+		bool clear = false;
+		if (Widgets::AssetSearchPopup(assetSearchPopupID.c_str(), T::GetStaticType(), outHandle, &clear))
+		{
+			if (clear)
+			{
+				outHandle = 0;
+			}
+
+			targetFunc(AssetManager::GetAsset<T>(outHandle));
+			modified = true;
+		}
+
+		UI::PopID();
+
+		if (!IsItemDisabled())
+		{
+			if (ImGui::BeginDragDropTarget())
+			{
+				if (const auto data = ImGui::AcceptDragDropPayload("asset_payload"))
+				{
+					const auto assetHandle = *static_cast<AssetHandle*>(data->Data);
+					s_PropertyAssetReferenceAssetHandle = assetHandle;
+					Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
+					if (asset && asset->GetAssetType() == T::GetStaticType())
+					{
+						targetFunc(asset.As<T>());
+						modified = true;
+					}
+				}
+			}
+
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		ImGui::PopItemWidth();
+		if (settings.AdvanceToNextColumn)
+		{
+			ImGui::NextColumn();
+			Draw::Underline();
+		}
+		if (settings.NoItemSpacing)
+		{
+			ImGui::PopStyleVar();
+		}
+		return modified;
+	}
+
+	// To be used in conjunction with AssetSearchPopup. Call ImGui::OpenPopup for AssetSearchPopup if this is clicked.
+	// Alternatively the click can be used to clear the reference.
+	template<typename TAssetType>
+	static bool AssetReferenceDropTargetButton(const char* label, Ref<TAssetType>& object, AssetType supportedType, bool& assetDropped, bool dropTargetEnabled = true)
+	{
+		bool clicked = false;
+
+		UI::ScopedStyle(ImGuiStyleVar_FrameBorderSize, 0.0f);
+		UI::ScopedColor bg(ImGuiCol_Button, Colors::Theme::propertyField);
+		UI::ScopedColor bgH(ImGuiCol_ButtonHovered, Colors::Theme::propertyField);
+		UI::ScopedColor bgA(ImGuiCol_ButtonActive, Colors::Theme::propertyField);
+
+		UI::PushID();
+
+		// For some reason ImGui handles button's width differently
+		// So need to manually set it if the user has pushed item width
+		const auto* window = ImGui::GetCurrentWindow();
+		const bool itemWidthChanged = !window->DC.ItemWidthStack.empty();
+		const float buttonWidth = itemWidthChanged ? window->DC.ItemWidth : 0.0f;
+
+		if (object)
+		{
+			if (!object->IsFlagSet(AssetFlag::Missing))
+			{
+				UI::ScopedColor text(ImGuiCol_Text, object->IsFlagSet(AssetFlag::Invalid) ? Colors::Theme::textError : Colors::Theme::text);
+				auto assetFileName = Library::GetEditorAssetManager()->GetMetadata(object->Handle).FilePath.stem().string();
+
+				if ((GImGui->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0)
+				{
+					assetFileName = "---";
+				}
+
+				if (ImGui::Button(assetFileName.c_str(), { buttonWidth, 0.0f }))
+				{
+					clicked = true;
+				}
+			}
+			else
+			{
+				if ((GImGui->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0)
+				{
+					UI::ScopedColor text(ImGuiCol_Text, ImVec4(0.9f, 0.4f, 0.3f, 1.0f));
+					if (ImGui::Button("---", { buttonWidth, 0.0f }))
+					{
+						clicked = true;
+					}
+				}
+				else
+				{
+					UI::ScopedColor text(ImGuiCol_Text, Colors::Theme::textError);
+					if (ImGui::Button("Missing", { buttonWidth, 0.0f }))
+					{
+						clicked = true;
+					}
+				}
+			}
+		}
+		else
+		{
+			if ((GImGui->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0)
+			{
+				UI::ScopedColor text(ImGuiCol_Text, Colors::Theme::muted);
+				if (ImGui::Button("---", { buttonWidth, 0.0f }))
+				{
+					clicked = true;
+				}
+			}
+			else
+			{
+				UI::ScopedColor text(ImGuiCol_Text, Colors::Theme::muted);
+				if (ImGui::Button("Select Asset", { buttonWidth, 0.0f }))
+				{
+					clicked = true;
+				}
+			}
+		}
+
+		UI::PopID();
+
+		if (dropTargetEnabled)
+		{
+			if (ImGui::BeginDragDropTarget())
+			{
+				if (const auto data = ImGui::AcceptDragDropPayload("asset_payload"))
+				{
+					const auto assetHandle = *static_cast<AssetHandle*>(data->Data);
+					Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
+					if (asset && asset->GetAssetType() == supportedType)
+					{
+						object = asset.As<TAssetType>();
+						assetDropped = true;
+					}
+				}
+			}
+		}
+
+		return clicked;
+	}
+
+	static bool DrawComboPreview(const char* preview, float width = 100.0f)
+	{
+		bool pressed = false;
+
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+		ImGui::BeginHorizontal("horizontal_node_layout", ImVec2(width, 0.0f));
+		ImGui::PushItemWidth(90.0f);
+		ImGui::InputText("##selected_asset", const_cast<char*>(preview), 512, ImGuiInputTextFlags_ReadOnly);
+		pressed = ImGui::IsItemClicked();
+		ImGui::PopItemWidth();
+
+		ImGui::PushItemWidth(10.0f);
+		pressed = ImGui::ArrowButton("combo_preview_button", ImGuiDir_Down) || pressed;
+		ImGui::PopItemWidth();
+
+		ImGui::EndHorizontal();
+		ImGui::PopStyleVar();
+
+		return pressed;
+	}
+
+	template<typename TAssetType>
+	static bool PropertyAssetDropdown(const char* label, Ref<TAssetType>& object, const ImVec2& size, AssetHandle* selected)
+	{
+		bool modified = false;
+		std::string preview;
+		float itemHeight = size.y / 10.0f;
+
+		if (AssetManager::IsAssetHandleValid(*selected))
+		{
+			object = AssetManager::GetAsset<TAssetType>(*selected);
+		}
+
+		if (object)
+		{
+			if (!object->IsFlagSet(AssetFlag::Missing))
+			{
+				preview = Library::GetEditorAssetManager()->GetMetadata(object->Handle).FilePath.stem().string();
+			}
+			else
+			{
+				preview = "Missing";
+			}
+		}
+		else
+		{
+			preview = "Null";
+		}
+
+		auto& assets = AssetManager::GetLoadedAssets();
+		AssetHandle current = *selected;
+
+		ImGui::SetNextWindowSize(size);
+		if (UI::BeginPopup(label, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize))
+		{
+			ImGui::SetKeyboardFocusHere(0);
+
+			for (auto& [handle, asset] : assets)
+			{
+				if (asset->GetAssetType() != TAssetType::GetStaticType()) continue;
+
+				auto& metadata = Library::GetEditorAssetManager()->GetMetadata(handle);
+
+				const bool is_selected = (current == handle);
+				if (ImGui::Selectable(metadata.FilePath.string().c_str(), is_selected))
+				{
+					current = handle;
+					*selected = handle;
+					modified = true;
+				}
+				if (is_selected)
+				{
+					ImGui::SetItemDefaultFocus();
+				}
+			}
+
+			UI::EndPopup();
+		}
+
+		return modified;
+	}
+
+	static int s_CheckboxCount = 0;
+
+	static void BeginCheckboxGroup(const char* label)
+	{
+		ImGui::Text(label);
+		ImGui::NextColumn();
+		ImGui::PushItemWidth(-1);
+	}
+
+	static bool PropertyCheckboxGroup(const char* label, bool& value)
+	{
+		bool modified = false;
+
+		if (++s_CheckboxCount > 1)
+		{
+			ImGui::SameLine();
+		}
+
+		ImGui::Text(label);
+		ImGui::SameLine();
+
+		if (ImGui::Checkbox(GenerateID(), &value))
+		{
+			modified = true;
+		}
+
+		if (!IsItemDisabled())
+		{
+			DrawItemActivityOutline(2.0f, true, Colors::Theme::accent);
+		}
+
+		return modified;
+	}
+
+	static bool Button(const char* label, const ImVec2& size = ImVec2(0, 0))
+	{
+		const bool result = ImGui::Button(label, size);
+		ImGui::NextColumn();
+		return result;
+	}
+
+	static void EndCheckboxGroup()
+	{
+		ImGui::PopItemWidth();
+		ImGui::NextColumn();
+		s_CheckboxCount = 0;
+	}
+
+	enum class FieldDisableCondition
+	{
+		Never, NotWritable, Always
+	};
+
+	// static bool DrawFieldValue(Ref<Scene> sceneContext, const std::string& fieldName, Ref<FieldStorage>& storage)
+	// {
+	// 	if (!storage)
+	// 		return false;
+	//
+	// 	const FieldInfo* field = storage->GetFieldInfo();
+	//
+	// 	float min = 0.0f;
+	// 	float max = 0.0f;
+	// 	float delta = 0.1f;
+	//
+	// 	/*if (field->HasAttribute("Almond.ClampValueAttribute"))
+	// 	{
+	// 		MonoObject* attr = field->GetAttribute("Almond.ClampValueAttribute");
+	// 		AL_TRY_GET_FIELD_VALUE(min, "Almond.ClampValueAttribute", "Min", attr);
+	// 		AL_TRY_GET_FIELD_VALUE(max, "Almond.ClampValueAttribute", "Max", attr);
+	// 	}*/
+	//
+	// 	std::string id = fmt::format("{0}-{1}", fieldName, field->ID);
+	// 	ImGui::PushID(id.c_str());
+	//
+	// 	bool result = false;
+	//
+	// 	switch (field->Type)
+	// 	{
+	// 	case FieldType::Bool:
+	// 	{
+	// 		bool value = storage->GetValue<bool>();
+	// 		if (Property(fieldName.c_str(), value))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Int8:
+	// 	{
+	// 		int8_t value = storage->GetValue<int8_t>();
+	// 		if (Property(fieldName.c_str(), value, (int8_t)min, (int8_t)max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Int16:
+	// 	{
+	// 		int16_t value = storage->GetValue<int16_t>();
+	// 		if (Property(fieldName.c_str(), value, (int16_t)min, (int16_t)max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Int32:
+	// 	{
+	// 		int32_t value = storage->GetValue<int32_t>();
+	// 		if (Property(fieldName.c_str(), value, (int32_t)min, (int32_t)max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Int64:
+	// 	{
+	// 		int64_t value = storage->GetValue<int64_t>();
+	// 		if (Property(fieldName.c_str(), value, (int64_t)min, (int64_t)max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::UInt8:
+	// 	{
+	// 		uint8_t value = storage->GetValue<uint8_t>();
+	// 		if (Property(fieldName.c_str(), value, (uint8_t)min, (uint8_t)max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::UInt16:
+	// 	{
+	// 		uint16_t value = storage->GetValue<uint16_t>();
+	// 		if (Property(fieldName.c_str(), value, (uint16_t)min, (uint16_t)max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::UInt32:
+	// 	{
+	// 		uint32_t value = storage->GetValue<uint32_t>();
+	// 		if (Property(fieldName.c_str(), value, (uint32_t)min, (uint32_t)max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::UInt64:
+	// 	{
+	// 		uint64_t value = storage->GetValue<uint64_t>();
+	// 		if (Property(fieldName.c_str(), value, (uint64_t)min, (uint64_t)max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Float:
+	// 	{
+	// 		float value = storage->GetValue<float>();
+	// 		if (Property(fieldName.c_str(), value, delta, min, max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Double:
+	// 	{
+	// 		double value = storage->GetValue<double>();
+	// 		if (Property(fieldName.c_str(), value, delta, (double)min, (double)max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::String:
+	// 	{
+	// 		std::string value = storage->GetValue<std::string>();
+	// 		char buffer[256];
+	// 		memset(buffer, 0, 256);
+	// 		memcpy(buffer, value.c_str(), value.length());
+	// 		if (Property(fieldName.c_str(), buffer, 256))
+	// 		{
+	// 			storage->SetValue<std::string>(buffer);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Vector2:
+	// 	{
+	// 		glm::vec2 value = storage->GetValue<glm::vec2>();
+	// 		if (Property(fieldName.c_str(), value, min, max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Vector3:
+	// 	{
+	// 		glm::vec3 value = storage->GetValue<glm::vec3>();
+	// 		if (Property(fieldName.c_str(), value, min, max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Vector4:
+	// 	{
+	// 		glm::vec4 value = storage->GetValue<glm::vec4>();
+	// 		if (Property(fieldName.c_str(), value, min, max))
+	// 		{
+	// 			storage->SetValue(value);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Prefab:
+	// 	{
+	// 		AssetHandle handle = storage->GetValue<AssetHandle>();
+	// 		if (PropertyAssetReference<Prefab>(fieldName.c_str(), handle))
+	// 		{
+	// 			storage->SetValue(handle);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Entity:
+	// 	{
+	// 		UUID uuid = storage->GetValue<UUID>();
+	// 		if (PropertyEntityReference(fieldName.c_str(), uuid, sceneContext))
+	// 		{
+	// 			storage->SetValue(uuid);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Mesh:
+	// 	{
+	// 		AssetHandle handle = storage->GetValue<AssetHandle>();
+	// 		if (PropertyAssetReference<Mesh>(fieldName.c_str(), handle))
+	// 		{
+	// 			storage->SetValue(handle);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::StaticMesh:
+	// 	{
+	// 		AssetHandle handle = storage->GetValue<AssetHandle>();
+	// 		if (PropertyAssetReference<StaticMesh>(fieldName.c_str(), handle))
+	// 		{
+	// 			storage->SetValue(handle);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Material:
+	// 	{
+	// 		AssetHandle handle = storage->GetValue<AssetHandle>();
+	// 		if (PropertyAssetReference<MaterialAsset>(fieldName.c_str(), handle))
+	// 		{
+	// 			storage->SetValue(handle);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::PhysicsMaterial:
+	// 	{
+	// 		AssetHandle handle = storage->GetValue<AssetHandle>();
+	// 		if (PropertyAssetReference<PhysicsMaterial>(fieldName.c_str(), handle))
+	// 		{
+	// 			storage->SetValue(handle);
+	// 			result = true;
+	// 		}
+	// 		break;
+	// 	}
+	// 	case FieldType::Texture2D:
+	// 	{
+	// 		AssetHandle handle = storage->GetValue<AssetHandle>();
+	// 		if (PropertyAssetReference<Texture2D>(fieldName.c_str(), handle))
+	// 			storage->SetValue(handle);
+	// 		break;
+	// 	}
+	// 	}
+	//
+	// 	ImGui::PopID();
+	//
+	// 	return result;
+	// }
+
+	// template<typename T>
+	// static bool PropertyAssetReferenceArray(const char* label, AssetHandle& outHandle, Ref<ArrayFieldStorage>& arrayStorage, uint32_t index, intptr_t& elementToRemove, const PropertyAssetReferenceSettings& settings = {})
+	// {
+	// 	bool modified = false;
+	//
+	// 	ImGuiStyle& style = ImGui::GetStyle();
+	//
+	// 	ShiftCursor(10.0f, 9.0f);
+	// 	ImGui::Text(label);
+	// 	ImGui::NextColumn();
+	// 	ShiftCursorY(4.0f);
+	// 	ImGui::PushItemWidth(-1);
+	//
+	// 	const float buttonSize = ImGui::GetFrameHeight();
+	// 	float itemWidth = ImMax(1.0f, ImGui::CalcItemWidth() - (buttonSize + style.ItemInnerSpacing.x));
+	// 	ImGui::SetNextItemWidth(itemWidth);
+	//
+	// 	ImVec2 originalButtonTextAlign = style.ButtonTextAlign;
+	// 	{
+	// 		ImGui::GetStyle().ButtonTextAlign = { 0.0f, 0.5f };
+	// 		float itemHeight = 28.0f;
+	//
+	// 		std::string buttonText = "Null";
+	// 		bool valid = true;
+	// 		if (AssetManager::IsAssetHandleValid(outHandle))
+	// 		{
+	// 			auto object = AssetManager::GetAsset<T>(outHandle);
+	// 			valid = object && !object->IsFlagSet(AssetFlag::Invalid) && !object->IsFlagSet(AssetFlag::Missing);
+	// 			if (object && !object->IsFlagSet(AssetFlag::Missing))
+	// 			{
+	// 				buttonText = Project::GetEditorAssetManager()->GetMetadata(outHandle).FilePath.stem().string();
+	// 			}
+	// 			else
+	// 			{
+	// 				buttonText = "Missing";
+	// 			}
+	// 		}
+	//
+	// 		// PropertyAssetReferenceTarget could be called multiple times in same "context"
+	// 		// and so we need a unique id for the asset search popup each time.
+	// 		// notes
+	// 		// - don't use GenerateID(), that's inviting id clashes, which would be super confusing.
+	// 		// - don't store return from GenerateLabelId in a const char* here. Because its pointing to an internal
+	// 		//   buffer which may get overwritten by the time you want to use it later on.
+	// 		std::string assetSearchPopupID = GenerateLabelID("ARTSP");
+	// 		{
+	// 			UI::ScopedColour buttonLabelColor(ImGuiCol_Text, valid ? settings.ButtonLabelColor : settings.ButtonLabelColorError);
+	// 			ImGui::Button(GenerateLabelID(buttonText), { itemWidth, itemHeight });
+	//
+	// 			const bool isHovered = ImGui::IsItemHovered();
+	//
+	// 			if (isHovered)
+	// 			{
+	// 				if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+	// 				{
+	// 					// NOTE(Peter): Ugly workaround since AssetEditorPanel includes ImGui.h (meaning ImGui.h can't include AssetEditorPanel).
+	// 					//				Will rework those includes at a later date...
+	// 					AssetEditorPanelInterface::OpenEditor(AssetManager::GetAsset<Asset>(outHandle));
+	// 				}
+	// 				else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+	// 				{
+	// 					ImGui::OpenPopup(assetSearchPopupID.c_str());
+	// 				}
+	// 			}
+	// 		}
+	//
+	// 		ImGui::GetStyle().ButtonTextAlign = originalButtonTextAlign;
+	//
+	// 		bool clear = false;
+	// 		if (Widgets::AssetSearchPopup(assetSearchPopupID.c_str(), T::GetStaticType(), outHandle, &clear))
+	// 		{
+	// 			if (clear)
+	// 				outHandle = 0;
+	// 			modified = true;
+	// 		}
+	// 	}
+	//
+	// 	if (ImGui::BeginDragDropTarget())
+	// 	{
+	// 		auto data = ImGui::AcceptDragDropPayload("asset_payload");
+	//
+	// 		if (data)
+	// 		{
+	// 			AssetHandle assetHandle = *(AssetHandle*)data->Data;
+	// 			s_PropertyAssetReferenceAssetHandle = assetHandle;
+	// 			const auto& metadata = Project::GetEditorAssetManager()->GetMetadata(assetHandle);
+	//
+	// 			if (metadata.Type == T::GetStaticType())
+	// 			{
+	// 				outHandle = assetHandle;
+	// 				modified = true;
+	// 			}
+	// 		}
+	// 	}
+	//
+	// 	if (modified)
+	// 		arrayStorage->SetValue<uint64_t>(index, outHandle);
+	//
+	// 	const ImVec2 backupFramePadding = style.FramePadding;
+	// 	style.FramePadding.x = style.FramePadding.y;
+	// 	ImGui::SameLine(0, style.ItemInnerSpacing.x);
+	//
+	// 	if (ImGui::Button(GenerateLabelID("x"), ImVec2(buttonSize, buttonSize)))
+	// 		elementToRemove = intptr_t(index);
+	//
+	// 	style.FramePadding = backupFramePadding;
+	//
+	// 	if (!IsItemDisabled())
+	// 		DrawItemActivityOutline(2.0f, true, Colours::Theme::accent);
+	//
+	// 	ImGui::PopItemWidth();
+	// 	ImGui::NextColumn();
+	//
+	// 	return modified;
+	// }
+	//
+	// static bool PropertyEntityReferenceArray(const char* label, UUID& entityID, Ref<Scene> context, Ref<ArrayFieldStorage>& arrayStorage, uintptr_t index, intptr_t& elementToRemove)
+	// {
+	// 	bool receivedValidEntity = false;
+	//
+	// 	ImGuiStyle& style = ImGui::GetStyle();
+	//
+	// 	ShiftCursor(10.0f, 9.0f);
+	// 	ImGui::Text(label);
+	// 	ImGui::NextColumn();
+	// 	ShiftCursorY(4.0f);
+	// 	ImGui::PushItemWidth(-1);
+	//
+	// 	const float buttonSize = ImGui::GetFrameHeight();
+	// 	float itemWidth = ImMax(1.0f, ImGui::CalcItemWidth() - (buttonSize + style.ItemInnerSpacing.x));
+	// 	ImGui::SetNextItemWidth(itemWidth);
+	//
+	// 	ImVec2 originalButtonTextAlign = ImGui::GetStyle().ButtonTextAlign;
+	// 	{
+	// 		ImGui::GetStyle().ButtonTextAlign = { 0.0f, 0.5f };
+	// 		float width = ImGui::GetContentRegionAvail().x;
+	// 		float itemHeight = 28.0f;
+	//
+	// 		std::string buttonText = "Null";
+	//
+	// 		Entity entity = context->TryGetEntityWithUUID(entityID);
+	// 		if (entity)
+	// 			buttonText = entity.GetComponent<TagComponent>().Tag;
+	//
+	// 		ImGui::Button(GenerateLabelID(buttonText), { width - buttonSize, itemHeight });
+	// 	}
+	// 	ImGui::GetStyle().ButtonTextAlign = originalButtonTextAlign;
+	//
+	// 	if (ImGui::BeginDragDropTarget())
+	// 	{
+	// 		auto data = ImGui::AcceptDragDropPayload("scene_entity_hierarchy");
+	// 		if (data)
+	// 		{
+	// 			entityID = *(UUID*)data->Data;
+	// 			receivedValidEntity = true;
+	// 		}
+	//
+	// 		ImGui::EndDragDropTarget();
+	// 	}
+	//
+	// 	if (receivedValidEntity)
+	// 		arrayStorage->SetValue<uint64_t>((uint32_t)index, entityID);
+	//
+	// 	const ImVec2 backupFramePadding = style.FramePadding;
+	// 	style.FramePadding.x = style.FramePadding.y;
+	// 	ImGui::SameLine(0, style.ItemInnerSpacing.x);
+	//
+	// 	if (ImGui::Button(GenerateLabelID("x"), ImVec2(buttonSize, buttonSize)))
+	// 		elementToRemove = index;
+	//
+	// 	style.FramePadding = backupFramePadding;
+	//
+	// 	ImGui::PopItemWidth();
+	// 	ImGui::NextColumn();
+	//
+	// 	return receivedValidEntity;
+	// }
+}

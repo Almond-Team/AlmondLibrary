@@ -1,9 +1,6 @@
 [submodule "GLFW"]
 	path = Almond/vendor/GLFW
 	url = https://github.com/TheCherno/GLFW
-[submodule "Almond/vendor/spdlog"]
-	path = Almond/vendor/spdlog
-	url = https://github.com/gabime/spdlog
 [submodule "Almond/vendor/imgui"]
 	path = Almond/vendor/imgui
 	url = https://github.com/TheCherno/imgui
@@ -13,3 +10,19 @@
 [submodule "Almond/vendor/yaml-cpp"]
 	path = Almond/vendor/yaml-cpp
 	url = https://github.com/TheCherno/yaml-cpp.git
+[submodule "Almond/vendor/FastNoise"]
+	path = Almond/vendor/FastNoise
+	url = https://github.com/Auburns/FastNoise
+[submodule "Almond/vendor/SPIRV-Cross"]
+	path = Almond/vendor/SPIRV-Cross
+	url = https://github.com/KhronosGroup/SPIRV-Cross
+[submodule "Almond/vendor/msdf-atlas-gen"]
+	path = Almond/vendor/msdf-atlas-gen
+	url = https://github.com/TheCherno/msdf-atlas-gen
+	ignore = dirty
+[submodule "Almond/vendor/JoltPhysics/JoltPhysics"]
+	path = Almond/vendor/JoltPhysics/JoltPhysics
+	url = https://github.com/jrouwe/JoltPhysics
+[submodule "Almond/vendor/NFD-Extended/NFD-Extended"]
+	path = Almond/vendor/NFD-Extended/NFD-Extended
+	url = https://github.com/btzy/nativefiledialog-extended

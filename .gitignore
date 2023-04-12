@@ -1,22 +1,52 @@
 # VS and JetBrains files and folder
-.vs/
 .idea/
-*.sln
-*.vcxproj
-*.vcxproj.filters
-*.vcxproj.user
+.vs/
+**.sln
+**.vcxproj
+**.vcxproj.filters
+**.vcxproj.user
+**.csproj
+**.nsight-gfxproj
+**.DotSettings
+**.user
 
 # Directories
 Almond/vendor/VulkanSDK
-AlmondEditor/assets/cache
-scripts/__pycache__
+AlmondLibrary/assets/cache
 
 # Binaries
-bin/
+**/bin/
+!vendor/bin/premake/
+!Almond/vendor/assimp/bin
+!Almond/vendor/mono/bin
 intermediate/
 
-# Almond files
-*.log
+obj/
+**/cache/**
+Almond/vendor/VulkanSDK
+Intermediates/
+Binaries
+__pycache__
+
+# Hazelnut ApplicationSettings
+AlmondLibrary/Config/ApplicationSettings.yaml
+
+# Log files
+**.log
+
+# Auto saves
+*.auto
 
 # Profile Files
 AlmondProfile-*.json
+
+# Meta Files
+**.meta
+
+# Dumps
+*.nvdbg
+*.nv-gpudmp
+*gpudmp.json
+
+# File Exceptions
+!AssetRegistryCache.hzr

@@ -1,0 +1,19 @@
+﻿#pragma once
+
+#include "AssetPackFile.h"
+
+#include "Almond/Core/Buffer.h"
+
+namespace Almond
+{
+    class AssetPackSerializer
+    {
+    public:
+        static void Serialize(const std::filesystem::path& path, AssetPackFile& file, std::atomic<float>& progress);
+        static bool DeserializeIndex(const std::filesystem::path& path, AssetPackFile& file);
+        
+    private:
+        static uint64_t CalculateIndexTableSize(const AssetPackFile& file);
+    };
+
+}

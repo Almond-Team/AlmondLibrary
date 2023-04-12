@@ -1,30 +1,29 @@
 #pragma once
 
-#include "Almond/Core/Base.h"
-
 #ifdef AL_PLATFORM_WINDOWS
-	#ifndef NOMINMAX
-	// See github.com/skypjack/entt/wiki/Frequently-Asked-Questions#warning-c4003-the-min-the-max-and-the-macro
-	#define NOMINMAX
-#endif
+    #include <Windows.h>
 #endif
 
-#include <iostream>
 #include <memory>
-#include <utility>
-#include <algorithm>
-#include <functional>
-
-#include <string>
-#include <sstream>
-#include <array>
 #include <vector>
+#include <string>
+#include <array>
 #include <unordered_map>
-#include <unordered_set>
+#include <functional>
+#include <algorithm>
+#include <random>
 
-#include "Almond/Core/Logger/Log.h"
-#include "Almond/Debug/Instrumentor.h"
+#include <fstream>
 
-#ifdef AL_PLATFORM_WINDOWS
-	#include <Windows.h>
+#include <Almond/Core/Base.h>
+#include <Almond/Core/Logger/Log.h>
+#include <Almond/Events/Event.h>
+#include <Almond/Core/Memory.h>
+#include <Almond/Core/Delegate.h>
+
+// Jolt (Safety because this file has to be included before all other Jolt headers, at all times)
+#ifdef AL_DEBUG // NOTE(Emily): This is a bit of a hacky fix for some dark magic that happens in Jolt
+                // 				We'll need to address this in future.
+    #define JPH_ENABLE_ASSERTS
 #endif
+#include <Jolt/Jolt.h>

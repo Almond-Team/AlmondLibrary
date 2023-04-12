@@ -32,15 +32,15 @@ namespace Meta
 	{
 		switch (type)
 		{
-		case Type::BOOL:	return sizeof(bool);
+			case Type::BOOL:	return sizeof(bool);
 
-		case Type::I8:		return sizeof(uint8_t);
-		case Type::I16:		return sizeof(int16_t);
-		case Type::I32:		return sizeof(int32_t);
-		case Type::I64:		return sizeof(int64_t);
+			case Type::I8:		return sizeof(uint8_t);
+			case Type::I16:		return sizeof(int16_t);
+			case Type::I32:		return sizeof(int32_t);
+			case Type::I64:		return sizeof(int64_t);
 
-		case Type::FLOAT:	return sizeof(float);
-		case Type::DOUBLE:	return sizeof(double);
+			case Type::FLOAT:	return sizeof(float);
+			case Type::DOUBLE:	return sizeof(double);
 		}
 
 		AL_CORE_ASSERT(false, "Unknown type")

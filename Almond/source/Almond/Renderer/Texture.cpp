@@ -1,31 +1,51 @@
 #include "alpch.h"
 #include "Texture.h"
 
-#include "Almond/Renderer/Renderer.h"
-#include "Platform/OpenGL/OpenGLTexture.h"
+#include "Almond/Renderer/RendererAPI.h"
+#include "Platform/Vulkan/VulkanTexture.h"
 
 using namespace Almond;
 
-Ref<Texture2D> Texture2D::Create(uint32_t width, uint32_t height)
+Ref<Texture2D> Texture2D::Create(const TextureSpecification& specification)
 {
-	switch (Renderer::GetAPI())
+	switch (RendererAPI::Current())
 	{
-	case RendererAPI::API::None:    AL_CORE_ASSERT(false, "RendererAPI::None is currently not supported!"); return nullptr;
-	case RendererAPI::API::OpenGL:  return CreateRef<OpenGLTexture2D>(width, height);
+	case RendererAPIType::None: return nullptr;
+	case RendererAPIType::Vulkan: return Ref<VulkanTexture2D>::Create(specification);
 	}
-
-	AL_CORE_ASSERT(false, "Unknown RendererAPI!");
+	AL_CORE_ASSERT(false, "Unknown RendererAPI")
 	return nullptr;
 }
 
-Ref<Texture2D> Texture2D::Create(const std::string& path)
+Ref<Texture2D> Texture2D::Create(const TextureSpecification& specification, const std::filesystem::path& filepath)
 {
-	switch (Renderer::GetAPI())
+	switch (RendererAPI::Current())
 	{
-	case RendererAPI::API::None:    AL_CORE_ASSERT(false, "RendererAPI::None is currently not supported!"); return nullptr;
-	case RendererAPI::API::OpenGL:  return CreateRef<OpenGLTexture2D>(path);
+	case RendererAPIType::None: return nullptr;
+	case RendererAPIType::Vulkan: return Ref<VulkanTexture2D>::Create(specification, filepath);
 	}
+	AL_CORE_ASSERT(false, "Unknown RendererAPI")
+	return nullptr;
+}
 
-	AL_CORE_ASSERT(false, "Unknown RendererAPI!");
+Ref<Texture2D> Texture2D::Create(const TextureSpecification& specification, Buffer imageData)
+{
+	switch (RendererAPI::Current())
+	{
+	case RendererAPIType::None: return nullptr;
+	case RendererAPIType::Vulkan: return Ref<VulkanTexture2D>::Create(specification, imageData);
+	}
+	AL_CORE_ASSERT(false, "Unknown RendererAPI")
+	return nullptr;
+}
+
+Ref<TextureCube> TextureCube::Create(const TextureSpecification& specification, Buffer imageData)
+{
+	switch (RendererAPI::Current())
+	{
+	case RendererAPIType::None: return nullptr;
+	case RendererAPIType::Vulkan: return Ref<VulkanTextureCube>::Create(specification, imageData);
+	}
+	AL_CORE_ASSERT(false, "Unknown RendererAPI")
 	return nullptr;
 }

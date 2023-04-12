@@ -1,6 +1,8 @@
 #pragma once
-#include "Almond/Renderer/EditorCamera.h"
+#include "Almond/Editor/EditorCamera.h"
 #include "Almond/Renderer/Texture.h"
+
+#include <filesystem>
 
 namespace Almond
 {
@@ -23,8 +25,5 @@ namespace Almond
 	private:
 		inline static std::filesystem::path m_AssetsPath = "assets";
 		std::filesystem::path m_SelectedFile{};
-
-		Ref<Texture2D> m_DirectoryIcon;
-		Ref<Texture2D> m_FileIcon;
 	};
 }

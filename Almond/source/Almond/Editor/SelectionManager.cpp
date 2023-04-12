@@ -1,0 +1,124 @@
+﻿#include "alpch.h"
+#include "SelectionManager.h"
+
+#include <ranges>
+
+#include "Almond/Core/Application.h"
+#include "Almond/Events/SceneEvents.h"
+
+namespace Almond
+{
+	void SelectionManager::Select(SelectionContext contextID, const UUID& selectionID)
+	{
+		auto& contextSelections = s_Contexts[contextID];
+		if (std::ranges::find(contextSelections, selectionID) != contextSelections.end()) return;
+
+		// TODO: Maybe verify if the selectionID is already selected in another context?
+
+		contextSelections.push_back(selectionID);
+		Application::Get().DispatchEvent<SelectionChangedEvent>(contextID, selectionID, true);
+	}
+	
+	bool SelectionManager::IsSelected(const UUID& selectionID)
+	{
+		return std::ranges::any_of(s_Contexts, [&](const auto& contextSelections)
+		{
+			return std::ranges::find(contextSelections.second, selectionID) != contextSelections.second.end();
+		});
+		
+		for (const auto& contextSelections : s_Contexts | std::views::values)
+		{
+			if (std::ranges::find(contextSelections, selectionID) != contextSelections.end()) return true;
+		}
+
+		return false;
+	}
+	
+	bool SelectionManager::IsSelected(SelectionContext contextID, const UUID& selectionID)
+	{
+		const auto& contextSelections = s_Contexts[contextID];
+		return std::ranges::find(contextSelections, selectionID) != contextSelections.end();
+	}
+	
+	bool SelectionManager::IsEntityOrAncestorSelected(const Entity entity)
+	{
+		Entity e = entity;
+		while (e)
+		{
+			if (IsSelected(e.GetUUID())) return true;
+			e = e.GetParent();
+		}
+		return false;
+	}
+
+	bool SelectionManager::IsEntityOrAncestorSelected(SelectionContext contextID, const Entity entity)
+	{
+		Entity e = entity;
+		while (e)
+		{
+			if (IsSelected(contextID, e.GetUUID())) return true;
+			e = e.GetParent();
+		}
+		return false;
+	}
+
+	void SelectionManager::Deselect(const UUID& selectionID)
+	{
+		for (auto& [contextID, contextSelections] : s_Contexts)
+		{
+			auto it = std::ranges::find(contextSelections, selectionID);
+			if (it == contextSelections.end()) continue;
+
+			Application::Get().DispatchEvent<SelectionChangedEvent>(contextID, selectionID, false);
+			contextSelections.erase(it);
+			break;
+		}
+	}
+	
+	void SelectionManager::Deselect(SelectionContext contextID, const UUID& selectionID)
+	{
+		auto& contextSelections = s_Contexts[contextID];
+		const auto it = std::ranges::find(contextSelections, selectionID);
+		if (it == contextSelections.end()) return;
+
+		contextSelections.erase(it);
+	}
+
+	void SelectionManager::DeselectAll()
+	{
+		for (auto& [ctxID, contextSelections] : s_Contexts)
+		{
+			for (const auto& selectionID : contextSelections)
+			{
+				Application::Get().DispatchEvent<SelectionChangedEvent>(ctxID, selectionID, false);
+			}
+			contextSelections.clear();
+		}
+	}
+
+	void SelectionManager::DeselectAll(SelectionContext contextID)
+	{
+		auto& contextSelections = s_Contexts[contextID];
+
+		for (const auto& selectionID : contextSelections)
+		{
+			Application::Get().DispatchEvent<SelectionChangedEvent>(contextID, selectionID, false);
+		}
+
+		contextSelections.clear();
+	}
+
+	UUID SelectionManager::GetSelection(SelectionContext context, size_t index)
+	{
+		auto& contextSelections = s_Contexts[context];
+		AL_CORE_VERIFY(index < contextSelections.size());
+		return contextSelections[index];
+	}
+
+	size_t SelectionManager::GetSelectionCount(SelectionContext contextID)
+	{
+		return s_Contexts[contextID].size();
+	}
+}
+
+

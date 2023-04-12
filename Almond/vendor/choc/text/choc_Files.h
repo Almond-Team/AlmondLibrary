@@ -1,11 +1,11 @@
 //
 //    ██████ ██   ██  ██████   ██████
-//   ██      ██   ██ ██    ██ ██            ** Clean Header-Only Classes **
+//   ██      ██   ██ ██    ██ ██            ** Classy Header-Only Classes **
 //   ██      ███████ ██    ██ ██
 //   ██      ██   ██ ██    ██ ██           https://github.com/Tracktion/choc
 //    ██████ ██   ██  ██████   ██████
 //
-//   CHOC is (C)2021 Tracktion Corporation, and is offered under the terms of the ISC license:
+//   CHOC is (C)2022 Tracktion Corporation, and is offered under the terms of the ISC license:
 //
 //   Permission to use, copy, modify, and/or distribute this software for any purpose with or
 //   without fee is hereby granted, provided that the above copyright notice and this permission
@@ -22,16 +22,28 @@
 #include <fstream>
 #include <functional>
 #include <cwctype>
-#include "../text/choc_StringUtilities.h"
+#include <stdexcept>
+#include <random>
+#include <filesystem>
+#include "../text/choc_UTF8.h"
 
 namespace choc::file
 {
 
 /// A file handling error, thrown by some of the functions in this namespace.
-struct Error
+struct Error  : public std::runtime_error
 {
-    std::string description;
+    Error (const std::string& error) : std::runtime_error (error) {}
 };
+
+/// Attempts to read the entire contents of the given file into memory,
+/// throwing an Error exception if anything goes wrong. The lambda argument will be
+/// called with the amount of space needed as a uint64_t parameter, and it must
+/// return a pointer to a sufficiently large block of memory to write the data into
+/// (or nullptr if it can't provide a suitable buffer, in which case nothing will be done).
+/// Returns the number of bytes successfully read.
+template <typename GetDestBufferFn>
+size_t readFileContent (const std::string& filename, GetDestBufferFn&&);
 
 /// Attempts to load the contents of the given filename into a string,
 /// throwing an Error exception if anything goes wrong.
@@ -40,48 +52,50 @@ std::string loadFileAsString (const std::string& filename);
 /// Attempts to create or overwrite the specified file with some new data.
 /// This will attempt to create and parent folders needed for the file, and will
 /// throw an Error exception if something goes wrong.
-void replaceFileWithContent (const std::string& filename,
+void replaceFileWithContent (const std::filesystem::path& file,
                              std::string_view newContent);
 
-/// Iterates the files in a folder, optionally recursing into sub-folders.
-/// The iterator function should return true to continue, or false to stop.
-void iterateFiles (const std::string& folder,
-                   bool recurse,
-                   const std::function<bool(std::string_view)>&);
-
-
 //==============================================================================
-/**
-    A wildcard pattern-matcher for filename-style patterns.
-
-    This handles the kind of simple wildcards that you'd give to a filesystem search.
-    It recognises:
-      - '*' = any sequence of zero or more characters
-      - '?' = any character
-    It accepts a string containing multiple patterns separated by semi-colons, and
-    considers it a successful match if any of these match.
-
-    E.g. "*.foo;*.blah" will match strings that end either either ".foo" or ".blah".
-*/
-struct WildcardPattern
+/// A self-deleting temp file or folder.
+struct TempFile
 {
-    WildcardPattern() = default;
-    WildcardPattern (WildcardPattern&&) = default;
-    WildcardPattern& operator= (WildcardPattern&&) = default;
+    TempFile();
+    TempFile (TempFile&&) = default;
+    TempFile& operator= (TempFile&&) = default;
+    TempFile (const TempFile&) = delete;
+    TempFile& operator= (const TempFile&) = delete;
+    ~TempFile();
 
-    /// Creates a matcher for the given pattern.
-    WildcardPattern (std::string_view pattern, bool caseSensitive);
+    /// Creates a temporary folder with the given name, which will be recursively deleted
+    /// when this object is destroyed.
+    TempFile (std::string_view subFolderName);
 
-    /// Returns true if the given string matches the pattern.
-    bool matches (const std::string& text) const;
+    /// Creates the specified folder in the system temporary directory, and sets the
+    /// TempFile::file member to point to the given filename within it.
+    /// The file (but not the folder) will be deleted when this object is destroyed.
+    TempFile (std::string_view subFolderName, std::string_view filename);
 
-private:
-    std::vector<std::string> patterns;
-    bool isCaseSensitive;
+    /// Creates the specified folder in the system temporary directory, and sets the
+    /// TempFile::file member to be a randomly chosen filename within it, based on the
+    /// supplied file root and suffix.
+    /// The file (but not the folder) will be deleted when this object is destroyed.
+    /// So for example TempFile ("foo", "bar", "txt") may create a file with a name such
+    /// as "/tmp/foo/bar_12345.txt".
+    TempFile (std::string_view subFolderName,
+              std::string_view filenameRoot,
+              std::string_view filenameSuffix);
 
-    bool matchesAnywhere (choc::text::UTF8Pointer, choc::text::UTF8Pointer) const;
-    bool matchesAll (choc::text::UTF8Pointer, choc::text::UTF8Pointer) const;
+    /// Creates a filename by adding a random integer suffix to a prefix string, and
+    /// appending a file type suffix. E.g. createRandomFilename ("foo", "txt") may
+    /// return something like "foo_12345.txt"
+    static std::string createRandomFilename (std::string_view filenameRoot,
+                                             std::string_view filenameSuffix);
+
+    /// The temp file that has been selected. When the TempFile is destroyed, this
+    /// file will be deleted (recursively if it is a folder).
+    std::filesystem::path file;
 };
+
 
 
 //==============================================================================
@@ -95,10 +109,11 @@ private:
 //
 //==============================================================================
 
-inline std::string loadFileAsString (const std::string& filename)
+template <typename GetDestBufferFn>
+size_t readFileContent (const std::string& filename, GetDestBufferFn&& getBuffer)
 {
     if (filename.empty())
-        throw Error { "Illegal filename" };
+        throw Error ("Illegal filename");
 
     try
     {
@@ -107,105 +122,115 @@ inline std::string loadFileAsString (const std::string& filename)
         stream.open (filename, std::ios::binary | std::ios::ate);
 
         if (! stream.is_open())
-            throw Error { "Failed to open file: " + filename };
+            throw Error ("Failed to open file: " + filename);
 
         auto fileSize = stream.tellg();
 
         if (fileSize < 0)
-            throw Error { "Failed to read from file: " + filename };
+            throw Error ("Failed to read from file: " + filename);
 
         if (fileSize == 0)
             return {};
 
-        std::string content (static_cast<std::string::size_type> (fileSize),
-                             std::string::value_type());
-        stream.seekg (0);
+        if (auto destBuffer = getBuffer (static_cast<uint64_t> (fileSize)))
+        {
+            stream.seekg (0);
 
-        if (stream.read (content.data(), static_cast<std::streamsize> (fileSize)))
-            return content;
+            if (stream.read (static_cast<std::ifstream::char_type*> (destBuffer), static_cast<std::streamsize> (fileSize)))
+                return static_cast<size_t> (fileSize);
 
-        throw Error { "Failed to read from file: " + filename };
+            throw Error ("Failed to read from file: " + filename);
+        }
     }
     catch (const std::ios_base::failure& e)
     {
-        throw Error { "Failed to read from file: " + filename + ": " + e.what() };
+        throw Error ("Failed to read from file: " + filename + ": " + e.what());
     }
 
-    return {};
+    return 0;
 }
 
-inline void replaceFileWithContent (const std::string& filename, std::string_view newContent)
+inline std::string loadFileAsString (const std::string& filename)
+{
+    std::string result;
+
+    readFileContent (filename, [&] (uint64_t size)
+    {
+        result.resize (static_cast<std::string::size_type> (size));
+        return result.data();
+    });
+
+    return result;
+}
+
+inline void replaceFileWithContent (const std::filesystem::path& path, std::string_view newContent)
 {
     try
     {
+        try
+        {
+            if (path.has_parent_path())
+                if (auto parent = path.parent_path(); ! exists (parent))
+                    create_directories (parent);
+        }
+        catch (const std::ios_base::failure&) {}
+
         std::ofstream stream;
         stream.exceptions (std::ofstream::failbit | std::ofstream::badbit);
-        stream.open (filename, std::ios_base::out | std::ios_base::trunc | std::ios_base::binary);
+        stream.open (path.string(), std::ios_base::out | std::ios_base::trunc | std::ios_base::binary);
         stream.write (newContent.data(), static_cast<std::streamsize> (newContent.size()));
         return;
     }
     catch (const std::ios_base::failure& e)
     {
-        throw Error { "Failed to write to file: " + filename + ": " + e.what() };
+        throw Error ("Failed to write to file: " + path.string() + ": " + e.what());
     }
 
-    throw Error { "Failed to open file: " + filename };
+    throw Error ("Failed to open file: " + path.string());
 }
 
 //==============================================================================
-inline WildcardPattern::WildcardPattern (std::string_view pattern, bool caseSensitive)
-    : isCaseSensitive (caseSensitive)
+inline TempFile::TempFile() = default;
+
+inline TempFile::TempFile (std::string_view folder)
 {
-    for (auto& p : choc::text::splitString (pattern, ';', false))
-        patterns.push_back (choc::text::trim (p));
-}
+    file = std::filesystem::temp_directory_path();
 
-inline bool WildcardPattern::matches (const std::string& text) const
-{
-    if (patterns.empty())
-        return true;
-
-    choc::text::UTF8Pointer t (text.c_str());
-
-    for (auto& p : patterns)
-        if (matchesAll (t, choc::text::UTF8Pointer (p.c_str())))
-            return true;
-
-    return false;
-}
-
-inline bool WildcardPattern::matchesAnywhere (choc::text::UTF8Pointer source, choc::text::UTF8Pointer pattern) const
-{
-    while (! source.empty())
+    if (! folder.empty())
     {
-        if (matchesAll (source, pattern))
-            return true;
-
-        ++source;
+        file = file / folder;
+        create_directories (file);
     }
-
-    return false;
 }
 
-inline bool WildcardPattern::matchesAll (choc::text::UTF8Pointer source, choc::text::UTF8Pointer pattern) const
+inline TempFile::TempFile (std::string_view folder, std::string_view filename)
+  : TempFile (folder)
 {
-    for (;;)
-    {
-        auto patternChar = pattern.popFirstChar();
+    file = file / filename;
+}
 
-        if (patternChar == '*')
-            return pattern.empty() || matchesAnywhere (source, pattern);
+inline TempFile::TempFile (std::string_view folder, std::string_view root, std::string_view suffix)
+  : TempFile (folder, createRandomFilename (root, suffix))
+{
+}
 
-        auto sourceChar = source.popFirstChar();
+inline std::string TempFile::createRandomFilename (std::string_view root, std::string_view suffix)
+{
+    std::random_device seed;
+    std::mt19937 rng (seed());
+    std::uniform_int_distribution<> dist (1, 99999999);
+    auto randomID = std::to_string (static_cast<uint32_t> (dist (rng)));
+    auto name = std::string (root) + "_" + randomID;
 
-        if (! (sourceChar == patternChar
-                || (! isCaseSensitive && std::towupper (static_cast<std::wint_t> (sourceChar)) == std::towupper (static_cast<std::wint_t> (patternChar)))
-                || (patternChar == '?' && sourceChar != 0)))
-            return false;
+    if (! suffix.empty())
+        name += (suffix[0] == '.' ? "" : ".") + std::string (suffix);
 
-        if (patternChar == 0)
-            return true;
-    }
+    return name;
+}
+
+inline TempFile::~TempFile()
+{
+    remove_all (file);
 }
 
 } // namespace choc::file

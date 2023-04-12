@@ -1,79 +1,158 @@
 #pragma once
 
 #include "Almond/Core/Base.h"
-
+#include "Almond/Core/TimeStep.h"
+#include "Almond/Core/Timer.h"
 #include "Almond/Core/Window.h"
 #include "Almond/Core/Layers/LayerStack.h"
-#include "Almond/Events/Event.h"
+#include "Almond/Renderer/RendererConfig.h"
+
 #include "Almond/Events/ApplicationEvent.h"
+#include "Almond/Core/RenderThread.h"
 
 #include "Almond/ImGui/ImGuiLayer.h"
+#include <queue>
 
-int main(int argc, char** argv);
-
-namespace Almond {
-
-	struct ApplicationCommandLineArgs
-	{
-		int Count = 0;
-		char** Args = nullptr;
-
-		const char* operator[](const int index) const
-		{
-			AL_CORE_ASSERT(index < Count)
-			return Args[index];
-		}
-	};
-
+namespace Almond
+{
 	struct ApplicationSpecification
 	{
-		std::string Name = "Almond Application";
+		std::string Name = "Almond";
+		uint32_t WindowWidth = 1600, WindowHeight = 900;
+		bool WindowDecorated = false;
+		bool Fullscreen = false;
+		bool VSync = true;
 		std::string WorkingDirectory;
-		ApplicationCommandLineArgs CommandLineArgs;
+		bool StartMaximized = true;
+		bool Resizable = true;
+		bool EnableImGui = true;
+		RendererConfig RenderConfig;
+		ThreadingPolicy CoreThreadingPolicy = ThreadingPolicy::MultiThreaded;
 	};
 
 	class Application
 	{
+		using EventCallbackFn = std::function<void(Event&)>;
 	public:
-		Application(ApplicationSpecification specification);
+		struct PerformanceTimers
+		{
+			float MainThreadWorkTime = 0.0f;
+			float MainThreadWaitTime = 0.0f;
+			float RenderThreadWorkTime = 0.0f;
+			float RenderThreadWaitTime = 0.0f;
+		};
+		
+	public:
+		Application(const ApplicationSpecification& specification);
 		virtual ~Application();
 
-		void OnEvent(Event& e);
+		void Run();
+		void Close();
+
+		virtual void OnInit() {}
+		virtual void OnShutdown();
+		virtual void OnUpdate(Timestep ts) {}
+
+		virtual void OnEvent(Event& event);
 
 		void PushLayer(Layer* layer);
 		void PushOverlay(Layer* layer);
+		void PopLayer(Layer* layer);
+		void PopOverlay(Layer* layer);
+		void RenderImGui();
 
-		[[nodiscard]] Window& GetWindow() const { return *m_Window; }
+		void AddEventCallback(const EventCallbackFn& eventCallback) { m_EventCallbacks.push_back(eventCallback); }
 
-		void Close();
+		void SetShowStats(bool show) { m_ShowStats = show; }
 
-		[[nodiscard]] ImGuiLayer* GetImGuiLayer() const { return m_ImGuiLayer; }
+		template<typename Func>
+		void QueueEvent(Func&& func)
+		{
+			m_EventQueue.push(func);
+		}
 
-		static Application& Get() { return *s_Instance; }
+		/// Creates & Dispatches an event either immediately, or adds it to an event queue which will be proccessed at the end of each frame
+		template<typename TEvent, bool DispatchImmediately = false, typename... TEventArgs>
+		void DispatchEvent(TEventArgs&&... args)
+		{
+			static_assert(std::is_assignable_v<Event, TEvent>);
 
-		[[nodiscard]] const ApplicationSpecification& GetSpecification() const { return m_Specification; }
+			std::shared_ptr<TEvent> event = std::make_shared<TEvent>(std::forward<TEventArgs>(args)...);
+			if constexpr (DispatchImmediately)
+			{
+				OnEvent(*event);
+			}
+			else
+			{
+				std::scoped_lock lock(m_EventQueueMutex);
+				m_EventQueue.push([event] { Get().OnEvent(*event); });
+			}
+		}
 
+		inline Window& GetWindow() { return *m_Window; }
+		
+		static inline Application& Get() { return *s_Instance; }
+
+		Timestep GetTimestep() const { return m_TimeStep; }
+		Timestep GetFrametime() const { return m_Frametime; }
+		float GetTime() const; // TODO: This should be in "Platform"
+
+		static std::thread::id GetMainThreadID();
+
+		static const char* GetConfigurationName();
+		static const char* GetPlatformName();
+
+		const ApplicationSpecification& GetSpecification() const { return m_Specification; }
+
+		PerformanceProfiler* GetPerformanceProfiler() const { return m_Profiler; }
+
+		ImGuiLayer* GetImGuiLayer() const { return m_ImGuiLayer; }
+
+		RenderThread& GetRenderThread() { return m_RenderThread; }
+		uint32_t GetCurrentFrameIndex() const { return m_CurrentFrameIndex; }
+		PerformanceTimers GetPerformanceTimers() const { return m_PerformanceTimers; }
+		const std::unordered_map<const char*, float>& GetProfilerPreviousFrameData() const { return m_ProfilerPreviousFrameData; }
+		
+		static bool IsRuntime() { return s_IsRuntime; }
+		
 	private:
-		void Run();
+		void ProcessEvents();
+
+		bool OnWindowResize(WindowResizeEvent& e);
+		bool OnWindowMinimize(WindowMinimizeEvent& e);
 		bool OnWindowClose(WindowCloseEvent& e);
-		bool OnWindowResize(const WindowResizeEvent& e);
-
+		
 	private:
+		std::unique_ptr<Window> m_Window;
 		ApplicationSpecification m_Specification;
-		Scope<Window> m_Window;
-		ImGuiLayer* m_ImGuiLayer;
-		bool m_Running = true;
-		bool m_Minimized = false;
+		bool m_Running = true, m_Minimized = false;
 		LayerStack m_LayerStack;
-		float m_LastFrameTime = 0.0f;
+		ImGuiLayer* m_ImGuiLayer;
+		Timestep m_Frametime;
+		Timestep m_TimeStep;
+		PerformanceProfiler* m_Profiler = nullptr; // TODO: Should be null in Dist
+		std::unordered_map<const char*, float> m_ProfilerPreviousFrameData;
+		bool m_ShowStats = true;
 
-	private:
+		RenderThread m_RenderThread;
+
+		std::mutex m_EventQueueMutex;
+		std::queue<std::function<void()>> m_EventQueue;
+		std::vector<EventCallbackFn> m_EventCallbacks;
+
+		float m_LastFrameTime = 0.0f;
+		uint32_t m_CurrentFrameIndex = 0;
+
+		PerformanceTimers m_PerformanceTimers; // TODO(Yan): remove for Dist
+
 		static Application* s_Instance;
-		friend int ::main(int argc, char** argv);
+
+		friend class Renderer;
+		
+	protected:
+		inline static bool s_IsRuntime = false;
 	};
 
-	// To be defined in CLIENT
-	Application* CreateApplication(ApplicationCommandLineArgs args);
-
+	// Implemented by CLIENT
+	Application* CreateApplication(int argc, char** argv);
 }
-
