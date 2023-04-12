@@ -1,29 +1,41 @@
 #pragma once
 
+#include "Almond/Editor/EditorPanel.h"
+#include <filesystem>
+
 namespace Almond
 {
-	class SettingsPanel
+	struct SettingsPage
+	{
+		using PageRenderFunction = std::function<void()>;
+
+		const char* Name;
+		PageRenderFunction RenderFunction;
+	};
+	
+	class SettingsPanel : public EditorPanel
 	{
 	public:
-		SettingsPanel() = default;
+		SettingsPanel();
+		~SettingsPanel();
 
-		void SetExternalPrograms(std::unordered_map<std::string, std::filesystem::path> programs) { m_ExternalPrograms = std::move(programs); }
-		void AddExternalProgram(const std::string& name, const std::filesystem::path& path) { m_ExternalPrograms.emplace(name, path); }
+		void SetExternalPrograms(std::unordered_map<std::string, std::filesystem::path> programs);
+		void AddExternalProgram(std::string name, std::filesystem::path path);
 		void AddExternalPrograms(const std::unordered_map<std::string, std::filesystem::path>& programs);
-
-		void SetAssetsDirectory();
-
-		void ToggleSettingsOpen();
-
-		void OnImGuiRender();
+		
+		virtual void OnImGuiRender(bool& isOpen) override;
 
 	private:
-		void SerializeSettings();
-		void DeserializeSettings();
+		void DrawPageList();
+
+		void DrawRendererPage();
+		void DrawExternalProgramsPage();
+		void DrawScriptingPage();
+		void DrawAlmondLibraryPage();
 
 	private:
-		bool m_IsSettingsOpen = false;
-		std::unordered_map<std::string, std::filesystem::path> m_ExternalPrograms;
+		uint32_t m_CurrentPage = 0;
+		std::vector<SettingsPage> m_Pages;
 	};
 }
 

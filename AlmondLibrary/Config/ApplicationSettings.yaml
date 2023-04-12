@@ -1,0 +1,6 @@
+ApplicationSettings:
+  Almond Library:
+    AdvancedMode: false
+  ContentBrowser:
+    ShowAssetTypes: true
+    ThumbnailSize: 128

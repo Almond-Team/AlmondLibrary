@@ -1,0 +1,646 @@
+ShaderRegistry:
+  - ShaderPath: Resources/Shaders/AlmondPBR_Anim.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 1388294831
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+          - HeaderPath: Resources/Shaders/Include/GLSL/Lighting.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1320676870
+          - HeaderPath: Resources/Shaders/Include/GLSL/ShadowMapping.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 319007921
+      - Stage: frag
+        StageHash: 4136122318
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+          - HeaderPath: Resources/Shaders/Include/GLSL/Lighting.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1320676870
+          - HeaderPath: Resources/Shaders/Include/GLSL/PBR.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 246731056
+          - HeaderPath: Resources/Shaders/Include/GLSL/Common.glslh
+            IncludeDepth: 2
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1059489466
+          - HeaderPath: Resources/Shaders/Include/GLSL/ShadowMapping.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 319007921
+  - ShaderPath: Resources/Shaders/AlmondPBR_Static.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 807608277
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+          - HeaderPath: Resources/Shaders/Include/GLSL/Lighting.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1320676870
+          - HeaderPath: Resources/Shaders/Include/GLSL/ShadowMapping.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 319007921
+      - Stage: frag
+        StageHash: 1352481075
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+          - HeaderPath: Resources/Shaders/Include/GLSL/Lighting.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1320676870
+          - HeaderPath: Resources/Shaders/Include/GLSL/PBR.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 246731056
+          - HeaderPath: Resources/Shaders/Include/GLSL/Common.glslh
+            IncludeDepth: 2
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1059489466
+          - HeaderPath: Resources/Shaders/Include/GLSL/ShadowMapping.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 319007921
+  - ShaderPath: Resources/Shaders/AlmondPBR_Transparent.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 1993500654
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+          - HeaderPath: Resources/Shaders/Include/GLSL/Lighting.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1320676870
+          - HeaderPath: Resources/Shaders/Include/GLSL/ShadowMapping.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 319007921
+      - Stage: frag
+        StageHash: 2079397547
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+          - HeaderPath: Resources/Shaders/Include/GLSL/PBR.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 246731056
+          - HeaderPath: Resources/Shaders/Include/GLSL/Lighting.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1320676870
+          - HeaderPath: Resources/Shaders/Include/GLSL/Common.glslh
+            IncludeDepth: 2
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1059489466
+          - HeaderPath: Resources/Shaders/Include/GLSL/ShadowMapping.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 319007921
+  - ShaderPath: Resources/Shaders/Deinterleaving.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 3158669512
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 3450416060
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+  - ShaderPath: Resources/Shaders/DirShadowMap.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 906540205
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+      - Stage: frag
+        StageHash: 1523776382
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/DirShadowMap_Anim.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 1898806955
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+      - Stage: frag
+        StageHash: 196175386
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/EnvironmentIrradiance.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 1685676979
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/EnvironmentMapping.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 4196124074
+          - HeaderPath: Resources/Shaders/Include/GLSL/Common.glslh
+            IncludeDepth: 2
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1059489466
+  - ShaderPath: Resources/Shaders/EnvironmentMipFilter.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 2211116037
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/EnvironmentMapping.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 4196124074
+          - HeaderPath: Resources/Shaders/Include/GLSL/Common.glslh
+            IncludeDepth: 2
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1059489466
+          - HeaderPath: Resources/Shaders/Include/GLSL/PBR.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 246731056
+  - ShaderPath: Resources/Shaders/EquirectangularToCubeMap.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 2826759495
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/EnvironmentMapping.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 4196124074
+          - HeaderPath: Resources/Shaders/Include/GLSL/Common.glslh
+            IncludeDepth: 2
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1059489466
+  - ShaderPath: Resources/Shaders/Grid.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 145449468
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+      - Stage: frag
+        StageHash: 1511758115
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/HZB.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 2879922615
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/JumpFlood_Composite.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 3807522687
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 2004346877
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/JumpFlood_Init.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 2457059201
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 3396597029
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/JumpFlood_Pass.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 3598489418
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 2361605497
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/LightCulling.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 4042307416
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+  - ShaderPath: Resources/Shaders/PostProcessing/AO-Composite.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 3790113468
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 2308767694
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/Common/GTAO.slh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 449116244
+          - HeaderPath: Resources/Shaders/Include/Common/Common.slh
+            IncludeDepth: 2
+            IsRelative: true
+            IsGaurded: true
+            HashValue: 644042203
+  - ShaderPath: Resources/Shaders/PostProcessing/Bloom.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 3630943847
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/PostProcessing/DOF.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 1707827918
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 3558504879
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+  - ShaderPath: Resources/Shaders/PostProcessing/EdgeDetection.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 1707827918
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 1999226805
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+  - ShaderPath: Resources/Shaders/PostProcessing/GTAO-Denoise.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 3450632917
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/Common/Common.slh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 644042203
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+  - ShaderPath: Resources/Shaders/PostProcessing/GTAO.hlsl
+    Stages:
+      - Stage: comp
+        StageHash: 4095386543
+        Headers:
+          - HeaderPath: ./Resources/Shaders/Include/Common\GTAO.slh
+            IncludeDepth: 0
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 449116244
+          - HeaderPath: ./Resources/Shaders/Include/Common/Common.slh
+            IncludeDepth: 0
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 644042203
+          - HeaderPath: ./Resources/Shaders/Include/HLSL\Buffers.hlslh
+            IncludeDepth: 0
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 2412333628
+          - HeaderPath: ./Resources/Shaders/Include/HLSL\Types.hlslh
+            IncludeDepth: 0
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 2550867830
+  - ShaderPath: Resources/Shaders/PostProcessing/HBAO.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 3996488278
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+  - ShaderPath: Resources/Shaders/PostProcessing/HBAOBlur.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 440960685
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 2707887721
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/PostProcessing/Pre-Convolution.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 2066128202
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/PostProcessing/SSR-Composite.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 4014602477
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 3813267602
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/PostProcessing/SSR.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 517081983
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/Common/Common.slh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 644042203
+          - HeaderPath: Resources/Shaders/Include/Common/GTAO.slh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 449116244
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+  - ShaderPath: Resources/Shaders/PostProcessing/SceneComposite.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 1707827918
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 3024352716
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+  - ShaderPath: Resources/Shaders/PreDepth.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 352610145
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+      - Stage: frag
+        StageHash: 1469117691
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/PreDepth_Anim.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 3957790563
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 2588448566
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/PreethamSky.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 1578578561
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/Reinterleaving.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 1388176788
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 4238650962
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/Renderer2D.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 3428130056
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 1554580809
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/Renderer2D_Circle.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 3133456669
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 3235807401
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/Renderer2D_Line.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 747743429
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 583578372
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/Renderer2D_Text.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 3566484760
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 1389256024
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/SelectedGeometry.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 2506539302
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 1424272093
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/SelectedGeometry_Anim.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 2145291924
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 1662206857
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/Skybox.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 850021183
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+      - Stage: frag
+        StageHash: 570056099
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/SpotShadowMap.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 3319168937
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+      - Stage: frag
+        StageHash: 918806759
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/SpotShadowMap_Anim.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 1030679810
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+      - Stage: frag
+        StageHash: 1722200571
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/TexturePass.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 908677793
+        Headers:
+          []
+      - Stage: frag
+        StageHash: 99691147
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/Wireframe.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 1529144915
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+      - Stage: frag
+        StageHash: 2434027243
+        Headers:
+          []
+  - ShaderPath: Resources/Shaders/Wireframe_Anim.glsl
+    Stages:
+      - Stage: vert
+        StageHash: 2640808613
+        Headers:
+          - HeaderPath: Resources/Shaders/Include/GLSL/Buffers.glslh
+            IncludeDepth: 1
+            IsRelative: false
+            IsGaurded: true
+            HashValue: 1798533906
+      - Stage: frag
+        StageHash: 4020792140
+        Headers:
+          []
+  - ShaderPath: Resources/shaders/Pre-Integration.glsl
+    Stages:
+      - Stage: comp
+        StageHash: 1924661989
+        Headers:
+          []
