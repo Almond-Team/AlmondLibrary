@@ -8,7 +8,7 @@ class PremakeConfiguration:
     premakeVersion = "5.0.0-beta1"
     premakeZipUrls = f"https://github.com/premake/premake-core/releases/download/v{premakeVersion}/premake-{premakeVersion}-windows.zip"
     premakeLicenseUrl = "https://raw.githubusercontent.com/premake/premake-core/master/LICENSE.txt"
-    premakeDirectory = "./vendor/premake/bin"
+    premakeDirectory = "./vendor/premake"
 
     @classmethod
     def Validate(cls):
@@ -21,7 +21,7 @@ class PremakeConfiguration:
 
     @classmethod
     def CheckIfPremakeInstalled(cls):
-        premakeExe = Path(f"{cls.premakeDirectory}/premake5.exe");
+        premakeExe = Path(f"{cls.premakeDirectory}/premake5.exe")
         if not premakeExe.exists():
             return cls.InstallPremake()
 
