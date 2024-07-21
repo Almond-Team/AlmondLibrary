@@ -7,8 +7,8 @@
 
 #include <thread>
 
-namespace JPH {
-
+namespace JPH
+{
 #define AL_ENABLE_JOLT_PROFILING 0
 
 #if AL_ENABLE_PROFILING && defined(JPH_EXTERNAL_PROFILE) && AL_ENABLE_JOLT_PROFILING
@@ -23,7 +23,7 @@ namespace JPH {
         if (Optick::IsActive(Optick::Mode::DEFAULT) || Optick::IsActive(Optick::Mode::TRACER))
         {
             std::thread::id threadID = std::this_thread::get_id();
-            const std::string threadName = threadID == Almond::Application::GetMainThreadID() ? "MainThread" : fmt::format("JoltThread-{}", threadID);
+            std::string threadName = threadID == Almond::Application::GetMainThreadID() ? "MainThread" : std::format("JoltThread-{}", threadID);
             Optick::ThreadScope threadScope(threadName.c_str());
 
             s_Mutex.lock();
@@ -31,9 +31,7 @@ namespace JPH {
             s_Mutex.unlock();
 
             if (eventDescription == nullptr)
-            {
                 eventDescription = Optick::CreateDescription(inName, __FILE__, __LINE__);
-            }
 
             Optick::EventData* eventData = Optick::Event::Start(*eventDescription);
             memcpy(mUserData, &eventData, sizeof(Optick::EventData*));
@@ -44,17 +42,18 @@ namespace JPH {
     {
         Optick::EventData** eventData = reinterpret_cast<Optick::EventData**>(mUserData);
         if (eventData != nullptr && *eventData != nullptr)
-        {
             Optick::Event::Stop(*(*eventData));
-        }
     }
 
 #elif !defined(JPH_PROFILE_ENABLED) && defined(JPH_EXTERNAL_PROFILE)
 
-    ExternalProfileMeasurement::ExternalProfileMeasurement(const char* inName, uint32 inColor /* = 0 */) {}
-    ExternalProfileMeasurement::~ExternalProfileMeasurement() {}
+    ExternalProfileMeasurement::ExternalProfileMeasurement(const char* inName, uint32 inColor /* = 0 */)
+    {
+    }
+
+    ExternalProfileMeasurement::~ExternalProfileMeasurement()
+    {
+    }
 
 #endif
-
 }
-

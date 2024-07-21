@@ -3,7 +3,7 @@
 #include "Almond.h"
 
 #include "Almond/Editor/EditorCamera.h"
-#include "Almond/Events/KeyEvent.h"
+#include "Almond/Core/Events/KeyEvent.h"
 
 #include "Panels/TreeContentBrowserPanel.h"
 #include "Panels/SettingsPanel.h"
@@ -25,22 +25,17 @@ namespace Almond
 	{
 	public:
 		LibraryLayer(const Ref<UserPreferences>& userPreferences);
-		virtual ~LibraryLayer() override = default;
+		~LibraryLayer() override = default;
 
-		virtual void OnAttach() override;
-		virtual void OnDetach() override;
-		virtual void OnUpdate(Timestep ts) override;
+		void OnAttach() override;
+		void OnDetach() override;
+		void OnUpdate(Timestep ts) override;
 
-		virtual void OnImGuiRender() override;
-		virtual void OnEvent(Event& e) override;
+		void OnImGuiRender() override;
+		void OnEvent(Event& e) override;
 
 		void OnRender2D();
-		
-		void OnCreateMeshFromMeshSource(const Entity& entity, const Ref<MeshSource>& meshSource);
-		void SceneHierarchyInvalidMetadataCallback(Entity entity, const AssetHandle& handle);
-		void SceneHierarchySetEditorCameraTransform(Entity entity);
 
-	private:
 		bool OnKeyPressed(const KeyPressedEvent& e);
 		bool OnMouseButtonPressed(const MouseButtonPressedEvent& e);
 
@@ -58,16 +53,14 @@ namespace Almond
 		void SaveScene();
 		void SaveSceneAuto();
 		void SaveSceneAs();
+
+		void OnCreateMeshFromMeshSource(const Entity& entity, const Ref<MeshSource>& meshSource);
+		void SceneHierarchyInvalidMetadataCallback(Entity entity, const AssetHandle& handle);
+		void SceneHierarchySetEditorCameraTransform(Entity entity);
 	
 	private:
 		Ref<Scene> m_ActiveScene;
 		Ref<Scene> m_AnimScene;
-
-		EditorCamera m_EditorCamera;
-		EditorCamera m_SecondEditorCamera;
-
-		glm::vec2 m_ViewportBounds[2]{};
-		glm::vec2 m_SecondViewportBounds[2]{};
 
 		enum class SceneState
 		{
@@ -109,14 +102,17 @@ namespace Almond
 		void UI_HandleManualWindowResize();
 		bool UI_TitleBarHitTest(int x, int y) const;
 
+		void UI_GizmosToolbar();
 		void UI_CentralToolbar();
 		void UI_ViewportSettings();
+		void UI_DrawGizmos();
 		void UI_HandleAssetDrop();
 
 		// Popups
+	
 		void UI_ShowNewLibraryPopup();
 		void UI_ShowLoadAutoSavePopup();
-		void UI_ShowCreateNewMeshPopup();
+		void UI_ShowCreateAssetsFromMeshSourcePopup();
 		void UI_ShowInvalidAssetMetadataPopup();
 		void UI_ShowNoMeshPopup();
 		void UI_ShowNoSkeletonPopup();
@@ -129,6 +125,8 @@ namespace Almond
 
 		// Statistics Panel Rendering
 		void UI_StatisticsPanel();
+
+		float GetSnapValue();
 		
 		void DeleteEntity(const Entity& entity);
 
@@ -150,10 +148,24 @@ namespace Almond
 		Ref<SceneRenderer> m_FocusedRenderer;
 		Ref<Renderer2D> m_Renderer2D;
 		std::string m_SceneFilePath;
+
+		EditorCamera m_EditorCamera;
+		EditorCamera m_SecondEditorCamera;
+		
+		float m_AssetUpdatePerf = 0.0f;
 		
 		float m_LineWidth = 2.0f;
 
 		bool m_TitleBarHovered = false;
+		uint32_t m_TitleBarTargetColor;
+		uint32_t m_TitleBarActiveColor;
+		uint32_t m_TitleBarPreviousColor;
+		bool m_AnimateTitleBarColor;
+
+		glm::vec2 m_ViewportBounds[2]{};
+		glm::vec2 m_SecondViewportBounds[2]{};
+		int m_GizmoType = -1; // -1 = no gizmo
+		int m_GizmoMode = 0; // 0 = local
 
 		float m_SnapValue = 0.5f;
 		float m_RotationSnapValue = 45.0f;
@@ -173,6 +185,8 @@ namespace Almond
 		bool m_StartedCameraClickInViewport = false;
 
 		bool m_ShowIcons = true;
+		bool m_ShowGizmos = true;
+		bool m_ShowGizmosInPlayMode = false;
 
 		bool m_ViewportPanelMouseOver = false;
 		bool m_ViewportPanelFocused = false;
@@ -197,14 +211,19 @@ namespace Almond
 		struct CreateNewMeshPopupData
 		{
 			Ref<MeshSource> MeshToCreate;
-			std::array<char, 256> CreateMeshFilenameBuffer;
-			std::array<char, 256> CreateSkeletonFilenameBuffer;
-			std::array<char, 256> CreateAnimationFilenameBuffer;
+			std::string CreateStaticMeshFilenameBuffer;
+			std::string CreateDynamicMeshFilenameBuffer;
+			std::string CreateSkeletonFilenameBuffer;
+			std::vector<std::string> CreateAnimationFilenameBuffer;
+			std::string CreateGraphFilenameBuffer;
 			Entity TargetEntity;
 
 			CreateNewMeshPopupData()
 			{
-				CreateMeshFilenameBuffer.fill(0);
+				CreateStaticMeshFilenameBuffer = "";
+				CreateDynamicMeshFilenameBuffer = "";
+				CreateSkeletonFilenameBuffer = "";
+				CreateGraphFilenameBuffer = "";
 				MeshToCreate = nullptr;
 				TargetEntity = {};
 			}
@@ -230,9 +249,10 @@ namespace Almond
 		bool m_ShowLibraryUpdatedPopup = false;
 
 		std::thread m_AssetPackThread;
-		std::future<void> m_AssetPackFuture;
+		std::future<Ref<AssetPack>> m_AssetPackFuture;
 		std::atomic<bool> m_AssetPackBuildInProgress = false;
 		std::atomic<float> m_AssetPackBuildProgress = 0.0f;
+		std::string m_AssetPackBuildMessage;
 		bool m_OpenAssetPackDialog = false;
 
 		void SerializeEnvironmentMap();

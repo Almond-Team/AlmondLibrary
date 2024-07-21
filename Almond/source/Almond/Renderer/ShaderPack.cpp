@@ -1,216 +1,218 @@
 ﻿#include "alpch.h"
 #include "ShaderPack.h"
 
-#include <ranges>
-
 #include "Almond/Core/Hash.h"
 
 #include "Almond/Serialization/FileStream.h"
 
-#include "Platform/Vulkan/VulkanShader.h"
+#include "Almond/Platform/Vulkan/VulkanShader.h"
 
 namespace Almond
 {
-	namespace Utils {
+    namespace Utils
+    {
+        enum class ShaderStage : uint8_t
+        {
+            None = 0, Vertex = 1, Fragment = 2, Compute = 3
+        };
 
-		enum class ShaderStage : uint8_t
-		{
-			None = 0, Vertex = 1, Fragment = 2, Compute = 3
-		};
+        VkShaderStageFlagBits ShaderStageToVkShaderStage(ShaderStage stage)
+        {
+            switch (stage)
+            {
+                case ShaderStage::Vertex: return VK_SHADER_STAGE_VERTEX_BIT;
+                case ShaderStage::Fragment: return VK_SHADER_STAGE_FRAGMENT_BIT;
+                case ShaderStage::Compute: return VK_SHADER_STAGE_COMPUTE_BIT;
+            }
 
-		VkShaderStageFlagBits ShaderStageToVkShaderStage(ShaderStage stage)
-		{
-			switch (stage)
-			{
-				case ShaderStage::Vertex:   return VK_SHADER_STAGE_VERTEX_BIT;
-				case ShaderStage::Fragment: return VK_SHADER_STAGE_FRAGMENT_BIT;
-				case ShaderStage::Compute:  return VK_SHADER_STAGE_COMPUTE_BIT;
-			}
+            AL_CORE_VERIFY(false);
+            return static_cast<VkShaderStageFlagBits>(0);
+        }
 
-			AL_CORE_VERIFY(false);
-			return static_cast<VkShaderStageFlagBits>(0);
-		}
+        ShaderStage ShaderStageFromVkShaderStage(VkShaderStageFlagBits stage)
+        {
+            switch (stage)
+            {
+                case VK_SHADER_STAGE_VERTEX_BIT: return ShaderStage::Vertex;
+                case VK_SHADER_STAGE_FRAGMENT_BIT: return ShaderStage::Fragment;
+                case VK_SHADER_STAGE_COMPUTE_BIT: return ShaderStage::Compute;
+            }
 
-		ShaderStage ShaderStageFromVkShaderStage(VkShaderStageFlagBits stage)
-		{
-			switch (stage)
-			{
-				case VK_SHADER_STAGE_VERTEX_BIT:   return ShaderStage::Vertex;
-				case VK_SHADER_STAGE_FRAGMENT_BIT: return ShaderStage::Fragment;
-				case VK_SHADER_STAGE_COMPUTE_BIT:  return ShaderStage::Compute;
-			}
+            AL_CORE_VERIFY(false);
+            return static_cast<ShaderStage>(0);
+        }
+    }
 
-			AL_CORE_VERIFY(false);
-			return static_cast<ShaderStage>(0);
-		}
+    ShaderPack::ShaderPack(const std::filesystem::path& path)
+        : m_Path(path)
+    {
+        // Read index
+        FileStreamReader serializer(path);
+        if (!serializer)
+            return;
 
-	}
+        serializer.ReadRaw(m_File.Header);
+        if (memcmp(m_File.Header.HEADER, "ALSP", 4) != 0)
+            return;
 
-	ShaderPack::ShaderPack(const std::filesystem::path& path)
-		: m_Path(path)
-	{
-		// Read index
-		FileStreamReader serializer(path);
-		if (!serializer) return;
+        m_Loaded = true;
+        for (uint32_t i = 0; i < m_File.Header.ShaderProgramCount; i++)
+        {
+            uint32_t key;
+            serializer.ReadRaw(key);
+            auto& shaderProgramInfo = m_File.Index.ShaderPrograms[key];
+            serializer.ReadRaw(shaderProgramInfo.ReflectionDataOffset);
+            serializer.ReadArray(shaderProgramInfo.ModuleIndices);
+        }
 
-		serializer.ReadRaw(m_File.Header);
-		if (memcmp(m_File.Header.HEADER, "ALSP", 4) != 0) return;
+        auto sp = serializer.GetStreamPosition();
+        serializer.ReadArray(m_File.Index.ShaderModules, m_File.Header.ShaderModuleCount);
+    }
 
-		m_Loaded = true;
-		for (uint32_t i = 0; i < m_File.Header.ShaderProgramCount; i++)
-		{
-			uint32_t key;
-			serializer.ReadRaw(key);
-			auto& shaderProgramInfo = m_File.Index.ShaderPrograms[key];
-			serializer.ReadRaw(shaderProgramInfo.ReflectionDataOffset);
-			serializer.ReadArray(shaderProgramInfo.ModuleIndices);
-		}
+    bool ShaderPack::Contains(std::string_view name) const
+    {
+        return m_File.Index.ShaderPrograms.contains(Hash::GenerateFNVHash(name));
+    }
 
-		auto sp = serializer.GetStreamPosition();
-		serializer.ReadArray(m_File.Index.ShaderModules, m_File.Header.ShaderModuleCount);
-	}
+    Ref<Shader> ShaderPack::LoadShader(std::string_view name) const
+    {
+        uint32_t nameHash = Hash::GenerateFNVHash(name);
+        AL_CORE_VERIFY(Contains(name));
 
-	bool ShaderPack::Contains(std::string_view name) const
-	{
-		return m_File.Index.ShaderPrograms.contains(Hash::GenerateFNVHash(name));
-	}
+        const auto& shaderProgramInfo = m_File.Index.ShaderPrograms.at(nameHash);
 
-	Ref<Shader> ShaderPack::LoadShader(std::string_view name)
-	{
-		const uint32_t nameHash = Hash::GenerateFNVHash(name);
-		AL_CORE_VERIFY(Contains(name));
+        FileStreamReader serializer(m_Path);
 
-		const auto& shaderProgramInfo = m_File.Index.ShaderPrograms.at(nameHash);
+        serializer.SetStreamPosition(shaderProgramInfo.ReflectionDataOffset);
 
-		FileStreamReader serializer(m_Path);
+        // Debug only
+        std::string shaderName;
+        {
+            std::string path(name);
+            size_t found = path.find_last_of("/\\");
+            shaderName = found != std::string::npos ? path.substr(found + 1) : path;
+            found = shaderName.find_last_of('.');
+            shaderName = found != std::string::npos ? shaderName.substr(0, found) : name;
+        }
 
-		serializer.SetStreamPosition(shaderProgramInfo.ReflectionDataOffset);
-		
-		// Debug only
-		std::string shaderName;
-		{
-			std::string path(name);
-			size_t found = path.find_last_of("/\\");
-			shaderName = found != std::string::npos ? path.substr(found + 1) : path;
-			found = shaderName.find_last_of('.');
-			shaderName = found != std::string::npos ? shaderName.substr(0, found) : name;
-		}
+        Ref<VulkanShader> vulkanShader = Ref<VulkanShader>::Create();
+        vulkanShader->m_Name = shaderName;
+        vulkanShader->m_AssetPath = name;
+        //vulkanShader->TryReadReflectionData(&serializer);
+        // vulkanShader->m_DisableOptimization =
 
-		Ref<VulkanShader> vulkanShader = Ref<VulkanShader>::Create();
-		vulkanShader->m_Name = shaderName;
-		vulkanShader->m_AssetPath = name;
-		vulkanShader->TryReadReflectionData(&serializer);
-		// vulkanShader->m_DisableOptimization =
+        std::map<VkShaderStageFlagBits, std::vector<uint32_t>> shaderModules;
+        for (uint32_t index : shaderProgramInfo.ModuleIndices)
+        {
+            const auto& info = m_File.Index.ShaderModules[index];
+            auto& moduleData = shaderModules[ShaderStageToVkShaderStage(static_cast<Utils::ShaderStage>(info.Stage))];
 
-		std::map<VkShaderStageFlagBits, std::vector<uint32_t>> shaderModules;
-		for (const uint32_t index : shaderProgramInfo.ModuleIndices)
-		{
-			const auto& info = m_File.Index.ShaderModules[index];
-			auto& moduleData = shaderModules[Utils::ShaderStageToVkShaderStage(static_cast<Utils::ShaderStage>(info.Stage))];
+            serializer.SetStreamPosition(info.PackedOffset);
+            serializer.ReadArray(moduleData, static_cast<uint32_t>(info.PackedSize));
+        }
 
-			serializer.SetStreamPosition(info.PackedOffset);
-			serializer.ReadArray(moduleData, info.PackedSize);
-		}
+        serializer.SetStreamPosition(shaderProgramInfo.ReflectionDataOffset);
+        vulkanShader->TryReadReflectionData(&serializer);
 
-		serializer.SetStreamPosition(shaderProgramInfo.ReflectionDataOffset);
-		vulkanShader->TryReadReflectionData(&serializer);
+        vulkanShader->LoadAndCreateShaders(shaderModules);
+        vulkanShader->CreateDescriptors();
 
-		vulkanShader->LoadAndCreateShaders(shaderModules);
-		vulkanShader->CreateDescriptors();
+        //Renderer::AcknowledgeParsedGlobalMacros(compiler->GetAcknowledgedMacros(), vulkanShader);
+        //Renderer::OnShaderReloaded(vulkanShader->GetHash());
+        return vulkanShader;
+    }
 
-		//Renderer::AcknowledgeParsedGlobalMacros(compiler->GetAcknowledgedMacros(), vulkanShader);
-		//Renderer::OnShaderReloaded(vulkanShader->GetHash());
-		return vulkanShader;
-	}
+    Ref<ShaderPack> ShaderPack::CreateFromLibrary(Ref<ShaderLibrary> shaderLibrary, const std::filesystem::path& path)
+    {
+        Ref<ShaderPack> shaderPack = Ref<ShaderPack>::Create();
 
-	Ref<ShaderPack> ShaderPack::CreateFromLibrary(Ref<ShaderLibrary> shaderLibrary, const std::filesystem::path& path)
-	{
-		Ref<ShaderPack> shaderPack = Ref<ShaderPack>::Create();
+        const auto& shaderMap = shaderLibrary->GetShaders();
+        auto& shaderPackFile = shaderPack->m_File;
 
-		const auto& shaderMap = shaderLibrary->GetShaders();
-		auto& shaderPackFile = shaderPack->m_File;
-		
-		shaderPackFile.Header.Version = 1;
-		shaderPackFile.Header.ShaderProgramCount = shaderMap.size();
-		shaderPackFile.Header.ShaderModuleCount = 0;
+        shaderPackFile.Header.Version = 1;
+        shaderPackFile.Header.ShaderProgramCount = static_cast<uint32_t>(shaderMap.size());
+        shaderPackFile.Header.ShaderModuleCount = 0;
 
-		// Determine number of modules (per shader)
-		// NOTE(Yan): this currently doesn't care about duplicated modules, but it should (eventually, not that important atm)
-		uint32_t shaderModuleIndex = 0;
-		uint32_t shaderModuleIndexArraySize = 0;
-		for (const auto& shader : shaderMap | std::views::values)
-		{
-			Ref<VulkanShader> vulkanShader = shader.As<VulkanShader>();
-			const auto& shaderData = vulkanShader->m_ShaderData;
+        // Determine number of modules (per shader)
+        // NOTE(Yan): this currently doesn't care about duplicated modules, but it should (eventually, not that important atm)
+        uint32_t shaderModuleIndex = 0;
+        uint32_t shaderModuleIndexArraySize = 0;
+        for (const auto& [name, shader] : shaderMap)
+        {
+            Ref<VulkanShader> vulkanShader = shader.As<VulkanShader>();
+            const auto& shaderData = vulkanShader->m_ShaderData;
 
-			shaderPackFile.Header.ShaderModuleCount += shaderData.size();
-			auto& shaderProgramInfo = shaderPackFile.Index.ShaderPrograms[vulkanShader->GetHash()];
+            shaderPackFile.Header.ShaderModuleCount += static_cast<uint32_t>(shaderData.size());
+            auto& shaderProgramInfo = shaderPackFile.Index.ShaderPrograms[static_cast<uint32_t>(vulkanShader->
+                GetHash())];
 
-			for (int i = 0; i < static_cast<int>(shaderData.size()); i++)
-			{
-				shaderProgramInfo.ModuleIndices.emplace_back(shaderModuleIndex++);
-			}
+            for (int i = 0; i < static_cast<int>(shaderData.size()); i++)
+                shaderProgramInfo.ModuleIndices.emplace_back(shaderModuleIndex++);
 
-			shaderModuleIndexArraySize += sizeof(uint32_t); // size
-			shaderModuleIndexArraySize += static_cast<uint32_t>(shaderData.size()) * sizeof(uint32_t); // indices
-		}
+            shaderModuleIndexArraySize += sizeof(uint32_t); // size
+            shaderModuleIndexArraySize += static_cast<uint32_t>(shaderData.size()) * sizeof(uint32_t); // indices
+        }
 
-		const uint32_t shaderProgramIndexSize = shaderPackFile.Header.ShaderProgramCount *
-			(sizeof(std::map<uint32_t, ShaderPackFile::ShaderProgramInfo>::key_type) + sizeof(ShaderPackFile::ShaderProgramInfo::ReflectionDataOffset))
-			+ shaderModuleIndexArraySize;
+        uint32_t shaderProgramIndexSize = shaderPackFile.Header.ShaderProgramCount *
+            (sizeof(std::map<uint32_t, ShaderPackFile::ShaderProgramInfo>::key_type) + sizeof(
+                ShaderPackFile::ShaderProgramInfo::ReflectionDataOffset))
+            + shaderModuleIndexArraySize;
 
-		FileStreamWriter serializer(path);
-		
-		// Write header
-		serializer.WriteRaw<ShaderPackFile::FileHeader>(shaderPackFile.Header);
+        FileStreamWriter serializer(path);
 
-		// ===============
-		// Write index
-		// ===============
-		// Write dummy data for shader programs
-		const uint32_t shaderProgramIndexPos = serializer.GetStreamPosition();
-		serializer.WriteZero(shaderProgramIndexSize);
+        // Write header
+        serializer.WriteRaw<ShaderPackFile::FileHeader>(shaderPackFile.Header);
 
-		// Write dummy data for shader modules
-		const uint32_t shaderModuleIndexPos = serializer.GetStreamPosition();
-		serializer.WriteZero(shaderPackFile.Header.ShaderModuleCount * sizeof(ShaderPackFile::ShaderModuleInfo));
-		for (const auto& shader : shaderMap | std::views::values)
-		{
-			Ref<VulkanShader> vulkanShader = shader.As<VulkanShader>();
+        // ===============
+        // Write index
+        // ===============
+        // Write dummy data for shader programs
+        uint64_t shaderProgramIndexPos = serializer.GetStreamPosition();
+        serializer.WriteZero(shaderProgramIndexSize);
 
-			// Serialize reflection data
-			shaderPackFile.Index.ShaderPrograms[vulkanShader->GetHash()].ReflectionDataOffset = serializer.GetStreamPosition();
-			vulkanShader->SerializeReflectionData(&serializer);
+        // Write dummy data for shader modules
+        uint64_t shaderModuleIndexPos = serializer.GetStreamPosition();
+        serializer.WriteZero(shaderPackFile.Header.ShaderModuleCount * sizeof(ShaderPackFile::ShaderModuleInfo));
+        for (const auto& [name, shader] : shaderMap)
+        {
+            Ref<VulkanShader> vulkanShader = shader.As<VulkanShader>();
 
-			// Serialize SPIR-V data
-			const auto& shaderData = vulkanShader->m_ShaderData;
-			for (const auto& [stage, data] : shaderData)
-			{
-				auto& indexShaderModule = shaderPackFile.Index.ShaderModules.emplace_back();
-				indexShaderModule.PackedOffset = serializer.GetStreamPosition();
-				indexShaderModule.PackedSize = data.size();
-				indexShaderModule.Stage = static_cast<uint8_t>(Utils::ShaderStageFromVkShaderStage(stage));
+            // Serialize reflection data
+            shaderPackFile.Index.ShaderPrograms[static_cast<uint32_t>(vulkanShader->GetHash())].ReflectionDataOffset =
+                serializer.GetStreamPosition();
+            vulkanShader->SerializeReflectionData(&serializer);
 
-				serializer.WriteArray(data, false);
-			}
-		}
+            // Serialize SPIR-V data
+            const auto& shaderData = vulkanShader->m_ShaderData;
+            for (const auto& [stage, data] : shaderData)
+            {
+                auto& indexShaderModule = shaderPackFile.Index.ShaderModules.emplace_back();
+                indexShaderModule.PackedOffset = serializer.GetStreamPosition();
+                indexShaderModule.PackedSize = data.size();
+                indexShaderModule.Stage = static_cast<uint8_t>(Utils::ShaderStageFromVkShaderStage(stage));
 
-		// Write program index
-		serializer.SetStreamPosition(shaderProgramIndexPos);
-		const uint32_t begin = shaderProgramIndexPos;
-		for (const auto& [name, programInfo] : shaderPackFile.Index.ShaderPrograms)
-		{
-			serializer.WriteRaw(name);
-			serializer.WriteRaw(programInfo.ReflectionDataOffset);
-			serializer.WriteArray(programInfo.ModuleIndices);
-		}
+                serializer.WriteArray(data, false);
+            }
+        }
 
-		// Write module index
-		serializer.SetStreamPosition(shaderModuleIndexPos);
-		serializer.WriteArray(shaderPackFile.Index.ShaderModules, false);
+        // Write program index
+        serializer.SetStreamPosition(shaderProgramIndexPos);
+        uint64_t begin = shaderProgramIndexPos;
+        for (const auto& [name, programInfo] : shaderPackFile.Index.ShaderPrograms)
+        {
+            serializer.WriteRaw(name);
+            serializer.WriteRaw(programInfo.ReflectionDataOffset);
+            serializer.WriteArray(programInfo.ModuleIndices);
+        }
+        uint64_t end = serializer.GetStreamPosition();
+        uint64_t s = end - begin;
 
-		return shaderPack;
-	}
+        // Write module index
+        serializer.SetStreamPosition(shaderModuleIndexPos);
+        serializer.WriteArray(shaderPackFile.Index.ShaderModules, false);
+
+        return shaderPack;
+    }
 
 #if 0
 	void ShaderPack::CompileAndStoreShader(std::string_view shaderSourcePath)
@@ -226,5 +228,4 @@ namespace Almond
 	{
 	}
 #endif
-
 }

@@ -1,10 +1,30 @@
 ﻿#include <alpch.h>
 #include "Nodes.h"
 
+#include <imgui_node_editor_internal.h>
+
+ImVec2 Almond::Node::GetPosition() const
+{
+    ax::NodeEditor::Detail::NodeSettings settings(0);
+    ax::NodeEditor::Detail::NodeSettings::Parse(State, settings);
+    return settings.m_Location;
+}
+
+
+void Almond::Node::SetPosition(ImVec2 pos)
+{
+    ax::NodeEditor::Detail::NodeSettings settings(0);
+    ax::NodeEditor::Detail::NodeSettings::Parse(State, settings);
+    settings.m_Location = pos;
+    State = settings.Serialize().dump();
+}
+
+// These are just examples and are not actually needed to build Sound or Animation node graphs
+#if 0
 #include "choc/text/choc_StringUtilities.h"
 
-namespace Almond::Nodes
-{
+namespace Almond::Nodes {
+
 	struct ExamplePin : Pin
 	{
 		using Pin::Pin;
@@ -14,8 +34,8 @@ namespace Almond::Nodes
 		{
 		}
 
-		[[nodiscard]] int GetType() const override { return Type; }
-		[[nodiscard]] std::string_view GetTypeString() const override { return magic_enum::enum_name<EPinType>(Type); }
+		int GetType() const override { return (int)Type; }
+		std::string_view GetTypeString() const override { return magic_enum::enum_name<EPinType>(Type); }
 
 		EPinType Type;
 	};
@@ -74,4 +94,6 @@ namespace Almond::Nodes
 			return node;
 		}
 	};
-}
+
+} // namespace Almond::Nodes
+#endif

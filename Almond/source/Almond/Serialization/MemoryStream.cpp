@@ -9,14 +9,19 @@ namespace Almond
         : m_Buffer(buffer)
     {
         if (size > buffer.Size)
-            buffer.Allocate(size);
+            buffer.Allocate(static_cast<uint32_t>(size));
+    }
+
+    MemoryStreamWriter::~MemoryStreamWriter()
+    {
     }
 
     bool MemoryStreamWriter::WriteData(const char* data, size_t size)
     {
-        if (m_WritePos + size > m_Buffer.Size) return false;
+        if (m_WritePos + size > m_Buffer.Size)
+            return false;
 
-        m_Buffer.Write(data, size, m_WritePos);
+        m_Buffer.Write(data, static_cast<uint32_t>(size), static_cast<uint32_t>(m_WritePos));
         return true;
     }
 
@@ -27,11 +32,16 @@ namespace Almond
     {
     }
 
+    MemoryStreamReader::~MemoryStreamReader()
+    {
+    }
+
     bool MemoryStreamReader::ReadData(char* destination, size_t size)
     {
-        if (m_ReadPos + size > m_Buffer.Size) return false;
+        if (m_ReadPos + size > m_Buffer.Size)
+            return false;
 
         memcpy(destination, static_cast<char*>(m_Buffer.Data) + m_ReadPos, size);
         return true;
     }
-} 
+} // namespace Hazel

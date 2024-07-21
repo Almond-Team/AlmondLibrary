@@ -2,21 +2,19 @@
 
 #include "Almond/Core/Layers/Layer.h"
 
-namespace Almond {
+namespace Almond
+{
+    class ImGuiLayer : public Layer
+    {
+    public:
+        virtual void Begin() = 0;
+        virtual void End() = 0;
 
-	class ImGuiLayer : public Layer
-	{
-	public:
-		virtual void Begin() = 0;
-		virtual void End() = 0;
+        void SetDarkThemeColors();
+        void SetDarkThemeV2Colors();
 
-		void SetDarkThemeColors();
-		void SetDarkThemeV2Colors();
+        void AllowInputEvents(bool allowEvents);
 
-		void AllowInputEvents(bool allowEvents);
-
-		static ImGuiLayer* Create();
-	};
-
+        static ImGuiLayer* Create();
+    };
 }
-

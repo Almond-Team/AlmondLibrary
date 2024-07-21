@@ -10,6 +10,9 @@
 #include <complex>
 #include <type_traits>
 
+#include <glm/gtc/constants.hpp>
+#include <glm/glm.hpp>
+
 #define LOG_DBG_MESSAGES 0
 
 #if LOG_DBG_MESSAGES
@@ -20,19 +23,7 @@
 
 namespace Almond::SoundGraph
 {
-	struct StreamWriter;
-
-	namespace Utils {
-
-		inline int GetSeedFromCurrentTime() noexcept
-		{
-			const int64_t timeSinceEpoch = std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::system_clock::now()).time_since_epoch().count();
-
-			// NOTE(Yan): Time is used for seed, so 32-bits is fine
-			return static_cast<int>(timeSinceEpoch);
-		}
-
-	}
+    struct StreamWriter;
 
 #if 0//! Pulling inputs API (not used, slow on performance)
 
@@ -97,184 +88,197 @@ namespace Almond::SoundGraph
 	};
 #endif
 
-	//==============================================================================
-	/// NodeProcessor
-	struct NodeProcessor
-	{
-		explicit NodeProcessor(const char* dbgName, const UUID& id) noexcept
-			: dbgName(dbgName), ID(id)
-		{
-		}
+    //==============================================================================
+    /// NodeProcessor
+    struct NodeProcessor
+    {
+        explicit NodeProcessor(const char* dbgName, UUID id) noexcept
+            : dbgName(dbgName), ID(id)
+        {
+        }
 
-		std::string dbgName;
-		UUID ID;
+        std::string dbgName;
+        UUID ID;
 
-		//? this base struct is unnecessary
-		struct Input
-		{
-			Input() { throw std::invalid_argument("Must not construct Input using default constuctor"); }
-			explicit Input(NodeProcessor& owner) noexcept : node(&owner) {}
-			NodeProcessor* node = nullptr;
-		};
+        //? this base struct is unnecessary
+        struct Input
+        {
+            Input() { throw std::invalid_argument("Must not construct Input using default constructor"); }
 
-		//? this base struct is unnecessary
-		struct Output
-		{
-			Output() { throw std::invalid_argument("Must not construct Output using default constuctor"); }
-			Output(NodeProcessor& owner) noexcept : node(&owner) {}
-			NodeProcessor* node = nullptr;
-		};
+            explicit Input(NodeProcessor& owner) noexcept : node(&owner)
+            {
+            }
 
-		struct InputEvent : Input
-		{
-			using TEvent = std::function<void(float)>;
+            NodeProcessor* node = nullptr;
+        };
 
-			explicit InputEvent(NodeProcessor& owner, TEvent ev) noexcept
-				: Input(owner), Event(std::move(ev))
-			{
-			}
+        //? this base struct is unnecessary
+        struct Output
+        {
+            Output() { throw std::invalid_argument("Must not construct Output using default constructor"); }
 
-			virtual void operator()(float value) noexcept // TODO: value type?
-			{
-				Event(value);
-			}
+            Output(NodeProcessor& owner) noexcept : node(&owner)
+            {
+            }
 
-			// Should be bound to NodeProcessor member method
-			TEvent Event;
-		};
+            NodeProcessor* node = nullptr;
+        };
 
-		struct OutputEvent : Output
-		{
-			explicit OutputEvent(NodeProcessor& owner) noexcept
-				: Output(owner)
-			{
-			}
+        struct InputEvent : Input
+        {
+            using TEvent = std::function<void(float)>;
 
-			void operator()(float value) noexcept
-			{
-				for (auto& out : DestinationEvs)
-				{
-					(*out)(value);
-				}
-			}
+            explicit InputEvent(NodeProcessor& owner, TEvent ev) noexcept
+                : Input(owner), Event(std::move(ev))
+            {
+            }
 
-			void AddDestination(const std::shared_ptr<InputEvent>& dest)
-			{
-				DestinationEvs.push_back(dest);
-			}
+            virtual void operator()(float value) noexcept // TODO: value type?
+            {
+                Event(value);
+            }
 
-			// OutputEvent should always have destination Input to call
-			std::vector<std::shared_ptr<InputEvent>> DestinationEvs;
-			//std::vector<std::function<void(float)>> DestinationEvs;
-		};
+            // Should be bound to NodeProcessor member method
+            TEvent Event;
+        };
 
+        struct OutputEvent : Output
+        {
+            explicit OutputEvent(NodeProcessor& owner) noexcept
+                : Output(owner)
+            {
+            }
 
-		InputEvent& AddInEvent(const Identifier id, InputEvent::TEvent function = nullptr)
-		{
-			const auto& [element, inserted] = InEvs.try_emplace(id, *this, function);
-			AL_CORE_ASSERT(inserted)
-			return element->second;
-		}
+            void operator()(float value) noexcept
+            {
+                for (auto& out : DestinationEvs)
+                    (*out)(value);
+            }
 
-		void AddOutEvent(/* Type */ Identifier id, OutputEvent& out)
-		{
-			const auto& [element, inserted] = OutEvs.insert({ id, out });
-			AL_CORE_ASSERT(inserted)
-		}
+            void AddDestination(const std::shared_ptr<InputEvent>& dest)
+            {
+                DestinationEvs.push_back(dest);
+            }
 
-		choc::value::ValueView& AddInStream(/* Type */Identifier id, choc::value::ValueView* source = nullptr)
-		{
-			const auto& [element, inserted] = Ins.try_emplace(id);
-			if (source)
-			{
-				element->second = *source;
-			}
-
-			AL_CORE_ASSERT(inserted);
-			return element->second;
-		}
-
-		template<typename T>
-		choc::value::ValueView& AddOutStream(/* Type */ Identifier id, T& memberVariable)
-		{
-			// TODO: add overload to refer to "external" value (node's member variable)
-			const auto& [element, inserted] = Outs.try_emplace(id,
-															   choc::value::ValueView(choc::value::Type::createPrimitive<T>(),
-																					  &memberVariable,
-																					  nullptr));
-			
-			AL_CORE_ASSERT(inserted);
-			return element->second;
-		}
-
-		virtual void Init() {}
-		virtual void Process() {}
-
-		std::unordered_map<Identifier, InputEvent> InEvs;
-		std::unordered_map<Identifier, OutputEvent&> OutEvs;
-
-		std::unordered_map<Identifier, choc::value::ValueView> Ins;
-		std::unordered_map<Identifier, choc::value::ValueView> Outs;
-
-		//? TEMP. If nothing is connected to an input, need to initialize it with owned default value,
-		//?		 storing them like this for now
-		std::vector<std::shared_ptr<StreamWriter>> DefaultValuePlugs;
+            // OutputEvent should always have destination Input to call
+            std::vector<std::shared_ptr<InputEvent>> DestinationEvs;
+            //std::vector<std::function<void(float)>> DestinationEvs;
+        };
 
 
-		choc::value::ValueView& InValue(const Identifier& id) { return Ins.at(id); }
-		choc::value::ValueView& OutValue(const Identifier& id) { return Outs.at(id); }
-		InputEvent& InEvent(const Identifier& id) { return InEvs.at(id); }
-		OutputEvent& OutEvent(const Identifier& id) { return OutEvs.at(id); }
-	};
+        InputEvent& AddInEvent( /* Type */
+            const Identifier& id, InputEvent::TEvent function = nullptr)
+        {
+            const auto& [element, inserted] = InEvs.try_emplace(id, *this, function);
+            AL_CORE_ASSERT(inserted);
+            return element->second;
+        }
 
-	//==============================================================================
-	/// StreamWriter
-	struct StreamWriter : NodeProcessor
-	{
-		template<typename T>
-		explicit StreamWriter(choc::value::ValueView& destination, T&& externalObjectOrDefaultValue, Identifier destinationID, const UUID id = UUID()) noexcept
-			: NodeProcessor("Stream Writer", id)
-			, DestinationID(destinationID)
-			, outV(std::move(externalObjectOrDefaultValue))
-			, DestinationV(destination)
-		{
-			DestinationV = outV; //? does this make `destination` constructor argument unnecessary?
-		}
+        void AddOutEvent(/* Type */ Identifier id, OutputEvent& out)
+        {
+            const auto& [element, inserted] = OutEvs.insert({id, out});
+            AL_CORE_ASSERT(inserted);
+        }
 
-		void operator<<(float value) noexcept
-		{
-			*static_cast<float*>(outV.getRawData()) = value;
-		}
+        choc::value::ValueView& AddInStream( /* Type */
+            const Identifier& id, const choc::value::ValueView* source = nullptr)
+        {
+            const auto& [element, inserted] = Ins.try_emplace(id);
+            if (source)
+                element->second = *source;
 
-		template<typename T>
-		void operator<<(T value) noexcept
-		{
-			*(T*)outV.getRawData() = value;
-		}
+            AL_CORE_ASSERT(inserted);
+            return element->second;
+        }
 
-		template<>
-		void operator<<(const choc::value::ValueView& value) noexcept
-		{
-			outV = value;
-		}
+        template <typename T>
+        choc::value::ValueView& AddOutStream( /* Type */
+            const Identifier id, T& memberVariable)
+        {
+            // TODO: add overload to refer to "external" value (node's member variable)
+            const auto& [element, inserted] = Outs.try_emplace(id,
+                                                               choc::value::ValueView(
+                                                                   choc::value::Type::createPrimitive<T>(),
+                                                                   &memberVariable,
+                                                                   nullptr));
 
-		template<>
-		void operator<<(const choc::value::ValueView value) noexcept
-		{
-			outV = value;
-		}
+            AL_CORE_ASSERT(inserted);
+            return element->second;
+        }
 
-		// TODO: Stream Writer if used to write from Graph's Input can refer to an external variable.
-		//		This would be useful to have a direct connection between the Graph and a wrapper object.
-		//		Also passing Graph Input Arrays and other heavy types by copy is not very efficient
-		//std::shared_ptr<OutputValue> out;
+        virtual void Init()
+        {
+        }
 
-		Identifier DestinationID;
-		choc::value::Value outV;
-		choc::value::ValueView& DestinationV;
-	};
+        virtual void Process()
+        {
+        }
 
-}
+        std::unordered_map<Identifier, InputEvent> InEvs;
+        std::unordered_map<Identifier, OutputEvent&> OutEvs;
+
+        std::unordered_map<Identifier, choc::value::ValueView> Ins;
+        std::unordered_map<Identifier, choc::value::ValueView> Outs;
+
+        //? TEMP. If nothing is connected to an input, need to initialize it with owned default value,
+        //?		 storing them like this for now
+        std::vector<std::shared_ptr<StreamWriter>> DefaultValuePlugs;
+
+
+        choc::value::ValueView& InValue(const Identifier& id) { return Ins.at(id); }
+        choc::value::ValueView& OutValue(const Identifier& id) { return Outs.at(id); }
+        InputEvent& InEvent(const Identifier& id) { return InEvs.at(id); }
+        OutputEvent& OutEvent(const Identifier& id) { return OutEvs.at(id); }
+    };
+
+    //==============================================================================
+    /// StreamWriter
+    struct StreamWriter : NodeProcessor
+    {
+        template <typename T>
+        explicit StreamWriter(choc::value::ValueView& destination, T&& externalObjectOrDefaultValue,
+                              Identifier destinationID, UUID id = UUID()) noexcept
+            : NodeProcessor("Stream Writer", id)
+              , DestinationID(destinationID)
+              , outV(std::move(externalObjectOrDefaultValue))
+              , DestinationV(destination)
+        {
+            DestinationV = outV; //? does this make `destination` constructor argument unnecessary?
+        }
+
+        void operator<<(float value) noexcept
+        {
+            *static_cast<float*>(outV.getRawData()) = value;
+        }
+
+        template <typename T>
+        void operator<<(T value) noexcept
+        {
+            *static_cast<T*>(outV.getRawData()) = value;
+        }
+
+        // TODO: Stream Writer if used to write from Graph's Input can refer to an external variable.
+        //		This would be useful to have a direct connection between the Graph and a wrapper object.
+        //		Also passing Graph Input Arrays and other heavy types by copy is not very efficient
+        //std::shared_ptr<OutputValue> out;
+
+        Identifier DestinationID;
+        choc::value::Value outV;
+        choc::value::ValueView& DestinationV;
+    };
+
+    template <>
+    inline void StreamWriter::operator<<(const choc::value::ValueView& value) noexcept
+    {
+        outV = value;
+    }
+
+    template <>
+    inline void StreamWriter::operator<<(const choc::value::ValueView value) noexcept
+    {
+        outV = value;
+    }
+} // namespace Almond::SoundGraph
 
 #undef LOG_DBG_MESSAGES
 #undef DBG

@@ -1,85 +1,101 @@
 ﻿#pragma once
 
-#include "Almond/Asset/AssetSerializer.h"
-#include "Almond/Serialization/FileStream.h"
+#include "AssetSerializer.h"
+
 #include "Almond/Editor/NodeGraphEditor/Nodes.h"
-#include "Almond/Editor/NodeGraphEditor/NodeGraphAsset.h"
-#include "yaml-cpp/yaml.h"
+
+#include <yaml-cpp/yaml.h>
+
+#include <string>
 
 namespace Almond
 {
-	class SoundGraphCache;
+    namespace Utils
+    {
+        std::string PinTypeToString(EPinType pinType);
+        EPinType PinTypeFromString(const std::string_view& pinTypeStr);
 
-	//==================================================================================
-	/*	Graph serializer base provides static utilities for implementation
-		to serialize and deserialize graph data.
+        std::string StorageKindToString(StorageKind storageKind);
+        StorageKind StorageKindFromString(const std::string_view& storageKindStr);
 
-		Implementation can deserialize nodes on its own, or use handy static  
-		TryLoadNodes() utility, which first deserializes the information about potential
-		Node and Pins and then passes this info to the implementation factory callbacks
-		to handle concrete construction and validation.
-	*/
-	class DefaultGraphSerializer : public AssetSerializer
-	{
-	public:
+        std::string NodeTypeToString(NodeType nodeType);
+        NodeType NodeTypeFromString(const std::string_view& nodeTypeStr);
+    } // namespace Utils
 
-		static void SerializeNodes(YAML::Emitter& out, const std::vector<Node*>& nodes);
-		static void SerializeLinks(YAML::Emitter& out, const std::vector<Link>& links);
 
-		//==================================================================================
-		/*	Implementation must provide this factory to deserialize nodes with static
-			TryLoadNodes() function.
+    //==================================================================================
+    /*	Graph serializer base provides static utilities for implementation
+        to serialize and deserialize graph data.
 
-			(Note: JP. if an implementation of GraphSerializer is in a different
-			.cpp, definitions of the NodeCandidate and PinCandidate can be moved
-			out of GraphSerializer.cpp into this header to make them visible)
-		*/
-		struct DeserializationFactory
-		{
-			struct NodeCandidate;	// Deserialized info about a Node, may or may not be valid
-			struct PinCandidate;	// Deserialized info about a Pin of a Node, may or may not be valid
+        Implementation can deserialize nodes on its own, or use handy static
+        TryLoadNodes() utility, which first deserializes the information about potential
+        Node and Pins and then passes this info to the implementation factory callbacks
+        to handle concrete construction and validation.
+    */
+    class DefaultGraphSerializer : public AssetSerializer
+    {
+    public:
+        static void SerializeNodes(YAML::Emitter& out, const std::vector<Node*>& nodes,
+                                   const std::function<void(YAML::Emitter&, const Node*)>& nodeCallBack = {});
+        static void SerializeLinks(YAML::Emitter& out, const std::vector<Link>& links,
+                                   const std::function<void(YAML::Emitter&, const Link&)>& linkCallBack = {});
 
-			/*	This factory function should construct a Node with default Input and Output pins
-				as well as assign default and deserialized values from the candidate if required.
-			*/
-			std::function<Node*(const NodeCandidate& candidate,
-								const std::optional<std::vector<PinCandidate>>& inputs,
-								const std::optional<std::vector<PinCandidate>>& outputs)> ConstructNode;
-			
-			/*	This factory function should deserialize values from the candidate to the previously
-				constructed default factory pin as well as do any required validation.
-			*/
-			std::function<bool(const PinCandidate& candidate,
-								Pin* factoryPin,
-								const NodeCandidate& nodeCandidate)> DeserializePin;
-		};
+        //==================================================================================
+        /*	Implementation must provide this factory to deserialize nodes with static
+            TryLoadNodes() function.
+        */
+        struct DeserializationFactory
+        {
+            // Deserialized info about a Pin of a Node, may or may not be valid
+            struct PinCandidate : Pin
+            {
+                using Pin::Pin;
 
-		/*	Try to load graph Nodes from YAML. This function parses YAML into NodeCandidates and PinCandidates,
-			which are then passed to implementation provided factory to deserialize and validate.
+                std::string TypeString; // implementation specific
 
-			This function throws an exception if deserialization fails, the caller must handle it!
-		*/
-		static void TryLoadNodes(YAML::Node& in, std::vector<Node*>& nodes, const DeserializationFactory& factory);
-		static void TryLoadLinks(YAML::Node& in, std::vector<Link>& links);
-	private:
-	};
+                int GetType() const override { return -1; }
+                std::string_view GetTypeString() const override { return TypeString; }
+            };
 
-	class SoundGraphGraphSerializer : public AssetSerializer
-	{
-	public:
-		SoundGraphGraphSerializer();
-		~SoundGraphGraphSerializer();
+            // Deserialized info about a Node, may or may not be valid
+            struct NodeCandidate
+            {
+                UUID ID;
+                std::string Category;
+                std::string Name;
+                std::string Description;
+                NodeType Type;
+                uint32_t NumInputs;
+                uint32_t NumOutputs;
+            };
 
-		void Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const override;
-		bool TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const override;
+            /*	This factory function should construct a Node with default Input and Output pins
+                as well as assign default and deserialized values from the candidate if required.
+            */
+            std::function<Node*(const NodeCandidate& candidate,
+                                const std::optional<std::vector<PinCandidate>>& inputs,
+                                const std::optional<std::vector<PinCandidate>>& outputs)> ConstructNode;
 
-		bool SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const override;
-		Ref<Asset> DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const override;
-	private:
-		std::string SerializeToYAML(Ref<SoundGraphAsset> soundGraphAsset) const;
-		bool DeserializeFromYAML(const std::string& yamlString, Ref<SoundGraphAsset>& soundGraphAsset) const;
-	private:
-		Scope<SoundGraphCache> m_Cache;
-	};
+            /*	This factory function should deserialize values from the candidate to the previously
+                constructed default factory pin as well as do any required validation.
+            */
+            std::function<bool(const PinCandidate& candidate,
+                               Pin* factoryPin,
+                               const NodeCandidate& nodeCandidate)> DeserializePin;
 
-}
+            /*	This factory function should perform any extra post node-construction work
+                For example, deserializing derived type data memebers
+            */
+            std::function<void(YAML::Node& node, Node* newNode)> PostConstructNode;
+        };
+
+        /*	Try to load graph Nodes from YAML. This function parses YAML into NodeCandidates and PinCandidates,
+            which are then passed to implementation provided factory to deserialize and validate.
+
+            This function throws an exception if deserialization fails, the caller must handle it!
+        */
+        static void TryLoadNodes(YAML::Node& in, std::vector<Node*>& nodes, const DeserializationFactory& factory);
+        static void TryLoadLinks(YAML::Node& in, std::vector<Link>& links,
+                                 std::function<void(YAML::Node&, Link&)> linkCallback = {});
+    };
+} // namespace Almond

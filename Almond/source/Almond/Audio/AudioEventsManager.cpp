@@ -1,4 +1,4 @@
-﻿#include "alpch.h"
+﻿#include <alpch.h>
 #include "AudioEventsManager.h"
 
 #include "magic_enum.hpp"
@@ -9,8 +9,8 @@
 #define LOG_EVENTS(...)
 #endif
 
-namespace Almond::Audio 
-{
+namespace Almond::Audio {
+
 	AudioEventsManager::AudioEventsManager(MiniAudioEngine& audioEngine)
 		: m_AudioEngine(audioEngine)
 	{
@@ -25,9 +25,7 @@ namespace Almond::Audio
 
 		//? should this be for the whole Event, or per Action?
 		if (trigger.DelayExecution)
-		{
 			trigger.DelayExecution = false;
-		}
 
 		// Action handler dispatch
 		auto processPlayAction = [&](TriggerAction& action)
@@ -36,9 +34,9 @@ namespace Almond::Audio
 
 			const int sourceID = m_ActionHandler.StartPlayback.Invoke(info.ObjectID, info.EventID, action.Target);
 
-			if (sourceID != INVALID_SOURCE_ID)
+			if (sourceID != Audio::INVALID_SOURCE_ID)
 			{
-				// TODO: consider moving this source registration to a Delegate of AudioEngine, e.g. OnSourceInit(EventID, SourceID)
+				// TODO: consider moving this source registration to a Delegate of AudioEngine, e.g. OnSouceInit(EventID, SourceID)
 				m_EventRegistry.AddSource(info.EventID, sourceID);
 
 				LOG_EVENTS("GameObject: Source PLAY");
@@ -227,11 +225,13 @@ namespace Almond::Audio
 			}
 
 			//! in the future migh want some Actions to be able to ignore this flag
-			if (trigger.DelayExecution) break;
+			if (trigger.DelayExecution)
+				break;
 
 			// If an Action is already handled, this means we have delayed the execution of some other Action of this Event
 			// We need to process only unhandled Actions.
-			if (action.Handled) continue;
+			if (action.Handled)
+				continue;
 
 			switch (action.Type)
 			{
@@ -243,10 +243,8 @@ namespace Almond::Audio
 				case EActionType::PauseAll:		processPauseAllAction(action); break;
 				case EActionType::ResumeAll:	processResumeAllAction(action); break;
 				default:
-				{
 					action.Handled = true;
 					break;
-				}
 			}
 
 			/* TODO: if action.Handled == false (e.g. delayed execution, or interpolating Action)
@@ -257,21 +255,19 @@ namespace Almond::Audio
 		// Checking if != Play allows to push the Command back to the queue to handle later
 		// and prevent calling other Play Actions again if their sources are still playing.
 		auto& actions = trigger.Actions.GetVector();
-		const bool allActionsHandled = std::ranges::all_of(actions,
-		                                                   [](const TriggerAction& action)
-		                                                   {
-			                                                   // Play action is not handled if failed to initialize source,
-			                                                   // in which case we're going to clean up this request from the registries.
-			                                                   // TODO: in the future maybe fix/reverse this logic, but the event needs
-			                                                   //		to be active while the sound is playing.
-			                                                   if (action.Type == EActionType::Play)
-				                                                   return !action.Handled;
-			                                                   else
-				                                                   return action.Handled;
-		                                                   });
 
 		// If all Actions have been handled, remove Event from the registry
-		if (allActionsHandled)
+		if (std::ranges::all_of(actions,
+		                        [](const TriggerAction& action)
+		                        {
+			                        // Play action is not handled if failed to initialize source,
+			                        // in which case we're going to clean up this request from the registries.
+			                        // TODO: in the future maybe fix/reverse this logic, but the event needs
+			                        //		to be active while the sound is playing.
+			                        if (action.Type == EActionType::Play)
+				                        return !action.Handled;
+			                        return action.Handled;
+		                        }))
 		{
 			m_EventRegistry.Remove(info.EventID);
 			m_OnEventFinished.Invoke(info.EventID, info.ObjectID);
@@ -310,22 +306,23 @@ namespace Almond::Audio
 			// Play Action is exception, because it's handled when the source playback is complete.
 			const bool commandHandled = [&]
 			{
-				switch (auto& [type, info] = m_CommandQueue.front(); type)
+				auto& [type, info] = m_CommandQueue.front();
+				
+				switch (type)
 				{
 					case ECommandType::Trigger: return ProcessTriggerCommand(info);
 					case ECommandType::Switch: return ProcessSwitchCommand(info);
 					case ECommandType::State: return ProcessStateCommand(info);
 					case ECommandType::Parameter: return ProcessParameterCommand(info);
-					default: return true;
+					default:
+						return true;
 				}
 			}();
 
 			// TODO: Events might require timestep for interpolation of some kind,
 			//       or some other time tracking mechanism.
 			if (!commandHandled)
-			{
 				m_CommandQueue.push(m_CommandQueue.front());
-			}
 
 			m_CommandQueue.pop();
 		}
@@ -333,7 +330,8 @@ namespace Almond::Audio
 
 	EventID AudioEventsManager::RegisterEvent(EventInfo& info)
 	{
-		if (!info.CommandState) return EventID::INVALID;
+		if (!info.CommandState)
+			return EventID::INVALID;
 
 		return m_EventRegistry.Add(info);
 	}
@@ -345,11 +343,12 @@ namespace Almond::Audio
 			// If all Actions of the Event were handled (e.g. this Play Action was the last one),
 			// remove Event from the object registry.
 
-			const auto info = m_EventRegistry.Get(playingEvent);
+			auto info = m_EventRegistry.Get(playingEvent);
 			TriggerCommand& trigger = std::get<TriggerCommand>(*info.CommandState);
 			auto& actions = trigger.Actions.GetVector();
 
-			if (std::ranges::all_of(actions, [](const TriggerAction& action) {return action.Handled; }))
+			if (std::ranges::all_of(actions,
+			                        [](const TriggerAction& action) {return action.Handled; }))
 			{
 				m_EventRegistry.Remove(playingEvent);
 				m_OnEventFinished.Invoke(playingEvent, info.ObjectID);
@@ -359,13 +358,14 @@ namespace Almond::Audio
 
 	void AudioEventsManager::PostTrigger(const EventInfo& eventInfo)
 	{
-		if (!eventInfo.CommandState) return;
+		if (!eventInfo.CommandState)
+			return;
 
 		// Push command to the queue.
 		m_CommandQueue.push({ ECommandType::Trigger, eventInfo }); // TODO: alternative option is to push playbackID and retrieve EventInfo in the Update()
 	}
 
-	bool AudioEventsManager::ExecuteActionOnPlayingEvent(EventID playingEvent, EActionTypeOnPlayingEvent action)
+	bool AudioEventsManager::ExecuteActionOnPlayingEvent(EventID playingEvent, EActionTypeOnPlayingEvent action) const
 	{
 		if (m_EventRegistry.GetNumberOfSources(playingEvent) <= 0)
 		{
@@ -384,5 +384,4 @@ namespace Almond::Audio
 		return true;
 	}
 
-}
-
+} // namespace Almond::Audio

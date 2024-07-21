@@ -12,8 +12,7 @@ namespace Almond
     class MeshRuntimeSerializer
     {
     public:
-        bool SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo);
+        bool SerializeToAssetPack(const AssetHandle& handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo);
         Ref<Asset> DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo);
     };
-
 }

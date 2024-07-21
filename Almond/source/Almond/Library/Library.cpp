@@ -14,18 +14,25 @@ namespace Almond
         m_AudioCommands = Ref<AudioCommandRegistry>::Create();
     }
 
-    void Library::SetActive(const Ref<Library>& library)
+    Library::~Library()
+    {
+    }
+
+    void Library::SetActive(const Ref<Library>& Library)
     {
         if (s_ActiveLibrary)
         {
+            s_AssetManager->Shutdown();
             s_AssetManager = nullptr;
             PhysicsSystem::Shutdown();
             AudioCommandRegistry::Shutdown();
         }
 
-        s_ActiveLibrary = library;
+        s_ActiveLibrary = Library;
         if (s_ActiveLibrary)
         {
+            PhysicsAPI::SetCurrentAPI(s_ActiveLibrary->GetConfig().CurrentPhysicsAPI);
+
             s_AssetManager = Ref<EditorAssetManager>::Create();
             PhysicsSystem::Init();
 
@@ -33,13 +40,12 @@ namespace Almond
 
             // AudioCommandsRegistry must be deserialized after AssetManager,
             // otheriwse all of the command action targets are going to be invalid and cleared!
-            const WeakRef<AudioCommandRegistry> audioCommands = s_ActiveLibrary->m_AudioCommands;
-            //if (!runtime)
+            WeakRef audioCommands = s_ActiveLibrary->m_AudioCommands;
             AudioCommandRegistry::Init(audioCommands);
         }
     }
 
-    void Library::SetActiveRuntime(const Ref<Library>& library, const Ref<AssetPack>& assetPack)
+    void Library::SetActiveRuntime(const Ref<Library>& Library, const Ref<AssetPack>& assetPack)
     {
         if (s_ActiveLibrary)
         {
@@ -48,7 +54,7 @@ namespace Almond
             AudioCommandRegistry::Shutdown();
         }
 
-        s_ActiveLibrary = library;
+        s_ActiveLibrary = Library;
         if (s_ActiveLibrary)
         {
             s_AssetManager = Ref<RuntimeAssetManager>::Create();
@@ -57,8 +63,8 @@ namespace Almond
             PhysicsSystem::Init();
 
             // AudioCommandsRegistry must be deserialized after AssetManager,
-            // otheriwse all of the command action targets are going to be invalid and cleared!
-            const WeakRef<AudioCommandRegistry> audioCommands = s_ActiveLibrary->m_AudioCommands;
+            // otherwise all of the command action targets are going to be invalid and cleared!
+            WeakRef<AudioCommandRegistry> audioCommands = s_ActiveLibrary->m_AudioCommands;
             //if (!runtime)
             MiniAudioEngine::Get().OnLibraryLoaded();
             AudioCommandRegistry::Init(audioCommands);
@@ -67,7 +73,8 @@ namespace Almond
 
     void Library::OnSerialized()
     {
-        m_AudioCommands->WriteRegistryToFile(std::filesystem::path(m_Config.LibraryDirectory) / m_Config.AudioCommandsRegistryPath);
+        m_AudioCommands->WriteRegistryToFile(
+            std::filesystem::path(m_Config.LibraryDirectory) / m_Config.AudioCommandsRegistryPath);
     }
 
     void Library::OnDeserialized()

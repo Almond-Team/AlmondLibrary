@@ -3,6 +3,7 @@
 #include "Hash.h"
 
 #include <stdint.h>
+#include <cstring>
 #include <string>
 
 namespace Almond
@@ -26,7 +27,7 @@ namespace Almond
 		constexpr bool operator!=(const Identifier& other) const noexcept { return hash != other.hash; }
 
 		constexpr operator uint32_t() const noexcept { return hash; }
-		[[nodiscard]] constexpr std::string_view GetDBGName() const { return dbgName; }
+		constexpr std::string_view GetDBGName() const { return dbgName; }
 
 	private:
 		friend struct std::hash<Identifier>;
@@ -43,7 +44,7 @@ namespace std
 	{
 		size_t operator()(const Almond::Identifier& id) const noexcept
 		{
-			static_assert(noexcept(hash<uint32_t>()(id.hash)), "hash fuction should not throw");
+			static_assert(noexcept(hash<uint32_t>()(id.hash)), "hash function should not throw");
 			return id.hash;
 		}
 	};

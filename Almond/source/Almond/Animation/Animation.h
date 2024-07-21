@@ -1,116 +1,114 @@
 ﻿#pragma once
 
-#include "Skeleton.h"
-
 #include "Almond/Asset/Asset.h"
-#include "Almond/Core/Base.h"
+#include "Almond/Core/Ref.h"
 
-#include <glm/glm.hpp>
+#include <glm/vec3.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-#include <string>
 #include <vector>
 
 namespace Almond
 {
-	class MeshSource;
+    class MeshSource;
 
-	// A single keyed (by frame time and track number) value for an animation
-	template<typename T>
-	struct AnimationKey
-	{
-		T Value;
-		float FrameTime;       // 0.0f = beginning of animation clip, 1.0f = end of animation clip 
-		uint32_t Track;
+    // Animation is a collection of keyed values for translation, rotation, and scale of a number of "tracks"
+    // Typically one "track" = one bone of a skeleton.
+    // (but later we may also want to animate other things, so a "track" isn't necessarily a bone)
+    class Animation
+    {
+    public:
+        Animation() = default;
+        Animation(float duration, uint32_t numTracks, void* data);
 
-		AnimationKey() = default;
-		AnimationKey(const float frameTime, const uint32_t track, const T& value)
-			: Value(value)
-			, FrameTime(frameTime)
-			, Track(track)
-		{}
+        Animation(const Animation&) = delete;
+        // copying animation is not allowed (because we don't want to copy the data)
+        Animation& operator=(const Animation&) = delete;
 
-		static void Serialize(StreamWriter* serializer, const AnimationKey<T>& instance)
-		{
-			serializer->WriteRaw(instance.Value);
-			serializer->WriteRaw(instance.FrameTime);
-			serializer->WriteRaw(instance.Track);
-		}
+        Animation(Animation&& other);
+        Animation& operator=(Animation&& other);
 
-		static void Deserialize(StreamReader* deserializer, AnimationKey<T>& instance)
-		{
-			deserializer->ReadRaw(instance.Value);
-			deserializer->ReadRaw(instance.FrameTime);
-			deserializer->ReadRaw(instance.Track);
-		}
-	};
-	using TranslationKey = AnimationKey<glm::vec3>;
-	using RotationKey = AnimationKey<glm::quat>;
-	using ScaleKey = AnimationKey<glm::vec3>;
+        ~Animation();
 
+        float GetDuration() const { return m_Duration; }
+        uint32_t GetNumTracks() const { return m_NumTracks; }
 
-	// Animation is a collection of keyed values for translation, rotation, and scale of a number of "tracks"
-	// Typically one "track" = one bone of a skeleton.
-	// (but later we may also want to animate other things, so a "track" isn't necessarily a bone)
-	class Animation
-	{
-	public:
-		Animation() = default;
-		Animation(const std::string_view name, const float duration);
+        const void* GetData() const { return m_Data; }
 
-		const std::string& GetName() const { return m_Name; }
-		float GetDuration() const { return m_Duration; }
+        const glm::vec3& GetRootTranslationStart() const { return m_RootTranslationStart; }
+        const glm::vec3& GetRootTranslationEnd() const { return m_RootTranslationEnd; }
+        const glm::quat& GetRootRotationStart() const { return m_RootRotationStart; }
+        const glm::quat& GetRootRotationEnd() const { return m_RootRotationEnd; }
 
-		void SetKeyFrames(std::vector<TranslationKey> translations, std::vector<RotationKey> rotations, std::vector<ScaleKey> scales);
+        static constexpr uint32_t MAXBONES = 101;
+        // 100 is max dimension of bone transform array in shaders +1 for artificial root bone at index 0
 
-		const auto& GetTranslationKeys() const { return m_TranslationKeys; }
-		const auto& GetRotationKeys() const { return m_RotationKeys; }
-		const auto& GetScaleKeys() const { return m_ScaleKeys; }
-
-		static void Serialize(StreamWriter* serializer, const Animation& instance)
-		{
-			serializer->WriteArray(instance.m_TranslationKeys);
-			serializer->WriteArray(instance.m_RotationKeys);
-			serializer->WriteArray(instance.m_ScaleKeys);
-			serializer->WriteString(instance.m_Name);
-			serializer->WriteRaw(instance.m_Duration);
-		}
-
-		static void Deserialize(StreamReader* deserializer, Animation& instance)
-		{
-			deserializer->ReadArray(instance.m_TranslationKeys);
-			deserializer->ReadArray(instance.m_RotationKeys);
-			deserializer->ReadArray(instance.m_ScaleKeys);
-			deserializer->ReadString(instance.m_Name);
-			deserializer->ReadRaw(instance.m_Duration);
-		}
-	private:
-		std::vector<TranslationKey> m_TranslationKeys;
-		std::vector<RotationKey> m_RotationKeys;
-		std::vector<ScaleKey> m_ScaleKeys;
-		std::string m_Name;
-		float m_Duration;
-	};
+    private:
+        void* m_Data; // compressed track data. type erased so we do not leak acl headers into the engine
+        glm::vec3 m_RootTranslationStart;
+        glm::vec3 m_RootTranslationEnd;
+        glm::quat m_RootRotationStart;
+        glm::quat m_RootRotationEnd;
+        float m_Duration;
+        uint32_t m_NumTracks;
+    };
 
 
-	// Animation (or Animations) asset.
-	// Animations ultimately come from a mesh source (so named because it just so happened that meshes were
-	// the first thing that "sources" were used for).   A source is an externally authored digital content file)
-	class AnimationAsset : public Asset
-	{
-	public:
-		AnimationAsset(const UUID& meshSource);
-		AnimationAsset(const Ref<MeshSource>& meshSource);
+    // Animation asset.
+    // Animations ultimately come from a mesh source (so named because it just so happened that meshes were
+    // the first thing that "sources" were used for).   A source is an externally authored digital content file)
+    // One AnimationAsset == one Animation
+    // (so several AnimationAssets might all be referring to the same DCC file (different animations within that file)
+    class AnimationAsset : public Asset
+    {
+    public:
+        AnimationAsset(const AssetHandle& animationSource, const AssetHandle& skeletonSource,
+                       std::string_view animationName,
+                       bool isMaskedRootMotion, const glm::vec3& rootTranslationMask, float rootRotationMask);
 
-		static AssetType GetStaticType() { return AssetType::Animation; }
-		virtual AssetType GetAssetType() const override { return GetStaticType(); }
+        static AssetType GetStaticType() { return AssetType::Animation; }
+        AssetType GetAssetType() const override { return GetStaticType(); }
 
-		Ref<MeshSource> GetMeshSource() const;
+        AssetHandle GetAnimationSource() const;
+        AssetHandle GetSkeletonSource() const;
+        const std::string& GetAnimationName() const;
 
-		uint32_t GetAnimationCount() const;
-		const Animation& GetAnimation(const uint32_t animationIndex, const Skeleton& skeleton) const;
+        bool IsMaskedRootMotion() const;
+        const glm::vec3& GetRootTranslationMask() const;
+        float GetRootRotationMask() const;
 
-	private:
-		Ref<MeshSource> m_MeshSource;
-	};
+        // Note: can return nullptr (e.g. if dependent assets (e.g. the skeleton source, or the animation source) are deleted _after_ this AnimationAsset has been created.
+        const Animation* GetAnimation() const;
+
+        void OnDependencyUpdated(AssetHandle handle) override;
+
+    private:
+        glm::vec3 m_RootTranslationMask;
+        float m_RootRotationMask;
+        AssetHandle m_AnimationSource;
+        // Animation clips don't necessarily have to come from the same DCC file as the skeleton they are animating.
+        AssetHandle m_SkeletonSource;
+        // For example, the clips could be in one file, and the "skin" (with skeleton) in a separate file.
+        std::string m_AnimationName;
+        // The name of the animation within the DCC file (more robust against changes to the DCC than storing the index)
+        bool m_IsMaskedRootMotion;
+    };
+
+
+    struct LocalTransform
+    {
+        glm::vec3 Translation = glm::zero<glm::vec3>();
+        glm::quat Rotation = glm::identity<glm::quat>();
+        glm::vec3 Scale = glm::one<glm::vec3>();
+    };
+
+
+    struct Pose
+    {
+        LocalTransform RootMotion;
+        std::array<LocalTransform, Animation::MAXBONES> BoneTransforms;
+        float AnimationDuration = 0.0f;
+        float AnimationTimePos = 0.0f;
+        uint32_t NumBones = 0;
+    };
 }

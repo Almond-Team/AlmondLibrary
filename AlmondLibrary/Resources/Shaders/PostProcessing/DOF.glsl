@@ -32,8 +32,8 @@ struct OutputBlock
 
 layout (location = 0) in OutputBlock Input;
 
-layout (binding = 5) uniform sampler2D u_Texture;
-layout (binding = 6) uniform sampler2D u_DepthTexture;
+layout (set = 1, binding = 5) uniform sampler2D u_Texture;
+layout (set = 1, binding = 6) uniform sampler2D u_DepthTexture;
 
 layout(push_constant) uniform Uniforms
 {

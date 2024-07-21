@@ -1,20 +1,33 @@
 #pragma once
 
+#include "Almond/Core/Base.h"
 #include "Almond/Renderer/Shader.h"
 #include "Almond/Renderer/RenderCommandBuffer.h"
+#include "Almond/Renderer/StorageBuffer.h"
 
-namespace Almond {
+namespace Almond
+{
+    class PipelineCompute : public RefCounted
+    {
+    public:
+        virtual void Begin(Ref<RenderCommandBuffer> renderCommandBuffer = nullptr) = 0;
+        virtual void RT_Begin(Ref<RenderCommandBuffer> renderCommandBuffer = nullptr) = 0;
+        virtual void End() = 0;
 
-	class PipelineCompute : public RefCounted
-	{
-	public:
-		virtual void Begin(Ref<RenderCommandBuffer> renderCommandBuffer = nullptr) = 0;
-		virtual void RT_Begin(Ref<RenderCommandBuffer> renderCommandBuffer = nullptr) = 0;
-		virtual void End() = 0;
+        virtual void BufferMemoryBarrier(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<StorageBuffer> storageBuffer,
+                                         ResourceAccessFlags fromAccess, ResourceAccessFlags toAccess) = 0;
+        virtual void BufferMemoryBarrier(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<StorageBuffer> storageBuffer,
+                                         PipelineStage fromStage, ResourceAccessFlags fromAccess, PipelineStage toStage,
+                                         ResourceAccessFlags toAccess) = 0;
 
-		virtual Ref<Shader> GetShader() = 0;
+        virtual void ImageMemoryBarrier(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Image2D> image,
+                                        ResourceAccessFlags fromAccess, ResourceAccessFlags toAccess) = 0;
+        virtual void ImageMemoryBarrier(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Image2D> image,
+                                        PipelineStage fromStage, ResourceAccessFlags fromAccess, PipelineStage toStage,
+                                        ResourceAccessFlags toAccess) = 0;
 
-		static Ref<PipelineCompute> Create(Ref<Shader> computeShader);
-	};
+        virtual Ref<Shader> GetShader() const = 0;
+
+        static Ref<PipelineCompute> Create(Ref<Shader> computeShader);
+    };
 }
-

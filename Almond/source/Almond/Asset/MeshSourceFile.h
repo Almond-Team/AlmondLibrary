@@ -42,7 +42,7 @@ namespace Almond
 
         struct FileHeader
         {
-            const char HEADER[4] = { 'A','L','M','S' };
+            const char HEADER[4] = {'A', 'L', 'M', 'S'};
             uint32_t Version = 1;
             // other metadata?
         };

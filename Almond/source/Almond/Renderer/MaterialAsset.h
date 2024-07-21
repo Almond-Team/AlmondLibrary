@@ -5,96 +5,110 @@
 
 #include <map>
 
-namespace Almond {
+namespace Almond
+{
+    class MaterialAsset : public Asset
+    {
+    public:
+        explicit MaterialAsset(bool transparent = false);
+        explicit MaterialAsset(const Ref<Material>& material);
+        ~MaterialAsset() override;
 
-	class MaterialAsset : public Asset
-	{
-	public:
-		MaterialAsset(bool transparent = false);
-		MaterialAsset(const Ref<Material>& material);
-		~MaterialAsset();
+        void OnDependencyUpdated(AssetHandle handle) override;
 
-		glm::vec3& GetAlbedoColor();
-		void SetAlbedoColor(const glm::vec3& color);
+        glm::vec3& GetAlbedoColor();
+        void SetAlbedoColor(const glm::vec3& color);
 
-		float& GetMetalness();
-		void SetMetalness(float value);
+        float& GetMetalness();
+        void SetMetalness(float value);
 
-		float& GetRoughness();
-		void SetRoughness(float value);
+        float& GetRoughness();
+        void SetRoughness(float value);
 
-		float& GetEmission();
-		void SetEmission(float value);
+        float& GetEmission();
+        void SetEmission(float value);
 
-		// Textures
-		Ref<Texture2D> GetAlbedoMap();
-		void SetAlbedoMap(const Ref<Texture2D>& texture);
-		void ClearAlbedoMap();
+        // Textures
+        Ref<Texture2D> GetAlbedoMap();
+        void SetAlbedoMap(AssetHandle handle);
+        void ClearAlbedoMap();
 
-		Ref<Texture2D> GetNormalMap();
-		void SetNormalMap(const Ref<Texture2D>& texture);
-		bool IsUsingNormalMap();
-		void SetUseNormalMap(bool value);
-		void ClearNormalMap();
+        Ref<Texture2D> GetNormalMap();
+        void SetNormalMap(AssetHandle handle);
+        bool IsUsingNormalMap();
+        void SetUseNormalMap(bool value);
+        void ClearNormalMap();
 
-		Ref<Texture2D> GetMetalnessMap();
-		void SetMetalnessMap(const Ref<Texture2D>& texture);
-		void ClearMetalnessMap();
+        Ref<Texture2D> GetMetalnessMap();
+        void SetMetalnessMap(AssetHandle handle);
+        void ClearMetalnessMap();
 
-		Ref<Texture2D> GetRoughnessMap();
-		void SetRoughnessMap(const Ref<Texture2D>& texture);
-		void ClearRoughnessMap();
+        Ref<Texture2D> GetRoughnessMap();
+        void SetRoughnessMap(AssetHandle handle);
+        void ClearRoughnessMap();
 
-		float& GetTransparency();
-		void SetTransparency(float transparency);
+        float& GetTransparency();
+        void SetTransparency(float transparency);
 
-		bool IsShadowCasting() const { return !m_Material->GetFlag(MaterialFlag::DisableShadowCasting); }
-		void SetShadowCasting(bool castsShadows) { return m_Material->SetFlag(MaterialFlag::DisableShadowCasting, !castsShadows); }
+        bool IsShadowCasting() const { return !m_Material->GetFlag(MaterialFlag::DisableShadowCasting); }
 
-		static AssetType GetStaticType() { return AssetType::Material; }
-		virtual AssetType GetAssetType() const override { return GetStaticType(); }
+        void SetShadowCasting(bool castsShadows)
+        {
+            return m_Material->SetFlag(MaterialFlag::DisableShadowCasting, !castsShadows);
+        }
 
-		Ref<Material> GetMaterial() const { return m_Material; }
-		void SetMaterial(Ref<Material> material) { m_Material = material; }
+        static AssetType GetStaticType() { return AssetType::Material; }
+        AssetType GetAssetType() const override { return GetStaticType(); }
 
-		bool IsTransparent() const { return m_Transparent; }
-		
-	private:
-		void SetDefaults();
-		
-	private:
-		Ref<Material> m_Material;
-		bool m_Transparent = false;
+        Ref<Material> GetMaterial() const { return m_Material; }
+        void SetMaterial(const Ref<Material>& material) { m_Material = material; }
 
-		friend class MaterialEditor;
-	};
+        bool IsTransparent() const { return m_Transparent; }
 
-	class MaterialTable : public RefCounted
-	{
-	public:
-		MaterialTable(uint32_t materialCount = 1);
-		MaterialTable(Ref<MaterialTable> other);
-		~MaterialTable() = default;
+    private:
+        void SetDefaults();
+        Ref<Material> m_Material;
 
-		bool HasMaterial(uint32_t materialIndex) const { return m_Materials.contains(materialIndex); }
-		void SetMaterial(uint32_t index, const AssetHandle& material);
-		void ClearMaterial(uint32_t index);
+        struct MapAssets
+        {
+            AssetHandle AlbedoMap = 0;
+            AssetHandle NormalMap = 0;
+            AssetHandle MetalnessMap = 0;
+            AssetHandle RoughnessMap = 0;
+        } m_Maps;
 
-		AssetHandle GetMaterial(uint32_t materialIndex) const
-		{
-			AL_CORE_ASSERT(HasMaterial(materialIndex));
-			return m_Materials.at(materialIndex);
-		}
-		std::map<uint32_t, AssetHandle>& GetMaterials() { return m_Materials; }
-		const std::map<uint32_t, AssetHandle>& GetMaterials() const { return m_Materials; }
+        bool m_Transparent = false;
 
-		uint32_t GetMaterialCount() const { return m_MaterialCount; }
-		void SetMaterialCount(uint32_t materialCount) { m_MaterialCount = materialCount; }
+        friend class MaterialEditor;
+    };
 
-		void Clear();
-		
-	private:
-		std::map<uint32_t, AssetHandle> m_Materials;
-		uint32_t m_MaterialCount;
-	};
+    class MaterialTable : public RefCounted
+    {
+    public:
+        MaterialTable(uint32_t materialCount = 1);
+        MaterialTable(Ref<MaterialTable> other);
+        ~MaterialTable() override = default;
+
+        bool HasMaterial(uint32_t materialIndex) const { return m_Materials.contains(materialIndex); }
+        void SetMaterial(uint32_t index, const AssetHandle& material);
+        void ClearMaterial(uint32_t index);
+
+        AssetHandle GetMaterial(uint32_t materialIndex) const
+        {
+            AL_CORE_VERIFY(HasMaterial(materialIndex));
+            return m_Materials.at(materialIndex);
+        }
+
+        std::map<uint32_t, AssetHandle>& GetMaterials() { return m_Materials; }
+        const std::map<uint32_t, AssetHandle>& GetMaterials() const { return m_Materials; }
+
+        uint32_t GetMaterialCount() const { return m_MaterialCount; }
+        void SetMaterialCount(uint32_t materialCount) { m_MaterialCount = materialCount; }
+
+        void Clear();
+
+    private:
+        std::map<uint32_t, AssetHandle> m_Materials;
+        uint32_t m_MaterialCount;
+    };
 }

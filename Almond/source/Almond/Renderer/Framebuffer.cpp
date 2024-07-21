@@ -1,21 +1,22 @@
 #include "alpch.h"
 #include "Framebuffer.h"
 
-#include "Platform/Vulkan/VulkanFramebuffer.h"
+#include "Almond/Platform/Vulkan/VulkanFramebuffer.h"
 
 #include "Almond/Renderer/RendererAPI.h"
 
-
 namespace Almond
 {
-	Ref<Framebuffer> Framebuffer::Create(const FramebufferSpecification& spec)
-	{
-		switch (RendererAPI::Current())
-		{
-			case RendererAPIType::None:		return nullptr;
-			case RendererAPIType::Vulkan:	return Ref<VulkanFramebuffer>::Create(spec);
-		}
-		AL_CORE_ASSERT(false, "Unknown RendererAPI");
-		return nullptr;
-	}
+    Ref<Framebuffer> Framebuffer::Create(const FramebufferSpecification& spec)
+    {
+        Ref<Framebuffer> result = nullptr;
+
+        switch (RendererAPI::Current())
+        {
+            case RendererAPIType::None: return nullptr;
+            case RendererAPIType::Vulkan: result = Ref<VulkanFramebuffer>::Create(spec);
+                break;
+        }
+        return result;
+    }
 }

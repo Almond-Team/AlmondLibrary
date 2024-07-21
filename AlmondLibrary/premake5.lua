@@ -1,18 +1,14 @@
 project "AlmondLibrary"
 	kind "ConsoleApp"
 
+	debuggertype "NativeWithManagedCore"
+
 	targetdir ("%{wks.location}/bin/" .. outputdir .. "/%{prj.name}")
 	objdir ("%{wks.location}/intermediate/" .. outputdir .. "/%{prj.name}")
 
-	links
-	{
-		"Almond"
-	}
+	links { "Almond" }
 
-	defines 
-	{
-		"GLM_FORCE_DEPTH_ZERO_TO_ONE"
-	}
+	defines { "GLM_FORCE_DEPTH_ZERO_TO_ONE" }
 
 	files
 	{
@@ -32,22 +28,9 @@ project "AlmondLibrary"
 	includedirs
 	{
 		"source",
-		"%{wks.location}/Almond/vendor/spdlog/include",
+		--"%{wks.location}/Almond/vendor/spdlog/include",
 		"%{wks.location}/Almond/source",
 		"%{wks.location}/Almond/vendor",
-		
-		--"%{IncludeDir.yaml_cpp}",
-		--"%{IncludeDir.glm}",
-		--"%{IncludeDir.entt}",
-		--"%{IncludeDir.ImGui}",
-		--"%{IncludeDir.ImGuiNodeEditor}",
-		-- "%{IncludeDir.PhysX}",
-		-- "%{IncludeDir.PhysX}/PhysX",
-		--"%{IncludeDir.VulkanSDK}",
-		--"%{IncludeDir.miniaudio}",
-		--"%{IncludeDir.farbot}",
-		--"%{IncludeDir.choc}",
-		--"%{IncludeDir.magic_enum}",
 	}
 
 	filter "system:windows"
@@ -60,7 +43,7 @@ project "AlmondLibrary"
 			'{COPY} "../Almond/vendor/NvidiaAftermath/lib/x64/GFSDK_Aftermath_Lib.x64.dll" "%{cfg.targetdir}"',
 		}
 	
-	filter { "system:windows", "configurations:Debug" }
+	filter { "system:windows", "configurations:Debug or configurations:Debug-AS" }
 		postbuildcommands 
 		{
 			'{COPY} "../Almond/vendor/assimp/bin/Debug/assimp-vc143-mtd.dll" "%{cfg.targetdir}"',
@@ -74,15 +57,23 @@ project "AlmondLibrary"
 	
 	filter "system:linux"
 		defines { "AL_PLATFORM_LINUX", "__EMULATE_UUID" }
-	
+		links { "pthread" }
+		
 		result, err = os.outputof("pkg-config --libs gtk+-3.0")
-		linkoptions { result }
+		linkoptions {
+			result,
+			"-pthread",
+			"-ldl"
+		}
 	
-	filter "configurations:Debug"
+	filter "configurations:Debug or configurations:Debug-AS"
 		symbols "On"
 		defines { "AL_DEBUG", }
-	
 		ProcessDependencies("Debug")
+
+	filter { "system:windows", "configurations:Debug-AS" }
+		sanitize { "Address" }
+		flags { "NoRuntimeChecks", "NoIncrementalLink" }
 	
 	filter "configurations:Release"
 		optimize "On"
@@ -92,7 +83,7 @@ project "AlmondLibrary"
 		
 		ProcessDependencies("Release")
 	
-	filter "configurations:Debug or configurations:Release"
+	filter "configurations:Debug or configurations:Debug-AS or configurations:Release"
 		defines 
 		{
 			"AL_TRACK_MEMORY",
@@ -101,15 +92,10 @@ project "AlmondLibrary"
 			"JPH_FLOATING_POINT_EXCEPTIONS_ENABLED",
 			"JPH_EXTERNAL_PROFILE"
 		}
-	
-	filter "configurations:Dist"
-		optimize "On"
-		vectorextensions "AVX2"
-		isaextensions { "BMI", "POPCNT", "LZCNT", "F16C" }
-		defines { "AL_DIST" }
-		
-		ProcessDependencies("Dist")
-	
+
 	filter "files:**.hlsl"
 		flags {"ExcludeFromBuild"}
+	
+	filter "configurations:Dist"
+		flags { "ExcludeFromBuild" }
 		

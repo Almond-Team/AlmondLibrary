@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#include "Almond/Asset/Asset.h"
+#include "Mesh.h"
 
 namespace Almond {
 

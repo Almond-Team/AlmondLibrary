@@ -13,7 +13,7 @@ struct Camera
 	float2 DepthUnpackConsts;
 	float2 CameraTanHalfFOV;
 };
-[[vk::binding(0)]] ConstantBuffer<Camera> u_Camera;
+[[vk::binding(0,2)]] ConstantBuffer<Camera> u_Camera;
 
 struct ScreenData
 {
@@ -22,5 +22,5 @@ struct ScreenData
     float2 InvHalfResolution;
     float2 HalfResolution;
 };
-[[vk::binding(17)]] ConstantBuffer<ScreenData> u_ScreenData;
+[[vk::binding(2,2)]] ConstantBuffer<ScreenData> u_ScreenData;
  

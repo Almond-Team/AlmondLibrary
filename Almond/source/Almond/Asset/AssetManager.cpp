@@ -1,18 +1,23 @@
 ﻿#include "alpch.h"
 #include "AssetManager.h"
 
-#include "Almond/Renderer/Mesh.h"
-#include "Almond/Renderer/SceneRenderer.h"
-#include "Almond/ImGui/ImGui.h"
-
-#include "yaml-cpp/yaml.h"
-
-#include <filesystem>
-#include <ranges>
-
-#include "AssetExtensions.h"
+#include "Almond/Renderer/Renderer.h"
+#include "Almond/Renderer/UI/Font.h"
 
 namespace Almond
 {
-    
+    static std::unordered_map<AssetType, std::function<Ref<Asset>()>> s_AssetPlaceholderTable =
+    {
+        {AssetType::Texture, []() { return Renderer::GetWhiteTexture(); }},
+        {AssetType::EnvMap, []() { return Renderer::GetEmptyEnvironment(); }},
+        {AssetType::Font, []() { return Font::GetDefaultFont(); }},
+    };
+
+    Ref<Asset> AssetManager::GetPlaceholderAsset(AssetType type)
+    {
+        if (s_AssetPlaceholderTable.contains(type))
+            return s_AssetPlaceholderTable.at(type)();
+
+        return nullptr;
+    }
 }

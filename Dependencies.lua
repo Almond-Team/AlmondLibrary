@@ -40,92 +40,16 @@ VULKAN_SDK = os.getenv("VULKAN_SDK")
 
 	HEADER-ONLY LIBRARIES: If your dependency is header-only you shouldn't specify e.g LibName, just add IncludeDir and it'll be treated like a header-only library
 
-]]--
-
---IncludeDir = {}
---LibraryDir = {}
---Library = {}
---Binaries = {}
---
---function populate_dependencies()
---    local is_windows = os.istarget('windows')
---
---    IncludeDir["Assimp"] = "%{wks.location}/Almond/vendor/Assimp/include"
---    IncludeDir["stb"] = "%{wks.location}/Almond/vendor/stb_image"
---    IncludeDir["yaml_cpp"] = "%{wks.location}/Almond/vendor/yaml-cpp/include"
---    IncludeDir["GLFW"] = "%{wks.location}/Almond/vendor/GLFW/include"
---    IncludeDir["ImGui"] = "%{wks.location}/Almond/vendor/imgui"
---    IncludeDir["ImGuiNodeEditor"] = "%{wks.location}/Almond/vendor/imgui-node-editor"
---    IncludeDir["glm"] = "%{wks.location}/Almond/vendor/glm"
---    IncludeDir["entt"] = "%{wks.location}/Almond/vendor/entt/include"
---    IncludeDir["FastNoise"] = "%{wks.location}/Almond/vendor/FastNoise"
---    IncludeDir["NFD_Extended"] = "%{wks.location}/Almond/vendor/NFD-Extended/NFD-Extended/src/include"
---    IncludeDir["PhysX"] = "%{wks.location}/Almond/vendor/PhysX/include"
---    IncludeDir["shaderc_util"] = "%{wks.location}/Almond/vendor/shaderc/libshaderc_util/include"
---    IncludeDir["shaderc_glslc"] = "%{wks.location}/Almond/vendor/shaderc/glslc"
---    IncludeDir["SPIRV_Cross"] = "%{wks.location}/Almond/vendor/SPIRV-Cross"
---    IncludeDir["NvidiaAftermath"] = "%{wks.location}/Almond/vendor/NvidiaAftermath/include"
---    IncludeDir["miniaudio"] = "%{wks.location}/Almond/vendor/miniaudio/include"
---    IncludeDir["farbot"] = "%{wks.location}/Almond/vendor/farbot/include"
---    IncludeDir["Optick"] = "%{wks.location}/Almond/vendor/Optick/src"
---    IncludeDir["msdf_atlas_gen"] = "%{wks.location}/Almond/vendor/msdf-atlas-gen/msdf-atlas-gen"
---    IncludeDir["msdfgen"] = "%{wks.location}/Almond/vendor/msdf-atlas-gen/msdfgen"
---    IncludeDir["choc"] = "%{wks.location}/Almond/vendor/choc"
---    IncludeDir["JoltPhysics"] = "%{wks.location}/Almond/vendor/JoltPhysics/JoltPhysics"
---    IncludeDir["magic_enum"] = "%{wks.location}/Almond/vendor/magic_enum/include"
---
---    if is_windows then
---        IncludeDir["VulkanSDK"] = "%{VULKAN_SDK}/Include"
---        IncludeDir["VulkanSDK_LocalInclude"] = "%{wks.location}/Almond/vendor/VulkanSDK/Include"
---
---        LibraryDir["VulkanSDK"] = "%{VULKAN_SDK}/Lib"
---        LibraryDir["NvidiaAftermath"] = "%{wks.location}/Almond/vendor/NvidiaAftermath/lib/x64"
---
---        Library["Assimp_Debug"] = "%{wks.location}/Almond/vendor/assimp/bin/Debug/assimp-vc143-mtd.lib"
---        Library["Assimp_Release"] = "%{wks.location}/Almond/vendor/assimp/bin/Release/assimp-vc143-mt.lib"
---        Library["Vulkan"] = "%{LibraryDir.VulkanSDK}/vulkan-1.lib"
---        Library["VulkanUtils"] = "%{LibraryDir.VulkanSDK}/VkLayer_utils.lib"
---        Library["NvidiaAftermath"] = "%{LibraryDir.NvidiaAftermath}/GFSDK_Aftermath_Lib.x64.lib"
---        Library["dxc"] = "%{LibraryDir.VulkanSDK}/dxcompiler.lib"
---
---        Library["ShaderC_Debug"] = "%{LibraryDir.VulkanSDK}/shaderc_sharedd.lib"
---        Library["ShaderC_Utils_Debug"] = "%{LibraryDir.VulkanSDK}/shaderc_utild.lib"
---        Library["SPIRV_Cross_Debug"] = "%{LibraryDir.VulkanSDK}/spirv-cross-cored.lib"
---        Library["SPIRV_Cross_GLSL_Debug"] = "%{LibraryDir.VulkanSDK}/spirv-cross-glsld.lib"
---        Library["SPIRV_Tools_Debug"] = "%{LibraryDir.VulkanSDK}/SPIRV-Toolsd.lib"
---
---        Library["ShaderC_Release"] = "%{LibraryDir.VulkanSDK}/shaderc_shared.lib"
---        Library["ShaderC_Utils_Release"] = "%{LibraryDir.VulkanSDK}/shaderc_util.lib"
---        Library["SPIRV_Cross_Release"] = "%{LibraryDir.VulkanSDK}/spirv-cross-core.lib"
---        Library["SPIRV_Cross_GLSL_Release"] = "%{LibraryDir.VulkanSDK}/spirv-cross-glsl.lib"
---
---        -- Temporarily use our own SPIRV-Cross binaries
---        -- Vulkan SDK 1.3.204.1 (currently latest) shipped with a critical bug for us (see https://github.com/KhronosGroup/SPIRV-Cross/issues/1879)
---        Library["SPIRV_Cross_Debug"] = "%{wks.location}/Almond/vendor/SPIRV-Cross/lib/spirv-cross-cored.lib"
---        Library["SPIRV_Cross_Release"] = "%{wks.location}/Almond/vendor/SPIRV-Cross/lib/spirv-cross-core.lib"
---        Library["SPIRV_Cross_GLSL_Debug"] = "%{wks.location}/Almond/vendor/SPIRV-Cross/lib/spirv-cross-glsld.lib"
---        Library["SPIRV_Cross_GLSL_Release"] = "%{wks.location}/Almond/vendor/SPIRV-Cross/lib/spirv-cross-glsl.lib"
---
---        Binaries["Assimp_Debug"] = "%{wks.location}/Almond/vendor/assimp/bin/Debug/assimp-vc143-mtd.dll"
---        Binaries["Assimp_Release"] = "%{wks.location}/Almond/vendor/assimp/bin/Release/assimp-vc143-mt.dll"
---    end
---end
-
-
-
-
+]] --
 
 Dependencies = {
     Vulkan = {
         LibName = "vulkan-1",
         IncludeDir = "%{VULKAN_SDK}/Include/",
-        LibDir = "%{VULKAN_SDK}/Lib/",
-    },
-    VulkanUtils = {
-        LibName = "VkLayer_utils",
+        LibDir = "%{VULKAN_SDK}/Lib/"
     },
     DirectXCompiler = {
-        LibName = "dxcompiler",
+        LibName = "dxcompiler"
     },
     NvidiaAftermath = {
         LibName = "GFSDK_Aftermath_Lib.x64",
@@ -139,6 +63,12 @@ Dependencies = {
         LibDir = "%{wks.location}/Almond/vendor/assimp/bin/%{cfg.buildcfg}/",
         Configurations = "Debug,Release"
     },
+    --[[llvm = {
+        IncludeDir = "%{wks.location}/Almond/vendor/llvm/15.0.0/include",
+        --LibName = "LLVMCore",
+        LibDir = "%{wks.location}/Almond/vendor/llvm/15.0.0/lib/",
+        Configurations = "Debug,Release"
+    },]]
     ShaderC = {
         LibName = "shaderc_shared",
         DebugLibName = "shaderc_sharedd",
@@ -169,65 +99,84 @@ Dependencies = {
     GLFW = {
         -- No need to specify LibDir for GLFW since it's automatically handled by premake
         LibName = "GLFW",
-        IncludeDir = "%{wks.location}/Almond/vendor/GLFW/include",
+        IncludeDir = "%{wks.location}/Almond/vendor/GLFW/include"
     },
     GLM = {
-        IncludeDir = "%{wks.location}/Almond/vendor/glm",
+        IncludeDir = "%{wks.location}/Almond/vendor/glm"
     },
     EnTT = {
-        IncludeDir = "%{wks.location}/Almond/vendor/entt/include",
+        IncludeDir = "%{wks.location}/Almond/vendor/entt/include"
     },
     ImGui = {
         LibName = "ImGui",
-        IncludeDir = "%{wks.location}/Almond/vendor/imgui",
+        IncludeDir = "%{wks.location}/Almond/vendor/imgui"
     },
     ImGuiNodeEditor = {
-        IncludeDir = "%{wks.location}/Almond/vendor/imgui-node-editor",
+        IncludeDir = "%{wks.location}/Almond/vendor/imgui-node-editor"
     },
     NFDExtended = {
         LibName = "NFD-Extended",
         IncludeDir = "%{wks.location}/Almond/vendor/NFD-Extended/NFD-Extended/src/include"
     },
     FastNoise = {
-        IncludeDir = "%{wks.location}/Almond/vendor/FastNoise",
+        IncludeDir = "%{wks.location}/Almond/vendor/FastNoise"
     },
     MiniAudio = {
-        IncludeDir = "%{wks.location}/Almond/vendor/miniaudio/include",
+        IncludeDir = "%{wks.location}/Almond/vendor/miniaudio/include"
     },
     Farbot = {
-        IncludeDir = "%{wks.location}/Almond/vendor/farbot/include",
+        IncludeDir = "%{wks.location}/Almond/vendor/farbot/include"
     },
     Choc = {
-        IncludeDir = "%{wks.location}/Almond/vendor/choc",
+        IncludeDir = "%{wks.location}/Almond/vendor/choc"
     },
     MagicEnum = {
-        IncludeDir = "%{wks.location}/Almond/vendor/magic_enum/include",
+        IncludeDir = "%{wks.location}/Almond/vendor/magic_enum/include"
     },
-    Optick = {
-        LibName = "Optick",
-        IncludeDir = "%{wks.location}/Almond/vendor/Optick/src",
+    Tracy = {
+        LibName = "Tracy",
+        IncludeDir = "%{wks.location}/Almond/vendor/tracy/tracy/public"
     },
     JoltPhysics = {
         LibName = "JoltPhysics",
-        IncludeDir = "%{wks.location}/Almond/vendor/JoltPhysics/JoltPhysics",
+        IncludeDir = "%{wks.location}/Almond/vendor/JoltPhysics/JoltPhysics"
     },
     MSDFAtlasGen = {
         LibName = "msdf-atlas-gen",
-        IncludeDir = "%{wks.location}/Almond/vendor/msdf-atlas-gen/msdf-atlas-gen",
+        IncludeDir = "%{wks.location}/Almond/vendor/msdf-atlas-gen/msdf-atlas-gen"
     },
     MSDFGen = {
         LibName = "msdfgen",
-        IncludeDir = "%{wks.location}/Almond/vendor/msdf-atlas-gen/msdfgen",
+        IncludeDir = "%{wks.location}/Almond/vendor/msdf-atlas-gen/msdfgen"
     },
     Freetype = {
         LibName = "freetype"
     },
     STB = {
-        IncludeDir = "%{wks.location}/Almond/vendor/stb_image/include",
+        IncludeDir = "%{wks.location}/Almond/vendor/stb_image/include"
     },
     YAML_CPP = {
-        IncludeDir = "%{wks.location}/Almond/vendor/yaml-cpp/include",
+        IncludeDir = "%{wks.location}/Almond/vendor/yaml-cpp/include"
     },
+
+    WS2 = {
+        LibName = "ws2_32"
+    },
+    Dbghelp = {
+        LibName = "	Dbghelp"
+    },
+    FileWatch = {
+        IncludeDir = "%{wks.location}/Almond/vendor/filewatch/include"
+    },
+    CDT = {
+        IncludeDir = "%{wks.location}/Almond/vendor/CDT"
+    },
+    RTM = {
+        IncludeDir = "%{wks.location}/Almond/vendor/rtm/include"
+    },
+    ACL = {
+        IncludeDir = "%{wks.location}/Almond/vendor/acl/include"
+    }
 }
 
 -- NOTE(Peter): Probably don't touch these functions unless you know what you're doing (or just ask me if you need help extending them)
@@ -236,7 +185,7 @@ function LinkDependency(table, is_debug, target)
 
     -- Setup library directory
     if table.LibDir ~= nil then
-        libdirs { table.LibDir }
+        libdirs {table.LibDir}
     end
 
     -- Try linking
@@ -250,7 +199,7 @@ function LinkDependency(table, is_debug, target)
     end
 
     if libraryName ~= nil then
-        links { libraryName }
+        links {libraryName}
         return true
     end
 
@@ -259,7 +208,7 @@ end
 
 function AddDependencyIncludes(table)
     if table.IncludeDir ~= nil then
-        externalincludedirs { table.IncludeDir }
+        externalincludedirs {table.IncludeDir}
     end
 end
 
@@ -321,5 +270,4 @@ function IncludeDependencies(config_name)
 
     end
 end
-
 

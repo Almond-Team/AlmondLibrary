@@ -1,7 +1,6 @@
 ﻿#pragma once
 
 #include "Almond/Core/Ref.h"
-#include <filesystem>
 
 namespace Almond
 {
@@ -22,7 +21,6 @@ namespace Almond
     protected:
         PhysicsCaptureManager();
 
-    protected:
         std::filesystem::path m_CapturesDirectory = "";
         std::filesystem::path m_RecentCapture = "";
         std::vector<std::filesystem::path> m_Captures;

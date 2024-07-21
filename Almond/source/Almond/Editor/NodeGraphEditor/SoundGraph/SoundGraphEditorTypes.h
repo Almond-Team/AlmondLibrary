@@ -1,175 +1,206 @@
 ﻿#pragma once
 
 #include "Almond/Editor/NodeGraphEditor/Nodes.h"
+#include "Almond/Editor/NodeGraphEditor/NodeGraphUtils.h"
 #include "Almond/Reflection/TypeDescriptor.h"
-#include "choc/containers/choc_Value.h"
+
+#include <choc/containers/choc_Value.h>
 
 #include <tuple>
 
-#include "Almond/Core/Logger/Assert.h"
-
-namespace Almond::Nodes
+namespace Almond::SoundGraph
 {
-	class SGTypes final
-	{
-	public:
-		enum ESGPinType : int
-		{
-			Flow,
-			Bool,
-			Int,
-			Float,
-			Audio,
-			String,
-			Object,
-			Enum
-		};
+    class SGTypes final
+    {
+    public:
+        enum ESGPinType : int
+        {
+            Flow,
+            Bool,
+            Int,
+            Float,
+            Audio, // audio output
+            String,
+            AudioAsset, // audio asset (such as wave file)
+            Enum
+        };
 
-		// TODO: consider removing TSG prefix, SGTypes namespace might be safe enough
-		struct TSGFlow {};
-		struct TSGAudio { const float Underlying = 0.0f; };
-		struct TSGEnum { int Underlying = -1; };
+        // TODO: consider removing TSG prefix, SGTypes namespace might be safe enough
+        struct TSGFlow
+        {
+        };
 
-		template<int EType, class TValueType, ImU32 Colour = IM_COL32_WHITE>
-		using SGPinDescr = PinDescr<EType, TValueType, Colour, ESGPinType>;
+        struct TSGAudio
+        {
+            const float Underlying = 0.0f;
+        };
 
-		using TSGPinTypes = std::tuple
-			<
-			SGPinDescr<ESGPinType::Flow,	TSGFlow,		IM_COL32(200, 200, 200, 255)>,
-			SGPinDescr<ESGPinType::Bool,	bool,			IM_COL32(220, 48, 48, 255)>,
-			SGPinDescr<ESGPinType::Int,		int,			IM_COL32(68, 201, 156, 255)>,
-			SGPinDescr<ESGPinType::Float,	float,			IM_COL32(147, 226, 74, 255)>,
-			SGPinDescr<ESGPinType::Audio,	TSGAudio,		IM_COL32(102, 204, 163, 255)>,
-			SGPinDescr<ESGPinType::String,	std::string,	IM_COL32(194, 75, 227, 255)>,
-			SGPinDescr<ESGPinType::Object,	UUID,			IM_COL32(51, 150, 215, 255)>,
-			SGPinDescr<ESGPinType::Enum,	TSGEnum,		IM_COL32(2, 92, 48, 255)>
-			>;
+        struct TSGEnum
+        {
+            int Underlying = -1;
+        };
 
-		static inline const TSGPinTypes s_SGPinDefaultValues
-		{
-			TSGFlow{},
-			false,
-			0,
-			0.0f,
-			TSGAudio{0.0f},
-			"",
-			0,
-			TSGEnum{-1}
-		};
+        template <int EType, class TValueType, ImU32 Color = IM_COL32_WHITE>
+        using SGPinDescr = PinDescr<EType, TValueType, Color, ESGPinType>;
 
-		// This is how to declare graph specific pin types
-		template<int EType>
-		using TPin = TPinType<TSGPinTypes, EType>;
+        using TSGPinTypes = std::tuple
+        <
+            SGPinDescr<Flow, TSGFlow, IM_COL32(200, 200, 200, 255)>,
+            SGPinDescr<Bool, bool, IM_COL32(220, 48, 48, 255)>,
+            SGPinDescr<Int, int, IM_COL32(68, 201, 156, 255)>,
+            SGPinDescr<Float, float, IM_COL32(147, 226, 74, 255)>,
+            SGPinDescr<Audio, TSGAudio, IM_COL32(102, 204, 163, 255)>,
+            SGPinDescr<String, std::string, IM_COL32(194, 75, 227, 255)>,
+            SGPinDescr<AudioAsset, UUID, IM_COL32(51, 150, 215, 255)>,
+            SGPinDescr<Enum, TSGEnum, IM_COL32(2, 92, 48, 255)>
+        >;
 
-		template<typename TValueType>
-		static constexpr auto GetPinForValueType()
-		{
-			return Type::for_each_tuple(s_SGPinDefaultValues, [](auto pinDescr)
-			{
-				if constexpr (std::is_same_v<typename decltype(pinDescr)::value_type, TValueType>) return pinDescr;
-			});
-		}
+        static inline const TSGPinTypes s_SGPinDefaultValues
+        {
+            TSGFlow{},
+            false,
+            0,
+            0.0f,
+            TSGAudio{0.0f},
+            "",
+            0,
+            TSGEnum{-1}
+        };
 
-		template<typename T>
-		static constexpr auto ConstructPin(T);
+        // This is how to declare graph specific pin types
+        template <int EType>
+        using TPin = TPinType<TSGPinTypes, EType>;
 
-		template<typename TMemberPtr>
-		static constexpr auto ConstructPin(TMemberPtr member) -> decltype(GetPinForValueType<typename Type::member_pointer::return_type<TMemberPtr>::type>())
-		{
-			using TValue = typename Type::member_pointer::return_type<TMemberPtr>::type;
-			return GetPinForValueType<TValue>();
-		}
+        template <typename TValueType>
+        static constexpr auto GetPinForValueType()
+        {
+            return Type::for_each_tuple(s_SGPinDefaultValues, [](auto pinDescr)
+            {
+                if constexpr (std::is_same_v<typename decltype(pinDescr)::value_type, TValueType>)
+                    return pinDescr;
+            });
+        }
 
-		template<int EType, typename TMemberPtr>
-		static constexpr auto ConstructPin(TMemberPtr member)
-		{
-			return TPin<EType>();
-		}
+        template <typename T>
+        static constexpr auto ConstructPin(T);
 
-		[[nodiscard]] static Pin* CreatePinForType(ESGPinType type, std::string_view pinName = "")
-		{
-			Pin* newPin = nullptr;
+        template <typename TMemberPtr>
+        static constexpr decltype(GetPinForValueType<typename Type::member_pointer::return_type<TMemberPtr>::type>())
+        ConstructPin(TMemberPtr member)
+        {
+            using TValue = typename Type::member_pointer::return_type<TMemberPtr>::type;
+            return GetPinForValueType<TValue>();
+        }
 
-			Type::for_each_tuple(s_SGPinDefaultValues, [&newPin, type](auto pinDescr)
-				{
-					using TDescr = TPin<decltype(pinDescr)::pin_type>;
+        template <int EType, typename TMemberPtr>
+        static constexpr auto ConstructPin(TMemberPtr member)
+        {
+            return TPin<EType>();
+        }
 
-					if (TDescr::pin_type == static_cast<int>(type))
-					{
-						newPin = new TDescr(pinDescr/*.DefaultValue*/);
-					}
-				});
+        [[nodiscard]] static Pin* CreatePinForType(int type, std::string_view pinName = "")
+        {
+            Pin* newPin = nullptr;
 
-			if (newPin)
-			{
-				newPin->Name = pinName;
-			}
+            Type::for_each_tuple(s_SGPinDefaultValues, [&newPin, type](auto pinDescr)
+            {
+                using TDescr = TPin<decltype(pinDescr)::pin_type>;
 
-			return newPin;
-		}
+                if (TDescr::pin_type == type)
+                    newPin = new TDescr(pinDescr/*.DefaultValue*/);
+            });
 
-		static constexpr ImU32 GetPinColor(ESGPinType type)
-		{
-			// Default color
-			ImU32 color = IM_COL32(220, 220, 220, 255);
+            if (newPin)
+                newPin->Name = pinName;
 
-			Type::for_each_tuple(s_SGPinDefaultValues,
-					[&](auto&& pinDescr) mutable
-					{
-						using TDescr = std::remove_cvref_t<decltype(pinDescr)>;
+            return newPin;
+        }
 
-						if (TDescr::pin_type == type)
-						{
-							color = TDescr::colour;
-						}
-					});
+        static constexpr ImU32 GetPinColor(int type)
+        {
+            // Default color
+            ImU32 color = IM_COL32(220, 220, 220, 255);
 
-			return color;
-		}
+            Type::for_each_tuple(s_SGPinDefaultValues,
+                                 [&](auto&& pinDescr) mutable
+                                 {
+                                     using TDescr = std::remove_cvref_t<decltype(pinDescr)>;
 
-		static ESGPinType GetPinTypeForValue(const choc::value::ValueView& value)
-		{
-			ESGPinType pinType = ESGPinType::Flow;
+                                     if (TDescr::pin_type == type)
+                                         color = TDescr::color;
+                                 });
 
-			const choc::value::Type type = value.isArray() ? value.getType().getElementType() : value.getType();
+            return color;
+        }
 
-			if (type.isObject())
-			{
-				if (type.isObjectWithClassName(type::type_name<TSGFlow>()))
-				{
-					pinType = ESGPinType::Flow;
-				}
-				else if (type.isObjectWithClassName(type::type_name<UUID>())) // AssetHandle
-				{
-					pinType = ESGPinType::Object;
-				}
-				else if (value.hasObjectMember("Type"))
-				{
-					AL_CORE_WARN("Found pin with custom type {}, need to handle it!", value["Type"].getString());
-				}
-			}
-			else if (type.isFloat())  pinType = ESGPinType::Float;
-			else if (type.isInt32())  pinType = ESGPinType::Int;
-			else if (type.isBool())   pinType = ESGPinType::Bool;
-			else if (type.isString()) pinType = ESGPinType::String;
-			else if (type.isVoid())	  pinType = ESGPinType::Flow;	// Trigger
-			else if (type.isInt64())
-			{
-				pinType = ESGPinType::Object;
-				AL_CORE_ASSERT(false, "Shouldn't be using Int64 Value for Object type in SoundGraph.");
-			}
-			else AL_CORE_ASSERT(false);
+        template <class TNode, typename TMemberPtr>
+        static constexpr ESGPinType GetPinTypeForMember()
+        {
+            using TMember = typename Type::member_pointer::return_type<TMemberPtr>::type;
+            using TMemberRaw = std::remove_pointer_t<TMember>;
 
-			return pinType;
-		}
+            //? DBG
+            std::string_view tmp = typeid(TMemberPtr).name();
+            std::string_view tm = typeid(TMember).name();
+            std::string_view name = typeid(TMemberRaw).name();
 
-		// TODO: extend with Implementation interface
-		//=================================================================
-		//template</*typename TGraph, */typename TInputsList, typename TOutputsList>
-		struct SGNode : Node
-		{
-			using Node::Node;
-			//! if constexpr
+            ESGPinType type = Flow;
+
+            if (std::is_same_v<TMemberRaw, float>)
+                type = Float;
+            else if (std::is_same_v<TMemberRaw, int32_t>)
+                type = Int;
+            else if (std::is_same_v<TMemberRaw, int64_t>)
+                type = AudioAsset;
+            else if (std::is_same_v<TMemberRaw, bool>)
+                type = Bool;
+
+            return type;
+        }
+
+        static ESGPinType GetPinTypeForValue(const choc::value::ValueView& value)
+        {
+            ESGPinType pinType = Flow;
+
+            choc::value::Type type = value.isArray() ? value.getType().getElementType() : value.getType();
+
+            if (type.isObject())
+            {
+                if (type.isObjectWithClassName(type::type_name<TSGFlow>()))
+                {
+                    pinType = Flow;
+                }
+                else if (Almond::Utils::IsAssetHandle<AssetType::Audio>(type))
+                {
+                    pinType = AudioAsset;
+                }
+                else if (value.hasObjectMember("Type"))
+                {
+                    AL_CORE_WARN("Found pin with custom type {}, need to handle it!", value["Type"].getString());
+                }
+            }
+            else if (type.isFloat()) pinType = Float;
+            else if (type.isInt32()) pinType = Int;
+            else if (type.isBool()) pinType = Bool;
+            else if (type.isString()) pinType = String;
+            else if (type.isVoid()) pinType = Flow; // Trigger
+            else if (type.isInt64())
+            {
+                pinType = AudioAsset;
+                AL_CORE_ASSERT(false, "Shouldn't be using Int64 Value for AudioAsset type in SoundGraph.");
+            }
+            else AL_CORE_ASSERT(false);
+
+            return pinType;
+        }
+
+        // TODO: extend with Implementation interface
+        //=================================================================
+        //template</*typename TGraph, */typename TInputsList, typename TOutputsList>
+        struct SGNode : Node
+        {
+            using Node::Node;
+            //! if constexpr
 #if 0
 			using TInputs = TInputsList;
 			using TOutputs = TOutputsList;
@@ -190,37 +221,40 @@ namespace Almond::Nodes
 			constexpr size_t GetInputCount() const { return std::tuple_size_v<TInputs>; }
 			constexpr size_t GetOutputCount() const { return std::tuple_size_v<TOutputs>; }
 #endif
-			[[nodiscard]] virtual int GetTypeID() const override { return 0; }
-
-		};
-	};
-}
+            int GetTypeID() const override { return 0; }
+        };
+    };
+} // namespace Almond::Nodes
 
 namespace Almond
 {
-	template<>
-	static choc::value::Value ValueFrom(const Nodes::SGTypes::TSGFlow& obj)
-	{
-		return choc::value::createObject(type::type_name< Nodes::SGTypes::TSGFlow>());
-	}
+    template <>
+    choc::value::Value ValueFrom(const SoundGraph::SGTypes::TSGFlow& obj)
+    {
+        return choc::value::createObject(type::type_name<SoundGraph::SGTypes::TSGFlow>());
+    }
 
-	template<>
-	static std::optional<Nodes::SGTypes::TSGFlow> CustomValueTo<Nodes::SGTypes::TSGFlow>(choc::value::ValueView customValueObject)
-	{
-		if (customValueObject.isObjectWithClassName(type::type_name<Nodes::SGTypes::TSGFlow>())) return Nodes::SGTypes::TSGFlow();
-		return {};
-	}
+    template <>
+    inline std::optional<SoundGraph::SGTypes::TSGFlow> CustomValueTo<SoundGraph::SGTypes::TSGFlow>(
+        choc::value::ValueView customValueObject)
+    {
+        if (customValueObject.isObjectWithClassName(type::type_name<SoundGraph::SGTypes::TSGFlow>()))
+            return SoundGraph::SGTypes::TSGFlow();
+        return {};
+    }
 
-	template<>
-	static choc::value::Value ValueFrom(const Nodes::SGTypes::TSGEnum& obj)
-	{
-		return choc::value::createObject(type::type_name<Nodes::SGTypes::TSGEnum>(), "Value", obj.Underlying);
-	}
+    template <>
+    choc::value::Value ValueFrom(const SoundGraph::SGTypes::TSGEnum& obj)
+    {
+        return choc::value::createObject(type::type_name<SoundGraph::SGTypes::TSGEnum>(), "Value", obj.Underlying);
+    }
 
-	template<>
-	static std::optional<Nodes::SGTypes::TSGEnum> CustomValueTo<Nodes::SGTypes::TSGEnum>(choc::value::ValueView customValueObject)
-	{
-		if (customValueObject.isObjectWithClassName(type::type_name<Nodes::SGTypes::TSGEnum>())) return Nodes::SGTypes::TSGEnum{ customValueObject["Value"].get<int>() };
-		return {};
-	}
-}
+    template <>
+    inline std::optional<SoundGraph::SGTypes::TSGEnum> CustomValueTo<SoundGraph::SGTypes::TSGEnum>(
+        choc::value::ValueView customValueObject)
+    {
+        if (customValueObject.isObjectWithClassName(type::type_name<SoundGraph::SGTypes::TSGEnum>()))
+            return SoundGraph::SGTypes::TSGEnum{customValueObject["Value"].get<int>()};
+        return {};
+    }
+} // namespace Almond

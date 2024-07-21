@@ -1,5 +1,4 @@
-﻿#include "alpch.h"
-#include "revmodel.hpp"
+﻿#include <alpch.h>
 
 // Reverb model implementation
 //
@@ -11,200 +10,203 @@
 
 revmodel::revmodel(double sampleRate)
 {
-	// the tuning values are set for 44100Hz sample rate, need to adjust accordingly
-	const double srCoef = 44100.0 / sampleRate;
+    // the tuning values are set for 44100Hz sample rate, need to adjust accordingly
+    const double srCoef = 44100.0 / sampleRate;
 
-	// TODO: this is quite wordy
-	bufcombL1.resize(static_cast<int>(combtuningL1 / srCoef));
-	bufcombR1.resize(static_cast<int>(combtuningR1 / srCoef));
-	bufcombL2.resize(static_cast<int>(combtuningL2 / srCoef));
-	bufcombR2.resize(static_cast<int>(combtuningR2 / srCoef));
-	bufcombL3.resize(static_cast<int>(combtuningL3 / srCoef));
-	bufcombR3.resize(static_cast<int>(combtuningR3 / srCoef));
-	bufcombL4.resize(static_cast<int>(combtuningL4 / srCoef));
-	bufcombR4.resize(static_cast<int>(combtuningR4 / srCoef));
-	bufcombL5.resize(static_cast<int>(combtuningL5 / srCoef));
-	bufcombR5.resize(static_cast<int>(combtuningR5 / srCoef));
-	bufcombL6.resize(static_cast<int>(combtuningL6 / srCoef));
-	bufcombR6.resize(static_cast<int>(combtuningR6 / srCoef));
-	bufcombL7.resize(static_cast<int>(combtuningL7 / srCoef));
-	bufcombR7.resize(static_cast<int>(combtuningR7 / srCoef));
-	bufcombL8.resize(static_cast<int>(combtuningL8 / srCoef));
-	bufcombR8.resize(static_cast<int>(combtuningR8 / srCoef));
-	bufallpassL1.resize(static_cast<int>(allpasstuningL1 / srCoef));
-	bufallpassR1.resize(static_cast<int>(allpasstuningR1 / srCoef));
-	bufallpassL2.resize(static_cast<int>(allpasstuningL2 / srCoef));
-	bufallpassR2.resize(static_cast<int>(allpasstuningR2 / srCoef));
-	bufallpassL3.resize(static_cast<int>(allpasstuningL3 / srCoef));
-	bufallpassR3.resize(static_cast<int>(allpasstuningR3 / srCoef));
-	bufallpassL4.resize(static_cast<int>(allpasstuningL4 / srCoef));
-	bufallpassR4.resize(static_cast<int>(allpasstuningR4 / srCoef));
+    // TODO: this is quite wordy
+    bufcombL1.resize(static_cast<int>(combtuningL1 / srCoef));
+    bufcombR1.resize(static_cast<int>(combtuningR1 / srCoef));
+    bufcombL2.resize(static_cast<int>(combtuningL2 / srCoef));
+    bufcombR2.resize(static_cast<int>(combtuningR2 / srCoef));
+    bufcombL3.resize(static_cast<int>(combtuningL3 / srCoef));
+    bufcombR3.resize(static_cast<int>(combtuningR3 / srCoef));
+    bufcombL4.resize(static_cast<int>(combtuningL4 / srCoef));
+    bufcombR4.resize(static_cast<int>(combtuningR4 / srCoef));
+    bufcombL5.resize(static_cast<int>(combtuningL5 / srCoef));
+    bufcombR5.resize(static_cast<int>(combtuningR5 / srCoef));
+    bufcombL6.resize(static_cast<int>(combtuningL6 / srCoef));
+    bufcombR6.resize(static_cast<int>(combtuningR6 / srCoef));
+    bufcombL7.resize(static_cast<int>(combtuningL7 / srCoef));
+    bufcombR7.resize(static_cast<int>(combtuningR7 / srCoef));
+    bufcombL8.resize(static_cast<int>(combtuningL8 / srCoef));
+    bufcombR8.resize(static_cast<int>(combtuningR8 / srCoef));
+    bufallpassL1.resize(static_cast<int>(allpasstuningL1 / srCoef));
+    bufallpassR1.resize(static_cast<int>(allpasstuningR1 / srCoef));
+    bufallpassL2.resize(static_cast<int>(allpasstuningL2 / srCoef));
+    bufallpassR2.resize(static_cast<int>(allpasstuningR2 / srCoef));
+    bufallpassL3.resize(static_cast<int>(allpasstuningL3 / srCoef));
+    bufallpassR3.resize(static_cast<int>(allpasstuningR3 / srCoef));
+    bufallpassL4.resize(static_cast<int>(allpasstuningL4 / srCoef));
+    bufallpassR4.resize(static_cast<int>(allpasstuningR4 / srCoef));
 
-	// Tie the components to their buffers
-	combL[0].setbuffer(bufcombL1.data(), static_cast<int>(bufcombL1.size()));
-	combR[0].setbuffer(bufcombR1.data(), static_cast<int>(bufcombR1.size()));
-	combL[1].setbuffer(bufcombL2.data(), static_cast<int>(bufcombL2.size()));
-	combR[1].setbuffer(bufcombR2.data(), static_cast<int>(bufcombR2.size()));
-	combL[2].setbuffer(bufcombL3.data(), static_cast<int>(bufcombL3.size()));
-	combR[2].setbuffer(bufcombR3.data(), static_cast<int>(bufcombR3.size()));
-	combL[3].setbuffer(bufcombL4.data(), static_cast<int>(bufcombL4.size()));
-	combR[3].setbuffer(bufcombR4.data(), static_cast<int>(bufcombR4.size()));
-	combL[4].setbuffer(bufcombL5.data(), static_cast<int>(bufcombL5.size()));
-	combR[4].setbuffer(bufcombR5.data(), static_cast<int>(bufcombR5.size()));
-	combL[5].setbuffer(bufcombL6.data(), static_cast<int>(bufcombL6.size()));
-	combR[5].setbuffer(bufcombR6.data(), static_cast<int>(bufcombR6.size()));
-	combL[6].setbuffer(bufcombL7.data(), static_cast<int>(bufcombL7.size()));
-	combR[6].setbuffer(bufcombR7.data(), static_cast<int>(bufcombR7.size()));
-	combL[7].setbuffer(bufcombL8.data(), static_cast<int>(bufcombL8.size()));
-	combR[7].setbuffer(bufcombR8.data(), static_cast<int>(bufcombR8.size()));
-	allpassL[0].setbuffer(bufallpassL1.data(), static_cast<int>(bufallpassL1.size()));
-	allpassR[0].setbuffer(bufallpassR1.data(), static_cast<int>(bufallpassR1.size()));
-	allpassL[1].setbuffer(bufallpassL2.data(), static_cast<int>(bufallpassL2.size()));
-	allpassR[1].setbuffer(bufallpassR2.data(), static_cast<int>(bufallpassR2.size()));
-	allpassL[2].setbuffer(bufallpassL3.data(), static_cast<int>(bufallpassL3.size()));
-	allpassR[2].setbuffer(bufallpassR3.data(), static_cast<int>(bufallpassR3.size()));
-	allpassL[3].setbuffer(bufallpassL4.data(), static_cast<int>(bufallpassL4.size()));
-	allpassR[3].setbuffer(bufallpassR4.data(), static_cast<int>(bufallpassR4.size()));
+    // Tie the components to their buffers
+    combL[0].setbuffer(bufcombL1.data(), static_cast<int>(bufcombL1.size()));
+    combR[0].setbuffer(bufcombR1.data(), static_cast<int>(bufcombR1.size()));
+    combL[1].setbuffer(bufcombL2.data(), static_cast<int>(bufcombL2.size()));
+    combR[1].setbuffer(bufcombR2.data(), static_cast<int>(bufcombR2.size()));
+    combL[2].setbuffer(bufcombL3.data(), static_cast<int>(bufcombL3.size()));
+    combR[2].setbuffer(bufcombR3.data(), static_cast<int>(bufcombR3.size()));
+    combL[3].setbuffer(bufcombL4.data(), static_cast<int>(bufcombL4.size()));
+    combR[3].setbuffer(bufcombR4.data(), static_cast<int>(bufcombR4.size()));
+    combL[4].setbuffer(bufcombL5.data(), static_cast<int>(bufcombL5.size()));
+    combR[4].setbuffer(bufcombR5.data(), static_cast<int>(bufcombR5.size()));
+    combL[5].setbuffer(bufcombL6.data(), static_cast<int>(bufcombL6.size()));
+    combR[5].setbuffer(bufcombR6.data(), static_cast<int>(bufcombR6.size()));
+    combL[6].setbuffer(bufcombL7.data(), static_cast<int>(bufcombL7.size()));
+    combR[6].setbuffer(bufcombR7.data(), static_cast<int>(bufcombR7.size()));
+    combL[7].setbuffer(bufcombL8.data(), static_cast<int>(bufcombL8.size()));
+    combR[7].setbuffer(bufcombR8.data(), static_cast<int>(bufcombR8.size()));
+    allpassL[0].setbuffer(bufallpassL1.data(), static_cast<int>(bufallpassL1.size()));
+    allpassR[0].setbuffer(bufallpassR1.data(), static_cast<int>(bufallpassR1.size()));
+    allpassL[1].setbuffer(bufallpassL2.data(), static_cast<int>(bufallpassL2.size()));
+    allpassR[1].setbuffer(bufallpassR2.data(), static_cast<int>(bufallpassR2.size()));
+    allpassL[2].setbuffer(bufallpassL3.data(), static_cast<int>(bufallpassL3.size()));
+    allpassR[2].setbuffer(bufallpassR3.data(), static_cast<int>(bufallpassR3.size()));
+    allpassL[3].setbuffer(bufallpassL4.data(), static_cast<int>(bufallpassL4.size()));
+    allpassR[3].setbuffer(bufallpassR4.data(), static_cast<int>(bufallpassR4.size()));
 
-	// Set default values
-	allpassL[0].setfeedback(0.5f);
-	allpassR[0].setfeedback(0.5f);
-	allpassL[1].setfeedback(0.5f);
-	allpassR[1].setfeedback(0.5f);
-	allpassL[2].setfeedback(0.5f);
-	allpassR[2].setfeedback(0.5f);
-	allpassL[3].setfeedback(0.5f);
-	allpassR[3].setfeedback(0.5f);
-	setwet(initialwet);
-	setroomsize(initialroom);
-	setdry(initialdry);
-	setdamp(initialdamp);
-	setwidth(initialwidth);
-	setmode(initialmode);
+    // Set default values
+    allpassL[0].setfeedback(0.5f);
+    allpassR[0].setfeedback(0.5f);
+    allpassL[1].setfeedback(0.5f);
+    allpassR[1].setfeedback(0.5f);
+    allpassL[2].setfeedback(0.5f);
+    allpassR[2].setfeedback(0.5f);
+    allpassL[3].setfeedback(0.5f);
+    allpassR[3].setfeedback(0.5f);
+    setwet(initialwet);
+    setroomsize(initialroom);
+    setdry(initialdry);
+    setdamp(initialdamp);
+    setwidth(initialwidth);
+    setmode(initialmode);
 
-	// Buffer will be full of rubbish - so we MUST mute them
-	mute();
+    // Buffer will be full of rubbish - so we MUST mute them
+    mute();
 }
 
 void revmodel::mute()
 {
-	if (getmode() >= freezemode) return;
+    if (getmode() >= freezemode)
+        return;
 
-	for (int i=0;i<numcombs;i++)
-	{
-		combL[i].mute();
-		combR[i].mute();
-	}
-	for (int i=0;i<numallpasses;i++)
-	{
-		allpassL[i].mute();
-		allpassR[i].mute();
-	}
+    for (int i = 0; i < numcombs; i++)
+    {
+        combL[i].mute();
+        combR[i].mute();
+    }
+    for (int i = 0; i < numallpasses; i++)
+    {
+        allpassL[i].mute();
+        allpassR[i].mute();
+    }
 }
 
-void revmodel::processreplace(const float *inputL, const float *inputR, float *outputL, float *outputR, long numsamples, int skip)
+void revmodel::processreplace(const float* inputL, const float* inputR, float* outputL, float* outputR, long numsamples,
+                              int skip)
 {
-	float outR;
+    float outR;
 
-	while(numsamples-- > 0)
-	{
-		float outL = outR = 0;
-		const float input = (*inputL + *inputR) * gain;
+    while (numsamples-- > 0)
+    {
+        float outL = outR = 0;
+        float input = (*inputL + *inputR) * gain;
 
-		// Accumulate comb filters in parallel
-		for(int i=0; i<numcombs; i++)
-		{
-			outL += combL[i].process(input);
-			outR += combR[i].process(input);
-		}
+        // Accumulate comb filters in parallel
+        for (int i = 0; i < numcombs; i++)
+        {
+            outL += combL[i].process(input);
+            outR += combR[i].process(input);
+        }
 
-		// Feed through allpasses in series
-		for(int i=0; i<numallpasses; i++)
-		{
-			outL = allpassL[i].process(outL);
-			outR = allpassR[i].process(outR);
-		}
+        // Feed through allpasses in series
+        for (int i = 0; i < numallpasses; i++)
+        {
+            outL = allpassL[i].process(outL);
+            outR = allpassR[i].process(outR);
+        }
 
-		// Calculate output REPLACING anything already there
-		*outputL = outL*wet1 + outR*wet2 + *inputL*dry;
-		*outputR = outR*wet1 + outL*wet2 + *inputR*dry;
+        // Calculate output REPLACING anything already there
+        *outputL = outL * wet1 + outR * wet2 + *inputL * dry;
+        *outputR = outR * wet1 + outL * wet2 + *inputR * dry;
 
-		// Increment sample pointers, allowing for interleave (if any)
-		inputL += skip;
-		inputR += skip;
-		outputL += skip;
-		outputR += skip;
-	}
+        // Increment sample pointers, allowing for interleave (if any)
+        inputL += skip;
+        inputR += skip;
+        outputL += skip;
+        outputR += skip;
+    }
 }
 
-void revmodel::processmix(const float *inputL, const float *inputR, float *outputL, float *outputR, long numsamples, int skip)
+void revmodel::processmix(const float* inputL, const float* inputR, float* outputL, float* outputR, long numsamples,
+                          int skip)
 {
-	float outR;
+    float outR;
 
-	while(numsamples-- > 0)
-	{
-		float outL = outR = 0;
-		const float input = (*inputL + *inputR) * gain;
+    while (numsamples-- > 0)
+    {
+        float outL = outR = 0;
+        float input = (*inputL + *inputR) * gain;
 
-		// Accumulate comb filters in parallel
-		for(int i=0; i<numcombs; i++)
-		{
-			outL += combL[i].process(input);
-			outR += combR[i].process(input);
-		}
+        // Accumulate comb filters in parallel
+        for (int i = 0; i < numcombs; i++)
+        {
+            outL += combL[i].process(input);
+            outR += combR[i].process(input);
+        }
 
-		// Feed through allpasses in series
-		for(int i=0; i<numallpasses; i++)
-		{
-			outL = allpassL[i].process(outL);
-			outR = allpassR[i].process(outR);
-		}
+        // Feed through allpasses in series
+        for (int i = 0; i < numallpasses; i++)
+        {
+            outL = allpassL[i].process(outL);
+            outR = allpassR[i].process(outR);
+        }
 
-		// Calculate output MIXING with anything already there
-		*outputL += outL*wet1 + outR*wet2 + *inputL*dry;
-		*outputR += outR*wet1 + outL*wet2 + *inputR*dry;
+        // Calculate output MIXING with anything already there
+        *outputL += outL * wet1 + outR * wet2 + *inputL * dry;
+        *outputR += outR * wet1 + outL * wet2 + *inputR * dry;
 
-		// Increment sample pointers, allowing for interleave (if any)
-		inputL += skip;
-		inputR += skip;
-		outputL += skip;
-		outputR += skip;
-	}
+        // Increment sample pointers, allowing for interleave (if any)
+        inputL += skip;
+        inputR += skip;
+        outputL += skip;
+        outputR += skip;
+    }
 }
 
 void revmodel::update()
 {
-// Recalculate internal values after parameter change
+    // Recalculate internal values after parameter change
 
-	int i;
+    int i;
 
-	wet1 = wet*(width/2 + 0.5f);
-	wet2 = wet*((1-width)/2);
+    wet1 = wet * (width / 2 + 0.5f);
+    wet2 = wet * ((1 - width) / 2);
 
-	if (mode >= freezemode)
-	{
-		roomsize1 = 1;
-		damp1 = 0;
-		gain = muted;
-	}
-	else
-	{
-		roomsize1 = roomsize;
-		damp1 = damp;
-		gain = fixedgain;
-	}
+    if (mode >= freezemode)
+    {
+        roomsize1 = 1;
+        damp1 = 0;
+        gain = muted;
+    }
+    else
+    {
+        roomsize1 = roomsize;
+        damp1 = damp;
+        gain = fixedgain;
+    }
 
-	for(i=0; i<numcombs; i++)
-	{
-		combL[i].setfeedback(roomsize1);
-		combR[i].setfeedback(roomsize1);
-	}
+    for (i = 0; i < numcombs; i++)
+    {
+        combL[i].setfeedback(roomsize1);
+        combR[i].setfeedback(roomsize1);
+    }
 
-	for(i=0; i<numcombs; i++)
-	{
-		combL[i].setdamp(damp1);
-		combR[i].setdamp(damp1);
-	}
+    for (i = 0; i < numcombs; i++)
+    {
+        combL[i].setdamp(damp1);
+        combR[i].setdamp(damp1);
+    }
 }
 
 // The following get/set functions are not inlined, because
@@ -214,68 +216,69 @@ void revmodel::update()
 
 void revmodel::setroomsize(float value)
 {
-	roomsize = (value*scaleroom) + offsetroom;
-	update();
+    roomsize = (value * scaleroom) + offsetroom;
+    update();
 }
 
-float revmodel::getroomsize()
+float revmodel::getroomsize() const
 {
-	return (roomsize-offsetroom)/scaleroom;
+    return (roomsize - offsetroom) / scaleroom;
 }
 
 void revmodel::setdamp(float value)
 {
-	damp = value*scaledamp;
-	update();
+    damp = value * scaledamp;
+    update();
 }
 
-float revmodel::getdamp()
+float revmodel::getdamp() const
 {
-	return damp/scaledamp;
+    return damp / scaledamp;
 }
 
 void revmodel::setwet(float value)
 {
-	wet = value*scalewet;
-	update();
+    wet = value * scalewet;
+    update();
 }
 
-float revmodel::getwet()
+float revmodel::getwet() const
 {
-	return wet/scalewet;
+    return wet / scalewet;
 }
 
 void revmodel::setdry(float value)
 {
-	dry = value*scaledry;
+    dry = value * scaledry;
 }
 
-float revmodel::getdry()
+float revmodel::getdry() const
 {
-	return dry/scaledry;
+    return dry / scaledry;
 }
 
 void revmodel::setwidth(float value)
 {
-	width = value;
-	update();
+    width = value;
+    update();
 }
 
-float revmodel::getwidth()
+float revmodel::getwidth() const
 {
-	return width;
+    return width;
 }
 
 void revmodel::setmode(float value)
 {
-	mode = value;
-	update();
+    mode = value;
+    update();
 }
 
-float revmodel::getmode()
+float revmodel::getmode() const
 {
-	if (mode >= freezemode) return 1;
-	return 0;
+    if (mode >= freezemode)
+        return 1;
+    return 0;
 }
 
 //ends

@@ -10,377 +10,374 @@
 
 namespace Almond
 {
-	void Input::Update()
-	{
-		// Cleanup disconnected controller
-		for (auto it = s_Controllers.begin(); it != s_Controllers.end(); )
-		{
-			if (const int id = it->first; glfwJoystickPresent(id) != GLFW_TRUE)
-			{
-				it = s_Controllers.erase(it);
-			}
-			else
-			{
-				++it;
-			}
-		}
+    void Input::Update()
+    {
+        // Cleanup disconnected controller
+        for (auto it = s_Controllers.begin(); it != s_Controllers.end();)
+        {
+            const int id = it->first;
+            if (glfwJoystickPresent(id) != GLFW_TRUE)
+                it = s_Controllers.erase(it);
+            else
+                ++it;
+        }
 
-		// Update controllers
-		for (int id = GLFW_JOYSTICK_1; id < GLFW_JOYSTICK_LAST; id++)
-		{
-			if (glfwJoystickPresent(id) == GLFW_TRUE)
-			{
-				Controller& controller = s_Controllers[id];
-				controller.ID = id;
-				controller.Name = glfwGetJoystickName(id);
+        // Update controllers
+        for (int id = GLFW_JOYSTICK_1; id < GLFW_JOYSTICK_LAST; id++)
+        {
+            if (glfwJoystickPresent(id) == GLFW_TRUE)
+            {
+                Controller& controller = s_Controllers[id];
+                controller.ID = id;
+                controller.Name = glfwGetJoystickName(id);
 
-				int buttonCount;
-				const unsigned char* buttons = glfwGetJoystickButtons(id, &buttonCount);
-				for (int i = 0; i < buttonCount; i++)
-				{
-					if(buttons[i] == GLFW_PRESS && !controller.ButtonDown[i])
-					{
-						controller.ButtonStates[i].State = KeyState::Pressed;
-					}
-					else if(buttons[i] == GLFW_RELEASE && controller.ButtonDown[i])
-					{
-						controller.ButtonStates[i].State = KeyState::Released;
-					}
+                int buttonCount;
+                const unsigned char* buttons = glfwGetJoystickButtons(id, &buttonCount);
+                for (int i = 0; i < buttonCount; i++)
+                {
+                    if (buttons[i] == GLFW_PRESS && !controller.ButtonDown[i])
+                        controller.ButtonStates[i].State = KeyState::Pressed;
+                    else if (buttons[i] == GLFW_RELEASE && controller.ButtonDown[i])
+                        controller.ButtonStates[i].State = KeyState::Released;
 
-					controller.ButtonDown[i] = buttons[i] == GLFW_PRESS;
-				}
+                    controller.ButtonDown[i] = buttons[i] == GLFW_PRESS;
+                }
 
-				int axisCount;
-				const float* axes = glfwGetJoystickAxes(id, &axisCount);
-				for (int i = 0; i < axisCount; i++)
-				{
-					controller.AxisStates[i] = abs(axes[i]) > controller.DeadZones[i] ? axes[i] : 0.0f;
-				}
+                int axisCount;
+                const float* axes = glfwGetJoystickAxes(id, &axisCount);
+                for (int i = 0; i < axisCount; i++)
+                    controller.AxisStates[i] = abs(axes[i]) > controller.DeadZones[i] ? axes[i] : 0.0f;
 
-				int hatCount;
-				const unsigned char* hats = glfwGetJoystickHats(id, &hatCount);
-				for (int i = 0; i < hatCount; i++)
-				{
-					controller.HatStates[i] = hats[i];
-				}
-			}
-		}
-	}
+                int hatCount;
+                const unsigned char* hats = glfwGetJoystickHats(id, &hatCount);
+                for (int i = 0; i < hatCount; i++)
+                    controller.HatStates[i] = hats[i];
+            }
+        }
+    }
 
-	bool Input::IsKeyPressed(KeyCode key)
-	{
-		return s_KeyData.contains(key) && s_KeyData[key].State == KeyState::Pressed;
-	}
+    bool Input::IsKeyPressed(const KeyCode key)
+    {
+        return s_KeyData.contains(key) && s_KeyData[key].State == KeyState::Pressed;
+    }
 
-	bool Input::IsKeyHeld(KeyCode key)
-	{
-		return s_KeyData.contains(key) && s_KeyData[key].State == KeyState::Held;
-	}
+    bool Input::IsKeyHeld(KeyCode key)
+    {
+        return s_KeyData.contains(key) && s_KeyData[key].State == KeyState::Held;
+    }
 
-	bool Input::IsKeyDown(KeyCode keycode)
-	{
-		if (!Application::Get().GetSpecification().EnableImGui)
-		{
-			const auto& window = static_cast<Window&>(Application::Get().GetWindow());
-			const auto state = glfwGetKey(static_cast<GLFWwindow*>(window.GetNativeWindow()), static_cast<int32_t>(keycode));
-			return state == GLFW_PRESS || state == GLFW_REPEAT;
-		}
+    bool Input::IsKeyDown(KeyCode keycode)
+    {
+        bool enableImGui = Application::Get().GetSpecification().EnableImGui;
+        if (!enableImGui)
+        {
+            auto& window = static_cast<Window&>(Application::Get().GetWindow());
+            auto state = glfwGetKey(static_cast<GLFWwindow*>(window.GetNativeWindow()), static_cast<int32_t>(keycode));
+            return state == GLFW_PRESS || state == GLFW_REPEAT;
+        }
 
-		const auto& window = static_cast<Window&>(Application::Get().GetWindow());
-		GLFWwindow* win = static_cast<GLFWwindow*>(window.GetNativeWindow());
-		ImGuiContext* context = ImGui::GetCurrentContext();
-		bool pressed = false;
-		for (const ImGuiViewport* viewport : context->Viewports)
-		{
-			if (!viewport->PlatformUserData) continue;
+        auto& window = static_cast<Window&>(Application::Get().GetWindow());
+        GLFWwindow* win = static_cast<GLFWwindow*>(window.GetNativeWindow());
+        ImGuiContext* context = ImGui::GetCurrentContext();
+        bool pressed = false;
+        for (ImGuiViewport* viewport : context->Viewports)
+        {
+            if (!viewport->PlatformUserData)
+                continue;
 
-			GLFWwindow* windowHandle = *static_cast<GLFWwindow**>(viewport->PlatformUserData); // First member is GLFWwindow
-			if (!windowHandle) continue;
-			const auto state = glfwGetKey(windowHandle, static_cast<int32_t>(keycode));
-			if (state == GLFW_PRESS || state == GLFW_REPEAT)
-			{
-				pressed = true;
-				break;
-			}
-		}
+            GLFWwindow* windowHandle = *static_cast<GLFWwindow**>(viewport->PlatformUserData); // First member is GLFWwindow
+            if (!windowHandle)
+                continue;
+            auto state = glfwGetKey(windowHandle, static_cast<int32_t>(keycode));
+            if (state == GLFW_PRESS || state == GLFW_REPEAT)
+            {
+                pressed = true;
+                break;
+            }
+        }
 
-		return pressed;
-	}
+        return pressed;
+    }
 
-	bool Input::IsKeyReleased(KeyCode key)
-	{
-		return s_KeyData.contains(key) && s_KeyData[key].State == KeyState::Released;
-	}
+    bool Input::IsKeyReleased(KeyCode key)
+    {
+        return s_KeyData.contains(key) && s_KeyData[key].State == KeyState::Released;
+    }
 
-	bool Input::IsMouseButtonPressed(MouseButton button)
-	{
-		return s_MouseData.contains(button) && s_MouseData[button].State == KeyState::Pressed;
-	}
+    bool Input::IsMouseButtonPressed(MouseButton button)
+    {
+        return s_MouseData.contains(button) && s_MouseData[button].State == KeyState::Pressed;
+    }
 
-	bool Input::IsMouseButtonHeld(MouseButton button)
-	{
-		return s_MouseData.contains(button) && s_MouseData[button].State == KeyState::Held;
-	}
+    bool Input::IsMouseButtonHeld(MouseButton button)
+    {
+        return s_MouseData.contains(button) && s_MouseData[button].State == KeyState::Held;
+    }
 
-	bool Input::IsMouseButtonDown(MouseButton button)
-	{
-		if (!Application::Get().GetSpecification().EnableImGui)
-		{
-			const auto& window = static_cast<Window&>(Application::Get().GetWindow());
-			const auto state = glfwGetMouseButton(static_cast<GLFWwindow*>(window.GetNativeWindow()), static_cast<int32_t>(button));
-			return state == GLFW_PRESS;
-		}
-	
-		ImGuiContext* context = ImGui::GetCurrentContext();
-		bool pressed = false;
-		for (const ImGuiViewport* viewport : context->Viewports)
-		{
-			if (!viewport->PlatformUserData) continue;
+    bool Input::IsMouseButtonDown(MouseButton button)
+    {
+        bool enableImGui = Application::Get().GetSpecification().EnableImGui;
+        if (!enableImGui)
+        {
+            auto& window = static_cast<Window&>(Application::Get().GetWindow());
+            auto state = glfwGetMouseButton(static_cast<GLFWwindow*>(window.GetNativeWindow()),
+                                            static_cast<int32_t>(button));
+            return state == GLFW_PRESS;
+        }
 
-			GLFWwindow* windowHandle = *static_cast<GLFWwindow**>(viewport->PlatformUserData); // First member is GLFWwindow
-			if (!windowHandle) continue;
+        ImGuiContext* context = ImGui::GetCurrentContext();
+        bool pressed = false;
+        for (ImGuiViewport* viewport : context->Viewports)
+        {
+            if (!viewport->PlatformUserData)
+                continue;
 
-			const auto state = glfwGetMouseButton(windowHandle, static_cast<int32_t>(button));
-			if (state == GLFW_PRESS || state == GLFW_REPEAT)
-			{
-				pressed = true;
-				break;
-			}
-		}
-		return pressed;
-	}
+            GLFWwindow* windowHandle = *static_cast<GLFWwindow**>(viewport->PlatformUserData); // First member is GLFWwindow
+            if (!windowHandle)
+                continue;
 
-	bool Input::IsMouseButtonReleased(MouseButton button)
-	{
-		return s_MouseData.contains(button) && s_MouseData[button].State == KeyState::Released;
-	}
+            auto state = glfwGetMouseButton(static_cast<GLFWwindow*>(windowHandle), static_cast<int32_t>(button));
+            if (state == GLFW_PRESS || state == GLFW_REPEAT)
+            {
+                pressed = true;
+                break;
+            }
+        }
+        return pressed;
+    }
 
-	float Input::GetMouseX()
-	{
-		auto [x, y] = GetMousePosition();
-		return x;
-	}
+    bool Input::IsMouseButtonReleased(MouseButton button)
+    {
+        return s_MouseData.contains(button) && s_MouseData[button].State == KeyState::Released;
+    }
 
-	float Input::GetMouseY()
-	{
-		auto [x, y] = GetMousePosition();
-		return y;
-	}
+    float Input::GetMouseX()
+    {
+        auto [x, y] = GetMousePosition();
+        return x;
+    }
 
-	std::pair<float, float> Input::GetMousePosition()
-	{
-		const auto& window = static_cast<Window&>(Application::Get().GetWindow());
+    float Input::GetMouseY()
+    {
+        auto [x, y] = GetMousePosition();
+        return y;
+    }
 
-		double x, y;
-		glfwGetCursorPos(static_cast<GLFWwindow*>(window.GetNativeWindow()), &x, &y);
-		return { static_cast<float>(x), static_cast<float>(y) };
-	}
+    std::pair<float, float> Input::GetMousePosition()
+    {
+        auto& window = static_cast<Window&>(Application::Get().GetWindow());
 
-	// TODO: A better way to do this is to handle it internally, and simply move the cursor the opposite side
-	//		of the screen when it reaches the edge
-	void Input::SetCursorMode(CursorMode mode)
-	{
-		const auto& window = static_cast<Window&>(Application::Get().GetWindow());
-		glfwSetInputMode(static_cast<GLFWwindow*>(window.GetNativeWindow()), GLFW_CURSOR, GLFW_CURSOR_NORMAL + static_cast<int>(mode));
+        double x, y;
+        glfwGetCursorPos(static_cast<GLFWwindow*>(window.GetNativeWindow()), &x, &y);
+        return {static_cast<float>(x), static_cast<float>(y)};
+    }
 
-		if (Application::Get().GetSpecification().EnableImGui)
-		{
-			UI::SetInputEnabled(mode == CursorMode::Normal);
-		}
-	}
+    // TODO: A better way to do this is to handle it internally, and simply move the cursor the opposite side
+    //		of the screen when it reaches the edge
+    void Input::SetCursorMode(CursorMode mode)
+    {
+        auto& window = static_cast<Window&>(Application::Get().GetWindow());
+        glfwSetInputMode(static_cast<GLFWwindow*>(window.GetNativeWindow()), GLFW_CURSOR,
+                         GLFW_CURSOR_NORMAL + static_cast<int>(mode));
 
-	CursorMode Input::GetCursorMode()
-	{
-		const auto& window = static_cast<Window&>(Application::Get().GetWindow());
-		return static_cast<CursorMode>(glfwGetInputMode(static_cast<GLFWwindow*>(window.GetNativeWindow()), GLFW_CURSOR) - GLFW_CURSOR_NORMAL);
-	}
+        if (Application::Get().GetSpecification().EnableImGui)
+            UI::SetInputEnabled(mode == CursorMode::Normal);
+    }
 
-	bool Input::IsControllerPresent(const int id)
-	{
-		return s_Controllers.contains(id);
-	}
+    CursorMode Input::GetCursorMode()
+    {
+        auto& window = static_cast<Window&>(Application::Get().GetWindow());
+        return static_cast<CursorMode>(glfwGetInputMode(static_cast<GLFWwindow*>(window.GetNativeWindow()), GLFW_CURSOR) -
+            GLFW_CURSOR_NORMAL);
+    }
 
-	std::vector<int> Input::GetConnectedControllerIDs()
-	{
-		std::vector<int> ids;
-		ids.reserve(s_Controllers.size());
-		for (const auto id : s_Controllers | std::views::keys)
-		{
-			ids.emplace_back(id);
-		}
+    bool Input::IsControllerPresent(int id)
+    {
+        return s_Controllers.contains(id);
+    }
 
-		return ids;
-	}
+    std::vector<int> Input::GetConnectedControllerIDs()
+    {
+        std::vector<int> ids;
+        ids.reserve(s_Controllers.size());
+        for (auto [id, controller] : s_Controllers)
+            ids.emplace_back(id);
 
-	const Controller* Input::GetController(int id)
-	{
-		if (!Input::IsControllerPresent(id)) return nullptr;
+        return ids;
+    }
 
-		return &s_Controllers.at(id);
-	}
+    const Controller* Input::GetController(int id)
+    {
+        if (!IsControllerPresent(id))
+            return nullptr;
 
-	std::string_view Input::GetControllerName(int id)
-	{
-		if (!Input::IsControllerPresent(id)) return {};
+        return &s_Controllers.at(id);
+    }
 
-		return s_Controllers.at(id).Name;
-	}
+    std::string_view Input::GetControllerName(int id)
+    {
+        if (!IsControllerPresent(id))
+            return {};
 
-	bool Input::IsControllerButtonPressed(int controllerID, int button)
-	{
-		if (!Input::IsControllerPresent(controllerID)) return false;
+        return s_Controllers.at(id).Name;
+    }
 
-		auto& controller = s_Controllers.at(controllerID);
-		return controller.ButtonStates.contains(button) && controller.ButtonStates[button].State == KeyState::Pressed;
-	}
+    bool Input::IsControllerButtonPressed(int controllerID, int button)
+    {
+        if (!IsControllerPresent(controllerID))
+            return false;
 
-	bool Input::IsControllerButtonHeld(int controllerID, int button)
-	{
-		if (!Input::IsControllerPresent(controllerID)) return false;
+        auto& controller = s_Controllers.at(controllerID);
+        return controller.ButtonStates.contains(button) && controller.ButtonStates[button].
+            State == KeyState::Pressed;
+    }
 
-		auto& controller = s_Controllers.at(controllerID);
-		return controller.ButtonStates.contains(button) && controller.ButtonStates[button].State == KeyState::Held;
-	}
+    bool Input::IsControllerButtonHeld(int controllerID, int button)
+    {
+        if (!IsControllerPresent(controllerID))
+            return false;
 
-	bool Input::IsControllerButtonDown(int controllerID, int button)
-	{
-		if (!Input::IsControllerPresent(controllerID)) return false;
+        auto& controller = s_Controllers.at(controllerID);
+        return controller.ButtonStates.contains(button) && controller.ButtonStates[button].
+            State == KeyState::Held;
+    }
 
-		const Controller& controller = s_Controllers.at(controllerID);
-		if (!controller.ButtonDown.contains(button)) return false;
+    bool Input::IsControllerButtonDown(int controllerID, int button)
+    {
+        if (!IsControllerPresent(controllerID))
+            return false;
 
-		return controller.ButtonDown.at(button);
-	}
+        const Controller& controller = s_Controllers.at(controllerID);
+        if (!controller.ButtonDown.contains(button))
+            return false;
 
-	bool Input::IsControllerButtonReleased(int controllerID, int button)
-	{
-		if (!Input::IsControllerPresent(controllerID)) return true;
+        return controller.ButtonDown.at(button);
+    }
 
-		auto& controller = s_Controllers.at(controllerID);
-		return controller.ButtonStates.contains(button) && controller.ButtonStates[button].State == KeyState::Released;
-	}
+    bool Input::IsControllerButtonReleased(int controllerID, int button)
+    {
+        if (!IsControllerPresent(controllerID))
+            return true;
 
-	float Input::GetControllerAxis(int controllerID, int axis)
-	{
-		if (!Input::IsControllerPresent(controllerID)) return 0.0f;
+        auto& contoller = s_Controllers.at(controllerID);
+        return contoller.ButtonStates.contains(button) && contoller.ButtonStates[button].
+            State == KeyState::Released;
+    }
 
-		const Controller& controller = s_Controllers.at(controllerID);
-		if (!controller.AxisStates.contains(axis)) return 0.0f;
+    float Input::GetControllerAxis(int controllerID, int axis)
+    {
+        if (!IsControllerPresent(controllerID))
+            return 0.0f;
 
-		return controller.AxisStates.at(axis);
-	}
+        const Controller& controller = s_Controllers.at(controllerID);
+        if (!controller.AxisStates.contains(axis))
+            return 0.0f;
 
-	uint8_t Input::GetControllerHat(int controllerID, int hat)
-	{
-		if (!Input::IsControllerPresent(controllerID)) return 0;
+        return controller.AxisStates.at(axis);
+    }
 
-		const Controller& controller = s_Controllers.at(controllerID);
-		if (!controller.HatStates.contains(hat)) return 0;
+    uint8_t Input::GetControllerHat(int controllerID, int hat)
+    {
+        if (!IsControllerPresent(controllerID))
+            return 0;
 
-		return controller.HatStates.at(hat);
-	}
+        const Controller& controller = s_Controllers.at(controllerID);
+        if (!controller.HatStates.contains(hat))
+            return 0;
 
-	float Input::GetControllerDeadzone(int controllerID, int axis)
-	{
-		if (!Input::IsControllerPresent(controllerID)) return 0.0f;
+        return controller.HatStates.at(hat);
+    }
 
-		const Controller& controller = s_Controllers.at(controllerID);
-		return controller.DeadZones.at(axis);
-	}
+    float Input::GetControllerDeadzone(int controllerID, int axis)
+    {
+        if (!IsControllerPresent(controllerID))
+            return 0.0f;
 
-	void Input::SetControllerDeadzone(int controllerID, int axis, float deadzone)
-	{
-		if (!Input::IsControllerPresent(controllerID)) return;
+        const Controller& controller = s_Controllers.at(controllerID);
+        return controller.DeadZones.at(axis);
+    }
 
-		Controller& controller = s_Controllers.at(controllerID);
-		controller.DeadZones[axis] = deadzone;
-	}
+    void Input::SetControllerDeadzone(int controllerID, int axis, float deadzone)
+    {
+        if (!IsControllerPresent(controllerID))
+            return;
 
-	void Input::TransitionPressedKeys()
-	{
-		for (const auto& [key, keyData] : s_KeyData)
-		{
-			if (keyData.State == KeyState::Pressed)
-			{
-				UpdateKeyState(key, KeyState::Held);
-			}
-		}
+        Controller& controller = s_Controllers.at(controllerID);
+        controller.DeadZones[axis] = deadzone;
+    }
 
-	}
+    void Input::TransitionPressedKeys()
+    {
+        for (const auto& [key, keyData] : s_KeyData)
+        {
+            if (keyData.State == KeyState::Pressed)
+                UpdateKeyState(key, KeyState::Held);
+        }
+    }
 
-	void Input::TransitionPressedButtons()
-	{
-		for (const auto& [button, buttonData] : s_MouseData)
-		{
-			if (buttonData.State == KeyState::Pressed)
-			{
-				UpdateButtonState(button, KeyState::Held);
-			}
-		}
+    void Input::TransitionPressedButtons()
+    {
+        for (const auto& [button, buttonData] : s_MouseData)
+        {
+            if (buttonData.State == KeyState::Pressed)
+                UpdateButtonState(button, KeyState::Held);
+        }
 
-		for (const auto& [id, controller] : s_Controllers)
-		{
-			for (const auto& [button, buttonStates] : controller.ButtonStates)
-			{
-				if (buttonStates.State == KeyState::Pressed)
-				{
-					UpdateControllerButtonState(id, button, KeyState::Held);
-				}
-			}
-		}
-	}
+        for (const auto& [id, controller] : s_Controllers)
+        {
+            for (const auto& [button, buttonStates] : controller.ButtonStates)
+            {
+                if (buttonStates.State == KeyState::Pressed)
+                    UpdateControllerButtonState(id, button, KeyState::Held);
+            }
+        }
+    }
 
-	void Input::UpdateKeyState(KeyCode key, KeyState newState)
-	{
-		auto& keyData = s_KeyData[key];
-		keyData.Key = key;
-		keyData.OldState = keyData.State;
-		keyData.State = newState;
-	}
+    void Input::UpdateKeyState(KeyCode key, KeyState newState)
+    {
+        auto& keyData = s_KeyData[key];
+        keyData.Key = key;
+        keyData.OldState = keyData.State;
+        keyData.State = newState;
+    }
 
-	void Input::UpdateButtonState(MouseButton button, KeyState newState)
-	{
-		auto& mouseData = s_MouseData[button];
-		mouseData.Button = button;
-		mouseData.OldState = mouseData.State;
-		mouseData.State = newState;
-	}
+    void Input::UpdateButtonState(MouseButton button, KeyState newState)
+    {
+        auto& mouseData = s_MouseData[button];
+        mouseData.Button = button;
+        mouseData.OldState = mouseData.State;
+        mouseData.State = newState;
+    }
 
-	void Input::UpdateControllerButtonState(int controllerID, int button, KeyState newState)
-	{
-		auto& controllerButtonData = s_Controllers.at(controllerID).ButtonStates.at(button);
-		controllerButtonData.Button = button;
-		controllerButtonData.OldState = controllerButtonData.State;
-		controllerButtonData.State = newState;
-	}
+    void Input::UpdateControllerButtonState(int controllerID, int button, KeyState newState)
+    {
+        auto& controllerButtonData = s_Controllers.at(controllerID).ButtonStates.at(button);
+        controllerButtonData.Button = button;
+        controllerButtonData.OldState = controllerButtonData.State;
+        controllerButtonData.State = newState;
+    }
 
-	void Input::ClearReleasedKeys()
-	{
-		for (const auto& [key, keyData] : s_KeyData)
-		{
-			if (keyData.State == KeyState::Released)
-			{
-				UpdateKeyState(key, KeyState::None);
-			}
-		}
+    void Input::ClearReleasedKeys()
+    {
+        for (const auto& [key, keyData] : s_KeyData)
+        {
+            if (keyData.State == KeyState::Released)
+                UpdateKeyState(key, KeyState::None);
+        }
 
-		for (const auto& [button, buttonData] : s_MouseData)
-		{
-			if (buttonData.State == KeyState::Released)
-			{
-				UpdateButtonState(button, KeyState::None);
-			}
-		}
+        for (const auto& [button, buttonData] : s_MouseData)
+        {
+            if (buttonData.State == KeyState::Released)
+                UpdateButtonState(button, KeyState::None);
+        }
 
-		for (const auto& [id, controller] : s_Controllers)
-		{
-			for (const auto& [button, buttonStates] : controller.ButtonStates)
-			{
-				if (buttonStates.State == KeyState::Released)
-				{
-					UpdateControllerButtonState(id, button, KeyState::None);
-				}
-			}
-		}
-	}
+        for (const auto& [id, controller] : s_Controllers)
+        {
+            for (const auto& [button, buttonStates] : controller.ButtonStates)
+            {
+                if (buttonStates.State == KeyState::Released)
+                    UpdateControllerButtonState(id, button, KeyState::None);
+            }
+        }
+    }
 }

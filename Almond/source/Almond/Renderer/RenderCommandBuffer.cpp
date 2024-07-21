@@ -1,7 +1,7 @@
 #include "alpch.h"
 #include "RenderCommandBuffer.h"
 
-#include "Platform/Vulkan/VulkanRenderCommandBuffer.h"
+#include "Almond/Platform/Vulkan/VulkanRenderCommandBuffer.h"
 
 #include "Almond/Renderer/RendererAPI.h"
 
@@ -11,8 +11,8 @@ namespace Almond
     {
         switch (RendererAPI::Current())
         {
-        case RendererAPIType::None:    return nullptr;
-        case RendererAPIType::Vulkan:  return Ref<VulkanRenderCommandBuffer>::Create(count, debugName);
+            case RendererAPIType::None: return nullptr;
+            case RendererAPIType::Vulkan: return Ref<VulkanRenderCommandBuffer>::Create(count, debugName);
         }
         AL_CORE_ASSERT(false, "Unknown RendererAPI");
         return nullptr;
@@ -22,8 +22,8 @@ namespace Almond
     {
         switch (RendererAPI::Current())
         {
-        case RendererAPIType::None:    return nullptr;
-        case RendererAPIType::Vulkan:  return Ref<VulkanRenderCommandBuffer>::Create(debugName, true);
+            case RendererAPIType::None: return nullptr;
+            case RendererAPIType::Vulkan: return Ref<VulkanRenderCommandBuffer>::Create(debugName, true);
         }
         AL_CORE_ASSERT(false, "Unknown RendererAPI");
         return nullptr;

@@ -1,6 +1,5 @@
 ﻿#pragma once
-
-#include "Almond/Editor/NodeGraphEditor/NodeGraphAsset.h"
+#include "Almond/Editor/NodeGraphEditor/SoundGraph/SoundGraphAsset.h"
 #include "Almond/Editor/NodeGraphEditor/SoundGraph/SoundGraphNodeEditorModel.h"
 #include "SoundGraph.h"
 
@@ -23,5 +22,4 @@ namespace Almond::SoundGraph
 
     /** Create instance of SoundGraph from Prototype for playback */
     Ref<SoundGraph> CreateInstance(const Ref<Prototype>& prototype);
-
-}
+} // namespace Almond::SoundGraph

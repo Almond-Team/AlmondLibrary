@@ -1,113 +1,106 @@
 ﻿#include "alpch.h"
 #include "JoltContactListener.h"
 #include "JoltMaterial.h"
+#include "Almond/Core/Application.h"
 
-#include <thread>
+namespace Almond
+{
+    void JoltContactListener::OnContactAdded(const JPH::Body& inBody1, const JPH::Body& inBody2,
+                                             const JPH::ContactManifold& inManifold, JPH::ContactSettings& ioSettings)
+    {
+        Ref<Scene> scene = Application::Get().GetCurrentScene();
 
-namespace Almond {
+        if (!scene->IsPlaying())
+            return;
 
-	void JoltContactListener::OnContactAdded(const JPH::Body& inBody1, const JPH::Body& inBody2, const JPH::ContactManifold& inManifold, JPH::ContactSettings& ioSettings)
-	{
-		OverrideFrictionAndRestitution(inBody1, inBody2, inManifold, ioSettings);
+        OverrideFrictionAndRestitution(inBody1, inBody2, inManifold, ioSettings);
 
-		if (ioSettings.mIsSensor)
-		{
-			OnTriggerBegin(inBody1, inBody2, inManifold, ioSettings);
-		}
-		else
-		{
-			OnCollisionBegin(inBody1, inBody2, inManifold, ioSettings);
-		}
-	}
+        if (ioSettings.mIsSensor)
+            OnTriggerBegin(scene, inBody1, inBody2, inManifold, ioSettings);
+        else
+            OnCollisionBegin(scene, inBody1, inBody2, inManifold, ioSettings);
+    }
 
-	void JoltContactListener::OnContactPersisted(const JPH::Body& inBody1, const JPH::Body& inBody2, const JPH::ContactManifold& inManifold, JPH::ContactSettings& ioSettings)
-	{
-		OverrideFrictionAndRestitution(inBody1, inBody2, inManifold, ioSettings);
-	}
+    void JoltContactListener::OnContactPersisted(const JPH::Body& inBody1, const JPH::Body& inBody2,
+                                                 const JPH::ContactManifold& inManifold,
+                                                 JPH::ContactSettings& ioSettings)
+    {
+        OverrideFrictionAndRestitution(inBody1, inBody2, inManifold, ioSettings);
+    }
 
-	void JoltContactListener::OnContactRemoved(const JPH::SubShapeIDPair& inSubShapePair)
-	{
-		const JPH::Body* body1 = m_BodyLockInterface->TryGetBody(inSubShapePair.GetBody1ID());
-		const JPH::Body* body2 = m_BodyLockInterface->TryGetBody(inSubShapePair.GetBody2ID());
+    void JoltContactListener::OnContactRemoved(const JPH::SubShapeIDPair& inSubShapePair)
+    {
+        Ref<Scene> scene = Application::Get().GetCurrentScene();
 
-		if (body1 == nullptr || body2 == nullptr) return;
+        if (!scene->IsPlaying())
+            return;
 
-		if (body1->IsSensor() || body2->IsSensor())
-		{
-			OnTriggerEnd(*body1, *body2);
-		}
-		else
-		{
-			OnCollisionEnd(*body1, *body2);
-		}
-	}
+        JPH::Body* body1 = m_BodyLockInterface->TryGetBody(inSubShapePair.GetBody1ID());
+        JPH::Body* body2 = m_BodyLockInterface->TryGetBody(inSubShapePair.GetBody2ID());
 
-	void JoltContactListener::OnCollisionBegin(const JPH::Body& inBody1, const JPH::Body& inBody2, const JPH::ContactManifold& inManifold, JPH::ContactSettings& ioSettings)
-	{
-		Entity entity1; // = ScriptEngine::GetSceneContext()->TryGetEntityWithUUID(inBody1.GetUserData());
-		Entity entity2; // = ScriptEngine::GetSceneContext()->TryGetEntityWithUUID(inBody2.GetUserData());
+        if (body1 == nullptr || body2 == nullptr)
+            return;
 
-		if (!entity1 || !entity2) return;
+        if (body1->IsSensor() || body2->IsSensor())
+        {
+            OnTriggerEnd(scene, *body1, *body2);
+        }
+        else
+        {
+            OnCollisionEnd(scene, *body1, *body2);
+        }
+    }
 
-		m_ContactEventCallback(ContactType::CollisionBegin, entity1, entity2);
-	}
+    void JoltContactListener::OnCollisionBegin(Ref<Scene> scene, const JPH::Body& inBody1, const JPH::Body& inBody2,
+                                               const JPH::ContactManifold& inManifold, JPH::ContactSettings& ioSettings)
+    {
+        m_ContactEventCallback(ContactType::CollisionBegin, inBody1.GetUserData(), inBody2.GetUserData());
+    }
 
-	void JoltContactListener::OnCollisionEnd(const JPH::Body& inBody1, const JPH::Body& inBody2)
-	{
-		Entity entity1; // = ScriptEngine::GetSceneContext()->TryGetEntityWithUUID(inBody1.GetUserData());
-		Entity entity2; // = ScriptEngine::GetSceneContext()->TryGetEntityWithUUID(inBody2.GetUserData());
+    void JoltContactListener::OnCollisionEnd(Ref<Scene> scene, const JPH::Body& inBody1, const JPH::Body& inBody2)
+    {
+        m_ContactEventCallback(ContactType::CollisionEnd, inBody1.GetUserData(), inBody2.GetUserData());
+    }
 
-		if (!entity1 || !entity2) return;
+    void JoltContactListener::OnTriggerBegin(Ref<Scene> scene, const JPH::Body& inBody1, const JPH::Body& inBody2,
+                                             const JPH::ContactManifold& inManifold, JPH::ContactSettings& ioSettings)
+    {
+        m_ContactEventCallback(ContactType::TriggerBegin, inBody1.GetUserData(), inBody2.GetUserData());
+    }
 
-		m_ContactEventCallback(ContactType::CollisionEnd, entity1, entity2);
-	}
+    void JoltContactListener::OnTriggerEnd(Ref<Scene> scene, const JPH::Body& inBody1, const JPH::Body& inBody2)
+    {
+        m_ContactEventCallback(ContactType::TriggerEnd, inBody1.GetUserData(), inBody2.GetUserData());
+    }
 
-	void JoltContactListener::OnTriggerBegin(const JPH::Body& inBody1, const JPH::Body& inBody2, const JPH::ContactManifold& inManifold, JPH::ContactSettings& ioSettings)
-	{
-		Entity entity1; // = ScriptEngine::GetSceneContext()->TryGetEntityWithUUID(inBody1.GetUserData());
-		Entity entity2; // = ScriptEngine::GetSceneContext()->TryGetEntityWithUUID(inBody2.GetUserData());
+    void JoltContactListener::OverrideFrictionAndRestitution(const JPH::Body& inBody1, const JPH::Body& inBody2,
+                                                             const JPH::ContactManifold& inManifold,
+                                                             JPH::ContactSettings& ioSettings)
+    {
+        float friction1, restitution1, friction2, restitution2;
+        GetFrictionAndRestitution(inBody1, inManifold.mSubShapeID1, friction1, restitution1);
+        GetFrictionAndRestitution(inBody2, inManifold.mSubShapeID2, friction2, restitution2);
 
-		if (!entity1 || !entity2) return;
+        ioSettings.mCombinedFriction = friction1 * friction2;
+        ioSettings.mCombinedRestitution = glm::max(restitution1, restitution2);
+    }
 
-		m_ContactEventCallback(ContactType::TriggerBegin, entity1, entity2);
-	}
+    void JoltContactListener::GetFrictionAndRestitution(const JPH::Body& inBody, const JPH::SubShapeID& inSubShapeID,
+                                                        float& outFriction, float& outRestitution) const
+    {
+        const JPH::PhysicsMaterial* material = inBody.GetShape()->GetMaterial(inSubShapeID);
 
-	void JoltContactListener::OnTriggerEnd(const JPH::Body& inBody1, const JPH::Body& inBody2)
-	{
-		Entity entity1; // = ScriptEngine::GetSceneContext()->TryGetEntityWithUUID(inBody1.GetUserData());
-		Entity entity2; // = ScriptEngine::GetSceneContext()->TryGetEntityWithUUID(inBody2.GetUserData());
-
-		if (!entity1 || !entity2) return;
-
-		m_ContactEventCallback(ContactType::TriggerEnd, entity1, entity2);
-	}
-
-	void JoltContactListener::OverrideFrictionAndRestitution(const JPH::Body& inBody1, const JPH::Body& inBody2, const JPH::ContactManifold& inManifold, JPH::ContactSettings& ioSettings)
-	{
-		float friction1, restitution1, friction2, restitution2;
-		GetFrictionAndRestitution(inBody1, inManifold.mSubShapeID1, friction1, restitution1);
-		GetFrictionAndRestitution(inBody2, inManifold.mSubShapeID2, friction2, restitution2);
-
-		ioSettings.mCombinedFriction = friction1 * friction2;
-		ioSettings.mCombinedRestitution = glm::max(restitution1, restitution2);
-	}
-
-	void JoltContactListener::GetFrictionAndRestitution(const JPH::Body& inBody, const JPH::SubShapeID& inSubShapeID, float& outFriction, float& outRestitution) const
-	{
-		const JPH::PhysicsMaterial* material = inBody.GetShape()->GetMaterial(inSubShapeID);
-
-		if (material == JPH::PhysicsMaterial::sDefault)
-		{
-			outFriction = inBody.GetFriction();
-			outRestitution = inBody.GetRestitution();
-		}
-		else
-		{
-			// Hazel Material
-			const auto customMaterial = dynamic_cast<const JoltMaterial*>(material);
-			outFriction = customMaterial->GetFriction();
-			outRestitution = customMaterial->GetRestitution();
-		}
-	}
-
+        if (material == JPH::PhysicsMaterial::sDefault)
+        {
+            outFriction = inBody.GetFriction();
+            outRestitution = inBody.GetRestitution();
+        }
+        else
+        {
+            // Hazel Material
+            auto customMaterial = dynamic_cast<const JoltMaterial*>(material);
+            outFriction = customMaterial->GetFriction();
+            outRestitution = customMaterial->GetRestitution();
+        }
+    }
 }

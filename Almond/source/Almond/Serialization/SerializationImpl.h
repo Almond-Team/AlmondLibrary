@@ -49,202 +49,190 @@
 			reader->ReadRaw(v.MyVariable);
 			return true;
 		}
-	}
+	} // namespace Almond::Spatialization::Impl
 */
 #define SERIALIZABLE(Class, ...) template<>\
-struct Almond::Type::Description<Class> : Almond::Type::MemberList<__VA_ARGS__> {};\
+struct Almond::Type::Description<Class> : Almond::Type::MemberList<__VA_ARGS__> {};
 
 namespace Almond::Serialization
 {
-	//=============================================================================
-	/// Serialization
-	template<typename... Ts>
-	static bool Serialize(StreamWriter* writer, const Ts&...vs);
+    //=============================================================================
+    /// Serialization
+    template <typename... Ts>
+    static bool Serialize(StreamWriter* writer, const Ts&... vs);
 
-	namespace Impl
-	{
-		template<typename T>
-		static bool SerializeImpl(StreamWriter* writer, const T& v)
-		{
-			if constexpr (std::is_trivial_v<T>)
-			{
-				writer->WriteRaw(v);
-			}
-			else
-			{
-				T::Serialize(writer, v);
-			}
+    namespace Impl
+    {
+        template <typename T>
+        static bool SerializeImpl(StreamWriter* writer, const T& v)
+        {
+            if constexpr (std::is_trivial_v<T>)
+                writer->WriteRaw(v);
+            else
+                T::Serialize(writer, v);
 
-			return true;
-		}
-		
-		//=============================================================================
-		/** Serialization specialization
-			More default specializations can be added...
-		*/
+            return true;
+        }
 
-		template<>
-		static bool SerializeImpl(StreamWriter* writer, const UUID& v)
-		{
-			writer->WriteRaw(static_cast<uint64_t>(v));
-			return true;
-		}
+        //=============================================================================
+        /** Serialization specialization
+            More default specializations can be added...
+        */
 
-		template<>
-		static bool SerializeImpl(StreamWriter* writer, const Identifier& v)
-		{
-			writer->WriteRaw(static_cast<uint32_t>(v));
-			return true;
-		}
+        template <>
+        AL_EXPLICIT_STATIC bool SerializeImpl(StreamWriter* writer, const UUID& v)
+        {
+            writer->WriteRaw(static_cast<uint64_t>(v));
+            return true;
+        }
 
-		template<>
-		static bool SerializeImpl(StreamWriter* writer, const std::string& v)
-		{
-			writer->WriteString(v);
-			return true;
-		}
-		
-		//=============================================================================
-		template<typename T>
-		static bool SerializeVec(StreamWriter* writer, const std::vector<T>& vec)
-		{
-			//if (writeSize)
-			writer->WriteRaw<uint32_t>(static_cast<uint32_t>(vec.size()));
+        template <>
+        AL_EXPLICIT_STATIC bool SerializeImpl(StreamWriter* writer, const Identifier& v)
+        {
+            writer->WriteRaw(static_cast<uint32_t>(v));
+            return true;
+        }
 
-			for (const auto& element : vec)
-			{
-				Serialize(writer, element);
-			}
+        template <>
+        AL_EXPLICIT_STATIC bool SerializeImpl(StreamWriter* writer, const std::string& v)
+        {
+            writer->WriteString(v);
+            return true;
+        }
 
-			return true;
-		}
+        //=============================================================================
+        template <typename T>
+        AL_EXPLICIT_STATIC bool SerializeVec(StreamWriter* writer, const std::vector<T>& vec)
+        {
+            //if (writeSize)
+            writer->WriteRaw<uint32_t>(static_cast<uint32_t>(vec.size()));
 
-		//=============================================================================
-		template<typename T>
-		static bool SerializeByType(StreamWriter* writer, const T& v)
-		{
-			if constexpr (Type::Described<T>::value)
-			{
-				return Type::Description<T>::Apply(
-					[&writer](const auto&... members)
-					{
-						return Serialize(writer, members...);
-					}
-				, v);
-			}
-			else if constexpr (Type::is_array_v<T>)
-			{
-				return SerializeVec(writer, v);
-			}
-			else
-			{
-				return SerializeImpl(writer, v);
-			}
-		}
-	} // namespace Impl
+            for (const auto& element : vec)
+                Serialize(writer, element);
 
-	template<typename... Ts>
-	static bool Serialize(StreamWriter* writer, const Ts&...vs)
-	{
-		return (Impl::SerializeByType(writer, vs) && ...);
-	}
+            return true;
+        }
+
+        //=============================================================================
+        template <typename T>
+        AL_EXPLICIT_STATIC bool SerializeByType(StreamWriter* writer, const T& v)
+        {
+            if constexpr (Type::Described<T>::value)
+            {
+                return Type::Description<T>::Apply(
+                    [&writer](const auto&... members)
+                    {
+                        return Serialize(writer, members...);
+                    }
+                    , v);
+            }
+            else if constexpr (Type::is_array_v<T>)
+            {
+                return SerializeVec(writer, v);
+            }
+            else
+            {
+                return SerializeImpl(writer, v);
+            }
+        }
+    } // namespace Impl
+
+    template <typename... Ts>
+    static bool Serialize(StreamWriter* writer, const Ts&... vs)
+    {
+        return (Impl::SerializeByType(writer, vs) && ...);
+    }
 
 
-	//=============================================================================
-	/// Deserialization
-	template<typename... Ts>
-	static bool Deserialize(StreamReader* reader, Ts&...vs);
+    //=============================================================================
+    /// Deserialization
+    template <typename... Ts>
+    static bool Deserialize(StreamReader* reader, Ts&... vs);
 
-	namespace Impl
-	{
-		template<typename T>
-		static bool DeserializeImpl(StreamReader* reader, T& v)
-		{
-			if constexpr (std::is_trivial_v<T>)
-			{
-				reader->ReadRaw(v);
-			}
-			else
-			{
-				T::Deserialize(reader, v);
-			}
+    namespace Impl
+    {
+        template <typename T>
+        static bool DeserializeImpl(StreamReader* reader, T& v)
+        {
+            if constexpr (std::is_trivial_v<T>)
+                reader->ReadRaw(v);
+            else
+                T::Deserialize(reader, v);
 
-			return true;
-		}
+            return true;
+        }
 
-		//=============================================================================
-		/** Deserialization specialization
-			More default specializations can be added...
-		*/
+        //=============================================================================
+        /** Deserialization specialization
+            More default specializations can be added...
+        */
 
-		template<>
-		static bool DeserializeImpl(StreamReader * reader, UUID & v)
-		{
-			reader->ReadRaw(reinterpret_cast<uint64_t&>(v));
-			return true;
-		}
+        template <>
+        AL_EXPLICIT_STATIC bool DeserializeImpl(StreamReader* reader, UUID& v)
+        {
+            reader->ReadRaw(reinterpret_cast<uint64_t&>(v));
+            return true;
+        }
 
-		template<>
-		static bool DeserializeImpl(StreamReader * reader, Identifier & v)
-		{
-			uint32_t data;
-			reader->ReadRaw(data);
-			v = data;
-			return true;
-		}
+        template <>
+        AL_EXPLICIT_STATIC bool DeserializeImpl(StreamReader* reader, Identifier& v)
+        {
+            uint32_t data;
+            reader->ReadRaw(data);
+            v = data;
+            return true;
+        }
 
-		template<>
-		static bool DeserializeImpl(StreamReader * reader, std::string & v)
-		{
-			reader->ReadString(v);
-			return true;
-		}
+        template <>
+        AL_EXPLICIT_STATIC bool DeserializeImpl(StreamReader* reader, std::string& v)
+        {
+            reader->ReadString(v);
+            return true;
+        }
 
-		//=============================================================================
-		template<typename T>
-		static bool DeserializeVec(StreamReader* reader, std::vector<T>& vec)
-		{
-			uint32_t size = 0;
-			//if (size == 0)
-			reader->ReadRaw<uint32_t>(size);
+        //=============================================================================
+        template <typename T>
+        AL_EXPLICIT_STATIC bool DeserializeVec(StreamReader* reader, std::vector<T>& vec)
+        {
+            uint32_t size = 0;
+            //if (size == 0)
+            reader->ReadRaw<uint32_t>(size);
 
-			vec.resize(size);
+            vec.resize(size);
 
-			for (uint32_t i = 0; i < size; i++)
-			{
-				Deserialize(reader, vec[i]);
-			}
+            for (uint32_t i = 0; i < size; i++)
+                Deserialize(reader, vec[i]);
 
-			return true;
-		}
+            return true;
+        }
 
-		//=============================================================================
-		template<typename T>
-		static bool DeserializeByType(StreamReader* reader, T& v)
-		{
-			if constexpr (Type::Described<T>::value)
-			{
-				return Type::Description<T>::Apply(
-					[&reader](auto&... members)
-					{
-						return Deserialize(reader, members...);
-					}
-				, v);
-			}
-			else if constexpr (Type::is_array_v<T>)
-			{
-				return DeserializeVec(reader, v);
-			}
-			else
-			{
-				return DeserializeImpl(reader, v);
-			}
-		}
-	} // namespace Impl
+        //=============================================================================
+        template <typename T>
+        AL_EXPLICIT_STATIC bool DeserializeByType(StreamReader* reader, T& v)
+        {
+            if constexpr (Type::Described<T>::value)
+            {
+                return Type::Description<T>::Apply(
+                    [&reader](auto&... members)
+                    {
+                        return Deserialize(reader, members...);
+                    }
+                    , v);
+            }
+            else if constexpr (Type::is_array_v<T>)
+            {
+                return DeserializeVec(reader, v);
+            }
+            else
+            {
+                return DeserializeImpl(reader, v);
+            }
+        }
+    } // namespace Impl
 
-	template<typename... Ts>
-	static bool Deserialize(StreamReader* reader, Ts&... vs)
-	{
-		return (Impl::DeserializeByType(reader, vs) && ...);
-	}
-}
+    template <typename... Ts>
+    static bool Deserialize(StreamReader* reader, Ts&... vs)
+    {
+        return (Impl::DeserializeByType(reader, vs) && ...);
+    }
+} // namespace Almond::Serialization

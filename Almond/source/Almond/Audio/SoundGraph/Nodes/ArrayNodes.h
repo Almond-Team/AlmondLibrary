@@ -4,6 +4,7 @@
 
 #include "Almond/Core/FastRandom.h"
 
+
 #include <vector>
 #include <chrono>
 
@@ -11,130 +12,124 @@
 
 namespace Almond::SoundGraph
 {
-	//==============================================================================
-	/** Get random item from Array.
-	*/
-	template<typename T>
-	struct GetRandom : NodeProcessor
-	{
-		struct IDs // TODO: could replace this with simple enum
-		{
-			DECLARE_ID(Next);
-			DECLARE_ID(Reset);
-			
-			DECLARE_ID(Array);
-			DECLARE_ID(NoRepeats);			// TODO
-			DECLARE_ID(EnabledSharedState);	// TODO
+    //==============================================================================
+    /** Get random item from Array.
+    */
+    template <typename T>
+    struct GetRandom : NodeProcessor
+    {
+        struct IDs // TODO: could replace this with simple enum
+        {
+            DECLARE_ID(Next);
+            DECLARE_ID(Reset);
 
-		private:
-			IDs() = delete;
-		};
+            DECLARE_ID(Array);
+            DECLARE_ID(NoRepeats); // TODO
+            DECLARE_ID(EnabledSharedState); // TODO
 
-		explicit GetRandom(const char* dbgName, const UUID& id);
+        private:
+            IDs() = delete;
+        };
 
-		T* in_Array;
-		int* in_Seed = nullptr;
+        explicit GetRandom(const char* dbgName, const UUID& id);
 
-		OutputEvent out_OnNext{ *this };
-		OutputEvent out_OnReset{ *this };
+        T* in_Array;
+        int* in_Seed = nullptr;
 
-		T out_Element{ 0 };
+        OutputEvent out_OnNext{*this};
+        OutputEvent out_OnReset{*this};
 
-	private:
-		Flag fNext;
-		Flag fReset;
+        T out_Element{0};
 
-	public:
+    private:
+        Flag fNext;
+        Flag fReset;
 
-		void Init() final;
+    public:
+        void Init() final;
 
-		void Next()
-		{
-			// If input Array has changed, we need to get random index for the new range
-			arraySize = InValue(IDs::Array).size();
+        void Next()
+        {
+            // If input Array has changed, we need to get random index for the new range
+            arraySize = InValue(IDs::Array).size();
 
-			const int index = random.GetInt32InRange(0, static_cast<int>(arraySize - 1));
-			out_Element = (in_Array)[index];
-			out_OnNext(1.0f);
-		}
+            const int index = random.GetInt32InRange(0, static_cast<int>(arraySize - 1));
+            out_Element = (in_Array)[index];
+            out_OnNext(1.0f);
+        }
 
-		void Reset()
-		{
-			seed = Utils::GetSeedFromCurrentTime();
-			random.SetSeed(seed);
-			out_OnReset(1.0f);
-		}
+        void Reset()
+        {
+            seed = Utils::GetSeedFromCurrentTime();
+            random.SetSeed(seed);
+            out_OnReset(1.0f);
+        }
 
-		void Process() final
-		{
-			if (fNext.CheckAndResetIfDirty())
-			{
-				Next();
-			}
+        void Process() final
+        {
+            if (fNext.CheckAndResetIfDirty())
+                Next();
 
-			if (fReset.CheckAndResetIfDirty())
-			{
-				Reset();
-			}
-		}
+            if (fReset.CheckAndResetIfDirty())
+                Reset();
+        }
 
-	private:
-		size_t arraySize = 0;
-		int seed = -1;
+    private:
+        size_t arraySize = 0;
+        int seed = -1;
 
-		FastRandom random;
-	};
+        FastRandom random;
+    };
 
-	//==============================================================================
-	/** Get item from Array.
-	*/
-	template<typename T>
-	struct Get : NodeProcessor
-	{
-		struct IDs
-		{
-			DECLARE_ID(Trigger);
-			DECLARE_ID(Array);
-		private:
-			IDs() = delete;
-		};
+    //==============================================================================
+    /** Get item from Array.
+    */
+    template <typename T>
+    struct Get : NodeProcessor
+    {
+        struct IDs
+        {
+            DECLARE_ID(Trigger);
+            DECLARE_ID(Array);
 
-		explicit Get(const char* dbgName, const UUID& id);
+        private:
+            IDs() = delete;
+        };
+
+        explicit Get(const char* dbgName, const UUID& id);
 
 
-		T* in_Array;
-		int32_t* in_Index = nullptr;
+        T* in_Array;
+        int32_t* in_Index = nullptr;
 
-		OutputEvent out_OnTrigger{ *this };
+        OutputEvent out_OnTrigger{*this};
 
-		T out_Element{ 0 };
+        T out_Element{0};
 
-	private:
-		Flag fTrigger;
+    private:
+        Flag fTrigger;
 
-	public:
+    public:
+        void Init() final;
 
-		void Init() final;
+        void Trigger(float v)
+        {
+            const uint32_t arraySize = InValue(IDs::Array).size();
+            const auto index = static_cast<uint32_t>(*in_Index);
+            //AL_CORE_ASSERT(index < arraySize);
 
-		void Trigger(float v)
-		{
-			const uint32_t arraySize = InValue(IDs::Array).size();
-			const auto index = static_cast<uint32_t>(*in_Index);
-			//HZ_CORE_ASSERT(index < arraySize);
+            const auto& element = in_Array[(index >= arraySize) ? (index % arraySize) : index];
+            out_Element = element;
+            out_OnTrigger(static_cast<float>(element));
+            // TODO: value typed events? This seems to be redundand to send to Out Value and trigger Out Event
+        }
 
-			const auto& element = in_Array[(index >= arraySize) ? (index % arraySize) : index];
-			out_Element = element;
-			out_OnTrigger((float)element); // TODO: value typed events? This seems to be redundand to send to Out Value and trigger Out Event
-		}
-
-		void Process() final
-		{
-			if (fTrigger.CheckAndResetIfDirty())
-			{
-				Trigger(1.0f);
-			}
-		}
-	};
-}
+        void Process() final
+        {
+            if (fTrigger.CheckAndResetIfDirty())
+                Trigger(1.0f);
+        }
+    };
+} // namespace Almond::SoundGraph
 
 #undef DECLARE_ID

@@ -1,11 +1,11 @@
 //
 //    ██████ ██   ██  ██████   ██████
-//   ██      ██   ██ ██    ██ ██            ** Classy Header-Only Classes **
+//   ██      ██   ██ ██    ██ ██            ** Clean Header-Only Classes **
 //   ██      ███████ ██    ██ ██
 //   ██      ██   ██ ██    ██ ██           https://github.com/Tracktion/choc
 //    ██████ ██   ██  ██████   ██████
 //
-//   CHOC is (C)2022 Tracktion Corporation, and is offered under the terms of the ISC license:
+//   CHOC is (C)2021 Tracktion Corporation, and is offered under the terms of the ISC license:
 //
 //   Permission to use, copy, modify, and/or distribute this software for any purpose with or
 //   without fee is hereby granted, provided that the above copyright notice and this permission
@@ -22,7 +22,7 @@
 #include <mutex>
 
 #include "choc_SingleReaderSingleWriterFIFO.h"
-#include "../threading/choc_SpinLock.h"
+#include "../platform/choc_SpinLock.h"
 
 namespace choc::fifo
 {

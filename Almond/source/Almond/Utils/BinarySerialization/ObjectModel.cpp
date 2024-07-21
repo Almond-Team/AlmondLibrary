@@ -1,7 +1,7 @@
 #include "alpch.h"
 #include "ObjectModel.h"
 
-#include "Almond/Core/Logger/Assert.h"
+#include "Almond/Core/Assert.h"
 
 namespace Almond
 {

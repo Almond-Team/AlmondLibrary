@@ -15,7 +15,7 @@ void main()
 #version 450 core
 #pragma stage:frag
 
-layout(binding = 0) uniform sampler2D u_SSR;
+layout(set = 1, binding = 0) uniform sampler2D u_SSR;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 0) in vec2 vs_TexCoords;

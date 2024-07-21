@@ -5,8 +5,8 @@
 
 #include <vector>
 
-namespace Almond {
-
+namespace Almond
+{
     struct MSDFData
     {
         msdf_atlas::FontGeometry FontGeometry;

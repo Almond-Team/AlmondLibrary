@@ -1,133 +1,147 @@
 ﻿#pragma once
 
-#include <glm/glm.hpp>
+#include "Components.h"
 
 #include <entt/entt.hpp>
-
-#include "Components.h"
+#include <glm/glm.hpp>
 
 namespace Almond
 {
-	class Scene;
+    class Scene;
 
-	class Entity
-	{
-	public:
-		Entity() = default;
-		Entity(entt::entity handle, Scene* scene)
-			: m_EntityHandle(handle), m_Scene(scene) {}
+    class Entity
+    {
+    public:
+        Entity() = default;
 
-		~Entity() {}
+        Entity(entt::entity handle, Scene* scene)
+            : m_EntityHandle(handle), m_Scene(scene)
+        {
+        }
 
-		template<typename T, typename... Args>
-		T& AddComponent(Args&&... args);
+        ~Entity()
+        {
+        }
 
-		template<typename T>
-		T& GetComponent();
+        bool IsValid() const;
 
-		template<typename T>
-		const T& GetComponent() const;
+        template <typename T, typename... Args>
+        T& AddComponent(Args&&... args);
 
-		template<typename... T>
-		bool HasComponent();
+        template <typename T>
+        T& GetComponent();
 
-		template<typename... T>
-		bool HasComponent() const;
+        template <typename T>
+        const T& GetComponent() const;
 
-		template<typename...T>
-		bool HasAny();
+        // returns nullptr if entity does not have the requested component type
+        template <typename T>
+        T* TryGetComponent();
 
-		template<typename...T>
-		bool HasAny() const;
+        // returns nullptr if entity does not have the requested component type
+        template <typename T>
+        const T* TryGetComponent() const;
 
-		template<typename T>
-		void RemoveComponent();
+        template <typename... T>
+        bool HasComponent();
 
-		template<typename T>
-		void RemoveComponentIfExists();
+        template <typename... T>
+        bool HasComponent() const;
 
-		std::string& Name() { return HasComponent<TagComponent>() ? GetComponent<TagComponent>().Tag : NoName; }
-		const std::string& Name() const { return HasComponent<TagComponent>() ? GetComponent<TagComponent>().Tag : NoName; }
+        template <typename... T>
+        bool HasAny();
 
-		operator uint32_t () const { return static_cast<uint32_t>(m_EntityHandle); }
-		operator entt::entity () const { return m_EntityHandle; }
-		operator bool () const;
+        template <typename... T>
+        bool HasAny() const;
 
-		bool operator==(const Entity& other) const
-		{
-			return m_EntityHandle == other.m_EntityHandle && m_Scene == other.m_Scene;
-		}
+        template <typename T>
+        void RemoveComponent();
 
-		bool operator!=(const Entity& other) const
-		{
-			return !(*this == other);
-		}
+        template <typename T>
+        void RemoveComponentIfExists() const;
 
-		Entity GetParent() const;
+        std::string& Name() { return HasComponent<TagComponent>() ? GetComponent<TagComponent>().Tag : NoName; }
 
-		void SetParent(Entity parent)
-		{
-			Entity currentParent = GetParent();
-			if (currentParent == parent) return;
+        const std::string& Name() const
+        {
+            return HasComponent<TagComponent>() ? GetComponent<TagComponent>().Tag : NoName;
+        }
 
-			// If changing parent, remove child from existing parent
-			if (currentParent)
-			{
-				currentParent.RemoveChild(*this);
-			}
+        operator uint32_t() const { return static_cast<uint32_t>(m_EntityHandle); }
+        operator entt::entity() const { return m_EntityHandle; }
+        operator bool() const;
 
-			// Setting to null is okay
-			SetParentUUID(parent.GetUUID());
+        bool operator==(const Entity& other) const
+        {
+            return m_EntityHandle == other.m_EntityHandle && m_Scene == other.m_Scene;
+        }
 
-			if (parent)
-			{
-				auto& parentChildren = parent.Children();
-				const UUID uuid = GetUUID();
-				if (std::ranges::find(parentChildren, uuid) == parentChildren.end())
-				{
-					parentChildren.emplace_back(GetUUID());
-				}
-			}
-		}
+        bool operator!=(const Entity& other) const
+        {
+            return !(*this == other);
+        }
 
-		void SetParentUUID(const UUID& parent) { GetComponent<RelationshipComponent>().ParentHandle = parent; }
-		UUID GetParentUUID() const { return GetComponent<RelationshipComponent>().ParentHandle; }
-		std::vector<UUID>& Children() { return GetComponent<RelationshipComponent>().Children; }
-		const std::vector<UUID>& Children() const { return GetComponent<RelationshipComponent>().Children; }
+        Entity GetParent() const;
 
-		bool RemoveChild(Entity child)
-		{
-			const UUID childId = child.GetUUID();
-			std::vector<UUID>& children = Children();
-			const auto it = std::ranges::find(children, childId);
-			if (it != children.end())
-			{
-				children.erase(it);
-				return true;
-			}
+        void SetParent(Entity parent)
+        {
+            Entity currentParent = GetParent();
+            if (currentParent == parent)
+                return;
 
-			return false;
-		}
+            // If changing parent, remove child from existing parent
+            if (currentParent)
+                currentParent.RemoveChild(*this);
 
-		bool IsAncestorOf(const Entity& entity) const;
-		bool IsDescendantOf(Entity entity) const { return entity.IsAncestorOf(*this); }
+            // Setting to null is okay
+            SetParentUUID(parent.GetUUID());
 
-		TransformComponent& Transform() { return GetComponent<TransformComponent>(); }
-		const glm::mat4& Transform() const { return GetComponent<TransformComponent>().GetTransform(); }
+            if (parent)
+            {
+                auto& parentChildren = parent.Children();
+                UUID uuid = GetUUID();
+                if (std::ranges::find(parentChildren, uuid) == parentChildren.end())
+                    parentChildren.emplace_back(GetUUID());
+            }
+        }
 
-		UUID GetUUID() const { return GetComponent<IDComponent>().ID; }
-		UUID GetSceneUUID() const;
-		
-	private:
-		Entity(const std::string& name);
-		
-	private:
-		entt::entity m_EntityHandle{ entt::null };
-		Scene* m_Scene = nullptr;
+        void SetParentUUID(const UUID& parent) { GetComponent<RelationshipComponent>().ParentHandle = parent; }
+        UUID GetParentUUID() const { return GetComponent<RelationshipComponent>().ParentHandle; }
+        std::vector<UUID>& Children() { return GetComponent<RelationshipComponent>().Children; }
+        const std::vector<UUID>& Children() const { return GetComponent<RelationshipComponent>().Children; }
 
-		inline static std::string NoName = "Unnamed";
+        bool RemoveChild(const Entity& child)
+        {
+            UUID childId = child.GetUUID();
+            std::vector<UUID>& children = Children();
+            if (const auto it = std::ranges::find(children, childId); it != children.end())
+            {
+                children.erase(it);
+                return true;
+            }
 
-		friend class Scene;
-		friend class SceneSerializer;
-	};
+            return false;
+        }
+
+        bool IsAncestorOf(const Entity& entity) const;
+        bool IsDescendantOf(const Entity& entity) const { return entity.IsAncestorOf(*this); }
+
+        TransformComponent& Transform() { return GetComponent<TransformComponent>(); }
+        const glm::mat4& Transform() const { return GetComponent<TransformComponent>().GetTransform(); }
+
+        UUID GetUUID() const { return GetComponent<IDComponent>().ID; }
+        UUID GetSceneUUID() const;
+
+    private:
+        Entity(const std::string& name);
+
+        entt::entity m_EntityHandle{entt::null};
+        Scene* m_Scene = nullptr;
+
+        inline static std::string NoName = "Unnamed";
+
+        friend class Scene;
+        friend class SceneSerializer;
+        friend class ScriptEngine;
+    };
 }

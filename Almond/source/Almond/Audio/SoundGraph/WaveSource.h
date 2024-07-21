@@ -36,5 +36,5 @@ namespace Almond::Audio
             WaveName = nullptr;
         }
     };
-} 
 
+} // namespace Almond::Audio

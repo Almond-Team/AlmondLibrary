@@ -29,9 +29,13 @@ project "NFD-Extended"
 
         files { "NFD-Extended/src/nfd_cocoa.m" }
 
-    filter "configurations:Debug"
+    filter "configurations:Debug or configurations:Debug-AS"
         runtime "Debug"
         symbols "On"
+
+    filter { "system:windows", "configurations:Debug-AS" }	
+		sanitize { "Address" }
+		flags { "NoRuntimeChecks", "NoIncrementalLink" }
 
     filter "configurations:Release"
         runtime "Release"

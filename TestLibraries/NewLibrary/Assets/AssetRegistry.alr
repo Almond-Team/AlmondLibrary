@@ -251,9 +251,9 @@ Assets:
   - Handle: 4942083338876796022
     FilePath: Meshes/Source/Sponza/2969916736137545357.jpg
     Type: Texture
-  - Handle: 4947535746951876407
-    FilePath: Animation/mosin.aanimc
-    Type: AnimationController
+  - Handle: 5017102821453038559
+    FilePath: textures/vreg.png
+    Type: Texture
   - Handle: 5133064746270170913
     FilePath: Audio/AudioDemo/sequence one-shots/Machine Language-28.wav
     Type: Audio
@@ -332,9 +332,6 @@ Assets:
   - Handle: 6223803375270489531
     FilePath: Audio/AudioDemo/random one-shots/SC_Env_Machine.asoundc
     Type: SoundConfig
-  - Handle: 6388375385197014332
-    FilePath: physics/PlayerMat.apm
-    Type: PhysicsMat
   - Handle: 6426169865760279824
     FilePath: Meshes/Source/mosin/mat0_r.jpg
     Type: Texture
@@ -440,9 +437,6 @@ Assets:
   - Handle: 9377009172689421300
     FilePath: scenes/ShadowTest.ascene
     Type: Scene
-  - Handle: 9452405760306851099
-    FilePath: physics/Bouncy.apm
-    Type: PhysicsMat
   - Handle: 9553728205620439484
     FilePath: Meshes/SponzaDemo/Sponza.amesh
     Type: Mesh
@@ -479,9 +473,6 @@ Assets:
   - Handle: 10305417802510925618
     FilePath: Meshes/Source/Bloom/BloomText.glb
     Type: MeshSource
-  - Handle: 10310996624323047332
-    FilePath: physics/Projectile.apm
-    Type: PhysicsMat
   - Handle: 10339593368754743314
     FilePath: Audio/AudioDemo/random one-shots/Machine one-shot-04 - mono.wav
     Type: Audio
@@ -536,6 +527,9 @@ Assets:
   - Handle: 11521482051459744292
     FilePath: Audio/AudioDemo/short one-shot/weird sfx-18.wav
     Type: Audio
+  - Handle: 11550463661332954874
+    FilePath: textures/5a53d5fa014ee.jpg
+    Type: Texture
   - Handle: 11582173770379276440
     FilePath: Meshes/Source/Sponza/9916269861720640319.jpg
     Type: Texture
@@ -632,9 +626,6 @@ Assets:
   - Handle: 13067130000672557672
     FilePath: Meshes/Source/Sponza/7645212358685992005.jpg
     Type: Texture
-  - Handle: 13105368507993226897
-    FilePath: Animation/stormtrooper.aanimc
-    Type: AnimationController
   - Handle: 13119023927099968085
     FilePath: Audio/AudioDemo/short one-shot/weird sfx-04.wav
     Type: Audio
@@ -653,9 +644,6 @@ Assets:
   - Handle: 13551542371252504961
     FilePath: Meshes/Source/stormtrooper/stormtrooper.gltf
     Type: MeshSource
-  - Handle: 13576969787072803984
-    FilePath: physics/GroundMaterial.apm
-    Type: PhysicsMat
   - Handle: 13673478726255814053
     FilePath: Meshes/Source/Sponza/13982482287905699490.jpg
     Type: Texture
@@ -734,9 +722,6 @@ Assets:
   - Handle: 15456511139640960552
     FilePath: Meshes/Source/Sponza/4477655471536070370.jpg
     Type: Texture
-  - Handle: 15833132186548904512
-    FilePath: Animation/m1911.aanimc
-    Type: AnimationController
   - Handle: 15915731513620633657
     FilePath: Meshes/Source/cerberus/Cerberus_M-Cerberus_R.png
     Type: Texture
@@ -794,9 +779,6 @@ Assets:
   - Handle: 17005257768720546959
     FilePath: Meshes/Source/mosin/mat1_n.png
     Type: Texture
-  - Handle: 17017614065757019219
-    FilePath: PM_Player.apm
-    Type: PhysicsMat
   - Handle: 17059958549184663336
     FilePath: Audio/AudioDemo/random one-shots/st/Machine one-shot-10.wav
     Type: Audio

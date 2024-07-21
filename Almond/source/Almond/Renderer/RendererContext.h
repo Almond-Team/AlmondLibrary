@@ -4,18 +4,16 @@
 
 struct GLFWwindow;
 
-namespace Almond {
+namespace Almond
+{
+    class RendererContext : public RefCounted
+    {
+    public:
+        RendererContext() = default;
+        ~RendererContext() override = default;
 
-	class RendererContext : public RefCounted
-	{
-	public:
-		RendererContext() = default;
-		virtual ~RendererContext() = default;
+        virtual void Init() = 0;
 
-		virtual void Init() = 0;
-
-		static Ref<RendererContext> Create();
-	};
-
+        static Ref<RendererContext> Create();
+    };
 }
-

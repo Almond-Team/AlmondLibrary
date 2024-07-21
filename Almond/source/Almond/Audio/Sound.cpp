@@ -5,6 +5,7 @@
 #include "ResourceManager.h"
 
 #include "Almond/Asset/AssetManager.h"
+#include "Almond/Core/Application.h"
 
 namespace Almond
 {
@@ -36,7 +37,8 @@ namespace Almond
         // TODO: handle passing in different flags for decoding (from data source asset)
         // TODO: and handle decoding somewhere else, in some other way
         
-        if (!config->DataSourceAsset) return false;
+        if (!config->DataSourceAsset)
+            return false;
 
 		const std::string sourceFile = std::to_string(config->DataSourceAsset);
 
@@ -67,15 +69,17 @@ namespace Almond
 
         // TODO: move this whole init_from_file block to Source Manager
 		const bool streaming = audioEngine->GetResourceManager()->IsStreaming(config->DataSourceAsset);
-        const ma_uint32 flags = MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION | (streaming ? MA_SOUND_FLAG_STREAM : 0);
+		ma_uint32 flags = MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_NO_SPATIALIZATION | (streaming ? MA_SOUND_FLAG_STREAM : 0);
 
-        const ma_result result = ma_sound_init_from_file(&audioEngine->m_Engine, sourceFile.c_str(), flags, nullptr, nullptr, &m_Sound);
+        ma_result result = ma_sound_init_from_file(&audioEngine->m_Engine, sourceFile.c_str(), flags, nullptr, nullptr,
+                                                   &m_Sound);
 
-        if (result != MA_SUCCESS) return false;
+        if (result != MA_SUCCESS)
+            return false;
 
         InitializeEffects(config);
 
-        // TODO: handle using parent's (parent group) spatialization vs override (config probably would be passed down here from parent)
+        // TODO: handle using parent's (parent group) spatialization vs override (config probably would be passed down here from parrent)
         const bool isSpatializationEnabled = config->bSpatializationEnabled;
 
         // Setting base Volume and Pitch
@@ -112,8 +116,8 @@ namespace Almond
         // Reverb send
         
         ma_result result = MA_SUCCESS;
-        const uint32_t numChannels = ma_node_get_output_channels(&m_Sound, 0);
-        const ma_splitter_node_config splitterConfig = ma_splitter_node_config_init(numChannels);
+        uint32_t numChannels = ma_node_get_output_channels(&m_Sound, 0);
+        ma_splitter_node_config splitterConfig = ma_splitter_node_config_init(numChannels);
         result = ma_splitter_node_init(m_Sound.engineNode.baseNode.pNodeGraph, 
                                         &splitterConfig, 
                                         &m_Sound.engineNode.pEngine->pResourceManager->config.allocationCallbacks, 
@@ -141,7 +145,7 @@ namespace Almond
         result = ma_node_set_output_bus_volume(&m_MasterSplitter, 1, 0.0f);
         AL_CORE_ASSERT(result == MA_SUCCESS);
 
-        /* TODO: Refactor this to
+        /* TODO: Refactore this to
             - InitializeFXSend()
             - GetFXSendNode()
             - ...
@@ -155,18 +159,14 @@ namespace Almond
         {
             // Need to check if hasn't already been uninitialized by the engine (or has been initialized at all)
             if (/*m_Sound.engineNode.baseNode.pCachedData != NULL &&*/ m_Sound.pDataSource != nullptr)
-            {
                 ma_sound_uninit(&m_Sound);
-            }
 
             if (m_MasterSplitter.base.pCachedData != nullptr && m_MasterSplitter.base._pHeap != nullptr)
             {
-                const ma_allocation_callbacks* allocationCallbacks = &m_Sound.engineNode.pEngine->pResourceManager->config.allocationCallbacks;
-                // ma_engine could have been uninitialized by this point, in which case allocation callbacks would've been invalidated
+                ma_allocation_callbacks* allocationCallbacks = &m_Sound.engineNode.pEngine->pResourceManager->config.allocationCallbacks;
+                // ma_engine could have been uninitialized by this point, in which case allocation callbacs would've been invalidated
                 if (!allocationCallbacks->onFree)
-                {
                     allocationCallbacks = nullptr;
-                }
 
                 ma_splitter_node_uninit(&m_MasterSplitter, allocationCallbacks);
             }
@@ -180,58 +180,50 @@ namespace Almond
 
     bool Sound::Play()
     {
-        if (!IsReadyToPlay()) return false;
+        if (!IsReadyToPlay())
+            return false;
 
         ma_result result = MA_ERROR;
         LOG_PLAYBACK("Old state: " + StringFromState(m_PlayState));
 
         switch (m_PlayState)
         {
-            case EPlayState::Stopped:
-            {
-                bFinished = false;
-                result = ma_sound_start(&m_Sound);
-                m_PlayState = EPlayState::Starting;
-                break;
-            }
-            case EPlayState::Starting:
-            {
-                AL_CORE_ASSERT(false);
-                break;
-            }
-            case EPlayState::Playing:
-            {
-                StopNow(false, true);
-                bFinished = false;
-                result = ma_sound_start(&m_Sound);
-                m_PlayState = EPlayState::Starting;
-                break;
-            }
-            case EPlayState::Pausing:
-            {
-                StopNow(false, false);
-                result = ma_sound_start(&m_Sound);
-                m_PlayState = EPlayState::Starting;
-                break;
-            }
-            case EPlayState::Paused:
-            {
-                // Prepare fade-in for un-pause
-                ma_sound_set_fade_in_milliseconds(&m_Sound, 0.0f, m_StoredFaderValue, STOPPING_FADE_MS / 2);
-                result = ma_sound_start(&m_Sound);
-                m_PlayState = EPlayState::Starting;
-                break;
-            }
-            case EPlayState::Stopping:
-            {
-                StopNow(true, true);
-                result = ma_sound_start(&m_Sound);
-                m_PlayState = EPlayState::Starting;
-                break;
-            }
-            case EPlayState::FadingOut:
-            case EPlayState::FadingIn:
-            default: break;
+        case EPlayState::Stopped:
+            bFinished = false;
+            result = ma_sound_start(&m_Sound);
+            m_PlayState = EPlayState::Starting;
+            break;
+        case EPlayState::Starting:
+            AL_CORE_ASSERT(false);
+            break;
+        case EPlayState::Playing:
+            StopNow(false, true);
+            bFinished = false;
+            result = ma_sound_start(&m_Sound);
+            m_PlayState = EPlayState::Starting;
+            break;
+        case EPlayState::Pausing:
+            StopNow(false, false);
+            result = ma_sound_start(&m_Sound);
+            m_PlayState = EPlayState::Starting;
+            break;
+        case EPlayState::Paused:
+            // Prepare fade-in for un-pause
+            ma_sound_set_fade_in_milliseconds(&m_Sound, 0.0f, m_StoredFaderValue, STOPPING_FADE_MS / 2);
+            result = ma_sound_start(&m_Sound);
+            m_PlayState = EPlayState::Starting;
+            break;
+        case EPlayState::Stopping:
+            StopNow(true, true);
+            result = ma_sound_start(&m_Sound);
+            m_PlayState = EPlayState::Starting;
+            break;
+        case EPlayState::FadingOut:
+            break;
+        case EPlayState::FadingIn:
+            break;
+        default:
+            break;
         }
         LOG_PLAYBACK("New state: " + StringFromState(m_PlayState));
         AL_CORE_ASSERT(result == MA_SUCCESS);
@@ -247,44 +239,35 @@ namespace Almond
         bool result = true;
         switch (m_PlayState)
         {
-            case EPlayState::Stopped:
-            {
-                bFinished = true;
-                result = false;
-                break;
-            }
-            case EPlayState::Starting:
-            {
-                StopNow(false, true); // consider stop-fading
-                m_PlayState = EPlayState::Stopping;
-                break;
-            }
-            case EPlayState::Playing:
-            {
-                result = StopFade(STOPPING_FADE_MS);
-                m_PlayState = EPlayState::Stopping;
-                break;
-            }
-            case EPlayState::Pausing:
-            {
-                StopNow(true, true);
-                m_PlayState = EPlayState::Stopping;
-                break;
-            }
-            case EPlayState::Paused:
-            {
-                StopNow(true, true);
-                m_PlayState = EPlayState::Stopping;
-                break;
-            }
-            case EPlayState::Stopping:
-            {
-                StopNow(true, true);
-                break;
-            }
-            case EPlayState::FadingOut:
-            case EPlayState::FadingIn:
-            default: break;
+        case EPlayState::Stopped:
+            bFinished = true;
+            result = false;
+            break;
+        case EPlayState::Starting:
+            StopNow(false, true); // consider stop-fading
+            m_PlayState = EPlayState::Stopping;
+            break;
+        case EPlayState::Playing:
+            result = StopFade(STOPPING_FADE_MS);
+            m_PlayState = EPlayState::Stopping;
+            break;
+        case EPlayState::Pausing:
+            StopNow(true, true);
+            m_PlayState = EPlayState::Stopping;
+            break;
+        case EPlayState::Paused:
+            StopNow(true, true);
+            m_PlayState = EPlayState::Stopping;
+            break;
+        case EPlayState::Stopping:
+            StopNow(true, true);
+            break;
+        case EPlayState::FadingOut:
+            break;
+        case EPlayState::FadingIn:
+            break;
+        default:
+            break;
         }
         m_LastFadeOutDuration = static_cast<float>(STOPPING_FADE_MS) / 1000.0f;
         LOG_PLAYBACK(StringFromState(m_PlayState));
@@ -297,21 +280,19 @@ namespace Almond
 
         switch (m_PlayState)
         {
-            case EPlayState::Playing:
-            {
-                result = StopFade(STOPPING_FADE_MS);
-                m_PlayState = EPlayState::Pausing;
-                break;
-            }
-            case EPlayState::FadingOut:
-            case EPlayState::FadingIn: break;
-            default:
-            {
-                // If was called to Pause while not playing
-                m_PlayState = EPlayState::Paused;
-                result = true;
-                break;
-            }
+        case EPlayState::Playing:
+            result = StopFade(STOPPING_FADE_MS);
+            m_PlayState = EPlayState::Pausing;
+            break;
+        case EPlayState::FadingOut:
+            break;
+        case EPlayState::FadingIn:
+            break;
+        default:
+            // If was called to Pause while not playing
+            m_PlayState = EPlayState::Paused;
+            result = true;
+            break;
         }
         LOG_PLAYBACK(StringFromState(m_PlayState));
 
@@ -427,14 +408,12 @@ namespace Almond
     {
     }
 
-    void Sound::Update(Timestep ts)
+    void Sound::Update(Almond::Timestep ts)
     {
         auto notifyIfFinished = [&]
         {
             if (ma_sound_at_end(&m_Sound) == MA_TRUE && onPlaybackComplete)
-            {
                 onPlaybackComplete();
-            }
         };
 
         auto isNodePlaying = [&]
@@ -451,51 +430,48 @@ namespace Almond
 
         switch (m_PlayState)
         {
-            case EPlayState::Stopped: break;
-            case EPlayState::Starting:
+        case EPlayState::Stopped:
+            break;
+        case EPlayState::Starting:
+            if (isNodePlaying())
             {
-                if (isNodePlaying())
-                {
-                    m_PlayState = EPlayState::Playing;
-                    LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState));
-                }
-                break;
+                m_PlayState = EPlayState::Playing;
+                LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState));
             }
-            case EPlayState::Playing:
+            break;
+        case EPlayState::Playing:
+            if (ma_sound_is_playing(&m_Sound) == MA_FALSE)
             {
-                if (ma_sound_is_playing(&m_Sound) == MA_FALSE)
-                {
-                    m_PlayState = EPlayState::Stopped;
-                    bFinished = true;
-                    notifyIfFinished();
-                    LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState));
-                }
-                break;
+                m_PlayState = EPlayState::Stopped;
+                bFinished = true;
+                notifyIfFinished();
+                LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState));
             }
-            case EPlayState::Pausing:
+            break;
+        case EPlayState::Pausing:
+            if (isFadeFinished())
             {
-                if (isFadeFinished())
-                {
-                    StopNow(false, false);
-                    m_PlayState = EPlayState::Paused;
-                    LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState));
-                }
-                break;
+                StopNow(false, false);
+                m_PlayState = EPlayState::Paused;
+                LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState));
             }
-            case EPlayState::Paused: break;
-            case EPlayState::Stopping:
+            break;
+        case EPlayState::Paused:
+            break;
+        case EPlayState::Stopping:
+            if (isFadeFinished())
             {
-                if (isFadeFinished())
-                {
-                    StopNow(true, true);
-                    m_PlayState = EPlayState::Stopped;
-                    LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState));
-                }
-                break;
+                StopNow(true, true);
+                m_PlayState = EPlayState::Stopped;
+                LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState));
             }
-            case EPlayState::FadingOut:
-            case EPlayState::FadingIn:
-            default: break;
+            break;
+        case EPlayState::FadingOut:
+            break;
+        case EPlayState::FadingIn:
+            break;
+        default:
+            break;
         }
     }
 
@@ -520,9 +496,7 @@ namespace Almond
         // Need to notify AudioEngine of completion,
         // if this is one shot, AudioComponent needs to be destroyed.
         if (notifyPlaybackComplete && onPlaybackComplete)
-        {
             onPlaybackComplete();
-        }
 
         return 1; //m_SoundSourceID;
     }
@@ -530,7 +504,7 @@ namespace Almond
     float Sound::GetCurrentFadeVolume()
     {
         // TODO: return volume accounted for distance attenuation, or better read output volume envelope.
-        const float currentVolume = ma_sound_get_current_fade_volume(&m_Sound);
+        float currentVolume = ma_sound_get_current_fade_volume(&m_Sound);
 
         return currentVolume;
     }
@@ -552,4 +526,5 @@ namespace Almond
 
         return static_cast<float>(currentFrame) / static_cast<float>(totalFrames);
     }
-}
+
+} // namespace Almond

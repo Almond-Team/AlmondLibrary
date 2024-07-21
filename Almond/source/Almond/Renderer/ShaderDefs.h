@@ -1,13 +1,11 @@
 ﻿#pragma once
+#include "Almond/Core/Base.h"
 
 namespace Almond::ShaderDef
 {
     enum class AOMethod
     {
-        None = 0,
-        GTAO = BIT(1),
-        HBAO = BIT(2),
-        All = GTAO | HBAO,
+        None = 0, GTAO = BIT(1)
     };
 
     constexpr static std::underlying_type_t<AOMethod> GetMethodIndex(const AOMethod method)
@@ -16,19 +14,17 @@ namespace Almond::ShaderDef
         {
             case AOMethod::None: return 0;
             case AOMethod::GTAO: return 1;
-            case AOMethod::HBAO: return 2;
-            case AOMethod::All:  return 3;
         }
         return 0;
     }
-    constexpr static ShaderDef::AOMethod ROMETHODS[4] = { AOMethod::None, AOMethod::GTAO, AOMethod::HBAO, AOMethod::All };
 
-    constexpr static AOMethod GetAOMethod(const bool gtaoEnabled, const bool hbaEnabled)
+    constexpr static AOMethod ROMETHODS[4] = {AOMethod::None, AOMethod::GTAO};
+
+    constexpr static AOMethod GetAOMethod(const bool gtaoEnabled)
     {
-        if (gtaoEnabled && hbaEnabled) return AOMethod::All;
-        if (gtaoEnabled) return AOMethod::GTAO;
-        if (hbaEnabled) return AOMethod::HBAO;
+        if (gtaoEnabled)
+            return AOMethod::GTAO;
+
         return AOMethod::None;
     }
-
 }

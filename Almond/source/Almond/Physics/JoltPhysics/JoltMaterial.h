@@ -2,7 +2,6 @@
 
 #include "Almond/Scene/Components.h"
 
-#include <Jolt/Jolt.h>
 #include <Jolt/Physics/Collision/PhysicsMaterial.h>
 
 namespace Almond
@@ -11,9 +10,11 @@ namespace Almond
     {
     public:
         JoltMaterial() = default;
+
         JoltMaterial(float friction, float restitution)
             : m_Friction(friction), m_Restitution(restitution)
-        {}
+        {
+        }
 
         float GetFriction() const { return m_Friction; }
         void SetFriction(float friction) { m_Friction = friction; }
@@ -21,14 +22,13 @@ namespace Almond
         float GetRestitution() const { return m_Restitution; }
         void SetRestitution(float restitution) { m_Restitution = restitution; }
 
-        inline static JoltMaterial* FromColliderMaterial(const ColliderMaterial& colliderMaterial)
+        static JoltMaterial* FromColliderMaterial(const ColliderMaterial& colliderMaterial)
         {
             return new JoltMaterial(colliderMaterial.Friction, colliderMaterial.Restitution);
         }
 
     private:
-        float m_Friction{};
-        float m_Restitution{};
-
+        float m_Friction;
+        float m_Restitution;
     };
 }

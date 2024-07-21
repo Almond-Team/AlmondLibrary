@@ -3,19 +3,21 @@
 #define AL_ENABLE_PROFILING !AL_DIST
 
 #if AL_ENABLE_PROFILING 
-#include <optick.h>
+#include <tracy/Tracy.hpp>
 #endif
 
 #if AL_ENABLE_PROFILING
-#define AL_PROFILE_FRAME(...)           OPTICK_FRAME(__VA_ARGS__)
-#define AL_PROFILE_FUNC(...)            OPTICK_EVENT(__VA_ARGS__)
-#define AL_PROFILE_TAG(NAME, ...)       OPTICK_TAG(NAME, __VA_ARGS__)
-#define AL_PROFILE_SCOPE_DYNAMIC(NAME)  OPTICK_EVENT_DYNAMIC(NAME)
-#define AL_PROFILE_THREAD(...)          OPTICK_THREAD(__VA_ARGS__)
+#define AL_PROFILE_MARK_FRAME			FrameMark;
+// NOTE(Peter): Use AL_PROFILE_FUNC ONLY at the top of a function
+//				Use AL_PROFILE_SCOPE / AL_PROFILE_SCOPE_DYNAMIC for an inner scope
+#define AL_PROFILE_FUNC(...)			ZoneScoped##__VA_OPT__(N(__VA_ARGS__))
+#define AL_PROFILE_SCOPE(...)			AL_PROFILE_FUNC(__VA_ARGS__)
+#define AL_PROFILE_SCOPE_DYNAMIC(NAME)  ZoneScoped; ZoneName(NAME, strlen(NAME))
+#define AL_PROFILE_THREAD(...)          tracy::SetThreadName(__VA_ARGS__)
 #else
-#define AL_PROFILE_FRAME(...)
+#define AL_PROFILE_MARK_FRAME
 #define AL_PROFILE_FUNC(...)
-#define AL_PROFILE_TAG(NAME, ...) 
+#define AL_PROFILE_SCOPE(...)
 #define AL_PROFILE_SCOPE_DYNAMIC(NAME)
 #define AL_PROFILE_THREAD(...)
 #endif

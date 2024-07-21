@@ -10,247 +10,266 @@
 
 namespace Almond
 {
-	PhysicsScene::PhysicsScene(const Ref<Scene>& scene)
-		: m_EntityScene(scene)
-	{
-		m_FixedTimeStep = PhysicsSystem::GetSettings().FixedTimestep;
+    PhysicsScene::PhysicsScene(const Ref<Scene>& scene)
+        : m_EntityScene(scene)
+    {
+        m_FixedTimeStep = PhysicsSystem::GetSettings().FixedTimestep;
 
-		m_OverlapHitBuffer.reserve(s_OverlapHitBufferSize);
+        m_OverlapHitBuffer.reserve(s_OverlapHitBufferSize);
 
-		if (PhysicsSystem::GetSettings().CaptureOnPlay)
-		{
-			PhysicsSystem::GetAPI()->GetCaptureManager()->BeginCapture();
-		}
-	}
+        if (PhysicsSystem::GetSettings().CaptureOnPlay)
+            PhysicsSystem::GetAPI()->GetCaptureManager()->BeginCapture();
+    }
 
-	PhysicsScene::~PhysicsScene()
-	{
-		PhysicsSystem::GetAPI()->GetCaptureManager()->EndCapture();
+    PhysicsScene::~PhysicsScene()
+    {
+        PhysicsSystem::GetAPI()->GetCaptureManager()->EndCapture();
 
-		m_EntityScene = nullptr;
-	}
+        m_EntityScene = nullptr;
+    }
 
-	Ref<PhysicsBody> PhysicsScene::GetEntityBodyByID(UUID entityID) const
-	{
-		if (const auto iter = m_RigidBodies.find(entityID); iter != m_RigidBodies.end()) return iter->second;
+    Ref<PhysicsBody> PhysicsScene::GetEntityBodyByID(const UUID& entityID) const
+    {
+        if (auto iter = m_RigidBodies.find(entityID); iter != m_RigidBodies.end())
+            return iter->second;
 
-		return nullptr;
-	}
+        return nullptr;
+    }
 
-	Ref<CharacterController> PhysicsScene::GetCharacterController(UUID entityID) const
-	{
-		if (const auto iter = m_CharacterControllers.find(entityID); iter != m_CharacterControllers.end()) return iter->second;
+    void PhysicsScene::AddRadialImpulse(const glm::vec3& origin, float radius, float strength, EFalloffMode falloff,
+                                        bool velocityChange)
+    {
+        SphereOverlapInfo sphereOverlapInfo;
+        sphereOverlapInfo.Origin = origin;
+        sphereOverlapInfo.Radius = radius;
 
-		return nullptr;
-	}
+        SceneQueryHit* hitActors;
+        int32_t hitCount = OverlapShape(&sphereOverlapInfo, &hitActors);
 
-	void PhysicsScene::AddRadialImpulse(const glm::vec3& origin, float radius, float strength, EFalloffMode falloff, bool velocityChange)
-	{
-		SphereOverlapInfo sphereOverlapInfo;
-		sphereOverlapInfo.Origin = origin;
-		sphereOverlapInfo.Radius = radius;
+        if (hitCount == 0)
+            return;
 
-		SceneQueryHit* hitActors;
-		const int32_t hitCount = OverlapShape(&sphereOverlapInfo, &hitActors);
+        for (int32_t i = 0; i < hitCount; i++)
+        {
+            auto entityBody = GetEntityBodyByID(hitActors[i].HitEntity);
 
-		if (hitCount == 0) return;
+            if (!entityBody || !entityBody->IsDynamic())
+                continue;
 
-		for (int32_t i = 0; i < hitCount; i++)
-		{
-			auto entityBody = GetEntityBodyByID(hitActors[i].HitEntity);
+            entityBody->AddRadialImpulse(origin, radius, strength, falloff, velocityChange);
+        }
+    }
 
-			if (!entityBody || !entityBody->IsDynamic()) continue;
+    void PhysicsScene::OnContactEvent(ContactType type, const UUID& entityA, const UUID& entityB)
+    {
+        size_t index = m_NextContactEventIndex.load();
 
-			entityBody->AddRadialImpulse(origin, radius, strength, falloff, velocityChange);
-		}
-	}
+        if (index == MaxContactEvents)
+        {
+            m_NextContactEventIndex = 0;
+            index = 0;
+        }
 
-	void PhysicsScene::OnContactEvent(ContactType type, Entity entityA, Entity entityB)
-	{
-		size_t index = m_NextContactEventIndex.load();
+        auto& contactEvent = m_ContactEvents[index];
+        contactEvent.Type = type;
+        contactEvent.EntityA = entityA;
+        contactEvent.EntityB = entityB;
 
-		if (index == MaxContactEvents)
-		{
-			m_NextContactEventIndex = 0;
-			index = 0;
-		}
+        ++m_NextContactEventIndex;
+    }
 
-		auto& contactEvent = m_ContactEvents[index];
-		contactEvent.Type = type;
-		contactEvent.EntityA = entityA.GetUUID();
-		contactEvent.EntityB = entityB.GetUUID();
+    void PhysicsScene::SubStepStrategy(float ts)
+    {
+        AL_PROFILE_SCOPE_DYNAMIC("PhysicsSystem::SubStepStrategy");
 
-		++m_NextContactEventIndex;
-	}
+        if (m_Accumulator > m_FixedTimeStep)
+            m_Accumulator = 0.0f;
 
-	void PhysicsScene::SubStepStrategy(float ts)
-	{
-		AL_PROFILE_SCOPE_DYNAMIC("PhysicsSystem::SubStepStrategy");
+        m_Accumulator += ts;
+        if (m_Accumulator < m_FixedTimeStep)
+        {
+            m_CollisionSteps = 0;
+            return;
+        }
 
-		if (m_Accumulator > m_FixedTimeStep)
-		{
-			m_Accumulator = 0.0f;
-		}
+        m_CollisionSteps = static_cast<uint32_t>(m_Accumulator / m_FixedTimeStep);
+        m_Accumulator -= static_cast<float>(m_CollisionSteps) * m_FixedTimeStep;
+    }
 
-		m_Accumulator += ts;
-		if (m_Accumulator < m_FixedTimeStep)
-		{
-			m_CollisionSteps = 0;
-			return;
-		}
+    void PhysicsScene::PreSimulate(float ts)
+    {
+        AL_PROFILE_FUNC("PhysicsScene::PreSimulate");
 
-		m_CollisionSteps = static_cast<uint32_t>(m_Accumulator / m_FixedTimeStep);
-		m_Accumulator -= static_cast<float>(m_CollisionSteps) * m_FixedTimeStep;
-	}
+        SubStepStrategy(ts);
 
-	void PhysicsScene::PreSimulate(float ts)
-	{
-		AL_PROFILE_FUNC("PhysicsScene::PreSimulate");
+        // Synchronize transforms for (static) bodies that have been moved by gameplay
+        SynchronizePendingBodyTransforms();
 
-		SubStepStrategy(ts);
+        // For each kinematic body, call MoveKinematic() so that the kinematic body will end up at the Almond Entity's position and rotation.
+        // Note that kinematic bodies will always move the requisite amount.  They are _not_ stopped by collisions (even with immovable objects).
+        // They will, however, push other (dynamic) bodies out of the way.
+        for (auto& [entityID, body] : m_RigidBodies)
+        {
+            if (body->IsKinematic())
+            {
+                Entity entity = m_EntityScene->GetEntityWithUUID(entityID);
+                auto tc = m_EntityScene->GetWorldSpaceTransform(entity);
 
-		// Synchronize bodies that requested it explicitly
-		for (auto body : m_BodiesScheduledForSync)
-		{
-			if (!body.IsValid()) continue;
+                // moving physics bodies is expensive.  make sure its worth it.
+                glm::vec3 currentBodyTranslation = body->GetTranslation();
+                glm::quat currentBodyRotation = body->GetRotation();
+                if (glm::any(glm::epsilonNotEqual(currentBodyTranslation, tc.Translation, 0.00001f)) || glm::any(
+                    glm::epsilonNotEqual(currentBodyRotation, tc.GetRotation(), 0.00001f)))
+                {
+                    // Note (0x): Jolt does not awaken sleeping kinematic bodies when they are moved.  Wake them up (otherwise the body will not move).
+                    if (body->IsSleeping())
+                    {
+                        body->SetSleepState(false);
+                    }
 
-			SynchronizeBodyTransform(body);
-		}
+                    glm::vec3 targetTranslation = tc.Translation;
+                    glm::quat targetRotation = tc.GetRotation();
+                    if (glm::dot(currentBodyRotation, targetRotation) < 0.0f)
+                    {
+                        targetRotation = -targetRotation;
+                    }
 
-		m_BodiesScheduledForSync.clear();
-	}
+                    if (glm::any(glm::epsilonNotEqual(currentBodyRotation, targetRotation, 0.000001f)))
+                    {
+                        glm::vec3 currentBodyEuler = glm::eulerAngles(currentBodyRotation);
+                        glm::vec3 targetBodyEuler = glm::eulerAngles(tc.GetRotation());
 
-	void PhysicsScene::PostSimulate()
-	{
-		AL_PROFILE_FUNC("PhysicsScene::PostSimulate");
+                        glm::quat rotation = tc.GetRotation() * glm::conjugate(currentBodyRotation);
+                        glm::vec3 rotationEuler = glm::eulerAngles(rotation);
+                    }
 
-		PhysicsSystem::GetAPI()->GetCaptureManager()->CaptureFrame();
+                    body->MoveKinematic(tc.Translation, targetRotation, ts);
+                }
+            }
+        }
+    }
 
-		{
-			const size_t eventCount = m_NextContactEventIndex.load();
-			for (size_t i = 0; i < eventCount; i++)
-			{
-				const auto& contactEvent = m_ContactEvents[i];
-				const Entity entityA = m_EntityScene->TryGetEntityWithUUID(contactEvent.EntityA);
-				const Entity entityB = m_EntityScene->TryGetEntityWithUUID(contactEvent.EntityB);
+    void PhysicsScene::SynchronizePendingBodyTransforms()
+    {
+        // Synchronize bodies that requested it explicitly
+        for (auto body : m_BodiesScheduledForSync)
+        {
+            if (!body.IsValid())
+                continue;
 
-				if (!entityA || !entityB)
-					continue;
+            SynchronizeBodyTransform(body);
+        }
 
-				switch (contactEvent.Type)
-				{
-					case ContactType::CollisionBegin:
-					{
-						break;
-					}
-					case ContactType::CollisionEnd:
-					{
-						break;
-					}
-					case ContactType::TriggerBegin:
-					{
-						break;
-					}
-					case ContactType::TriggerEnd:
-					{
-						break;
-					}
-				}
+        m_BodiesScheduledForSync.clear();
+    }
 
-				--m_NextContactEventIndex;
-			}
-		}
-	}
+    void PhysicsScene::PostSimulate()
+    {
+        AL_PROFILE_FUNC("PhysicsScene::PostSimulate");
 
-	void PhysicsScene::CreateRigidBodies()
-	{
-		std::vector<UUID> compoundedEntities;
+        PhysicsSystem::GetAPI()->GetCaptureManager()->CaptureFrame();
 
-		// Create CompoundColliderComponent for entities that have a MeshColliderComponent with a CollisionComplexity of Default
-		// We do this because we have two mesh shapes generated, one convex and one triangle, the convex shape is used for simulation
-		// and the triangle shape is used for scene queries (e.g raycasts)
-		{
-			const auto view = m_EntityScene->GetAllEntitiesWith<MeshColliderComponent>();
-			for (auto enttID : view)
-			{
-				Entity entity = { enttID, m_EntityScene.Raw() };
+        {
+            size_t eventCount = m_NextContactEventIndex.load();
+            for (size_t i = 0; i < eventCount; i++)
+            {
+                const auto& contactEvent = m_ContactEvents[i];
+                Entity entityA = m_EntityScene->TryGetEntityWithUUID(contactEvent.EntityA);
+                Entity entityB = m_EntityScene->TryGetEntityWithUUID(contactEvent.EntityB);
 
-				if (entity.HasComponent<CompoundColliderComponent>()) continue;
+                if (!entityA || !entityB)
+                    continue;
 
-				const auto& meshColliderComponent = view.get<MeshColliderComponent>(enttID);
-				if (meshColliderComponent.CollisionComplexity == ECollisionComplexity::Default)
-				{
-					auto& compoundColliderComponent = entity.AddComponent<CompoundColliderComponent>();
-					compoundColliderComponent.IncludeStaticChildColliders = false;
-					compoundColliderComponent.IsImmutable = true;
-					compoundColliderComponent.CompoundedColliderEntities.push_back(entity.GetUUID());
-				}
-			}
-		}
+                --m_NextContactEventIndex;
+            }
+        }
+    }
 
-		{
-			const auto view = m_EntityScene->GetAllEntitiesWith<CompoundColliderComponent>();
-			for (auto enttID : view)
-			{
-				Entity entity = { enttID, m_EntityScene.Raw() };
-				const auto& compoundColliderComponent = entity.GetComponent<CompoundColliderComponent>();
-				for (auto entityID : compoundColliderComponent.CompoundedColliderEntities)
-				{
-					compoundedEntities.push_back(entityID);
-				}
-			}
-		}
+    void PhysicsScene::CreateRigidBodies()
+    {
+        std::vector<UUID> compoundedEntities;
 
-		// Add RigidBodyComponent's for entities that have don't have a RigidBodyComponent but have colliders
-		{
-			const auto view = m_EntityScene->GetAllEntitiesWith<TransformComponent>();
-			for (auto enttID : view)
-			{
-				Entity entity = { enttID, m_EntityScene.Raw() };
+        // Create CompoundColliderComponent for entities that have a MeshColliderComponent with a CollisionComplexity of Default
+        // We do this because we have two mesh shapes generated, one convex and one triangle, the convex shape is used for simulation
+        // and the triangle shape is used for scene queries (e.g raycasts)
+        {
+            auto view = m_EntityScene->GetAllEntitiesWith<MeshColliderComponent>();
+            for (auto enttID : view)
+            {
+                Entity entity = {enttID, m_EntityScene.Raw()};
 
-				if (entity.HasComponent<RigidBodyComponent>()) continue;
+                if (entity.HasComponent<CompoundColliderComponent>())
+                    continue;
 
-				if (!entity.HasAny<BoxColliderComponent, SphereColliderComponent, CapsuleColliderComponent, MeshColliderComponent>()) continue;
+                const auto& meshColliderComponent = view.get<MeshColliderComponent>(enttID);
+                if (meshColliderComponent.CollisionComplexity == ECollisionComplexity::Default)
+                {
+                    auto& compoundColliderComponent = entity.AddComponent<CompoundColliderComponent>();
+                    compoundColliderComponent.IncludeStaticChildColliders = false;
+                    compoundColliderComponent.IsImmutable = true;
+                    compoundColliderComponent.CompoundedColliderEntities.push_back(entity.GetUUID());
+                }
+            }
+        }
 
-				auto found = std::ranges::find_if(compoundedEntities, [&entity](const auto& entityID)
-				{
-					return entityID == entity.GetUUID();
-				});
+        {
+            auto view = m_EntityScene->GetAllEntitiesWith<CompoundColliderComponent>();
+            for (auto enttID : view)
+            {
+                Entity entity = {enttID, m_EntityScene.Raw()};
+                const auto& compoundColliderComponent = entity.GetComponent<CompoundColliderComponent>();
+                for (auto entityID : compoundColliderComponent.CompoundedColliderEntities)
+                    compoundedEntities.push_back(entityID);
+            }
+        }
 
-				if (found != compoundedEntities.end() && !entity.HasComponent<CompoundColliderComponent>()) continue;
+        // Add RigidBodyComponent's for entities that have don't have a RigidBodyComponent but have colliders
+        {
+            auto view = m_EntityScene->GetAllEntitiesWith<TransformComponent>();
+            for (auto enttID : view)
+            {
+                Entity entity = {enttID, m_EntityScene.Raw()};
 
-				auto& rigidBodyComponent = entity.AddComponent<RigidBodyComponent>();
-				rigidBodyComponent.BodyType = EBodyType::Static;
-			}
-		}
+                if (entity.HasComponent<RigidBodyComponent>())
+                    continue;
 
-		// Create RigidBodies for entities that have an explicit RigidBodyComponent
-		{
-			const auto view = m_EntityScene->GetAllEntitiesWith<RigidBodyComponent>();
-			for (const auto enttID : view)
-			{
-				Entity entity = { enttID, m_EntityScene.Raw() };
+                if (!entity.HasAny<BoxColliderComponent, SphereColliderComponent, CapsuleColliderComponent,
+                                   MeshColliderComponent>())
+                    continue;
 
-				auto found = std::ranges::find_if(compoundedEntities, [&entity](const auto& entityID)
-				{
-					return entityID == entity.GetUUID();
-				});
+                auto found = std::ranges::find_if(compoundedEntities,
+                                                  [&entity](const auto& entityID)
+                                                  {
+                                                      return entityID == entity.GetUUID();
+                                                  });
 
-				if (found != compoundedEntities.end() && !entity.HasComponent<CompoundColliderComponent>()) continue;
+                if (found != compoundedEntities.end() && !entity.HasComponent<CompoundColliderComponent>())
+                    continue;
 
-				CreateBody(entity, BodyAddType::AddImmediate);
-			}
-		}
-	}
+                auto& rigidBodyComponent = entity.AddComponent<RigidBodyComponent>();
+                rigidBodyComponent.BodyType = EBodyType::Static;
+            }
+        }
 
-	void PhysicsScene::CreateCharacterControllers()
-	{
-		const auto view = m_EntityScene->GetAllEntitiesWith<CharacterControllerComponent>();
+        // Create RigidBodies for entities that have an explicit RigidBodyComponent
+        {
+            auto view = m_EntityScene->GetAllEntitiesWith<RigidBodyComponent>();
 
-		for (const auto enttID : view)
-		{
-			const Entity entity = { enttID, m_EntityScene.Raw() };
-			CreateCharacterController(entity);
-		}
-	}
+            for (auto enttID : view)
+            {
+                Entity entity = {enttID, m_EntityScene.Raw()};
+
+                auto found = std::ranges::find_if(compoundedEntities,
+                                                  [&entity](const auto& entityID)
+                                                  {
+                                                      return entityID == entity.GetUUID();
+                                                  });
+
+                if (found != compoundedEntities.end() && !entity.HasComponent<CompoundColliderComponent>())
+                    continue;
+
+                CreateBody(entity, BodyAddType::AddImmediate);
+            }
+        }
+    }
 }

@@ -8,9 +8,9 @@
 #include <Common.slh>
 #include <Buffers.glslh>
 
-layout(binding = 0, r32ui) uniform writeonly uimage2D o_AOTerm;
-layout(binding = 1) uniform sampler2D u_Edges;
-layout(binding = 2) uniform usampler2D u_AOTerm;
+layout(set = 1, binding = 0, r32ui) uniform writeonly uimage2D o_AOTerm;
+layout(set = 1, binding = 1) uniform sampler2D u_Edges;
+layout(set = 1, binding = 2) uniform usampler2D u_AOTerm;
  
 layout(push_constant) uniform DenoiseConstants
 {

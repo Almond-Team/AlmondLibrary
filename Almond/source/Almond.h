@@ -9,12 +9,14 @@
 #include "Almond/Core/Input.h"
 #include "Almond/Core/TimeStep.h"
 #include "Almond/Core/Timer.h"
+#include "Almond/Core/Platform.h"
+#include "Almond/Core/Version.h"
 
-#include "Almond/Events/Event.h"
-#include "Almond/Events/ApplicationEvent.h"
-#include "Almond/Events/KeyEvent.h"
-#include "Almond/Events/MouseEvent.h"
-#include "Almond/Events/SceneEvents.h"
+#include "Almond/Core/Events/Event.h"
+#include "Almond/Core/Events/ApplicationEvent.h"
+#include "Almond/Core/Events/KeyEvent.h"
+#include "Almond/Core/Events/MouseEvent.h"
+#include "Almond/Core/Events/SceneEvents.h"
 
 #include "Almond/Math/AABB.h"
 #include "Almond/Math/Ray.h"
@@ -38,5 +40,6 @@
 
 // Scenes
 #include "Almond/Scene/Scene.h"
+#include "Almond/Scene/SceneCamera.h"
 #include "Almond/Scene/SceneSerializer.h"
 #include "Almond/Scene/Components.h"

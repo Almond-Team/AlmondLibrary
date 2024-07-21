@@ -8,6 +8,7 @@ Library:
   AnimationPath: Assets/Animation
   DefaultNamespace: NewLibrary
   StartScene: scenes/PrefabSandbox.ascene
+  AutomaticallyReloadAssembly: true
   AutoSave: false
   AutoSaveInterval: 300
   Audio:
@@ -27,6 +28,9 @@ Library:
     AssetManager:
       Enabled: true
       LevelFilter: Fatal
+    AssetSystem:
+      Enabled: true
+      LevelFilter: Trace
     Assimp:
       Enabled: true
       LevelFilter: Fatal

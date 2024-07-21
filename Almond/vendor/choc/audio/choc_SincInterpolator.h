@@ -1,11 +1,11 @@
 //
 //    ██████ ██   ██  ██████   ██████
-//   ██      ██   ██ ██    ██ ██            ** Classy Header-Only Classes **
+//   ██      ██   ██ ██    ██ ██            ** Clean Header-Only Classes **
 //   ██      ███████ ██    ██ ██
 //   ██      ██   ██ ██    ██ ██           https://github.com/Tracktion/choc
 //    ██████ ██   ██  ██████   ██████
 //
-//   CHOC is (C)2022 Tracktion Corporation, and is offered under the terms of the ISC license:
+//   CHOC is (C)2021 Tracktion Corporation, and is offered under the terms of the ISC license:
 //
 //   Permission to use, copy, modify, and/or distribute this software for any purpose with or
 //   without fee is hereby granted, provided that the above copyright notice and this permission
@@ -19,7 +19,6 @@
 #ifndef CHOC_SINC_INTERPOLATE_HEADER_INCLUDED
 #define CHOC_SINC_INTERPOLATE_HEADER_INCLUDED
 
-#include <cmath>
 #include "choc_SampleBuffers.h"
 
 namespace choc::interpolation
@@ -84,14 +83,14 @@ void sincInterpolate (DestBufferOrView&& destBuffer, const SourceBufferOrView& s
             }
         }
 
-        static Sample sincWindowFunction (Sample position)
+        static constexpr Sample sincWindowFunction (Sample position)
         {
             return std::sin (position)
                     * (half + half * std::cos (position * (one / floatZeroCrossings)))
                     / position;
         }
 
-        static Sample getSincWindowLevelAt (Sample position)
+        static constexpr Sample getSincWindowLevelAt (Sample position)
         {
             if (position == Sample())
                 return one;
@@ -138,17 +137,14 @@ void sincInterpolate (DestBufferOrView&& destBuffer, const SourceBufferOrView& s
     auto numChans = destBuffer.getNumChannels();
     CHOC_ASSERT (sourceBuffer.getNumChannels() == numChans);
 
-    if (! destBuffer.getSize().isEmpty())
+    if (destBuffer.getNumFrames() != sourceBuffer.getNumFrames())
     {
-        if (destBuffer.getNumFrames() != sourceBuffer.getNumFrames())
-        {
-            for (decltype (numChans) i = 0; i < numChans; ++i)
-                InterpolationFunctions::resampleMono (destBuffer.getChannel(i), sourceBuffer.getChannel(i));
-        }
-        else
-        {
-            copy (destBuffer, sourceBuffer);
-        }
+        for (decltype (numChans) i = 0; i < numChans; ++i)
+            InterpolationFunctions::resampleMono (destBuffer.getChannel(i), sourceBuffer.getChannel(i));
+    }
+    else
+    {
+        copy (destBuffer, sourceBuffer);
     }
 }
 

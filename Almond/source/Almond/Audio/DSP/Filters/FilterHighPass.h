@@ -4,15 +4,8 @@
 
 namespace Almond::Audio::DSP
 {
-    struct hpf_node
-    {
-        ma_node_base base; // <-- Make sure this is always the first member.
-        ma_hpf2 filter;
-    };
-    
     struct HighPassFilter
     {
-    public:
         HighPassFilter();
         ~HighPassFilter();
 
@@ -39,10 +32,19 @@ namespace Almond::Audio::DSP
         // --- Internal members
         bool m_Initialized = false;
 
+        friend void hpf_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn,
+                                                float** ppFramesOut, ma_uint32* pFrameCountOut);
+
+        struct hpf_node
+        {
+            ma_node_base base; // <-- Make sure this is always the first member.
+            ma_hpf2 filter;
+        };
+
         hpf_node m_Node;
         double m_SampleRate = 0.0;
         // ~ End of internal members
 
         std::atomic<double> m_CutoffMultiplier = 0.0;
     };
-}
+} // namespace Almond::Audio::DSP

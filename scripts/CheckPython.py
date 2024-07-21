@@ -1,9 +1,13 @@
 import subprocess
 import pkg_resources
 
-def install(package):
+def InstallPackage(package):
     print(f"Installing {package} module...")
     subprocess.check_call(['python', '-m', 'pip', 'install', package])
+
+# Mandatory
+# NOTE(Yan): pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html
+InstallPackage('setuptools')
 
 def ValidatePackage(package):
     required = { package }
@@ -11,7 +15,7 @@ def ValidatePackage(package):
     missing = required - installed
 
     if missing:
-        install(package)
+        InstallPackage(package)
 
 def ValidatePackages():
     ValidatePackage('requests')

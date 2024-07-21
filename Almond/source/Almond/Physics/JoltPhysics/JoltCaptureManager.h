@@ -3,10 +3,9 @@
 #include "Almond/Physics/PhysicsCaptureManager.h"
 
 #ifndef AL_DIST
-    #include <Jolt/Jolt.h>
-    #include <Jolt/Core/StreamOut.h>
-    #include <Jolt/Renderer/DebugRendererRecorder.h>
-    #include <Jolt/Physics/Body/BodyManager.h>
+#include <Jolt/Core/StreamOut.h>
+#include <Jolt/Renderer/DebugRendererRecorder.h>
+#include <Jolt/Physics/Body/BodyManager.h>
 #endif
 
 namespace Almond
@@ -19,8 +18,8 @@ namespace Almond
         void Close();
         bool IsOpen() const { return m_Stream.is_open(); }
 
-        virtual void WriteBytes(const void* inData, size_t inNumBytes) override;
-        virtual bool IsFailed() const override;
+        void WriteBytes(const void* inData, size_t inNumBytes) override;
+        bool IsFailed() const override;
 
     private:
         std::ofstream m_Stream;
@@ -31,11 +30,11 @@ namespace Almond
     public:
         JoltCaptureManager();
 
-        virtual void BeginCapture() override;
-        virtual void CaptureFrame() override;
-        virtual void EndCapture() override;
-        virtual bool IsCapturing() const override { return m_Stream.IsOpen() && m_Recorder != nullptr; }
-        virtual void OpenCapture(const std::filesystem::path& capturePath) const override;
+        void BeginCapture() override;
+        void CaptureFrame() override;
+        void EndCapture() override;
+        bool IsCapturing() const override { return m_Stream.IsOpen() && m_Recorder != nullptr; }
+        void OpenCapture(const std::filesystem::path& capturePath) const override;
 
     private:
         JoltCaptureOutStream m_Stream;

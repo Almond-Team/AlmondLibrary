@@ -1,7 +1,7 @@
 ﻿#pragma once
 
-#include "Almond/Scene/Components.h"
 #include "Almond/Renderer/Texture.h"
+#include "Almond/Scene/Components.h"
 
 #include <filesystem>
 
@@ -13,8 +13,8 @@ namespace Almond
     {
     public:
         Font(const std::filesystem::path& filepath);
-        Font(std::string name, Buffer buffer);
-        virtual ~Font();
+        Font(const std::string& name, Buffer buffer);
+        ~Font() override;
 
         Ref<Texture2D> GetFontAtlas() const { return m_TextureAtlas; }
         const MSDFData* GetMSDFData() const { return m_MSDFData; }
@@ -22,21 +22,19 @@ namespace Almond
         static void Init();
         static void Shutdown();
         static Ref<Font> GetDefaultFont();
+        static Ref<Font> GetDefaultMonoSpacedFont();
         static Ref<Font> GetFontAssetForTextComponent(const TextComponent& textComponent);
 
         static AssetType GetStaticType() { return AssetType::Font; }
-        virtual AssetType GetAssetType() const override { return GetStaticType(); }
+        AssetType GetAssetType() const override { return GetStaticType(); }
 
         const std::string& GetName() const { return m_Name; }
+
     private:
         void CreateAtlas(Buffer buffer);
-        
-    private:
         std::string m_Name;
         Ref<Texture2D> m_TextureAtlas;
         MSDFData* m_MSDFData = nullptr;
-        
-    private:
-        static Ref<Font> s_DefaultFont;
+        inline static Ref<Font> s_DefaultFont, s_DefaultMonoSpacedFont;
     };
 }

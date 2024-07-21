@@ -7,319 +7,382 @@
 #include "Almond/Renderer/Renderer.h"
 #include "Almond/Asset/AssimpMeshImporter.h"
 
+#include <acl/core/compressed_tracks.h>
+#include <acl/core/iallocator.h>
+
 namespace Almond
 {
-	struct MeshMaterial
-	{
-		std::string MaterialName;
-		std::string ShaderName;
+    namespace Utils
+    {
+        acl::iallocator& GetAnimationAllocator();
+    };
 
-		glm::vec3 AlbedoColor;
-		float Emission;
-		float Metalness;
-		float Roughness;
-		bool UseNormalMap;
+    struct MeshMaterial
+    {
+        std::string MaterialName;
+        std::string ShaderName;
 
-		uint64_t AlbedoTexture;
-		uint64_t NormalTexture;
-		uint64_t MetalnessTexture;
-		uint64_t RoughnessTexture;
+        glm::vec3 AlbedoColor;
+        float Emission;
+        float Metalness;
+        float Roughness;
+        bool UseNormalMap;
 
-		static void Serialize(StreamWriter* serializer, const MeshMaterial& instance)
-		{
-			serializer->WriteString(instance.MaterialName);
-			serializer->WriteString(instance.ShaderName);
+        uint64_t AlbedoTexture;
+        uint64_t NormalTexture;
+        uint64_t MetalnessTexture;
+        uint64_t RoughnessTexture;
 
-			serializer->WriteRaw(instance.AlbedoColor);
-			serializer->WriteRaw(instance.Emission);
-			serializer->WriteRaw(instance.Metalness);
-			serializer->WriteRaw(instance.Roughness);
-			serializer->WriteRaw(instance.UseNormalMap);
-			
-			serializer->WriteRaw(instance.AlbedoTexture);
-			serializer->WriteRaw(instance.NormalTexture);
-			serializer->WriteRaw(instance.MetalnessTexture);
-			serializer->WriteRaw(instance.RoughnessTexture);
-		}
+        static void Serialize(StreamWriter* serializer, const MeshMaterial& instance)
+        {
+            serializer->WriteString(instance.MaterialName);
+            serializer->WriteString(instance.ShaderName);
 
-		static void Deserialize(StreamReader* deserializer, MeshMaterial& instance)
-		{
-			deserializer->ReadString(instance.MaterialName);
-			deserializer->ReadString(instance.ShaderName);
+            serializer->WriteRaw(instance.AlbedoColor);
+            serializer->WriteRaw(instance.Emission);
+            serializer->WriteRaw(instance.Metalness);
+            serializer->WriteRaw(instance.Roughness);
+            serializer->WriteRaw(instance.UseNormalMap);
 
-			deserializer->ReadRaw(instance.AlbedoColor);
-			deserializer->ReadRaw(instance.Emission);
-			deserializer->ReadRaw(instance.Metalness);
-			deserializer->ReadRaw(instance.Roughness);
-			deserializer->ReadRaw(instance.UseNormalMap);
+            serializer->WriteRaw(instance.AlbedoTexture);
+            serializer->WriteRaw(instance.NormalTexture);
+            serializer->WriteRaw(instance.MetalnessTexture);
+            serializer->WriteRaw(instance.RoughnessTexture);
+        }
 
-			deserializer->ReadRaw(instance.AlbedoTexture);
-			deserializer->ReadRaw(instance.NormalTexture);
-			deserializer->ReadRaw(instance.MetalnessTexture);
-			deserializer->ReadRaw(instance.RoughnessTexture);
-		}
-	};
+        static void Deserialize(StreamReader* deserializer, MeshMaterial& instance)
+        {
+            deserializer->ReadString(instance.MaterialName);
+            deserializer->ReadString(instance.ShaderName);
 
-	bool MeshRuntimeSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo)
-	{
-		outInfo.Offset = stream.GetStreamPosition();
+            deserializer->ReadRaw(instance.AlbedoColor);
+            deserializer->ReadRaw(instance.Emission);
+            deserializer->ReadRaw(instance.Metalness);
+            deserializer->ReadRaw(instance.Roughness);
+            deserializer->ReadRaw(instance.UseNormalMap);
 
-		const uint64_t streamOffset = stream.GetStreamPosition();
+            deserializer->ReadRaw(instance.AlbedoTexture);
+            deserializer->ReadRaw(instance.NormalTexture);
+            deserializer->ReadRaw(instance.MetalnessTexture);
+            deserializer->ReadRaw(instance.RoughnessTexture);
+        }
+    };
 
-		Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(handle);
+    static void Serialize(StreamWriter* serializer, const Skeleton& skeleton)
+    {
+        serializer->WriteRaw(skeleton.GetTransform());
+        serializer->WriteArray(skeleton.GetBoneNames());
+        serializer->WriteArray(skeleton.GetParentBoneIndices());
+        serializer->WriteArray(skeleton.GetBoneTranslations());
+        serializer->WriteArray(skeleton.GetBoneRotations());
+        serializer->WriteArray(skeleton.GetBoneScales());
+    }
 
-		MeshSourceFile file;
+    static void Deserialize(StreamReader* deserializer, Skeleton& skeleton)
+    {
+        std::vector<std::string> boneNames;
+        std::vector<uint32_t> parentBoneIndices;
+        std::vector<glm::vec3> boneTranslations;
+        std::vector<glm::quat> boneRotations;
+        std::vector<glm::vec3> boneScales;
+        glm::mat4 transform;
+        deserializer->ReadRaw(transform);
+        deserializer->ReadArray(boneNames);
+        deserializer->ReadArray(parentBoneIndices);
+        deserializer->ReadArray(boneTranslations);
+        deserializer->ReadArray(boneRotations);
+        deserializer->ReadArray(boneScales);
 
-		const bool hasMaterials = meshSource->GetMaterials().size() > 0;
-		const bool hasAnimation = (meshSource->GetAnimationCount() > 0);
-		const bool hasSkeleton = meshSource->HasSkeleton();
+        skeleton.SetTransform(transform);
+        skeleton.SetBones(std::move(boneNames), std::move(parentBoneIndices), std::move(boneTranslations),
+                          std::move(boneRotations), std::move(boneScales));
+    }
 
-		if (hasAnimation && !meshSource->m_Skeleton)
-		{
-			AssimpMeshImporter importer(Library::GetEditorAssetManager()->GetFileSystemPath(handle));
-			importer.ImportSkeleton(meshSource->m_Skeleton);
-		}
+    static void Serialize(StreamWriter* serializer, const Animation& animation)
+    {
+        serializer->WriteRaw(animation.GetDuration());
+        serializer->WriteRaw(animation.GetNumTracks());
 
-		file.Data.Flags = 0;
-		if (hasMaterials)
-		{
-			file.Data.Flags |= static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasMaterials);
-		}
-		if (hasAnimation)
-		{
-			file.Data.Flags |= static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasAnimation);
-		}
-		if (hasSkeleton)
-		{
-			file.Data.Flags |= static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasSkeleton);
-		}
+        auto compressedTracks = static_cast<const acl::compressed_tracks*>(animation.GetData());
+        serializer->WriteRaw(compressedTracks->get_size());
+        serializer->WriteData(static_cast<const char*>(animation.GetData()), compressedTracks->get_size());
+    }
 
-		// Write header
-		stream.WriteRaw<MeshSourceFile::FileHeader>(file.Header);
-		// Leave space for Metadata
-		const uint64_t metadataAbsolutePosition = stream.GetStreamPosition();
-		stream.WriteZero(sizeof(MeshSourceFile::Metadata));
+    static void Deserialize(StreamReader* deserializer, Animation& animation)
+    {
+        uint32_t numTracks;
+        float duration;
+        uint32_t compressedTracksSize;
 
-		// Write nodes
-		file.Data.NodeArrayOffset = stream.GetStreamPosition() - streamOffset;
-		stream.WriteArray(meshSource->m_Nodes);
-		file.Data.NodeArraySize = (stream.GetStreamPosition() - streamOffset) - file.Data.NodeArrayOffset;
+        deserializer->ReadRaw(duration);
+        deserializer->ReadRaw(numTracks);
 
-		// Write submeshes
-		file.Data.SubmeshArrayOffset = stream.GetStreamPosition() - streamOffset;
-		stream.WriteArray(meshSource->m_Submeshes);
-		file.Data.SubmeshArraySize = (stream.GetStreamPosition() - streamOffset) - file.Data.SubmeshArrayOffset;
+        deserializer->ReadRaw(compressedTracksSize);
+        void* buffer = Utils::GetAnimationAllocator().allocate(compressedTracksSize);
+        deserializer->ReadData(static_cast<char*>(buffer), compressedTracksSize);
 
-		// Write Material Buffer
-		if (hasMaterials)
-		{
-			// Prepare materials
-			std::vector<MeshMaterial> meshMaterials(meshSource->GetMaterials().size());
-			const auto& meshSourceMaterials = meshSource->GetMaterials();
-			for (size_t i = 0; i < meshMaterials.size(); i++)
-			{
-				MeshMaterial& material = meshMaterials[i];
-				Ref<Material> meshSourceMaterial = meshSourceMaterials[i];
+        acl::error_result result;
+        acl::compressed_tracks* compressedTracks = make_compressed_tracks(buffer, &result);
 
-				material.MaterialName = meshSourceMaterial->GetName();
-				material.ShaderName = meshSourceMaterial->GetShader()->GetName();
+        if (!compressedTracks)
+        {
+            AL_CORE_ERROR("Failed to deserialize animation: {0}", result.c_str());
+            Utils::GetAnimationAllocator().deallocate(buffer, compressedTracksSize);
+            return;
+        }
 
-				material.AlbedoColor = meshSourceMaterial->GetVector3("u_MaterialUniforms.AlbedoColor");
-				material.Emission = meshSourceMaterial->GetFloat("u_MaterialUniforms.Emission");
-				material.Metalness = meshSourceMaterial->GetFloat("u_MaterialUniforms.Metalness");
-				material.Roughness = meshSourceMaterial->GetFloat("u_MaterialUniforms.Roughness");
-				material.UseNormalMap = meshSourceMaterial->GetBool("u_MaterialUniforms.UseNormalMap");
+        animation = std::move(Animation(duration, numTracks, compressedTracks));
+    }
 
-				material.AlbedoTexture = meshSourceMaterial->GetTexture2D("u_AlbedoTexture")->Handle;
-				material.NormalTexture = meshSourceMaterial->GetTexture2D("u_NormalTexture")->Handle;
-				material.MetalnessTexture = meshSourceMaterial->GetTexture2D("u_MetalnessTexture")->Handle;
-				material.RoughnessTexture = meshSourceMaterial->GetTexture2D("u_RoughnessTexture")->Handle;
-			}
+    bool MeshRuntimeSerializer::SerializeToAssetPack(const AssetHandle& handle, FileStreamWriter& stream,
+                                                     AssetSerializationInfo& outInfo)
+    {
+        outInfo.Offset = stream.GetStreamPosition();
 
-			// Write materials
-			file.Data.MaterialArrayOffset = stream.GetStreamPosition() - streamOffset;
-			stream.WriteArray(meshMaterials);
-			file.Data.MaterialArraySize = (stream.GetStreamPosition() - streamOffset) - file.Data.MaterialArrayOffset;
-		}
-		else
-		{
-			// No materials
-			file.Data.MaterialArrayOffset = 0;
-			file.Data.MaterialArraySize = 0;
-		}
-		
-		// Write Vertex Buffer
-		file.Data.VertexBufferOffset = stream.GetStreamPosition() - streamOffset;
-		stream.WriteArray(meshSource->m_Vertices);
-		file.Data.VertexBufferSize = (stream.GetStreamPosition() - streamOffset) - file.Data.VertexBufferOffset;
+        uint64_t streamOffset = stream.GetStreamPosition();
 
-		// Write Index Buffer
-		file.Data.IndexBufferOffset = stream.GetStreamPosition() - streamOffset;
-		stream.WriteArray(meshSource->m_Indices);
-		file.Data.IndexBufferSize = (stream.GetStreamPosition() - streamOffset) - file.Data.IndexBufferOffset;
+        Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(handle);
 
-		// Write Animation Data
-		if (hasAnimation || hasSkeleton)
-		{
-			// Cannot write animation data to assetpack unless the skeleton is present
-			//HZ_CORE_ASSERT(meshSource->HasSkeleton());
+        MeshSourceFile file;
 
-			file.Data.AnimationDataOffset = stream.GetStreamPosition() - streamOffset;
+        bool hasMaterials = !meshSource->GetMaterials().empty();
 
-			if (hasSkeleton)
-			{
-				stream.WriteArray(meshSource->m_BoneInfluences);
-				stream.WriteArray(meshSource->m_BoneInfo);
-				stream.WriteObject(*meshSource->m_Skeleton);
-			}
+        // The meshSource might contain some animations.  However, unless they are actually used in a scene they will not have been loaded (animation pointer is null)
+        // In this case we are not interested in serializing them for runtime.
+        size_t animationCount = std::ranges::count_if(meshSource->m_Animations, [](const auto& animation)
+        {
+            return animation != nullptr;
+        });
+        bool hasAnimation = animationCount != 0;
 
-			stream.WriteRaw(static_cast<uint32_t>(meshSource->m_Animations.size()));
-			for (Scope<Animation>& animation : meshSource->m_Animations)
-			{
-				Animation::Serialize(&stream, *animation);
-			}
+        bool hasSkeleton = meshSource->HasSkeleton();
 
-			file.Data.AnimationDataSize = (stream.GetStreamPosition() - streamOffset) - file.Data.AnimationDataOffset;
-		}
-		else
-		{
-			file.Data.AnimationDataOffset = 0;
-			file.Data.AnimationDataSize = 0;
-		}
+        file.Data.Flags = 0;
+        if (hasMaterials)
+            file.Data.Flags |= static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasMaterials);
+        if (hasAnimation)
+            file.Data.Flags |= static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasAnimation);
+        if (hasSkeleton)
+            file.Data.Flags |= static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasSkeleton);
 
-		// Write Metadata
-		const uint64_t endOfStream = stream.GetStreamPosition();
-		stream.SetStreamPosition(metadataAbsolutePosition);
-		stream.WriteRaw<MeshSourceFile::Metadata>(file.Data);
-		stream.SetStreamPosition(endOfStream);
+        // Write header
+        stream.WriteRaw<MeshSourceFile::FileHeader>(file.Header);
+        // Leave space for Metadata
+        uint64_t metadataAbsolutePosition = stream.GetStreamPosition();
+        stream.WriteZero(sizeof(MeshSourceFile::Metadata));
 
-		outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
-		return true;
-	}
+        // Write nodes
+        file.Data.NodeArrayOffset = stream.GetStreamPosition() - streamOffset;
+        stream.WriteArray(meshSource->m_Nodes);
+        file.Data.NodeArraySize = (stream.GetStreamPosition() - streamOffset) - file.Data.NodeArrayOffset;
 
-	Ref<Asset> MeshRuntimeSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo)
-	{
-		stream.SetStreamPosition(assetInfo.PackedOffset);
-		const uint64_t streamOffset = stream.GetStreamPosition();
+        // Write submeshes
+        file.Data.SubmeshArrayOffset = stream.GetStreamPosition() - streamOffset;
+        stream.WriteArray(meshSource->m_Submeshes);
+        file.Data.SubmeshArraySize = (stream.GetStreamPosition() - streamOffset) - file.Data.SubmeshArrayOffset;
 
-		MeshSourceFile file;
-		stream.ReadRaw<MeshSourceFile::FileHeader>(file.Header);
-		const bool validHeader = memcmp(file.Header.HEADER, "ALMS", 4) == 0;
-		AL_CORE_ASSERT(validHeader);
-		if (!validHeader) return nullptr;
+        // Write Material Buffer
+        if (hasMaterials)
+        {
+            // Prepare materials
+            std::vector<MeshMaterial> meshMaterials(meshSource->GetMaterials().size());
+            const auto& meshSourceMaterials = meshSource->GetMaterials();
+            for (size_t i = 0; i < meshMaterials.size(); i++)
+            {
+                MeshMaterial& material = meshMaterials[i];
+                AssetHandle meshSourceMaterialHandle = meshSourceMaterials[i];
+                Ref<MaterialAsset> ma = AssetManager::GetAsset<MaterialAsset>(meshSourceMaterialHandle);
+                Ref<Material> meshSourceMaterial = ma->GetMaterial();
 
-		Ref<MeshSource> meshSource = Ref<MeshSource>::Create();
-		meshSource->m_Runtime = true;
+                material.MaterialName = meshSourceMaterial->GetName();
+                material.ShaderName = meshSourceMaterial->GetShader()->GetName();
 
-		stream.ReadRaw<MeshSourceFile::Metadata>(file.Data);
+                material.AlbedoColor = meshSourceMaterial->GetVector3("u_MaterialUniforms.AlbedoColor");
+                material.Emission = meshSourceMaterial->GetFloat("u_MaterialUniforms.Emission");
+                material.Metalness = meshSourceMaterial->GetFloat("u_MaterialUniforms.Metalness");
+                material.Roughness = meshSourceMaterial->GetFloat("u_MaterialUniforms.Roughness");
+                material.UseNormalMap = meshSourceMaterial->GetBool("u_MaterialUniforms.UseNormalMap");
 
-		const auto& metadata = file.Data;
-		const bool hasMaterials = metadata.Flags & static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasMaterials);
-		const bool hasAnimation = metadata.Flags & static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasAnimation);
-		const bool hasSkeleton = metadata.Flags & static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasSkeleton);
+                auto albedoTexture = meshSourceMaterial->GetTexture2D("u_AlbedoTexture");
+                auto normalTexture = meshSourceMaterial->GetTexture2D("u_NormalTexture");
+                auto metalnessTexture = meshSourceMaterial->GetTexture2D("u_MetalnessTexture");
+                auto roughnessTexture = meshSourceMaterial->GetTexture2D("u_RoughnessTexture");
 
-		stream.SetStreamPosition(metadata.NodeArrayOffset + streamOffset);
-		stream.ReadArray(meshSource->m_Nodes);
-		stream.SetStreamPosition(metadata.SubmeshArrayOffset + streamOffset);
-		stream.ReadArray(meshSource->m_Submeshes);
+                material.AlbedoTexture = albedoTexture ? albedoTexture->Handle : AssetHandle(0);
+                material.NormalTexture = normalTexture ? normalTexture->Handle : AssetHandle(0);
+                material.MetalnessTexture = metalnessTexture ? metalnessTexture->Handle : AssetHandle(0);
+                material.RoughnessTexture = roughnessTexture ? roughnessTexture->Handle : AssetHandle(0);
+            }
 
-		if (hasMaterials)
-		{
-			std::vector<MeshMaterial> meshMaterials;
-			stream.SetStreamPosition(metadata.MaterialArrayOffset + streamOffset);
-			stream.ReadArray(meshMaterials);
+            // Write materials
+            file.Data.MaterialArrayOffset = stream.GetStreamPosition() - streamOffset;
+            stream.WriteArray(meshMaterials);
+            file.Data.MaterialArraySize = (stream.GetStreamPosition() - streamOffset) - file.Data.MaterialArrayOffset;
+        }
+        else
+        {
+            // No materials
+            file.Data.MaterialArrayOffset = 0;
+            file.Data.MaterialArraySize = 0;
+        }
 
-			meshSource->m_Materials.resize(meshMaterials.size());
-			for (size_t i = 0; i < meshMaterials.size(); i++)
-			{
-				const auto& meshMaterial = meshMaterials[i];
-				Ref<Material> material = Material::Create(Renderer::GetShaderLibrary()->Get(meshMaterial.ShaderName), meshMaterial.MaterialName);
+        // Write Vertex Buffer
+        file.Data.VertexBufferOffset = stream.GetStreamPosition() - streamOffset;
+        stream.WriteArray(meshSource->m_Vertices);
+        file.Data.VertexBufferSize = (stream.GetStreamPosition() - streamOffset) - file.Data.VertexBufferOffset;
 
-				material->Set("u_MaterialUniforms.AlbedoColor", meshMaterial.AlbedoColor);
-				material->Set("u_MaterialUniforms.Emission", meshMaterial.Emission);
-				material->Set("u_MaterialUniforms.Metalness", meshMaterial.Metalness);
-				material->Set("u_MaterialUniforms.Roughness", meshMaterial.Roughness);
-				material->Set("u_MaterialUniforms.UseNormalMap", meshMaterial.UseNormalMap);
+        // Write Index Buffer
+        file.Data.IndexBufferOffset = stream.GetStreamPosition() - streamOffset;
+        stream.WriteArray(meshSource->m_Indices);
+        file.Data.IndexBufferSize = (stream.GetStreamPosition() - streamOffset) - file.Data.IndexBufferOffset;
 
-				// Get textures from AssetManager (note: this will potentially trigger additional loads)
-				// TODO(Yan): set maybe to runtime error texture if no asset is present
-				Ref<Texture2D> albedoTexture = AssetManager::GetAsset<Texture2D>(meshMaterial.AlbedoTexture);
-				if (!albedoTexture)
-				{
-					albedoTexture = Renderer::GetWhiteTexture();
-				}
-				material->Set("u_AlbedoTexture", albedoTexture);
+        // Write Animation Data
+        if (hasAnimation || hasSkeleton)
+        {
+            file.Data.AnimationDataOffset = stream.GetStreamPosition() - streamOffset;
 
-				Ref<Texture2D> normalTexture = AssetManager::GetAsset<Texture2D>(meshMaterial.NormalTexture);
-				if (!normalTexture)
-				{
-					normalTexture = Renderer::GetWhiteTexture();
-				}
-				material->Set("u_NormalTexture", normalTexture);
+            if (hasSkeleton)
+            {
+                stream.WriteArray(meshSource->m_BoneInfluences);
+                stream.WriteArray(meshSource->m_BoneInfo);
+                Serialize(&stream, *meshSource->m_Skeleton);
+            }
 
-				Ref<Texture2D> metalnessTexture = AssetManager::GetAsset<Texture2D>(meshMaterial.MetalnessTexture);
-				if (!metalnessTexture)
-				{
-					metalnessTexture = Renderer::GetWhiteTexture();
-				}
-				material->Set("u_MetalnessTexture", metalnessTexture);
+            // note: not all animations in the mesh source are actually in use
+            //       only serialize the ones that are.
+            stream.WriteRaw(static_cast<uint32_t>(animationCount));
+            for (uint32_t i = 0; i < meshSource->m_AnimationNames.size(); ++i)
+            {
+                if (meshSource->m_Animations[i])
+                {
+                    stream.WriteString(meshSource->m_AnimationNames[i]);
+                    Serialize(&stream, *meshSource->m_Animations[i]);
+                }
+            }
 
-				Ref<Texture2D> roughnessTexture = AssetManager::GetAsset<Texture2D>(meshMaterial.NormalTexture);
-				if (!roughnessTexture)
-				{
-					roughnessTexture = Renderer::GetWhiteTexture();
-				}
-				material->Set("u_RoughnessTexture", roughnessTexture);
+            file.Data.AnimationDataSize = (stream.GetStreamPosition() - streamOffset) - file.Data.AnimationDataOffset;
+        }
+        else
+        {
+            file.Data.AnimationDataOffset = 0;
+            file.Data.AnimationDataSize = 0;
+        }
 
-				meshSource->m_Materials[i] = material;
-			}
-		}
+        // Write Metadata
+        uint64_t endOfStream = stream.GetStreamPosition();
+        stream.SetStreamPosition(metadataAbsolutePosition);
+        stream.WriteRaw<MeshSourceFile::Metadata>(file.Data);
+        stream.SetStreamPosition(endOfStream);
 
-		stream.SetStreamPosition(metadata.VertexBufferOffset + streamOffset);
-		stream.ReadArray(meshSource->m_Vertices);
+        outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
+        return true;
+    }
 
-		stream.SetStreamPosition(metadata.IndexBufferOffset + streamOffset);
-		stream.ReadArray(meshSource->m_Indices);
+    Ref<Asset> MeshRuntimeSerializer::DeserializeFromAssetPack(FileStreamReader& stream,
+                                                               const AssetPackFile::AssetInfo& assetInfo)
+    {
+        stream.SetStreamPosition(assetInfo.PackedOffset);
+        uint64_t streamOffset = stream.GetStreamPosition();
 
-		if (hasAnimation || hasSkeleton)
-		{
-			stream.SetStreamPosition(metadata.AnimationDataOffset + streamOffset);
-			if (hasSkeleton)
-			{
-				stream.ReadArray(meshSource->m_BoneInfluences);
-				stream.ReadArray(meshSource->m_BoneInfo);
+        MeshSourceFile file;
+        stream.ReadRaw<MeshSourceFile::FileHeader>(file.Header);
+        bool validHeader = memcmp(file.Header.HEADER, "ALMS", 4) == 0;
+        AL_CORE_ASSERT(validHeader);
+        if (!validHeader)
+            return nullptr;
 
-				meshSource->m_Skeleton = CreateScope<Skeleton>();
-				stream.ReadObject(*meshSource->m_Skeleton);
-			}
+        Ref<MeshSource> meshSource = Ref<MeshSource>::Create();
+        meshSource->m_Runtime = true;
 
-			uint32_t animationCount;
-			stream.ReadRaw(animationCount);
-			meshSource->m_Animations.resize(animationCount);
-			for (uint32_t i = 0; i < animationCount; i++)
-			{
-				meshSource->m_Animations[i] = CreateScope<Animation>();
-				Animation::Deserialize(&stream, *meshSource->m_Animations[i]);
-			}
-		}
+        stream.ReadRaw<MeshSourceFile::Metadata>(file.Data);
 
-		if (!meshSource->m_Vertices.empty())
-		{
-			meshSource->m_VertexBuffer = VertexBuffer::Create(meshSource->m_Vertices.data(), static_cast<uint32_t>(meshSource->m_Vertices.size() * sizeof(Vertex)));
-		}
+        const auto& metadata = file.Data;
+        bool hasMaterials = metadata.Flags & static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasMaterials);
+        bool hasAnimation = metadata.Flags & static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasAnimation);
+        bool hasSkeleton = metadata.Flags & static_cast<uint32_t>(MeshSourceFile::MeshFlags::HasSkeleton);
 
-		if (!meshSource->m_BoneInfluences.empty())
-		{
-			meshSource->m_BoneInfluenceBuffer = VertexBuffer::Create(meshSource->m_BoneInfluences.data(), static_cast<uint32_t>(meshSource->m_BoneInfluences.size() * sizeof(BoneInfluence)));
-		}
+        stream.SetStreamPosition(metadata.NodeArrayOffset + streamOffset);
+        stream.ReadArray(meshSource->m_Nodes);
+        stream.SetStreamPosition(metadata.SubmeshArrayOffset + streamOffset);
+        stream.ReadArray(meshSource->m_Submeshes);
 
-		if(!meshSource->m_Indices.empty())
-		{
-			meshSource->m_IndexBuffer = IndexBuffer::Create(meshSource->m_Indices.data(), static_cast<uint32_t>(meshSource->m_Indices.size() * sizeof(Index)));
-		}
+        if (hasMaterials)
+        {
+            std::vector<MeshMaterial> meshMaterials;
+            stream.SetStreamPosition(metadata.MaterialArrayOffset + streamOffset);
+            stream.ReadArray(meshMaterials);
 
-		return meshSource;
-	}
+            meshSource->m_Materials.resize(meshMaterials.size());
+            for (size_t i = 0; i < meshMaterials.size(); i++)
+            {
+                const auto& meshMaterial = meshMaterials[i];
+                Ref<Material> material = Material::Create(Renderer::GetShaderLibrary()->Get(meshMaterial.ShaderName),
+                                                          meshMaterial.MaterialName);
+                auto ma = Ref<MaterialAsset>::Create(material);
 
+                ma->SetAlbedoColor(meshMaterial.AlbedoColor);
+                ma->SetEmission(meshMaterial.Emission);
+                ma->SetMetalness(meshMaterial.Metalness);
+                ma->SetRoughness(meshMaterial.Roughness);
+                ma->SetUseNormalMap(meshMaterial.UseNormalMap);
+
+                // Get textures from AssetManager (note: this will potentially trigger additional loads)
+                // TODO(Yan): set maybe to runtime error texture if no asset is present
+                ma->SetAlbedoMap(meshMaterial.AlbedoTexture);
+                ma->SetNormalMap(meshMaterial.NormalTexture);
+                ma->SetMetalnessMap(meshMaterial.MetalnessTexture);
+                ma->SetRoughnessMap(meshMaterial.RoughnessTexture);
+
+                AssetHandle maHandle = AssetManager::AddMemoryOnlyAsset(ma);
+                meshSource->m_Materials[i] = maHandle;
+            }
+        }
+
+        stream.SetStreamPosition(metadata.VertexBufferOffset + streamOffset);
+        stream.ReadArray(meshSource->m_Vertices);
+
+        stream.SetStreamPosition(metadata.IndexBufferOffset + streamOffset);
+        stream.ReadArray(meshSource->m_Indices);
+
+        if (hasAnimation || hasSkeleton)
+        {
+            stream.SetStreamPosition(metadata.AnimationDataOffset + streamOffset);
+            if (hasSkeleton)
+            {
+                stream.ReadArray(meshSource->m_BoneInfluences);
+                stream.ReadArray(meshSource->m_BoneInfo);
+
+                meshSource->m_Skeleton = CreateScope<Skeleton>();
+                Deserialize(&stream, *meshSource->m_Skeleton);
+            }
+
+            uint32_t animationCount;
+            stream.ReadRaw(animationCount);
+            meshSource->m_AnimationNames.resize(animationCount);
+            meshSource->m_Animations.resize(animationCount);
+            for (uint32_t i = 0; i < animationCount; i++)
+            {
+                stream.ReadString(meshSource->m_AnimationNames[i]);
+                meshSource->m_Animations[i] = CreateScope<Animation>();
+                Deserialize(&stream, *meshSource->m_Animations[i]);
+            }
+        }
+
+        if (!meshSource->m_Vertices.empty())
+            meshSource->m_VertexBuffer = VertexBuffer::Create(meshSource->m_Vertices.data(),
+                                                              static_cast<uint32_t>(meshSource->m_Vertices.size() *
+                                                                  sizeof(Vertex)));
+
+        if (!meshSource->m_BoneInfluences.empty())
+            meshSource->m_BoneInfluenceBuffer = VertexBuffer::Create(meshSource->m_BoneInfluences.data(),
+                                                                     static_cast<uint32_t>(meshSource->m_BoneInfluences.
+                                                                         size() * sizeof(BoneInfluence)));
+
+        if (!meshSource->m_Indices.empty())
+            meshSource->m_IndexBuffer = IndexBuffer::Create(meshSource->m_Indices.data(),
+                                                            static_cast<uint32_t>(meshSource->m_Indices.size() * sizeof(
+                                                                Index)));
+
+        return meshSource;
+    }
 }
-

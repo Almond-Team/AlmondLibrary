@@ -1,11 +1,11 @@
 //
 //    ██████ ██   ██  ██████   ██████
-//   ██      ██   ██ ██    ██ ██            ** Classy Header-Only Classes **
+//   ██      ██   ██ ██    ██ ██            ** Clean Header-Only Classes **
 //   ██      ███████ ██    ██ ██
 //   ██      ██   ██ ██    ██ ██           https://github.com/Tracktion/choc
 //    ██████ ██   ██  ██████   ██████
 //
-//   CHOC is (C)2022 Tracktion Corporation, and is offered under the terms of the ISC license:
+//   CHOC is (C)2021 Tracktion Corporation, and is offered under the terms of the ISC license:
 //
 //   Permission to use, copy, modify, and/or distribute this software for any purpose with or
 //   without fee is hereby granted, provided that the above copyright notice and this permission
@@ -26,7 +26,6 @@
 #include <chrono>
 #include <memory>
 #include <algorithm>
-#include <cwctype>
 #include "../platform/choc_Assert.h"
 
 namespace choc::text
@@ -70,10 +69,6 @@ std::string_view trimEnd (std::string_view textToTrim);
 
 /// Returns a string with any whitespace trimmed from its end.
 std::string_view trimEnd (const char* textToTrim);
-
-/// If the string begins with one or more instances of the given character, this
-/// skips past them, returning the remainder of the string.
-std::string_view trimCharacterAtStart (std::string_view textToTrim, char characterToSkip);
 
 /// If the given character is at the start and end of the string, it trims it away.
 std::string removeOuterCharacter (std::string text, char outerChar);
@@ -143,9 +138,6 @@ std::string getDurationDescription (std::chrono::duration<double, std::micro>);
 /// Returns an easy-to-read description of a size in bytes. Depending on the magnitude,
 /// it might choose different units such as GB, MB, KB or just bytes.
 std::string getByteSizeDescription (uint64_t sizeInBytes);
-
-/// Encodes a string as a legal URI, using percent-encoding (aka URL encoding)
-std::string percentEncodeURI (std::string_view text);
 
 
 //==============================================================================
@@ -287,15 +279,6 @@ inline std::string_view trimEnd (std::string_view text)
     for (auto i = text.length(); i != 0; --i)
         if (! isWhitespace (text[i - 1]))
             return text.substr (0, i);
-
-    return {};
-}
-
-inline std::string_view trimCharacterAtStart (std::string_view textToTrim, char characterToSkip)
-{
-    for (size_t i = 0; i < textToTrim.length(); ++i)
-        if (textToTrim[i] != characterToSkip)
-            return textToTrim.substr (i);
 
     return {};
 }
@@ -568,29 +551,6 @@ inline std::string getByteSizeDescription (uint64_t size)
 
     return "1 byte";
 }
-
-inline std::string percentEncodeURI (std::string_view text)
-{
-    std::string result;
-    result.reserve (text.length());
-
-    for (auto c : text)
-    {
-        if (std::string_view ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.~").find (c) != std::string_view::npos)
-        {
-            result += c;
-        }
-        else
-        {
-            result += '%';
-            result += "0123456789abcdef"[static_cast<uint8_t> (c) >> 4];
-            result += "0123456789abcdef"[static_cast<uint8_t> (c) & 15u];
-        }
-    }
-
-    return result;
-}
-
 
 } // namespace choc::text
 

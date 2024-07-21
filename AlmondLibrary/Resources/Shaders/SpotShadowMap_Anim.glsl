@@ -20,14 +20,6 @@ layout(location = 7) in vec4 a_MRow2;
 layout(location = 8) in ivec4 a_BoneIndices;
 layout(location = 9) in vec4 a_BoneWeights;
 
-const int MAX_BONES = 100;
-const int MAX_ANIMATED_MESHES = 1024;
-
-layout (std140, set = 1, binding = 0) readonly buffer BoneTransforms
-{
-	mat4 BoneTransforms[MAX_BONES * MAX_ANIMATED_MESHES];
-} r_BoneTransforms;
-
 layout(push_constant) uniform PushConstants
 {
 	uint LightIndex;

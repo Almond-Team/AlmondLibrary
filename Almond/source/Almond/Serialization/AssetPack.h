@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include <filesystem>
+#include <map>
 
 #include "Almond/Core/UUID.h"
 #include "Almond/Asset/Asset.h"
@@ -12,23 +13,25 @@
 namespace Almond
 {
     class AssetPack : public RefCounted
-    {		
+    {
     public:
         AssetPack() = default;
-        AssetPack(const std::filesystem::path& path);
+        AssetPack(std::filesystem::path path);
 
         void AddAsset(Ref<Asset> asset);
 
         void Serialize();
 
-        Ref<Scene> LoadScene(AssetHandle sceneHandle);
+        Ref<Scene> LoadScene(const AssetHandle& sceneHandle);
         Ref<Asset> LoadAsset(AssetHandle sceneHandle, AssetHandle assetHandle);
-		
+
         bool IsAssetHandleValid(const AssetHandle& assetHandle) const;
-        bool IsAssetHandleValid(AssetHandle sceneHandle, AssetHandle assetHandle) const;
+        bool IsAssetHandleValid(const AssetHandle& sceneHandle, AssetHandle assetHandle) const;
 
         Buffer ReadAppBinary();
-        uint64_t GetBuildVersion();
+        uint64_t GetBuildVersion() const;
+
+        AssetType GetAssetType(AssetHandle sceneHandle, AssetHandle assetHandle) const;
 
         // This will create a complete asset pack from ALL referenced assets
         // in currently active project. This should change in the future to
@@ -37,6 +40,7 @@ namespace Almond
         static Ref<AssetPack> CreateFromActiveLibrary(std::atomic<float>& progress);
         static Ref<AssetPack> Load(const std::filesystem::path& path);
         static Ref<AssetPack> LoadActiveLibrary();
+
     private:
         std::filesystem::path m_Path;
         AssetPackFile m_File;

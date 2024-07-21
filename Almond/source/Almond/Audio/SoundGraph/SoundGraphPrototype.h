@@ -7,176 +7,187 @@
 
 namespace Almond
 {
-	class StreamWriter;
-	class StreamReader;
+    class StreamWriter;
+    class StreamReader;
 }
 
 namespace Almond::SoundGraph
 {
-	//==============================================================================
-	/// SoundGraph Prototype, used to construct instances of SoundGraph for playback
-	struct Prototype : RefCounted
-	{
-		std::string DebugName;
-		UUID ID;
+    //==============================================================================
+    /// SoundGraph Prototype, used to construct instances of SoundGraph for playback
+    struct Prototype : RefCounted
+    {
+        std::string DebugName;
+        UUID ID;
 
-		struct Endpoint
-		{
-			Identifier EndpointID;
-			choc::value::Value DefaultValue;
+        struct Endpoint
+        {
+            Identifier EndpointID;
+            choc::value::Value DefaultValue;
 
-			Endpoint(const Identifier ID, const choc::value::ValueView& defaultValue)
-				: EndpointID(ID), DefaultValue(defaultValue) {}
+            Endpoint(const Identifier& ID, const choc::value::ValueView& defaultValue)
+                : EndpointID(ID), DefaultValue(defaultValue)
+            {
+            }
 
-			Endpoint()
-				: EndpointID(0) {}
+            Endpoint()
+                : EndpointID(0), DefaultValue()
+            {
+            }
 
-			static void Serialize(StreamWriter* writer, const Endpoint& endpoint);
-			static void Deserialize(StreamReader* reader, Endpoint& endpoint);
-		};
+            static void Serialize(StreamWriter* writer, const Endpoint& endpoint);
+            static void Deserialize(StreamReader* reader, Endpoint& endpoint);
+        };
 
-		//==============================================================================
-		/// Graph IO
-		std::vector<Endpoint> Inputs, Outputs;
+        //==============================================================================
+        /// Graph IO
+        std::vector<Endpoint> Inputs, Outputs;
 
-		// TODO: this should be removed and output channels should have hardcoded ids
-		std::vector<Identifier> OutputChannelIDs;
+        // TODO: this should be removed and output channels should have hardcoded ids
+        std::vector<Identifier> OutputChannelIDs;
 
-		std::vector<Endpoint> LocalVariablePlugs;
+        std::vector<Endpoint> LocalVariablePlugs;
 
-		//==============================================================================
-		/// Nodes
-		struct Node
-		{
-			Identifier NodeTypeID; // Used to call Factory to create the right node type
-			UUID ID;
-			std::vector<Endpoint> DefaultValuePlugs;
+        //==============================================================================
+        /// Nodes
+        struct Node
+        {
+            Identifier NodeTypeID; // Used to call Factory to create the right node type
+            UUID ID;
+            std::vector<Endpoint> DefaultValuePlugs;
 
-			Node(Identifier typeID, const UUID& uniqueID) : NodeTypeID(typeID), ID(uniqueID) {}
-			Node() : NodeTypeID(0), ID(0) {}
+            Node(const Identifier& typeID, const UUID& uniqueID) : NodeTypeID(typeID), ID(uniqueID)
+            {
+            }
 
-			static void Serialize(StreamWriter* writer, const Node& endpoint);
-			static void Deserialize(StreamReader* reader, Node& endpoint);
-		};
+            Node() : NodeTypeID(0), ID(0)
+            {
+            }
 
-		std::vector<Node> Nodes;
+            static void Serialize(StreamWriter* writer, const Node& endpoint);
+            static void Deserialize(StreamReader* reader, Node& endpoint);
+        };
 
-		//==============================================================================
-		/// Connections
-		struct Connection
-		{
-			enum EType
-			{
-				NodeValue_NodeValue = 0,
-				NodeEvent_NodeEvent = 1,
-				GraphValue_NodeValue = 2,
-				GraphEvent_NodeEvent = 3,
-				NodeValue_GraphValue = 4,
-				NodeEvent_GraphEvent = 5,
-				LocalVariable_NodeValue = 6,
-			};
+        std::vector<Node> Nodes;
 
-			struct Endpoint
-			{
-				UUID NodeID;
-				Identifier EndpointID;
-			};
+        //==============================================================================
+        /// Connections
+        struct Connection
+        {
+            enum EType
+            {
+                NodeValue_NodeValue = 0,
+                NodeEvent_NodeEvent = 1,
+                GraphValue_NodeValue = 2,
+                GraphEvent_NodeEvent = 3,
+                NodeValue_GraphValue = 4,
+                NodeEvent_GraphEvent = 5,
+                LocalVariable_NodeValue = 6,
+            };
 
-			Endpoint Source, Destination;
-			EType Type;
+            struct Endpoint
+            {
+                UUID NodeID;
+                Identifier EndpointID;
+            };
 
-			Connection(Endpoint&& source, Endpoint&& destination, EType connectionType)
-				: Source(source), Destination(destination), Type(connectionType)
-			{}
+            Endpoint Source, Destination;
+            EType Type;
 
-			Connection()
-				: Source{ 0, 0 }, Destination{ 0, 0 }, Type(NodeValue_NodeValue) {}
+            Connection(Endpoint&& source, Endpoint&& destination, EType connectionType)
+                : Source(source), Destination(destination), Type(connectionType)
+            {
+            }
 
-			static void Serialize(StreamWriter* writer, const Connection& endpoint);
-			static void Deserialize(StreamReader* reader, Connection& endpoint);
-		};
+            Connection()
+                : Source{0, 0}, Destination{0, 0}, Type(NodeValue_NodeValue)
+            {
+            }
 
-		// Used to create a copy of the graph
-		std::vector<Connection> Connections;
+            static void Serialize(StreamWriter* writer, const Connection& endpoint);
+            static void Deserialize(StreamReader* reader, Connection& endpoint);
+        };
 
-		static void Serialize(StreamWriter* writer, const Prototype& prototype);
-		static void Deserialize(StreamReader* reader, Prototype& prototype);
-	};
+        // Used to create a copy of the graph
+        std::vector<Connection> Connections;
 
-}
+        static void Serialize(StreamWriter* writer, const Prototype& prototype);
+        static void Deserialize(StreamReader* reader, Prototype& prototype);
+    };
+} // namspace Almond::SoundGraph
 
 using Prototype = Almond::SoundGraph::Prototype;
 
 SERIALIZABLE(Prototype,
-	&Prototype::DebugName,
-	&Prototype::ID,
-	&Prototype::Inputs,
-	&Prototype::Outputs,
-	&Prototype::OutputChannelIDs,
-	&Prototype::LocalVariablePlugs,
-	&Prototype::Nodes,
-	&Prototype::Connections);
+             &Prototype::DebugName,
+             &Prototype::ID,
+             &Prototype::Inputs,
+             &Prototype::Outputs,
+             &Prototype::OutputChannelIDs,
+             &Prototype::LocalVariablePlugs,
+             &Prototype::Nodes,
+             &Prototype::Connections);
 
 SERIALIZABLE(Prototype::Node,
-	&Prototype::Node::NodeTypeID,
-	&Prototype::Node::ID,
-	&Prototype::Node::DefaultValuePlugs);
+             &Prototype::Node::NodeTypeID,
+             &Prototype::Node::ID,
+             &Prototype::Node::DefaultValuePlugs);
 
 namespace Almond::Serialization
 {
-	using PEndpoint = Prototype::Endpoint;
+    using PEndpoint = Prototype::Endpoint;
 
-	struct ValueSerializer
-	{
-		std::vector<uint8_t> Data;
-		void write(const void* data, size_t size)
-		{
-			Data.insert(Data.end(), static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
-		}
-	};
+    struct ValueSerializer
+    {
+        std::vector<uint8_t> Data;
+
+        void write(const void* data, size_t size)
+        {
+            Data.insert(Data.end(), static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+        }
+    };
 #if 1
-	namespace Impl
-	{
-		//=============================================================================
-		// Serialization
-		template<>
-		static bool SerializeImpl(StreamWriter* writer, const choc::value::Value& v)
-		{
-			struct ValueSerializer wrapper;
-			v.serialise(wrapper);
+    namespace Impl
+    {
+        //=============================================================================
+        // Serialization
+        template <>
+        AL_EXPLICIT_STATIC bool SerializeImpl(StreamWriter* writer, const choc::value::Value& v)
+        {
+            struct ValueSerializer wrapper;
+            v.serialise(wrapper);
 
-			writer->WriteArray(wrapper.Data);
-			return true;
-		}
+            writer->WriteArray(wrapper.Data);
+            return true;
+        }
 
 
-		template<>
-		static bool SerializeImpl(StreamWriter* writer, const Prototype::Connection& v)
-		{
-			writer->WriteRaw(v);
-			return true;
-		}
+        template <>
+        AL_EXPLICIT_STATIC bool SerializeImpl(StreamWriter* writer, const Prototype::Connection& v)
+        {
+            writer->WriteRaw(v);
+            return true;
+        }
 
-		//=============================================================================
-		// Deserialization
+        //=============================================================================
+        // Deserialization
 
-		template<>
-		static bool DeserializeImpl(StreamReader* reader, choc::value::Value& v)
-		{
-			std::vector<uint8_t> data;
-			reader->ReadArray(data);
-			choc::value::InputData inputData{ data.data(), data.data() + data.size() };
-			v = choc::value::Value::deserialise(inputData);
-			return true;
-		}
+        template <>
+        AL_EXPLICIT_STATIC bool DeserializeImpl(StreamReader* reader, choc::value::Value& v)
+        {
+            std::vector<uint8_t> data;
+            reader->ReadArray(data);
+            choc::value::InputData inputData{data.data(), data.data() + data.size()};
+            v = choc::value::Value::deserialise(inputData);
+            return true;
+        }
 
-		template<>
-		static bool DeserializeImpl(StreamReader* reader, Prototype::Connection& v)
-		{
-			reader->ReadRaw(v);
-			return true;
-		}
-	} // namespace Impl
+        template <>
+        AL_EXPLICIT_STATIC bool DeserializeImpl(StreamReader* reader, Prototype::Connection& v)
+        {
+            reader->ReadRaw(v);
+            return true;
+        }
+    } // namespace Impl
 #endif
-}
-
+} // namespace Almond::Type

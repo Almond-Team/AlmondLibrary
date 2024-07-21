@@ -4,7 +4,7 @@
 #include "MeshColliderCache.h"
 #include "PhysicsAPI.h"
 
-#include "Almond/Events/SceneEvents.h"
+#include "Almond/Core/Events/SceneEvents.h"
 
 namespace Almond
 {
@@ -24,15 +24,14 @@ namespace Almond
         static Ref<PhysicsScene> CreatePhysicsScene(const Ref<Scene>& scene);
 
         static PhysicsAPI* GetAPI() { return s_PhysicsAPI; }
+
     private:
         static void OnEvent(Event& event);
 
-    private:
         static PhysicsAPI* s_PhysicsAPI;
         inline static PhysicsSettings s_PhysicsSettings;
         inline static MeshColliderCache s_PhysicsMeshCache;
 
-    private:
         friend class JoltScene;
     };
 }

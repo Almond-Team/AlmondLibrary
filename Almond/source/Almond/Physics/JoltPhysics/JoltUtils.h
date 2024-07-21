@@ -2,7 +2,6 @@
 
 #include "Almond/Physics/PhysicsTypes.h"
 
-#include <Jolt/Jolt.h>
 #include <Jolt/Math/Vec3.h>
 #include <Jolt/Math/Quat.h>
 #include <Jolt/Core/Reference.h>
@@ -22,13 +21,13 @@ namespace Almond::JoltUtils
     glm::vec3 FromJoltVector(const JPH::Vec3& vector);
     glm::quat FromJoltQuat(const JPH::Quat& quat);
 
-    template<typename T, typename U>
+    template <typename T, typename U>
     JPH::Ref<T> CastJoltRef(JPH::RefConst<U> ref)
     {
         return JPH::Ref<T>(static_cast<T*>(const_cast<U*>(ref.GetPtr())));
     }
 
-    template<typename T, typename U>
+    template <typename T, typename U>
     JPH::Ref<T> CastJoltRef(const JPH::Ref<U> ref)
     {
         return JPH::Ref<T>(static_cast<T*>(const_cast<U*>(ref.GetPtr())));

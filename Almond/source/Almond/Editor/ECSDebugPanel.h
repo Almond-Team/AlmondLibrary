@@ -1,6 +1,8 @@
 ﻿#pragma once
 
 #include "Almond/Scene/Scene.h"
+#include "SelectionManager.h"
+
 #include "EditorPanel.h"
 
 namespace Almond
@@ -9,12 +11,12 @@ namespace Almond
     {
     public:
         ECSDebugPanel(const Ref<Scene>& context);
-        ~ECSDebugPanel();
+        ~ECSDebugPanel() override;
 
-        virtual void OnImGuiRender(bool& open) override;
+        void OnImGuiRender(bool& open) override;
 
-        virtual void SetSceneContext(const Ref<Scene>& context) { m_Context = context; }
-        
+        void SetSceneContext(const Ref<Scene>& context) override { m_Context = context; }
+
     private:
         Ref<Scene> m_Context;
     };

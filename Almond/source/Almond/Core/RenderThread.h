@@ -6,51 +6,51 @@
 
 namespace Almond
 {
-	struct RenderThreadData;
+    struct RenderThreadData;
 
-	enum class ThreadingPolicy
-	{
-		// MultiThreaded will create a Render Thread
-		None = 0, SingleThreaded, MultiThreaded
-	};
+    enum class ThreadingPolicy
+    {
+        // MultiThreaded will create a Render Thread
+        None = 0, SingleThreaded, MultiThreaded
+    };
 
-	class RenderThread
-	{
-	public:
-		enum class State
-		{
-			Idle = 0,
-			Busy,
-			Kick
-		};
-		
-	public:
-		RenderThread(ThreadingPolicy coreThreadingPolicy);
-#ifdef AL_PLATFORM_WINDOWS
-		~RenderThread();
-#endif
+    class RenderThread
+    {
+    public:
+        enum class State
+        {
+            Idle = 0,
+            Busy,
+            Kick
+        };
 
-		void Run();
-		bool IsRunning() const { return m_IsRunning; }
-		void Terminate();
+        RenderThread(ThreadingPolicy coreThreadingPolicy);
+        ~RenderThread();
 
-		void Wait(State waitForState);
-		void WaitAndSet(State waitForState, State setToState);
-		void Set(State setToState);
+        void Run();
+        bool IsRunning() const { return m_IsRunning; }
+        void Terminate();
 
-		void NextFrame();
-		void BlockUntilRenderComplete();
-		void Kick();
-		
-		void Pump();
-	private:
-		RenderThreadData* m_Data;
-		ThreadingPolicy m_ThreadingPolicy;
+        void Wait(State waitForState) const;
+        void WaitAndSet(State waitForState, State setToState) const;
+        void Set(State setToState) const;
 
-		Thread m_RenderThread;
+        void NextFrame();
+        void BlockUntilRenderComplete() const;
+        void Kick();
 
-		bool m_IsRunning = false;
+        void Pump();
 
-		std::atomic<uint32_t> m_AppThreadFrame = 0;
-	};
+        static bool IsCurrentThreadRT();
+
+    private:
+        RenderThreadData* m_Data;
+        ThreadingPolicy m_ThreadingPolicy;
+
+        Thread m_RenderThread;
+
+        bool m_IsRunning = false;
+
+        std::atomic<uint32_t> m_AppThreadFrame = 0;
+    };
 }

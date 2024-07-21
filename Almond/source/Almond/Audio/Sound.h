@@ -130,8 +130,8 @@ namespace Almond
         /* Data source. For now all we use is Miniaudio, 
             in the future SoundObject will access data source via SoundSource class.
          */
-        ma_sound m_Sound{};
-        ma_splitter_node m_MasterSplitter{};
+        ma_sound m_Sound;
+        ma_splitter_node m_MasterSplitter;
 
         bool bIsReadyToPlay = false;
 
@@ -158,4 +158,4 @@ namespace Almond
         //DSP::AirAbsorptionFilter m_AirAbsorptionFilter;
     };
 
-}
+} // namespace Almond

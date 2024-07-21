@@ -1,15 +1,17 @@
 ﻿#include "alpch.h"
 #include "SoundGraphPatchPreset.h"
 
+#include "Almond/Core/Hash.h"
+
 namespace Almond
 {
-	// TODO: move this into some sort of SoundGraph utility header
-	namespace Utils
-	{
-		static bool IsWaveAsset(const choc::value::Type& type) { return type.isInt64(); }
-		static bool IsWaveAsset(const choc::value::ValueView& value) { return value.isInt64(); }
+    // TODO: move this into some sort of SoundGraph utility header
+    namespace Utils
+    {
+        static bool IsWaveAsset(const choc::value::Type& type) { return type.isInt64(); }
+        static bool IsWaveAsset(const choc::value::ValueView& value) { return value.isInt64(); }
 
-		//? NOT USED
+        //? NOT USED
 #if 0
 		static inline void CopyArrayData(const choc::value::ValueView& destCustomArrayObject, const choc::value::ValueView& sourceArrayData)
 		{
@@ -23,43 +25,45 @@ namespace Almond
 			std::memcpy(destination.getRawData(), sourceArrayData.getRawData(), newDataSize);
 		}
 #endif
-	}
+    }
 
-	const SoundGraphPatchPreset::Parameter* SoundGraphPatchPreset::begin() const { return m_Parameters.begin(); }
-	const SoundGraphPatchPreset::Parameter* SoundGraphPatchPreset::end() const { return m_Parameters.end(); }
-	size_t SoundGraphPatchPreset::size() const { return m_Parameters.size(); }
-	SoundGraphPatchPreset::Parameter* SoundGraphPatchPreset::begin() { return m_Parameters.begin(); }
-	SoundGraphPatchPreset::Parameter* SoundGraphPatchPreset::end() { return m_Parameters.end(); }
+    const SoundGraphPatchPreset::Parameter* SoundGraphPatchPreset::begin() const { return m_Parameters.begin(); }
+    const SoundGraphPatchPreset::Parameter* SoundGraphPatchPreset::end() const { return m_Parameters.end(); }
+    size_t SoundGraphPatchPreset::size() const { return m_Parameters.size(); }
+    SoundGraphPatchPreset::Parameter* SoundGraphPatchPreset::begin() { return m_Parameters.begin(); }
+    SoundGraphPatchPreset::Parameter* SoundGraphPatchPreset::end() { return m_Parameters.end(); }
 
-	SoundGraphPatchPreset::SoundGraphPatchPreset(const Utils::PropertySet& propertySet, const std::vector<uint32_t>& handles)
-	{
-		InitializeFromPropertySet(propertySet, handles);
-	}
+    SoundGraphPatchPreset::SoundGraphPatchPreset(const Utils::PropertySet& propertySet,
+                                                 const std::vector<uint32_t>& handles)
+    {
+        InitializeFromPropertySet(propertySet, handles);
+    }
 
-	void SoundGraphPatchPreset::InitializeFromPropertySet(const Utils::PropertySet& propertySet, const std::vector<uint32_t>& handles)
-	{
-		m_Parameters.clear();
-		m_ChangedRangeEnd = nullptr;
+    void SoundGraphPatchPreset::InitializeFromPropertySet(const Utils::PropertySet& propertySet,
+                                                          const std::vector<uint32_t>& handles)
+    {
+        m_Parameters.clear();
+        m_ChangedRangeEnd = nullptr;
 
-		const auto& names = propertySet.GetNames();
-		if (handles.size() != names.size())
-		{
-			AL_CORE_ASSERT(false);
-			return;
-		}
+        const auto& names = propertySet.GetNames();
+        if (handles.size() != names.size())
+        {
+            AL_CORE_ASSERT(false);
+            return;
+        }
 
-		for (uint32_t i = 0; i < names.size(); ++i)
-		{
-			const std::string& name = names[i];
-			AddParameter({ handles[i], name, propertySet.GetValue(name) });
-		}
+        for (uint32_t i = 0; i < names.size(); ++i)
+        {
+            const std::string& name = names[i];
+            AddParameter({handles[i], name, propertySet.GetValue(name)});
+        }
 
-		TranslateParameters();
-	}
+        TranslateParameters();
+    }
 
-	//! might want to use this later at some point
-	void SoundGraphPatchPreset::TranslateParameters()
-	{
+    //! might want to use this later at some point
+    void SoundGraphPatchPreset::TranslateParameters()
+    {
 #if 0 //? Old SOUL stuff
 		for (auto& parameter : m_Parameters)
 		{
@@ -83,129 +87,151 @@ namespace Almond
 			}
 		}
 #endif
-	}
+    }
 
-	bool SoundGraphPatchPreset::SetParameter(std::string_view name, const choc::value::ValueView& value)
-	{
-		const bool isArray = value.isArray();
+    bool SoundGraphPatchPreset::SetParameter(std::string_view name, const choc::value::ValueView& value)
+    {
+        const bool isArray = value.isArray();
 
-		// For now we don't support sending array of values to SoundGraph patch
-		if (isArray && Utils::IsWaveAsset(value[0]) || value.isObject())
-		{
-			AL_CORE_ASSERT(false, "Dynamically changing SoundGraph Wave asset arrays is not implemented yet!");
-			return false;
-		}
+        // For now we don't support sending array of values to SoundGraph patch
+        if (isArray && Utils::IsWaveAsset(value[0]) || value.isObject())
+        {
+            AL_CORE_ASSERT(false, "Dynamically changing SoundGraph Wave asset arrays is not implemented yet!");
+            return false;
+        }
 
-		for (auto& parameter : m_Parameters)
-		{
-			if (parameter.Name == name)
-			{
-				if (isArray)
-				{
-					AL_CORE_ASSERT(value.size() <= 32);
-					parameter.Value = value;
-				}
-				else
-				{
-					parameter.Value = value;
-				}
+        for (auto& parameter : m_Parameters)
+        {
+            if (parameter.Name == name)
+            {
+                if (isArray)
+                {
+                    AL_CORE_ASSERT(value.size() <= 32);
+                    parameter.Value = value;
+                }
+                else
+                {
+                    parameter.Value = value;
+                }
 
-				parameter.Changed.SetDirty();
+                parameter.Changed.SetDirty();
 
-				// Partition parameter list and set the end of range of changed parameters
-				m_ChangedRangeEnd = (Parameter*)std::partition(begin(), end(), [](const Parameter& parameter) { return parameter.Changed.IsDirty(); });
+                // Partition parameter list and set the end of range of changed parameters
+                m_ChangedRangeEnd = std::partition(begin(), end(), [](const Parameter& parameter)
+                {
+                    return parameter.Changed.IsDirty();
+                });
 
-				// Reset dirty flags
-				std::for_each(begin(), m_ChangedRangeEnd, [](Parameter& param) { param.Changed.CheckAndResetIfDirty(); });
+                // Reset dirty flags
+                std::for_each(begin(), m_ChangedRangeEnd,
+                              [](Parameter& param) { param.Changed.CheckAndResetIfDirty(); });
 
-				Updated.SetDirty();
-				return true;
-			}
-		}
+                Updated.SetDirty();
+                return true;
+            }
+        }
 
-		return false;
-	}
-	bool SoundGraphPatchPreset::SetParameter(uint32_t handle, const choc::value::ValueView& value)
-	{
-		const bool isArray = value.isArray();
+        return false;
+    }
 
-		// For now we don't support sending array of values to SoundGraph patch
-		if (isArray && Utils::IsWaveAsset(value[0]) || value.isObject())
-		{
-			AL_CORE_ASSERT(false, "Dynamically changing SoundGraph Wave asset arrays is not implemented yet!");
-			return false;
-		}
+    bool SoundGraphPatchPreset::SetParameter(uint32_t handle, const choc::value::ValueView& value)
+    {
+        const bool isArray = value.isArray();
 
-		for (auto& parameter : m_Parameters)
-		{
-			if (parameter.Handle == handle)
-			{
-				if (isArray)
-				{
-					AL_CORE_ASSERT(value.size() <= 32)
-					parameter.Value = value;
-				}
-				else
-				{
-					parameter.Value = value;
-				}
+        // For now we don't support sending array of values to SoundGraph patch
+        if (isArray && Utils::IsWaveAsset(value[0]) || value.isObject())
+        {
+            AL_CORE_ASSERT(false, "Dynamically changing SoundGraph Wave asset arrays is not implemented yet!");
+            return false;
+        }
 
-				parameter.Changed.SetDirty();
+        for (auto& parameter : m_Parameters)
+        {
+            if (parameter.Handle == handle)
+            {
+                if (isArray)
+                {
+                    AL_CORE_ASSERT(value.size() <= 32);
+                    parameter.Value = value;
+                }
+                else
+                {
+                    parameter.Value = value;
+                }
 
-				// Partition parameter list and set the end of range of changed parameters
-				m_ChangedRangeEnd = (Parameter*)std::partition(begin(), end(), [](const Parameter& parameter) { return parameter.Changed.IsDirty(); });
+                parameter.Changed.SetDirty();
 
-				// Reset dirty flags
-				std::for_each(begin(), m_ChangedRangeEnd, [](Parameter& param) { param.Changed.CheckAndResetIfDirty(); });
-				
-				Updated.SetDirty();
-				return true;
-			}
-		}
+                // Partition parameter list and set the end of range of changed parameters
+                m_ChangedRangeEnd = std::partition(begin(), end(), [](const Parameter& parameter)
+                {
+                    return parameter.Changed.IsDirty();
+                });
 
-		return false;
-	}
-	bool SoundGraphPatchPreset::HasParameter(std::string_view name) const
-	{
-		return std::ranges::any_of(m_Parameters, [&](const auto& parameter)
-		{
-			return parameter.Name == name;
-		});
-	}
-	bool SoundGraphPatchPreset::HasParameter(uint32_t handle) const
-	{
-		return std::ranges::any_of(m_Parameters, [&](const auto& parameter)
-		{
-			return parameter.Handle == handle;
-		});
-	}
-	choc::value::ValueView SoundGraphPatchPreset::GetParameter(std::string_view name) const
-	{
-		for (const auto& parameter : m_Parameters)
-		{
-			if (parameter.Name == name) return parameter.Value;
-		}
+                // Reset dirty flags
+                std::for_each(begin(), m_ChangedRangeEnd,
+                              [](Parameter& param) { param.Changed.CheckAndResetIfDirty(); });
 
-		return {};
-	}
-	choc::value::ValueView SoundGraphPatchPreset::GetParameter(std::string_view name, const choc::value::Value& defaultReturnValue) const
-	{
-		for (const auto& parameter : m_Parameters)
-		{
-			if (parameter.Name == name) return parameter.Value;
-		}
 
-		return defaultReturnValue;
-	}
+                Updated.SetDirty();
+                return true;
+            }
+        }
 
-	const SoundGraphPatchPreset::Parameter* SoundGraphPatchPreset::GetLastChangedParameter() const
-	{
-		return m_ChangedRangeEnd;
-	}
+        return false;
+    }
 
-	void SoundGraphPatchPreset::AddParameter(Parameter&& newParameter)
-	{
-		m_Parameters.push_back(std::move(newParameter));
-	}
-} 
+    bool SoundGraphPatchPreset::HasParameter(std::string_view name) const
+    {
+        for (const auto& parameter : m_Parameters)
+        {
+            if (parameter.Name == name)
+                return true;
+        }
 
+        return false;
+    }
+
+    bool SoundGraphPatchPreset::HasParameter(uint32_t handle) const
+    {
+        for (const auto& parameter : m_Parameters)
+        {
+            if (parameter.Handle == handle)
+                return true;
+        }
+
+        return false;
+    }
+
+    choc::value::ValueView SoundGraphPatchPreset::GetParameter(std::string_view name) const
+    {
+        for (const auto& parameter : m_Parameters)
+        {
+            if (parameter.Name == name)
+                return parameter.Value;
+        }
+
+        return {};
+    }
+
+    choc::value::ValueView SoundGraphPatchPreset::GetParameter(std::string_view name,
+                                                               const choc::value::Value& defaultReturnValue) const
+    {
+        for (const auto& parameter : m_Parameters)
+        {
+            if (parameter.Name == name)
+                return parameter.Value;
+        }
+
+        return defaultReturnValue;
+    }
+
+    const SoundGraphPatchPreset::Parameter* SoundGraphPatchPreset::GetLastChangedParameter() const
+    {
+        return m_ChangedRangeEnd;
+    }
+
+    void SoundGraphPatchPreset::AddParameter(Parameter&& newParameter)
+    {
+        m_Parameters.push_back(std::move(newParameter));
+    }
+} // namespace Almond

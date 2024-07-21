@@ -6,7 +6,7 @@
 
 #include "Almond/Asset/AssetManager.h"
 // TODO: bad. move asset file to engine.
-#include "Almond/Editor/NodeGraphEditor/NodeGraphAsset.h"
+#include "Almond/Editor/NodeGraphEditor/SoundGraph/SoundGraphAsset.h"
 
 #include "Almond/Debug/Profiler.h"
 
@@ -18,7 +18,7 @@ namespace Almond
 #if 0 // Enable logging of playback state changes
     #define LOG_PLAYBACK(...) AL_CORE_INFO(__VA_ARGS__)
 #else
-    #define LOG_PLAYBACK(...)
+#define LOG_PLAYBACK(...)
 #endif
 
     //==============================================================================
@@ -32,26 +32,28 @@ namespace Almond
         // and uninitialized when the engine is shut down. At least at this moment.
     }
 
-	bool SoundGraphSound::InitializeAudioCallback()
-	{
-		bool result = true;
+    bool SoundGraphSound::InitializeAudioCallback()
+    {
+        bool result = true;
 
-		m_Source = CreateScope<SoundGraphSource>();
-		Audio::AudioCallback::BusConfig busConfig;
-		busConfig.InputBuses.push_back(2);
-		busConfig.OutputBuses.push_back(2);
-		
-		result = m_Source->Initialize(MiniAudioEngine::GetMiniaudioEngine(), busConfig);
+        m_Source = CreateScope<SoundGraphSource>();
+        AudioCallback::BusConfig busConfig;
+        busConfig.InputBuses.push_back(2);
+        busConfig.OutputBuses.push_back(2);
 
-		if (!result) return false;
+        result = m_Source->Initialize(MiniAudioEngine::GetMiniaudioEngine(), busConfig);
 
-		// Need to make sure the Context / Player is running before posting any events or parameter changes
-		result = m_Source->StartNode();
+        if (!result)
+            return false;
 
-		return result;
-	}
+        // Need to make sure the Context / Player is running before posting any events or parameter changes
+        result = m_Source->StartNode();
 
-    bool SoundGraphSound::InitializeDataSource(const Ref<SoundConfig>& config, MiniAudioEngine* audioEngine, const Ref<SoundGraph::SoundGraph>& source)
+        return result;
+    }
+
+    bool SoundGraphSound::InitializeDataSource(const Ref<SoundConfig>& config, MiniAudioEngine* audioEngine,
+                                               const Ref<SoundGraph::SoundGraph>& source)
     {
         AL_CORE_ASSERT(!IsPlaying());
         AL_CORE_ASSERT(!bIsReadyToPlay);
@@ -63,47 +65,48 @@ namespace Almond
         // TODO: handle passing in different flags for decoding (from data source asset)
         // TODO: and handle decoding somewhere else, in some other way
 
-        if (!config->DataSourceAsset) return false;
+        if (!config->DataSourceAsset)
+            return false;
 
 
-        const AssetType type = AssetManager::GetAssetType(config->DataSourceAsset);
+        AssetType type = AssetManager::GetAssetType(config->DataSourceAsset);
         if (type != AssetType::SoundGraphSound)
         {
             AL_CORE_ASSERT(false);
             return false;
         }
 
-		if (Application::IsRuntime())
-		{
-			m_DebugName = std::to_string(config->DataSourceAsset);
-		}
-		else
-		{
-            const auto filepath = Library::GetEditorAssetManager()->GetFileSystemPath(config->DataSourceAsset);
-			m_DebugName = Utils::GetFilename(filepath.string());
-		}
+        if (Application::IsRuntime())
+        {
+            m_DebugName = std::to_string(config->DataSourceAsset);
+        }
+        else
+        {
+            auto filepath = Library::GetEditorAssetManager()->GetFileSystemPath(config->DataSourceAsset);
+            m_DebugName = Utils::GetFilename(filepath.string());
+        }
 
-		const bool callbackInitialized = InitializeAudioCallback();
+        const bool callbackInitialized = InitializeAudioCallback();
 
-		if (!callbackInitialized)
-		{
-			AL_CORE_ASSERT(false, "Failed to initialize Audio Callback for SoundGraphSound.");
-			return false;
-		}
+        if (!callbackInitialized)
+        {
+            AL_CORE_ASSERT(false, "Failed to initialize Audio Callback for SoundGraphSound.");
+            return false;
+        }
 
         // 4. Prepare streaming wave sources
         m_Source->UninitializeDataSources();
         const auto& graph = AssetManager::GetAsset<SoundGraphAsset>(config->DataSourceAsset);
         m_Source->InitializeDataSources(graph->WaveSources);
-		// 5. Update preview player with the new compiled patch player
+        // 5. Update preview player with the new compiled patch player
 
-         // TODO: swap m_Source
+        // TODO: swap m_Source
         m_Source->SuspendProcessing(true);
         m_Source->ReplacePlayer(source);
         m_Source->SuspendProcessing(false);
 
         // 6. Initialize player's default parameter values (graph "preset")
-            
+
         if (source)
         {
             m_SoundGraphPreset = graph->GraphInputs;
@@ -124,11 +127,11 @@ namespace Almond
         ma_sound_set_pitch(&m_Sound, config->PitchMultiplier);
 #else
         ma_engine_node* engineNode = m_Source->GetEngineNode();
-		ma_node_set_output_bus_volume(engineNode, 0, config->VolumeMultiplier);
+        ma_node_set_output_bus_volume(engineNode, 0, config->VolumeMultiplier);
         // It should be safe to set pitch non-atomically here,
         // because the node should not be playing at this point.
         m_Source->SuspendProcessing(true);
-		engineNode->pitch = config->PitchMultiplier;
+        engineNode->pitch = config->PitchMultiplier;
         m_Source->SuspendProcessing(false);
 #endif
 
@@ -155,16 +158,16 @@ namespace Almond
         m_HighPass.Initialize(engine, currentHeaderNode);
         currentHeaderNode = m_HighPass.GetNode();
 
-		// m_LowPass.SetCutoffValue(config->LPFilterValue);
-		// m_HighPass.SetCutoffValue(config->HPFilterValue);
-		m_LowPass.SetCutoffFrequency(Audio::NormalizedToFrequency(config->LPFilterValue));
-		m_HighPass.SetCutoffFrequency(Audio::NormalizedToFrequency(config->HPFilterValue));
+        // m_LowPass.SetCutoffValue(config->LPFilterValue);
+        // m_HighPass.SetCutoffValue(config->HPFilterValue);
+        m_LowPass.SetCutoffFrequency(NormalizedToFrequency(config->LPFilterValue));
+        m_HighPass.SetCutoffFrequency(NormalizedToFrequency(config->HPFilterValue));
 
         // Reverb send
 
         ma_result result = MA_SUCCESS;
-        const uint32_t numChannels = ma_node_get_output_channels(engineNode, 0);
-        const ma_splitter_node_config splitterConfig = ma_splitter_node_config_init(numChannels);
+        uint32_t numChannels = ma_node_get_output_channels(engineNode, 0);
+        ma_splitter_node_config splitterConfig = ma_splitter_node_config_init(numChannels);
         result = ma_splitter_node_init(engineNode->baseNode.pNodeGraph,
                                        &splitterConfig,
                                        &engine->pResourceManager->config.allocationCallbacks,
@@ -212,12 +215,11 @@ namespace Almond
 
             if (m_MasterSplitter.base.pCachedData != nullptr && m_MasterSplitter.base._pHeap != nullptr)
             {
-                const ma_allocation_callbacks* allocationCallbacks = &m_Source->GetEngineNode()->pEngine->pResourceManager->config.allocationCallbacks;
-                // ma_engine could have been uninitialized by this point, in which case allocation callbacks would've been invalidated
+                ma_allocation_callbacks* allocationCallbacks = &m_Source->GetEngineNode()->pEngine->pResourceManager->
+                                                                          config.allocationCallbacks;
+                // ma_engine could have been uninitialized by this point, in which case allocation callbacs would've been invalidated
                 if (!allocationCallbacks->onFree)
-                {
                     allocationCallbacks = nullptr;
-                }
 
                 ma_splitter_node_uninit(&m_MasterSplitter, allocationCallbacks);
             }
@@ -231,54 +233,46 @@ namespace Almond
 
     bool SoundGraphSound::Play()
     {
-        if (!IsReadyToPlay()) return false;
+        if (!IsReadyToPlay())
+            return false;
 
         LOG_PLAYBACK("Play: " + StringFromState(m_PlayState) + " -> ");
 
         switch (m_PlayState)
         {
             case EPlayState::Stopped:
-            {
                 m_NextPlayState = EPlayState::Starting;
                 break;
-            }
             case EPlayState::Starting:
-            {
                 AL_CORE_ASSERT(false);
                 break;
-            }
             case EPlayState::Playing:
-            {
                 StopNow(ResetPlaybackPosition);
                 m_NextPlayState = EPlayState::Starting;
                 break;
-            }
             case EPlayState::Pausing:
-            {
                 StopNow();
                 m_NextPlayState = EPlayState::Starting;
                 break;
-            }
             case EPlayState::Paused:
-            {
                 // Prepare fade-in for un-pause
                 //ma_sound_set_fade_in_milliseconds(&m_Sound, 0.0f, m_StoredFaderValue, STOPPING_FADE_MS / 2);
                 m_NextPlayState = EPlayState::Starting;
                 break;
-            }
             case EPlayState::Stopping:
-            {
                 StopNow(NotifyPlaybackComplete | ResetPlaybackPosition);
                 m_NextPlayState = EPlayState::Starting;
                 break;
-            }
             case EPlayState::FadingOut:
+                break;
             case EPlayState::FadingIn:
-            default: break;
+                break;
+            default:
+                break;
         }
 
         bFinished = false;
-		AL_CORE_ASSERT(!m_Source->IsFinished());
+        AL_CORE_ASSERT(!m_Source->IsFinished());
 
         LOG_PLAYBACK("-> ..next state: " + StringFromState(m_NextPlayState));
 
@@ -286,7 +280,6 @@ namespace Almond
 
         // TODO: consider marking this sound for stop-fade and switching to new one to prevent click on restart
         //       or some other, lower level solution to fade-out stopping while starting to read from the beginning
-
     }
 
     bool SoundGraphSound::Stop()
@@ -295,42 +288,34 @@ namespace Almond
         switch (m_PlayState)
         {
             case EPlayState::Stopped:
-            {
                 bFinished = true;
                 result = false;
                 break;
-            }
             case EPlayState::Starting:
-            {
                 StopNow(ResetPlaybackPosition); // consider stop-fading
                 m_NextPlayState = EPlayState::Stopping;
                 break;
-            }
-        case EPlayState::Playing:
-            {
+            case EPlayState::Playing:
                 result = StopFade(STOPPING_FADE_MS);
                 m_NextPlayState = EPlayState::Stopping;
                 break;
-            }
             case EPlayState::Pausing:
-            case EPlayState::Paused:
-            {
                 StopNow(NotifyPlaybackComplete | ResetPlaybackPosition);
                 m_NextPlayState = EPlayState::Stopping;
                 break;
-            }
+            case EPlayState::Paused:
+                StopNow(NotifyPlaybackComplete | ResetPlaybackPosition);
+                m_NextPlayState = EPlayState::Stopping;
+                break;
             case EPlayState::Stopping:
-            {
                 StopNow(NotifyPlaybackComplete | ResetPlaybackPosition);
                 break;
-            }
             case EPlayState::FadingOut:
             case EPlayState::FadingIn:
-            {
                 StopNow();
                 break;
-            }
-            default: break;
+            default:
+                break;
         }
         m_LastFadeOutDuration = static_cast<float>(STOPPING_FADE_MS) / 1000.0f;
         LOG_PLAYBACK(StringFromState(m_PlayState));
@@ -344,20 +329,18 @@ namespace Almond
         switch (m_PlayState)
         {
             case EPlayState::Playing:
-            {
                 result = StopFade(STOPPING_FADE_MS);
                 m_NextPlayState = EPlayState::Pausing;
                 break;
-            }
             case EPlayState::FadingOut:
-            case EPlayState::FadingIn: break;
+                break;
+            case EPlayState::FadingIn:
+                break;
             default:
-            {
                 // If was called to Pause while not playing
                 m_NextPlayState = EPlayState::Paused;
                 result = true;
                 break;
-            }
         }
         LOG_PLAYBACK(StringFromState(m_PlayState) + " -> " + StringFromState(m_NextPlayState));
 
@@ -490,9 +473,9 @@ namespace Almond
 #ifdef SPATIALIZER_TEST
 
         ma_sound_set_position(&m_Sound, location.x, location.y, location.z);
-#else     
+#else
         //if(m_Spatializer.IsInitialized())
-           // m_Spatializer.SetPositionRotation(location, orientation);
+        // m_Spatializer.SetPositionRotation(location, orientation);
 #endif
         //m_AirAbsorptionFilter.UpdateDistance(glm::distance(location, glm::vec3(0.0f, 0.0f, 0.0f)));
     }
@@ -505,21 +488,20 @@ namespace Almond
     {
         AL_PROFILE_FUNC();
 
-		m_Source->Update(ts);
+        m_Source->Update(ts);
 
         Ref<SoundGraph::SoundGraph> graph = m_Source->GetGraph();
 
         auto notifyIfFinished = [&]
         {
             if (/*ma_sound_at_end(&m_Sound) == MA_TRUE && */onPlaybackComplete)
-            {
                 onPlaybackComplete();
-            }
         };
 
         auto isNodePlaying = [&]
         {
-            if (!graph) return false;
+            if (!graph)
+                return false;
 
             const ma_node_state state = ma_node_get_state(m_Source->GetNode());
             return state == ma_node_state_started;
@@ -537,7 +519,6 @@ namespace Almond
         switch (m_PlayState)
         {
             case EPlayState::Stopped:
-            {
                 if (!bFinished)
                 {
                     bFinished = true;
@@ -548,12 +529,9 @@ namespace Almond
                     bFinished = true;
                 }
                 break;
-            }
             case EPlayState::Starting:
-            {
                 if (graph)
                 {
-
                     //if (m_Source->IsSuspended())
                     //    m_Source->SuspendProcessing(false);
 
@@ -565,7 +543,7 @@ namespace Almond
                         LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState) + "->" + StringFromState(m_NextPlayState));
 
                         // Apply SoundGraph preset
-                        const bool parametersSet = m_Source->ApplyParameterPreset(m_SoundGraphPreset);
+                        bool parametersSet = m_Source->ApplyParameterPreset(m_SoundGraphPreset);
                         // Preset must match parameters (input events) of the compiled patch player 
                         AL_CORE_ASSERT(parametersSet);
                     }
@@ -575,34 +553,33 @@ namespace Almond
                     }
                 }
 #if 0
-                if (isNodePlaying())
-                {
-                    m_PlayState = EPlayState::Playing;
-                    LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState));
-                }
+            if (isNodePlaying())
+            {
+                m_PlayState = EPlayState::Playing;
+                LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState));
+            }
 #endif
                 break;
-            }
             case EPlayState::Playing:
             {
                 //? DBG. Parameter change test
                 /*static float time = 0.0f;
                 static float volume = 1.0f;
-
+    
                 time += ts;
                 const float step = 0.1f;
                 if (time >= step)
                 {
                     time = 0.0f;
-
+    
                     volume = std::fmodf(volume += step, 1.0f);
-
+    
                     if (!m_Source->SetParameter("VolumePar", choc::value::Value(volume)))
                         AL_CORE_ERROR("Failed to set VolumePar");
                 }*/
 
                 //if (!m_Source->IsAnyDataSourceReading() || m_Source->IsFinished())
-			    if (m_Source->IsFinished())
+                if (m_Source->IsFinished())
                 {
                     m_NextPlayState = EPlayState::Stopped;
                     LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState) + "->" + StringFromState(m_NextPlayState));
@@ -610,7 +587,6 @@ namespace Almond
                 break;
             }
             case EPlayState::Pausing:
-            {
                 if (isFadeFinished())
                 {
                     StopNow();
@@ -618,10 +594,9 @@ namespace Almond
                     LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState) + "->" + StringFromState(m_NextPlayState));
                 }
                 break;
-            }
-            case EPlayState::Paused: break;
+            case EPlayState::Paused:
+                break;
             case EPlayState::Stopping:
-            {
                 if (isFadeFinished())
                 {
                     StopNow(NotifyPlaybackComplete | ResetPlaybackPosition);
@@ -629,10 +604,12 @@ namespace Almond
                     LOG_PLAYBACK("Upd: " + StringFromState(m_PlayState) + "->" + StringFromState(m_NextPlayState));
                 }
                 break;
-            }
             case EPlayState::FadingOut:
+                break;
             case EPlayState::FadingIn:
-            default: break;
+                break;
+            default:
+                break;
         }
     }
 
@@ -644,24 +621,19 @@ namespace Almond
         {
             // TODO: fade out before stopping?
             // TODO: clear buffer
-			// TODO: send Stop event?
+            // TODO: send Stop event?
             m_Source->SuspendProcessing(true);
             if (resetPlaybackPosition)
-            {
                 graph->Reset();
-            }
             m_Source->SuspendProcessing(false); // Probably unnecessary if the graph is stopped?
 
             // Need to reinitialize parameters after the player has been reset
             bool parametersSet = false;
             if (resetPlaybackPosition)
-            {
                 parametersSet = m_Source->ApplyParameterPreset(m_SoundGraphPreset);
-            }
 
             // Preset must match parameters (input events) of the compiled patch player 
             AL_CORE_ASSERT(parametersSet);
-
         }
 
         if (resetPlaybackPosition)
@@ -676,16 +648,15 @@ namespace Almond
         // Need to notify AudioEngine of completion,
         // if this is one shot, AudioComponent needs to be destroyed.
         if (notifyPlaybackComplete && onPlaybackComplete)
-        {
             onPlaybackComplete();
-        }
 
         return 1; //m_SoundSourceID;
     }
 
     int SoundGraphSound::StopNow(uint16_t options /*= None*/)
     {
-        return StopNow((static_cast<uint16_t>(EStopNowOptions::NotifyPlaybackComplete) & options), (static_cast<uint16_t>(EStopNowOptions::ResetPlaybackPosition) & options));
+        return StopNow((static_cast<uint16_t>(NotifyPlaybackComplete) & options),
+                       (static_cast<uint16_t>(ResetPlaybackPosition) & options));
     }
 
     float SoundGraphSound::GetCurrentFadeVolume()
@@ -717,4 +688,4 @@ namespace Almond
 
         //~return (float)currentFrame / (float)totalFrames;
     }
-}
+} // namespace Almond

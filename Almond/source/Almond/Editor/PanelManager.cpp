@@ -1,170 +1,162 @@
 ﻿#include "alpch.h"
 #include "PanelManager.h"
-
-#include <ranges>
-
 #include "Almond/Utils/FileSystem.h"
 
 #include <yaml-cpp/yaml.h>
 
 namespace Almond
 {
-	PanelManager::~PanelManager()
-	{
-		for (auto& map : m_Panels)
-		{
-			map.clear();
-		}
-	}
+    PanelManager::~PanelManager()
+    {
+        for (auto& map : m_Panels)
+            map.clear();
+    }
 
-	PanelData* PanelManager::GetPanelData(uint32_t panelID)
-	{
-		for (auto& panelMap : m_Panels)
-		{
-			if (!panelMap.contains(panelID)) continue;
+    PanelData* PanelManager::GetPanelData(uint32_t panelID)
+    {
+        for (auto& panelMap : m_Panels)
+        {
+            if (!panelMap.contains(panelID))
+                continue;
 
-			return &panelMap.at(panelID);
-		}
+            return &panelMap.at(panelID);
+        }
 
-		return nullptr;
-	}
+        return nullptr;
+    }
 
-	const PanelData* PanelManager::GetPanelData(uint32_t panelID) const
-	{
-		for (auto& panelMap : m_Panels)
-		{
-			if (!panelMap.contains(panelID)) continue;
+    const PanelData* PanelManager::GetPanelData(uint32_t panelID) const
+    {
+        for (auto& panelMap : m_Panels)
+        {
+            if (!panelMap.contains(panelID))
+                continue;
 
-			return &panelMap.at(panelID);
-		}
+            return &panelMap.at(panelID);
+        }
 
-		return nullptr;
-	}
+        return nullptr;
+    }
 
-	void PanelManager::RemovePanel(const char* strID)
-	{
-		const uint32_t id = Hash::GenerateFNVHash(strID);
-		for (auto& panelMap : m_Panels)
-		{
-			if (!panelMap.contains(id)) continue;
+    void PanelManager::RemovePanel(const char* strID)
+    {
+        const uint32_t id = Hash::GenerateFNVHash(strID);
+        for (auto& panelMap : m_Panels)
+        {
+            if (!panelMap.contains(id))
+                continue;
 
-			panelMap.erase(id);
-			return;
-		}
+            panelMap.erase(id);
+            return;
+        }
 
-		AL_CORE_ERROR_TAG("PanelManager", "Couldn't find panel with id '{0}'", strID);
-	}
+        AL_CORE_ERROR_TAG("PanelManager", "Couldn't find panel with id '{0}'", strID);
+    }
 
-	void PanelManager::OnImGuiRender()
-	{
-		for (auto& panelMap : m_Panels)
-		{
-			for (auto& panelData : panelMap | std::views::values)
-			{
-				bool closedThisFrame = false;
+    void PanelManager::OnImGuiRender()
+    {
+        for (auto& panelMap : m_Panels)
+        {
+            for (auto& [id, panelData] : panelMap)
+            {
+                bool closedThisFrame = false;
 
-				if (panelData.IsOpen)
-				{
-					panelData.Panel->OnImGuiRender(panelData.IsOpen);
-					closedThisFrame = !panelData.IsOpen;
-				}
+                if (panelData.IsOpen)
+                {
+                    panelData.Panel->OnImGuiRender(panelData.IsOpen);
+                    closedThisFrame = !panelData.IsOpen;
+                }
 
-				if (closedThisFrame)
-				{
-					Serialize();
-				}
-			}
-		}
-	}
+                if (closedThisFrame)
+                    Serialize();
+            }
+        }
+    }
 
-	void PanelManager::OnEvent(Event& e)
-	{
-		for (auto& panelMap : m_Panels)
-		{
-			for (auto& panelData : panelMap | std::views::values)
-			{
-				panelData.Panel->OnEvent(e);
-			}
-		}
-	}
+    void PanelManager::OnEvent(Event& e)
+    {
+        for (auto& panelMap : m_Panels)
+        {
+            for (auto& [id, panelData] : panelMap)
+                panelData.Panel->OnEvent(e);
+        }
+    }
 
-	void PanelManager::SetSceneContext(const Ref<Scene>& context)
-	{
-		for (auto& panelMap : m_Panels)
-		{
-			for (auto& panelData : panelMap | std::views::values)
-			{
-				panelData.Panel->SetSceneContext(context);
-			}
-		}
-	}
+    void PanelManager::SetSceneContext(const Ref<Scene>& context)
+    {
+        for (auto& panelMap : m_Panels)
+        {
+            for (auto& [id, panelData] : panelMap)
+                panelData.Panel->SetSceneContext(context);
+        }
+    }
 
-	void PanelManager::OnLibraryChanged(const Ref<Library>& library)
-	{
-		for (auto& panelMap : m_Panels)
-		{
-			for (auto& panelData : panelMap | std::views::values)
-			{
-				panelData.Panel->OnLibraryChanged(library);
-			}
-		}
+    void PanelManager::OnLibraryChanged(const Ref<Library>& project)
+    {
+        for (auto& panelMap : m_Panels)
+        {
+            for (auto& [id, panelData] : panelMap)
+                panelData.Panel->OnLibraryChanged(project);
+        }
 
-		Deserialize();
-	}
+        Deserialize();
+    }
 
-	void PanelManager::Serialize() const
-	{
-		YAML::Emitter out;
-		out << YAML::BeginMap;
+    void PanelManager::Serialize() const
+    {
+        YAML::Emitter out;
+        out << YAML::BeginMap;
 
-		out << YAML::Key << "Panels" << YAML::Value << YAML::BeginSeq;
-		{
-			for (size_t category = 0; category < m_Panels.size(); category++)
-			{
-				for (const auto& [panelID, panel] : m_Panels[category])
-				{
-					out << YAML::BeginMap;
-					out << YAML::Key << "ID" << YAML::Value << panelID;
-					out << YAML::Key << "Name" << YAML::Value << panel.Name;
-					out << YAML::Key << "IsOpen" << YAML::Value << panel.IsOpen;
-					out << YAML::EndMap;
-				}
-			}
-		}
-		out << YAML::EndSeq;
+        out << YAML::Key << "Panels" << YAML::Value << YAML::BeginSeq;
+        {
+            for (size_t category = 0; category < m_Panels.size(); category++)
+            {
+                for (const auto& [panelID, panel] : m_Panels[category])
+                {
+                    out << YAML::BeginMap;
+                    out << YAML::Key << "ID" << YAML::Value << panelID;
+                    out << YAML::Key << "Name" << YAML::Value << panel.Name;
+                    out << YAML::Key << "IsOpen" << YAML::Value << panel.IsOpen;
+                    out << YAML::EndMap;
+                }
+            }
+        }
+        out << YAML::EndSeq;
 
-		out << YAML::EndMap;
+        out << YAML::EndMap;
 
-		std::ofstream fout(FileSystem::GetPersistentStoragePath() / "EditorLayout.yaml");
-		fout << out.c_str();
-		fout.close();
-	}
+        std::ofstream fout(FileSystem::GetPersistentStoragePath() / "EditorLayout.yaml");
+        fout << out.c_str();
+        fout.close();
+    }
 
-	void PanelManager::Deserialize()
-	{
-		std::filesystem::path layoutPath = FileSystem::GetPersistentStoragePath() / "EditorLayout.yaml";
-		if (!FileSystem::Exists(layoutPath)) return;
+    void PanelManager::Deserialize()
+    {
+        std::filesystem::path layoutPath = FileSystem::GetPersistentStoragePath() / "EditorLayout.yaml";
+        if (!FileSystem::Exists(layoutPath))
+            return;
 
-		std::ifstream stream(layoutPath);
-		AL_CORE_VERIFY(stream);
-		std::stringstream ss;
-		ss << stream.rdbuf();
+        std::ifstream stream(layoutPath);
+        AL_CORE_VERIFY(stream);
+        std::stringstream ss;
+        ss << stream.rdbuf();
 
-		YAML::Node data = YAML::Load(ss.str());
-		if (!data["Panels"])
-		{
-			AL_CONSOLE_LOG_ERROR("Failed to load EditorLayout.yaml from {} because the file appears to be corrupted!", layoutPath.parent_path().string());
-			return;
-		}
+        YAML::Node data = YAML::Load(ss.str());
+        if (!data["Panels"])
+        {
+            AL_CONSOLE_LOG_ERROR("Failed to load EditorLayout.yaml from {} because the file appears to be corrupted!",
+                                 layoutPath.parent_path().string());
+            return;
+        }
 
-		for (auto panelNode : data["Panels"])
-		{
-			PanelData* panelData = GetPanelData(panelNode["ID"].as<uint32_t>(0));
+        for (auto panelNode : data["Panels"])
+        {
+            PanelData* panelData = GetPanelData(panelNode["ID"].as<uint32_t>(0));
 
-			if (panelData == nullptr) continue;
+            if (panelData == nullptr)
+                continue;
 
-			panelData->IsOpen = panelNode["IsOpen"].as<bool>(panelData->IsOpen);
-		}
-	}
-
+            panelData->IsOpen = panelNode["IsOpen"].as<bool>(panelData->IsOpen);
+        }
+    }
 }

@@ -5,144 +5,80 @@
 
 #include "Almond/Editor/SceneHierarchyPanel.h"
 
-namespace Almond
+namespace Audio
 {
-	struct SoundConfig;
+    struct SoundConfig;
 }
 
-namespace Almond {
+namespace Almond
+{
+    class AnimationControllerAsset;
+    struct SoundConfig;
 
-	class AnimationController;
-	struct SoundConfig;
+    class MaterialEditor : public AssetEditor
+    {
+    public:
+        MaterialEditor();
 
-	class PhysicsMaterialEditor : public AssetEditor
-	{
-	public:
-		PhysicsMaterialEditor();
+        virtual void SetAsset(const Ref<Asset>& asset) override
+        {
+            m_MaterialAsset = static_cast<Ref<MaterialAsset>>(asset);
+        }
 
-		virtual void SetAsset(const Ref<Asset>& asset) override { m_Asset = static_cast<Ref<PhysicsMaterial>>(asset); }
+    private:
+        virtual void OnOpen() override;
+        virtual void OnClose() override;
+        virtual void Render() override;
 
-	private:
-		virtual void OnOpen() override;
-		virtual void OnClose() override;
-		virtual void Render() override;
+    private:
+        Ref<MaterialAsset> m_MaterialAsset;
+    };
 
-	private:
-		Ref<PhysicsMaterial> m_Asset;
-	};
+    class TextureViewer : public AssetEditor
+    {
+    public:
+        TextureViewer();
 
-	class MaterialEditor : public AssetEditor
-	{
-	public:
-		MaterialEditor();
+        virtual void SetAsset(const Ref<Asset>& asset) override { m_Asset = static_cast<Ref<Texture>>(asset); }
 
-		virtual void SetAsset(const Ref<Asset>& asset) override { m_MaterialAsset = static_cast<Ref<MaterialAsset>>(asset); }
+    private:
+        virtual void OnOpen() override;
+        virtual void OnClose() override;
+        virtual void Render() override;
 
-	private:
-		virtual void OnOpen() override;
-		virtual void OnClose() override;
-		virtual void Render() override;
+    private:
+        Ref<Texture> m_Asset;
+    };
 
-	private:
-		Ref<MaterialAsset> m_MaterialAsset;
-	};
+    class AudioFileViewer : public AssetEditor
+    {
+    public:
+        AudioFileViewer();
 
-	class TextureViewer : public AssetEditor
-	{
-	public:
-		TextureViewer();
+        virtual void SetAsset(const Ref<Asset>& asset) override;
 
-		virtual void SetAsset(const Ref<Asset>& asset) override { m_Asset = static_cast<Ref<Texture>>(asset); }
+    private:
+        virtual void OnOpen() override;
+        virtual void OnClose() override;
+        virtual void Render() override;
 
-	private:
-		virtual void OnOpen() override;
-		virtual void OnClose() override;
-		virtual void Render() override;
+    private:
+        Ref<AudioFile> m_Asset;
+    };
 
-	private:
-		Ref<Texture> m_Asset;
-	};
+    class SoundConfigEditor : public AssetEditor
+    {
+    public:
+        SoundConfigEditor();
 
-	class AudioFileViewer : public AssetEditor
-	{
-	public:
-		AudioFileViewer();
+        virtual void SetAsset(const Ref<Asset>& asset) override;
 
-		virtual void SetAsset(const Ref<Asset>& asset) override;
+    private:
+        virtual void OnOpen() override;
+        virtual void OnClose() override;
+        virtual void Render() override;
 
-	private:
-		virtual void OnOpen() override;
-		virtual void OnClose() override;
-		virtual void Render() override;
-
-	private:
-		Ref<AudioFile> m_Asset;
-	};
-
-	class SoundConfigEditor : public AssetEditor
-	{
-	public:
-		SoundConfigEditor();
-
-		virtual void SetAsset(const Ref<Asset>& asset) override;
-
-	private:
-		virtual void OnOpen() override;
-		virtual void OnClose() override;
-		virtual void Render() override;
-
-	private:
-		Ref<SoundConfig> m_Asset;
-	};
-
-	class AnimationControllerEditor: public AssetEditor
-	{
-	public:
-		AnimationControllerEditor();
-
-		virtual void SetAsset(const Ref<Asset>& asset) override;
-
-	private:
-		virtual void OnOpen() override;
-		virtual void OnClose() override;
-		virtual void Render() override;
-
-		void UI_CreateNewSkeletonPopup();
-		void UI_CreateNewAnimationPopup();
-		void UI_NoSkeletonPopup();
-		void UI_NoAnimationPopup();
-		void UI_InvalidMetadataPopup();
-
-	private:
-		inline static float FirstColumnWidth = 200.0f;
-
-		struct CreateNewAssetPopupData
-		{
-			Ref<MeshSource> MeshSource = nullptr;
-			std::array<char, 256> CreateAssetFilenameBuffer = {};
-			AssetHandle SkeletonHandle = 0;
-			AssetHandle AnimationHandle = 0;
-			bool GotSkeleton = false;
-			bool GotAnimation = false;
-			uint32_t State = ~0;
-
-			void Reset()
-			{
-				MeshSource = nullptr;
-				CreateAssetFilenameBuffer.fill(0);
-			}
-
-		} m_CreateNewAssetPopupData;
-
-		AssetMetadata m_InvalidMetadata;
-
-		Ref<AnimationController> m_Asset;
-		std::vector<float> m_GridColumn0Widths;
-		bool m_ShowCreateNewSkeletonPopup = false;
-		bool m_ShowCreateNewAnimationPopup = false;
-		bool m_ShowNoSkeletonPopup = false;
-		bool m_ShowNoAnimationPopup = false;
-		bool m_ShowInvalidMetadataPopup = false;
-	};
-
+    private:
+        Ref<SoundConfig> m_Asset;
+    };
 }

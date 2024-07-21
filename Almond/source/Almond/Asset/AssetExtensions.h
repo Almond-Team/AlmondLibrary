@@ -6,44 +6,44 @@
 
 namespace Almond
 {
-	inline static std::unordered_map<std::string, AssetType> s_AssetExtensionMap =
-	{
-		// Almond types
-		{ ".ascene", AssetType::Scene },
-		{ ".amesh", AssetType::Mesh },
-		{ ".asmesh", AssetType::StaticMesh },
-		{ ".amaterial", AssetType::Material },
-		{ ".askel", AssetType::Skeleton },
-		{ ".aanim", AssetType::Animation },
-		{ ".aanimc", AssetType::AnimationController },
-		{ ".asoundc", AssetType::SoundConfig },
-		{ ".apm", AssetType::PhysicsMat },
-		
-		// mesh/animation source
-		{ ".fbx", AssetType::MeshSource },
-		{ ".gltf", AssetType::MeshSource },
-		{ ".glb", AssetType::MeshSource },
-		{ ".obj", AssetType::MeshSource },
+    inline static std::unordered_map<std::string, AssetType> s_AssetExtensionMap =
+    {
+        // Almond types
+        {".ascene", AssetType::Scene},
+        {".amesh", AssetType::Mesh},
+        {".asmesh", AssetType::StaticMesh},
+        {".amaterial", AssetType::Material},
+        {".askel", AssetType::Skeleton},
+        {".aanim", AssetType::Animation},
+        {".aanimgraph", AssetType::AnimationGraph},
+        {".asoundc", AssetType::SoundConfig},
 
-		// Textures
-		{ ".png", AssetType::Texture },
-		{ ".jpg", AssetType::Texture },
-		{ ".jpeg", AssetType::Texture },
-		{ ".hdr", AssetType::EnvMap },
+        // mesh/animation source
+        {".fbx", AssetType::MeshSource},
+        {".gltf", AssetType::MeshSource},
+        {".glb", AssetType::MeshSource},
+        {".obj", AssetType::MeshSource},
+        {".dae", AssetType::MeshSource},
 
-		// Audio
-		{ ".wav", AssetType::Audio },
-		{ ".ogg", AssetType::Audio },
+        // Textures
+        {".png", AssetType::Texture},
+        {".jpg", AssetType::Texture},
+        {".jpeg", AssetType::Texture},
+        {".hdr", AssetType::EnvMap},
 
-		// Fonts
-		{ ".ttf", AssetType::Font },
-		{ ".ttc", AssetType::Font },
-		{ ".otf", AssetType::Font },
-		
-		// Mesh Collider
-		{ ".amc", AssetType::MeshCollider },
+        // Audio
+        {".wav", AssetType::Audio},
+        {".ogg", AssetType::Audio},
 
-		// Graphs
-		{ ".sound_graph", AssetType::SoundGraphSound }
-	};
+        // Fonts
+        {".ttf", AssetType::Font},
+        {".ttc", AssetType::Font},
+        {".otf", AssetType::Font},
+
+        // Mesh Collider
+        {".amc", AssetType::MeshCollider},
+
+        // Graphs
+        {".sound_graph", AssetType::SoundGraphSound}
+    };
 }

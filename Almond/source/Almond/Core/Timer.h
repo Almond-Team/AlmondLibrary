@@ -1,93 +1,129 @@
 #pragma once
 
 #include <chrono>
-
 #include <unordered_map>
 
 #include "Logger/Log.h"
 
 namespace Almond
 {
-	class Timer
-	{
-	public:
-		Timer()
-		{
-			Reset();
-		}
+    class Timer
+    {
+    public:
+        AL_FORCE_INLINE Timer() { Reset(); }
+        AL_FORCE_INLINE void Reset() { m_Start = std::chrono::high_resolution_clock::now(); }
 
-		void Reset()
-		{
-			m_Start = std::chrono::high_resolution_clock::now();
-		}
+        AL_FORCE_INLINE float Elapsed() const
+        {
+            return std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::high_resolution_clock::now() - m_Start).count() * 0.001f * 0.001f;
+        }
 
-		[[nodiscard]] float Elapsed() const
-		{
-			return static_cast<float>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::high_resolution_clock::now() - m_Start).count()) * 0.001f * 0.001f * 0.001f;
-		}
+        AL_FORCE_INLINE float ElapsedMillis() const
+        {
+            return std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::high_resolution_clock::now() - m_Start).count() * 0.001f;
+        }
 
-		[[nodiscard]] float ElapsedMillis() const
-		{
-			return Elapsed() * 1000.0f;
-		}
+    private:
+        std::chrono::time_point<std::chrono::high_resolution_clock> m_Start;
+    };
 
-	private:
-		std::chrono::time_point<std::chrono::high_resolution_clock> m_Start;
-	};
+    class ScopedTimer
+    {
+    public:
+        ScopedTimer(std::string name)
+            : m_Name(std::move(name))
+        {
+        }
 
-	class ScopedTimer
-	{
-	public:
-		ScopedTimer(std::string name) : m_Name(std::move(name)) {}
-		~ScopedTimer()
-		{
-			float time = m_Timer.ElapsedMillis();
-			AL_CORE_TRACE("[TIMER] {0} - {1}ms", m_Name, time);
-		}
-	private:
-		std::string m_Name;
-		Timer m_Timer;
-	};
+        ~ScopedTimer()
+        {
+            float time = m_Timer.ElapsedMillis();
+            AL_CORE_TRACE_TAG("TIMER", "{0} - {1}ms", m_Name, time);
+        }
 
-	class PerformanceProfiler
-	{
-	public:
-		void SetPerFrameTiming(const char* name, float time)
-		{
-			if (!m_PerFrameData.contains(name))
-			{
-				m_PerFrameData[name] = 0.0f;
-			}
+    private:
+        std::string m_Name;
+        Timer m_Timer;
+    };
 
-			m_PerFrameData[name] += time;
-		}
+    class PerformanceProfiler
+    {
+    public:
+        struct PerFrameData
+        {
+            float Time = 0.0f;
+            uint32_t Samples = 0;
 
-		void Clear() { m_PerFrameData.clear(); }
+            PerFrameData() = default;
 
-		[[nodiscard]] const std::unordered_map<const char*, float>& GetPerFrameData() const { return m_PerFrameData; }
-	private:
-		std::unordered_map<const char*, float> m_PerFrameData;
-	};
+            PerFrameData(const float time) : Time(time)
+            {
+            }
 
-	class ScopePerfTimer
-	{
-	public:
-		ScopePerfTimer(const char* name, PerformanceProfiler* profiler)
-			: m_Name(name), m_Profiler(profiler) {}
+            operator float() const { return Time; }
 
-		~ScopePerfTimer()
-		{
-			m_Profiler->SetPerFrameTiming(m_Name, m_Timer.ElapsedMillis());
-		}
-	private:
-		const char* m_Name;
-		PerformanceProfiler* m_Profiler;
-		Timer m_Timer;
-	};
+            PerFrameData& operator+=(float time)
+            {
+                Time += time;
+                // return *this;
+            }
+        };
 
+        void SetPerFrameTiming(const char* name, float time)
+        {
+            std::scoped_lock lock(m_PerFrameDataMutex);
+
+            if (!m_PerFrameData.contains(name))
+                m_PerFrameData[name] = 0.0f;
+
+            PerFrameData& data = m_PerFrameData[name];
+            data.Time += time;
+            data.Samples++;
+        }
+
+        void Clear()
+        {
+            std::scoped_lock lock(m_PerFrameDataMutex);
+            m_PerFrameData.clear();
+        }
+
+        const std::unordered_map<const char*, PerFrameData>& GetPerFrameData() const { return m_PerFrameData; }
+
+    private:
+        std::unordered_map<const char*, PerFrameData> m_PerFrameData;
+        inline static std::mutex m_PerFrameDataMutex;
+    };
+
+    class ScopePerfTimer
+    {
+    public:
+        ScopePerfTimer(const char* name, PerformanceProfiler* profiler)
+            : m_Name(name), m_Profiler(profiler)
+        {
+        }
+
+        ~ScopePerfTimer()
+        {
+            float time = m_Timer.ElapsedMillis();
+            m_Profiler->SetPerFrameTiming(m_Name, time);
+        }
+
+    private:
+        const char* m_Name;
+        PerformanceProfiler* m_Profiler;
+        Timer m_Timer;
+    };
+
+#if 1
 #define AL_SCOPE_PERF(name)\
-	ScopePerfTimer timer__LINE__(name, Application::Get().GetPerformanceProfiler());
+	    ScopePerfTimer timer__LINE__(name, Application::Get().GetPerformanceProfiler());
 
 #define AL_SCOPE_TIMER(name)\
-	ScopedTimer timer__LINE__(name);
+	    ScopedTimer timer__LINE__(name);
+#else
+    #define AL_SCOPE_PERF(name)
+    #define AL_SCOPE_TIMER(name)
+#endif
 }

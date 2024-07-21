@@ -2,186 +2,254 @@
 #include "FileSystem.h"
 #include "StringUtils.h"
 
+#ifdef AL_PLATFORM_LINUX
+#include <libgen.h>
+#endif
+
 #include <nfd.hpp>
+
+#include <format>
 
 namespace Almond
 {
-	bool FileSystem::CreateDirectory(const std::filesystem::path& directory)
-	{
-		return std::filesystem::create_directories(directory);
-	}
+    std::filesystem::path FileSystem::GetWorkingDirectory()
+    {
+        return std::filesystem::current_path();
+    }
 
-	bool FileSystem::CreateDirectory(const std::string& directory)
-	{
-		return CreateDirectory(std::filesystem::path(directory));
-	}
+    void FileSystem::SetWorkingDirectory(const std::filesystem::path& path)
+    {
+        current_path(path);
+    }
 
-	bool FileSystem::Move(const std::filesystem::path& oldFilepath, const std::filesystem::path& newFilepath)
-	{
-		if (Exists(newFilepath)) return false;
+    bool FileSystem::CreateDirectory(const std::filesystem::path& directory)
+    {
+        return create_directories(directory);
+    }
 
-		std::filesystem::rename(oldFilepath, newFilepath);
-		return true;
-	}
+    bool FileSystem::CreateDirectory(const std::string& directory)
+    {
+        return CreateDirectory(std::filesystem::path(directory));
+    }
 
-	bool FileSystem::Copy(const std::filesystem::path& oldFilepath, const std::filesystem::path& newFilepath)
-	{
-		if (Exists(newFilepath)) return false;
+    bool FileSystem::Move(const std::filesystem::path& oldFilepath, const std::filesystem::path& newFilepath)
+    {
+        if (Exists(newFilepath))
+            return false;
 
-		std::filesystem::copy(oldFilepath, newFilepath);
-		return true;
-	}
-	
-	bool FileSystem::MoveFile(const std::filesystem::path& filepath, const std::filesystem::path& dest)
-	{
-		return Move(filepath, dest / filepath.filename());
-	}
+        std::filesystem::rename(oldFilepath, newFilepath);
+        return true;
+    }
 
-	bool FileSystem::CopyFile(const std::filesystem::path& filepath, const std::filesystem::path& dest)
-	{
-		return Copy(filepath, dest / filepath.filename());
-	}
+    bool FileSystem::Copy(const std::filesystem::path& oldFilepath, const std::filesystem::path& newFilepath)
+    {
+        if (Exists(newFilepath))
+            return false;
 
-	bool FileSystem::Rename(const std::filesystem::path& oldFilepath, const std::filesystem::path& newFilepath)
-	{
-		return Move(oldFilepath, newFilepath);
-	}
+        copy(oldFilepath, newFilepath);
+        return true;
+    }
 
-	bool FileSystem::RenameFilename(const std::filesystem::path& oldFilepath, const std::string& newName)
-	{
-		const std::filesystem::path newPath = oldFilepath.parent_path() / std::filesystem::path(newName + oldFilepath.extension().string());
-		return Rename(oldFilepath, newPath);
-	}
+    bool FileSystem::MoveFile(const std::filesystem::path& filepath, const std::filesystem::path& dest)
+    {
+        return Move(filepath, dest / filepath.filename());
+    }
 
-	bool FileSystem::Exists(const std::filesystem::path& filepath)
-	{
-		return std::filesystem::exists(filepath);
-	}
+    bool FileSystem::CopyFile(const std::filesystem::path& filepath, const std::filesystem::path& dest)
+    {
+        return Copy(filepath, dest / filepath.filename());
+    }
 
-	bool FileSystem::Exists(const std::string& filepath)
-	{
-		return std::filesystem::exists(std::filesystem::path(filepath));
-	}
+    bool FileSystem::Rename(const std::filesystem::path& oldFilepath, const std::filesystem::path& newFilepath)
+    {
+        return Move(oldFilepath, newFilepath);
+    }
 
-	bool FileSystem::DeleteFile(const std::filesystem::path& filepath)
-	{
-		if (!FileSystem::Exists(filepath)) return false;
+    bool FileSystem::RenameFilename(const std::filesystem::path& oldFilepath, const std::string& newName)
+    {
+        std::filesystem::path newPath = oldFilepath.parent_path() / std::filesystem::path(
+            newName + oldFilepath.extension().string());
+        return Rename(oldFilepath, newPath);
+    }
 
-		if (std::filesystem::is_directory(filepath)) return std::filesystem::remove_all(filepath) > 0;
-		return std::filesystem::remove(filepath);
-	}
+    bool FileSystem::Exists(const std::filesystem::path& filepath)
+    {
+        return exists(filepath);
+    }
 
-	bool FileSystem::IsDirectory(const std::filesystem::path& filepath)
-	{
-		return std::filesystem::is_directory(filepath);
-	}
+    bool FileSystem::Exists(const std::string& filepath)
+    {
+        return exists(std::filesystem::path(filepath));
+    }
 
-	// returns true <=> fileA was last modified more recently than fileB
-	bool FileSystem::IsNewer(const std::filesystem::path& fileA, const std::filesystem::path& fileB)
-	{
-		return std::filesystem::last_write_time(fileA) > std::filesystem::last_write_time(fileB);
-	}
+    bool FileSystem::DeleteFile(const std::filesystem::path& filepath)
+    {
+        if (!Exists(filepath))
+            return false;
 
-	bool FileSystem::ShowFileInExplorer(const std::filesystem::path& path)
-	{
-		const auto absolutePath = std::filesystem::canonical(path);
-		if (!Exists(absolutePath)) return false;
+        if (is_directory(filepath))
+            return remove_all(filepath) > 0;
+        return std::filesystem::remove(filepath);
+    }
 
-		const std::string cmd = fmt::format("explorer.exe /select,\"{0}\"", absolutePath.string());
+    bool FileSystem::IsDirectory(const std::filesystem::path& filepath)
+    {
+        return is_directory(filepath);
+    }
+
+    FileStatus FileSystem::TryOpenFileAndWait(const std::filesystem::path& filepath, uint64_t waitms)
+    {
+        FileStatus fileStatus = TryOpenFile(filepath);
+        if (fileStatus == FileStatus::Locked)
+        {
+            using namespace std::chrono_literals;
+            std::this_thread::sleep_for(operator""ms(waitms));
+            return TryOpenFile(filepath);
+        }
+        return fileStatus;
+    }
+
+    // returns true <=> fileA was last modified more recently than fileB
+    bool FileSystem::IsNewer(const std::filesystem::path& fileA, const std::filesystem::path& fileB)
+    {
+        return last_write_time(fileA) > last_write_time(fileB);
+    }
+
+    bool FileSystem::ShowFileInExplorer(const std::filesystem::path& path)
+    {
+        auto absolutePath = canonical(path);
+        if (!Exists(absolutePath))
+            return false;
+
+#ifdef AL_PLATFORM_WINDOWS
+        std::string cmd = std::format("explorer.exe /select,\"{0}\"", absolutePath.string());
+#elif defined(AL_PLATFORM_LINUX)
+		std::string cmd = std::format("xdg-open \"{0}\"", dirname(absolutePath.string().data()));
+#endif
+        system(cmd.c_str());
+        return true;
+    }
+
+    bool FileSystem::OpenDirectoryInExplorer(const std::filesystem::path& path)
+    {
+#ifdef AL_PLATFORM_WINDOWS
+        auto absolutePath = canonical(path);
+        if (!Exists(absolutePath))
+            return false;
+
+        ShellExecute(nullptr, L"explore", absolutePath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return true;
+#elif defined(AL_PLATFORM_LINUX)
+		return ShowFileInExplorer(path);
+#endif
+    }
+
+    bool FileSystem::OpenExternally(const std::filesystem::path& path)
+    {
+        auto absolutePath = canonical(path);
+        if (!Exists(absolutePath))
+            return false;
+
+#ifdef AL_PLATFORM_WINDOWS
+        ShellExecute(nullptr, L"open", absolutePath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return true;
+#elif defined(AL_PLATFORM_LINUX)
+		std::string cmd = std::format("xdg-open \"{0}\"", absolutePath.string().data());
 		system(cmd.c_str());
 		return true;
-	}
+#endif
+    }
 
-	bool FileSystem::OpenDirectoryInExplorer(const std::filesystem::path& path)
-	{
-		const auto absolutePath = std::filesystem::canonical(path);
-		if (!Exists(absolutePath)) return false;
+    std::filesystem::path FileSystem::GetUniqueFileName(const std::filesystem::path& filepath)
+    {
+        if (!Exists(filepath))
+            return filepath;
 
-		ShellExecute(nullptr, L"explore", absolutePath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-		return true;
-	}
+        int counter = 0;
+        auto checkID = [&counter, filepath](auto checkID) -> std::filesystem::path
+        {
+            ++counter;
+            const std::string counterStr = [&counter]
+            {
+                if (counter < 10)
+                    return "0" + std::to_string(counter);
+                return std::to_string(counter);
+            }(); // Pad with 0 if < 10;
 
-	bool FileSystem::OpenExternally(const std::filesystem::path& path)
-	{
-		const auto absolutePath = std::filesystem::canonical(path);
-		if (!Exists(absolutePath)) return false;
+            std::string newFileName = std::format("{} ({})", Utils::RemoveExtension(filepath.filename().string()),
+                                                  counterStr);
 
-		ShellExecute(nullptr, L"open", absolutePath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-		return true;
-	}
+            if (filepath.has_extension())
+                newFileName = std::format("{}{}", newFileName, filepath.extension().string());
 
-	std::filesystem::path FileSystem::GetUniqueFileName(const std::filesystem::path& filepath)
-	{
-		if (!FileSystem::Exists(filepath)) return filepath;
+            if (exists(filepath.parent_path() / newFileName))
+                return checkID(checkID);
+            return filepath.parent_path() / newFileName;
+        };
 
-		int counter = 0;
-		auto checkID = [&counter, filepath](auto checkID) -> std::filesystem::path
-		{
-			++counter;
-			const std::string counterStr = [&counter] {
-				if (counter < 10) return "0" + std::to_string(counter);
-				return std::to_string(counter);
-			}();  // Pad with 0 if < 10;
+        return checkID(checkID);
+    }
 
-			std::string newFileName = fmt::format("{} ({})", Utils::RemoveExtension(filepath.filename().string()), counterStr);
+    uint64_t FileSystem::GetLastWriteTime(const std::filesystem::path& filepath)
+    {
+        AL_CORE_ASSERT(FileSystem::Exists(filepath));
 
-			if (filepath.has_extension())
-			{
-				newFileName = fmt::format("{}{}", newFileName, filepath.extension().string());
-			}
+        if (TryOpenFileAndWait(filepath) == FileStatus::Success)
+        {
+            std::filesystem::file_time_type lastWriteTime = last_write_time(filepath);
+            return std::chrono::duration_cast<std::chrono::seconds>(lastWriteTime.time_since_epoch()).count();
+        }
 
-			if (std::filesystem::exists(filepath.parent_path() / newFileName)) return checkID(checkID);
-			return filepath.parent_path() / newFileName;
-		};
+        AL_CORE_ERROR("FileSystem::GetLastWriteTime - could not open file: {}", filepath.string());
+        return 0;
+    }
 
-		return checkID(checkID);
-	}
+    std::filesystem::path FileSystem::OpenFileDialog(const std::initializer_list<FileDialogFilterItem> inFilters)
+    {
+        NFD::UniquePath filePath;
 
-	std::filesystem::path FileSystem::OpenFileDialog(const std::initializer_list<FileDialogFilterItem> inFilters)
-	{
-		NFD::UniquePath filePath;
+        switch (OpenDialog(filePath, reinterpret_cast<const nfdfilteritem_t*>(inFilters.begin()), inFilters.size()))
+        {
+            case NFD_OKAY: return filePath.get();
+            case NFD_CANCEL: return "";
+            case NFD_ERROR:
+            {
+                AL_CORE_VERIFY(false, "NFD-Extended threw an error: {}", NFD::GetError());
+                return "";
+            }
+        }
+    }
 
-		switch (NFD::OpenDialog(filePath, reinterpret_cast<const nfdfilteritem_t*>(inFilters.begin()), inFilters.size()))
-		{
-			case NFD_OKAY: return filePath.get();
-			case NFD_CANCEL: return "";
-			case NFD_ERROR:
-			{
-				AL_CORE_VERIFY(false, "NFD-Extended threw an error: {}", NFD::GetError());
-				return "";
-			}
-		}
-	}
+    std::filesystem::path FileSystem::OpenFolderDialog(const char* initialFolder)
+    {
+        NFD::UniquePath filePath;
+        nfdresult_t result = PickFolder(filePath, initialFolder);
 
-	std::filesystem::path FileSystem::OpenFolderDialog(const char* initialFolder)
-	{
-		NFD::UniquePath filePath;
+        switch (result)
+        {
+            case NFD_OKAY: return filePath.get();
+            case NFD_CANCEL: return "";
+            case NFD_ERROR:
+            {
+                AL_CORE_VERIFY(false, "NFD-Extended threw an error: {}", NFD::GetError());
+                return "";
+            }
+        }
+    }
 
-		switch (NFD::PickFolder(filePath, initialFolder))
-		{
-			case NFD_OKAY: return filePath.get();
-			case NFD_CANCEL: return "";
-			case NFD_ERROR:
-			{
-				AL_CORE_VERIFY(false, "NFD-Extended threw an error: {}", NFD::GetError());
-				return "";
-			}
-		}
-	}
+    std::filesystem::path FileSystem::SaveFileDialog(const std::initializer_list<FileDialogFilterItem> inFilters)
+    {
+        NFD::UniquePath filePath;
 
-	std::filesystem::path FileSystem::SaveFileDialog(const std::initializer_list<FileDialogFilterItem> inFilters)
-	{
-		NFD::UniquePath filePath;
-
-		switch (NFD::SaveDialog(filePath, reinterpret_cast<const nfdfilteritem_t*>(inFilters.begin()), inFilters.size()))
-		{
-			case NFD_OKAY: return filePath.get();
-			case NFD_CANCEL: return "";
-			case NFD_ERROR:
-			{
-				AL_CORE_VERIFY(false, "NFD-Extended threw an error: {}", NFD::GetError());
-				return "";
-			}
-		}
-	}
+        switch (SaveDialog(filePath, reinterpret_cast<const nfdfilteritem_t*>(inFilters.begin()), inFilters.size()))
+        {
+            case NFD_OKAY: return filePath.get();
+            case NFD_CANCEL: return "";
+            case NFD_ERROR:
+            {
+                AL_CORE_VERIFY(false, "NFD-Extended threw an error: {}", NFD::GetError());
+                return "";
+            }
+        }
+    }
 }

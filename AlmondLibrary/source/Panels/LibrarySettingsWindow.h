@@ -20,7 +20,6 @@ namespace Almond {
         void RenderGeneralSettings();
         void RenderRendererSettings();
         void RenderAudioSettings();
-        void RenderScriptingSettings();
         void RenderPhysicsSettings();
         void RenderLogSettings();
 

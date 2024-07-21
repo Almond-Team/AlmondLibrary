@@ -8,7 +8,7 @@ namespace Almond
     FileStreamWriter::FileStreamWriter(const std::filesystem::path& path)
         : m_Path(path)
     {
-        m_Stream = std::ofstream(path, std::ifstream::out | std::ifstream::binary);
+        m_Stream = std::ofstream(path, std::ofstream::out | std::ofstream::binary);
     }
 
     FileStreamWriter::~FileStreamWriter()
@@ -18,7 +18,7 @@ namespace Almond
 
     bool FileStreamWriter::WriteData(const char* data, size_t size)
     {
-        m_Stream.write(data, static_cast<std::streamsize>(size));
+        m_Stream.write(data, size);
         return true;
     }
 
@@ -40,6 +40,4 @@ namespace Almond
         m_Stream.read(destination, size);
         return true;
     }
-
 }
-

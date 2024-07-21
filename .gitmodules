@@ -4,6 +4,8 @@
 [submodule "Almond/vendor/imgui"]
 	path = Almond/vendor/imgui
 	url = https://github.com/TheCherno/imgui
+    branch = docking
+	ignore = dirty
 [submodule "Almond/vendor/glm"]
 	path = Almond/vendor/glm
 	url = https://github.com/g-truc/glm
@@ -13,9 +15,6 @@
 [submodule "Almond/vendor/FastNoise"]
 	path = Almond/vendor/FastNoise
 	url = https://github.com/Auburns/FastNoise
-[submodule "Almond/vendor/SPIRV-Cross"]
-	path = Almond/vendor/SPIRV-Cross
-	url = https://github.com/KhronosGroup/SPIRV-Cross
 [submodule "Almond/vendor/msdf-atlas-gen"]
 	path = Almond/vendor/msdf-atlas-gen
 	url = https://github.com/TheCherno/msdf-atlas-gen
@@ -26,3 +25,6 @@
 [submodule "Almond/vendor/NFD-Extended/NFD-Extended"]
 	path = Almond/vendor/NFD-Extended/NFD-Extended
 	url = https://github.com/btzy/nativefiledialog-extended
+[submodule "Almond/vendor/tracy/tracy"]
+	path = Almond/vendor/tracy/tracy
+	url = https://github.com/wolfpld/tracy

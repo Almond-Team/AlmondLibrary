@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#include "Almond/Core/Input.h"
 #include "Almond/Renderer/Texture.h"
 #include "Almond/Asset/AssetMetadata.h"
 
@@ -11,162 +12,170 @@ namespace Almond
 #define MAX_INPUT_BUFFER_LENGTH 128
 
 
-	enum class ContentBrowserAction
-	{
-		None                = 0,
-		Refresh             = BIT(0),
-		ClearSelections     = BIT(1),
-		Selected			= BIT(2),
-		Deselected			= BIT(3),
-		Hovered             = BIT(4),
-		Renamed             = BIT(5),
-		OpenDeleteDialogue  = BIT(6),
-		SelectToHere        = BIT(7),
-		Moved               = BIT(8),
-		ShowInExplorer      = BIT(9),
-		OpenExternal        = BIT(10),
-		Reload              = BIT(11),
-		Copy				= BIT(12),
-		Duplicate			= BIT(13),
-		StartRenaming		= BIT(14),
-		Activated			= BIT(15)
-	};
+    enum class ContentBrowserAction
+    {
+        None = 0,
+        Refresh = BIT(0),
+        ClearSelections = BIT(1),
+        Selected = BIT(2),
+        Deselected = BIT(3),
+        Hovered = BIT(4),
+        Renamed = BIT(5),
+        OpenDeleteDialogue = BIT(6),
+        SelectToHere = BIT(7),
+        Moved = BIT(8),
+        ShowInExplorer = BIT(9),
+        OpenExternal = BIT(10),
+        Reload = BIT(11),
+        Copy = BIT(12),
+        Duplicate = BIT(13),
+        StartRenaming = BIT(14),
+        Activated = BIT(15)
+    };
 
-	struct CBItemActionResult
-	{
-		uint16_t Field = 0;
+    struct CBItemActionResult
+    {
+        uint16_t Field = 0;
 
-		void Set(ContentBrowserAction flag, bool value)
-		{
-			if (value)
-			{
-				Field |= static_cast<uint16_t>(flag);
-			}
-			else
-			{
-				Field &= ~static_cast<uint16_t>(flag);
-			}
-		}
+        void Set(ContentBrowserAction flag, bool value)
+        {
+            if (value)
+                Field |= static_cast<uint16_t>(flag);
+            else
+                Field &= ~static_cast<uint16_t>(flag);
+        }
 
-		bool IsSet(ContentBrowserAction flag) const { return static_cast<uint16_t>(flag) & Field; }
-	};
+        bool IsSet(ContentBrowserAction flag) const { return static_cast<uint16_t>(flag) & Field; }
+    };
 
-	class ContentBrowserItem : public RefCounted
-	{
-	public:
-		enum class ItemType : uint16_t
-		{
-			Directory, Asset
-		};
-		
-	public:
-		ContentBrowserItem(ItemType type, AssetHandle id, const std::string& name, const Ref<Texture2D>& icon);
-		virtual ~ContentBrowserItem() {}
+    class ContentBrowserPanel;
 
-		void OnRenderBegin();
-		CBItemActionResult OnRender();
-		void OnRenderEnd();
+    class ContentBrowserItem : public RefCounted
+    {
+    public:
+        enum class ItemType : uint16_t
+        {
+            Directory, Asset
+        };
 
-		virtual void Delete() {}
-		virtual bool Move(const std::filesystem::path& destination) { return false; }
+        ContentBrowserItem(ItemType type, AssetHandle id, const std::string& name, const Ref<Texture2D>& icon);
 
-		AssetHandle GetID() const { return m_ID; }
-		ItemType GetType() const { return m_Type; }
-		const std::string& GetName() const { return m_FileName; }
+        ~ContentBrowserItem() override
+        {
+        }
 
-		const Ref<Texture2D>& GetIcon() const { return m_Icon; }
+        void OnRenderBegin() const;
+        CBItemActionResult OnRender(Ref<ContentBrowserPanel> context);
+        void OnRenderEnd();
 
-		void StartRenaming();
-		void StopRenaming();
-		bool IsRenaming() const { return m_IsRenaming; }
+        virtual void Delete()
+        {
+        }
 
-		void Rename(const std::string& newName);
-		void SetDisplayNameFromFileName();
+        virtual bool Move(const std::filesystem::path& destination) { return false; }
 
-	private:
-		virtual void OnRenamed(const std::string& newName) { m_FileName = newName; }
-		virtual void RenderCustomContextItems() {}
-		virtual void UpdateDrop(CBItemActionResult& actionResult) {}
+        AssetHandle GetID() const { return m_ID; }
+        ItemType GetType() const { return m_Type; }
+        const std::string& GetName() const { return m_FileName; }
 
-		void OnContextMenuOpen(CBItemActionResult& actionResult);
+        Ref<Texture2D> GetIcon() const { return m_Icon; }
 
-	protected:
-		ItemType m_Type;
-		AssetHandle m_ID;
-		std::string m_DisplayName;
-		std::string m_FileName;
-		Ref<Texture2D> m_Icon;
+        void StartRenaming();
+        void StopRenaming();
+        bool IsRenaming() const { return m_IsRenaming; }
 
-		bool m_IsRenaming = false;
-		bool m_IsDragging = false;
-		bool m_JustSelected = false;
+        void Rename(const std::string& newName);
+        void SetDisplayNameFromFileName();
 
-	private:
-		friend class ContentBrowserPanel;
-	};
+    private:
+        virtual void OnRenamed(const std::string& newName) { m_FileName = newName; }
 
-	struct DirectoryInfo : public RefCounted
-	{
-		AssetHandle Handle;
-		Ref<DirectoryInfo> Parent;
+        virtual void RenderCustomContextItems()
+        {
+        }
 
-		std::filesystem::path FilePath;
+        virtual void UpdateDrop(CBItemActionResult& actionResult)
+        {
+        }
 
-		std::vector<AssetHandle> Assets;
+        void OnContextMenuOpen(CBItemActionResult& actionResult);
 
-		std::map<AssetHandle, Ref<DirectoryInfo>> SubDirectories;
-	};
+    protected:
+        ItemType m_Type;
+        AssetHandle m_ID;
+        std::string m_DisplayName;
+        std::string m_FileName;
+        Ref<Texture2D> m_Icon;
 
-	class ContentBrowserDirectory : public ContentBrowserItem
-	{
-	public:
-		ContentBrowserDirectory(const Ref<DirectoryInfo>& directoryInfo);
-		virtual ~ContentBrowserDirectory();
+        bool m_IsRenaming = false;
+        bool m_IsDragging = false;
+        bool m_JustSelected = false;
 
-		Ref<DirectoryInfo>& GetDirectoryInfo() { return m_DirectoryInfo; }
+    private:
+        friend class ContentBrowserPanel;
+    };
 
-		virtual void Delete() override;
-		virtual bool Move(const std::filesystem::path& destination) override;
+    struct DirectoryInfo : RefCounted
+    {
+        AssetHandle Handle;
+        Ref<DirectoryInfo> Parent;
 
-	private:
-		virtual void OnRenamed(const std::string& newName) override;
-		virtual void UpdateDrop(CBItemActionResult& actionResult) override;
+        std::filesystem::path FilePath;
 
-		void UpdateDirectoryPath(Ref<DirectoryInfo> directoryInfo, const std::filesystem::path& newParentPath, const std::filesystem::path& newName);
+        std::vector<AssetHandle> Assets;
 
-	private:
-		Ref<DirectoryInfo> m_DirectoryInfo;
-	};
+        std::map<AssetHandle, Ref<DirectoryInfo>> SubDirectories;
+    };
 
-	class ContentBrowserAsset : public ContentBrowserItem
-	{
-	public:
-		ContentBrowserAsset(const AssetMetadata& assetInfo, const Ref<Texture2D>& icon);
-		virtual ~ContentBrowserAsset();
+    class ContentBrowserDirectory : public ContentBrowserItem
+    {
+    public:
+        ContentBrowserDirectory(const Ref<DirectoryInfo>& directoryInfo);
+        ~ContentBrowserDirectory() override;
 
-		const AssetMetadata& GetAssetInfo() const { return m_AssetInfo; }
+        Ref<DirectoryInfo>& GetDirectoryInfo() { return m_DirectoryInfo; }
 
-		virtual void Delete() override;
-		virtual bool Move(const std::filesystem::path& destination) override;
+        void Delete() override;
+        bool Move(const std::filesystem::path& destination) override;
 
-	private:
-		virtual void OnRenamed(const std::string& newName) override;
+    private:
+        void OnRenamed(const std::string& newName) override;
+        void UpdateDrop(CBItemActionResult& actionResult) override;
 
-	private:
-		AssetMetadata m_AssetInfo;
-	};
+        void UpdateDirectoryPath(Ref<DirectoryInfo> directoryInfo, const std::filesystem::path& newParentPath,
+                                 const std::filesystem::path& newName);
 
-	namespace Utils
-	{
-		static std::string ContentBrowserItemTypeToString(ContentBrowserItem::ItemType type)
-		{
-			switch (type)
-			{
-			case ContentBrowserItem::ItemType::Asset: return "Asset";
-			case ContentBrowserItem::ItemType::Directory: return "Directory";
-			}
+        Ref<DirectoryInfo> m_DirectoryInfo;
+    };
 
-			return "Unknown";
-		}
-	}
+    class ContentBrowserAsset : public ContentBrowserItem
+    {
+    public:
+        ContentBrowserAsset(const AssetMetadata& assetInfo, const Ref<Texture2D>& icon);
+        ~ContentBrowserAsset() override;
+
+        const AssetMetadata& GetAssetInfo() const { return m_AssetInfo; }
+
+        void Delete() override;
+        bool Move(const std::filesystem::path& destination) override;
+
+    private:
+        void OnRenamed(const std::string& newName) override;
+
+        AssetMetadata m_AssetInfo;
+    };
+
+    namespace Utils
+    {
+        static std::string ContentBrowserItemTypeToString(ContentBrowserItem::ItemType type)
+        {
+            switch (type)
+            {
+                case ContentBrowserItem::ItemType::Asset: return "Asset";
+                case ContentBrowserItem::ItemType::Directory: return "Directory";
+            }
+
+            return "Unknown";
+        }
+    }
 }

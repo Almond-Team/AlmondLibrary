@@ -38,13 +38,15 @@ namespace Almond
     class MeshCookingFactory : public RefCounted
     {
     public:
-        virtual ~MeshCookingFactory() = default;
+        ~MeshCookingFactory() override = default;
 
         virtual void Init() = 0;
         virtual void Shutdown() = 0;
 
-        virtual std::pair<ECookingResult, ECookingResult> CookMesh(Ref<MeshColliderAsset> colliderAsset, bool invalidateOld = false) = 0;
-        std::pair<ECookingResult, ECookingResult> CookMesh(AssetHandle colliderHandle, bool invalidateOld = false);
+        virtual std::pair<ECookingResult, ECookingResult> CookMesh(Ref<MeshColliderAsset> colliderAsset,
+                                                                   bool invalidateOld = false) = 0;
+        std::pair<ECookingResult, ECookingResult> CookMesh(const AssetHandle& colliderHandle,
+                                                           bool invalidateOld = false);
 
     protected:
         bool SerializeMeshCollider(const std::filesystem::path& filepath, MeshColliderData& meshData);

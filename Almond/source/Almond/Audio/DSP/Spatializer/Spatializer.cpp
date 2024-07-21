@@ -1,57 +1,77 @@
-﻿#include "alpch.h"
+﻿#include <alpch.h>
 #include "Spatializer.h"
 
 #include "Almond/Audio/Sound.h"
 
 #include "Almond/Debug/Profiler.h"
 
+#define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/quaternion.hpp>
 
 #include <execution>
-#include <ranges>
+
 
 namespace Almond::Audio::DSP
 {
     using ChannelGains = std::array<float, MA_MAX_CHANNELS>;
-    
+
+
     //==============================================================================
     /// PROCESS SPATIALIZATION PARAMETERS
 
-    static float ProcessDistanceAttenuation(AttenuationModel attenuationModel, float distance, float minDistance, float maxDistance, float rolloff)
+    static float ProcessDistanceAttenuation(AttenuationModel attenuationModel, float distance, float minDistance,
+                                            float maxDistance, float rolloff)
     {
         switch (attenuationModel)
         {
             case AttenuationModel::Inverse:
             {
-                if (minDistance >= maxDistance) return 1.0f;   /* To avoid division by zero. Do not attenuate. */
-                return minDistance / (minDistance + rolloff * (std::clamp(distance, minDistance, maxDistance) - minDistance));
+                if (minDistance >= maxDistance)
+                    return 1.0f; /* To avoid division by zero. Do not attenuate. */
+
+                return minDistance / (minDistance + rolloff * (std::clamp(distance, minDistance, maxDistance) -
+                    minDistance));
             }
+            break;
             case AttenuationModel::Linear:
             {
-                if (minDistance >= maxDistance) return 1.0f;   /* To avoid division by zero. Do not attenuate. */
-                return 1.0f - rolloff * (std::clamp(distance, minDistance, maxDistance) - minDistance) / (maxDistance - minDistance);
+                if (minDistance >= maxDistance)
+                    return 1.0f; /* To avoid division by zero. Do not attenuate. */
+
+                return 1.0f - rolloff * (std::clamp(distance, minDistance, maxDistance) - minDistance) / (maxDistance -
+                    minDistance);
             }
+            break;
             case AttenuationModel::Exponential:
             {
-                if (minDistance >= maxDistance) return 1.0f;   /* To avoid division by zero. Do not attenuate. */
+                if (minDistance >= maxDistance)
+                    return 1.0f; /* To avoid division by zero. Do not attenuate. */
 
                 return std::pow(std::clamp(distance, minDistance, maxDistance) / minDistance, -rolloff);
             }
+            break;
             case AttenuationModel::None:
-            default: return 1.0f;
+            default:
+            {
+                return 1.0f;
+            }
+                break;
         }
     }
 
-    static float ProcessAngularAttenuation(glm::vec3 dirSourceToListener, glm::vec3 dirSource, float coneInnerAngleInRadians, float coneOuterAngleInRadians, float coneOuterGain)
+    static float ProcessAngularAttenuation(glm::vec3 dirSourceToListener, glm::vec3 dirSource,
+                                           float coneInnerAngleInRadians, float coneOuterAngleInRadians,
+                                           float coneOuterGain)
     {
         if (coneInnerAngleInRadians < 6.283185f)
         {
             float angularGain = 1.0f;
-            const float cutoffInner = (float)cos(coneInnerAngleInRadians * 0.5f);
-            const float cutoffOuter = (float)cos(coneOuterAngleInRadians * 0.5f);
+            float cutoffInner = cos(coneInnerAngleInRadians * 0.5f);
+            float cutoffOuter = cos(coneOuterAngleInRadians * 0.5f);
+            float d;
 
-            float d = glm::dot(dirSourceToListener, dirSource);
+            d = dot(dirSourceToListener, dirSource);
 
             if (d > cutoffInner)
             {
@@ -79,14 +99,16 @@ namespace Almond::Audio::DSP
         return 1.0f;
     }
 
-    static float ProcessDopplerPitch(glm::vec3 relativePosition, glm::vec3 sourceVelocity, glm::vec3 listenVelocity, float speedOfSound, float dopplerFactor)
+    static float ProcessDopplerPitch(glm::vec3 relativePosition, glm::vec3 sourceVelocity, glm::vec3 listenVelocity,
+                                     float speedOfSound, float dopplerFactor)
     {
-        const float len = glm::length(relativePosition);
+        float len = length(relativePosition);
 
-        if (len == 0) return 1.0;
+        if (len == 0)
+            return 1.0;
 
-        float vls = glm::dot(relativePosition, listenVelocity) / len;
-        float vss = glm::dot(relativePosition, sourceVelocity) / len;
+        float vls = dot(relativePosition, listenVelocity) / len;
+        float vss = dot(relativePosition, sourceVelocity) / len;
 
         vls = std::min(vls, speedOfSound / dopplerFactor);
         vss = std::min(vss, speedOfSound / dopplerFactor);
@@ -98,17 +120,18 @@ namespace Almond::Audio::DSP
     //==============================================================================
     /// AUDIO CALLBACK
 
-    static void spatializer_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut)
+    void spatializer_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn,
+                                             float** ppFramesOut, ma_uint32* pFrameCountOut)
     {
         //===== Audio Buffer data ======
 
-        const float* pFramesIn_0 = ppFramesIn[0];   // Input bus @ index 0.
-        float* pFramesOut_0 = ppFramesOut[0];       // Output bus @ index 0.
-        const uint32_t frameCount = *pFrameCountIn;
+        const float* pFramesIn_0 = ppFramesIn[0]; // Input bus @ index 0.
+        float* pFramesOut_0 = ppFramesOut[0]; // Output bus @ index 0.
+        uint32_t frameCount = *pFrameCountIn;
 
         //===== User data ======
 
-        spatializer_node* node = static_cast<spatializer_node*>(pNode);
+        auto node = static_cast<Spatializer::spatializer_node*>(pNode);
         VBAPData& vbap = *node->vbap;
         auto* pEngineNode = node->targetEngineNode;
 
@@ -121,13 +144,13 @@ namespace Almond::Audio::DSP
         {
             for (auto& chg : vbap.ChannelGroups)
             {
-                const farbot::RealtimeObject<ChannelGains, farbot::RealtimeObjectOptions::nonRealtimeMutatable>::ScopedAccess<farbot::ThreadType::realtime> gains(chg.Gains);
+                farbot::RealtimeObject<ChannelGains, farbot::RealtimeObjectOptions::nonRealtimeMutatable>::ScopedAccess<
+                    farbot::ThreadType::realtime> gains(chg.Gains);
 
                 // Set interpolation target values for the gainer
-                if (!SampleBufferOperations::ContentMatches(chg.Gainer.pNewGains, gains->data(), chg.Gainer.config.channels, 1))
-                {
+                if (!SampleBufferOperations::ContentMatches(chg.Gainer.pNewGains, gains->data(),
+                                                            chg.Gainer.config.channels, 1))
                     memcpy(chg.Gainer.pNewGains, gains->data(), sizeof(float) * chg.Gainer.config.channels);
-                }
             }
 
             pEngineNode->spatializer.dopplerPitch = node->DopplerPitch;
@@ -144,14 +167,15 @@ namespace Almond::Audio::DSP
         const uint32_t numSourceInputs = static_cast<uint32_t>(vbap.ChannelGroups.size());
         for (uint32_t iChannelIn = 0; iChannelIn < numSourceInputs; ++iChannelIn)
         {
-            const auto& gainer = vbap.ChannelGroups[iChannelIn].Gainer;
+            auto& gainer = vbap.ChannelGroups[iChannelIn].Gainer;
 
             for (uint32_t iChannelOut = 0; iChannelOut < channelsOut; ++iChannelOut)
             {
                 const float startGain = gainer.pOldGains[iChannelOut];
                 const float endGain = gainer.pNewGains[iChannelOut];
 
-                SampleBufferOperations::AddAndApplyGainRamp(pFramesOut_0, pFramesIn_0, iChannelOut, iChannelIn, channelsOut, channelsIn, frameCount, startGain, endGain);
+                SampleBufferOperations::AddAndApplyGainRamp(pFramesOut_0, pFramesIn_0, iChannelOut, iChannelIn,
+                                                            channelsOut, channelsIn, frameCount, startGain, endGain);
                 gainer.pOldGains[iChannelOut] = endGain;
             }
         }
@@ -162,19 +186,19 @@ namespace Almond::Audio::DSP
     /// SPATIALIZER DEFINITIONS
 
     static ma_node_vtable spatializer_node_vtable = {
-    spatializer_node_process_pcm_frames,
-    nullptr,
-    1, // 1 input bus.
-    1, // 1 output bus.
-    0 // Default flags.
+        spatializer_node_process_pcm_frames,
+        nullptr,
+        1, // 1 input bus.
+        1, // 1 output bus.
+        0 // Default flags.
     };
 
-    spatializer_node::spatializer_node(const spatializer_node& other)
+    Spatializer::spatializer_node::spatializer_node(const spatializer_node& other)
         : base(other.base)
-        , channelsIn(other.channelsIn)
-        , channelsOut(other.channelsOut)
-        , targetEngineNode(other.targetEngineNode)
-        , DopplerPitch(other.DopplerPitch.load())
+          , channelsIn(other.channelsIn)
+          , channelsOut(other.channelsOut)
+          , targetEngineNode(other.targetEngineNode)
+          , DopplerPitch(other.DopplerPitch.load())
     {
         vbap.reset(other.vbap.get());
     }
@@ -193,6 +217,17 @@ namespace Almond::Audio::DSP
 
     void Spatializer::Uninitialize()
     {
+        while (!m_Sources.empty())
+        {
+            if (const auto it = m_Sources.begin(); !ReleaseSource(it->first))
+            {
+                AL_CORE_ASSERT(
+                    false, "Failed to uninitialize Spatializer Source while uninitializing Spatializer! Source ID: {0}",
+                    it->first);
+                break;
+            }
+        }
+
         m_Engine = nullptr;
     }
 
@@ -235,7 +270,8 @@ namespace Almond::Audio::DSP
 
         if (source.SpatializationConfig->bSpreadFromSourceSize)
         {
-            AL_CORE_WARN_TAG("Sound Spatializer", "Trying to update sound Spread value while using SpreadFromSourceSize.");
+            AL_CORE_WARN_TAG("Sound Spatializer",
+                             "Trying to update sound Spread value while using SpreadFromSourceSize.");
             return;
         }
 
@@ -265,9 +301,10 @@ namespace Almond::Audio::DSP
 
     float Spatializer::GetSpreadFromSourceSize(float sourceSize, float distance)
     {
-        if (distance <= 0.0f) return 1.0f;
+        if (distance <= 0.0f)
+            return 1.0f;
 
-        const float degreeSpread = glm::degrees(atanf((0.5f * sourceSize) / distance)) * 2.0f;
+        float degreeSpread = glm::degrees(atanf((0.5f * sourceSize) / distance)) * 2.0f;
         return degreeSpread / 180.0f;
     }
 
@@ -275,13 +312,13 @@ namespace Almond::Audio::DSP
     {
         auto* pEngineNode = source.SpatializerNode.targetEngineNode;
         const float distance = source.Distance;
-        const glm::vec3 positionRelative = source.PositionRelative;   // Source to listener position
-        const glm::vec3 position = source.Transform.Position;         // Source absolute position
-        const glm::vec3 relativeDir = source.RelativeDir;             // Source to listener direction
+        const glm::vec3 positionRelative = source.PositionRelative; // Source to listener position
+        const glm::vec3 position = source.Transform.Position; // Source absolute position
+        const glm::vec3 relativeDir = source.RelativeDir; // Source to listener direction
         const glm::vec3 velocity = source.Velocity;
 
         // TODO: rewrite this to use my listener, instead of ma_listener
-        
+
         //const int channels = node->channels;
 
         //===== Distance Attenuation ======
@@ -305,19 +342,17 @@ namespace Almond::Audio::DSP
             float angleAttenuation = 1.0f;
 
             // Source anglular gain.
-            angleAttenuation *= ProcessAngularAttenuation(glm::vec3(0.0f, 0.0f, -1.0f), relativeDir, source.SpatializationConfig->ConeInnerAngleInRadians,
-                                                                                                     source.SpatializationConfig->ConeOuterAngleInRadians,
-                                                                                                     source.SpatializationConfig->ConeOuterGain);
-            
+            angleAttenuation *= ProcessAngularAttenuation(glm::vec3(0.0f, 0.0f, -1.0f), relativeDir,
+                                                          source.SpatializationConfig->ConeInnerAngleInRadians,
+                                                          source.SpatializationConfig->ConeOuterAngleInRadians,
+                                                          source.SpatializationConfig->ConeOuterGain);
+
             /** Listener angular gain, to reduce the volume of sounds that are position behind the listener.
                   On default settings, this will have no effect.
               */
             if (listener != nullptr && listener->config.coneInnerAngleInRadians < 6.283185f)
             {
                 glm::vec3 listenerDirection;
-                float listenerInnerAngle;
-                float listenerOuterAngle;
-                float listenerOuterGain;
 
                 if (listener->config.handedness == ma_handedness_right)
                 {
@@ -328,13 +363,15 @@ namespace Almond::Audio::DSP
                     listenerDirection = glm::vec3(0, 0, +1);
                 }
 
-                listenerInnerAngle = listener->config.coneInnerAngleInRadians;
-                listenerOuterAngle = listener->config.coneOuterAngleInRadians;
-                listenerOuterGain = listener->config.coneOuterGain;
+                float listenerInnerAngle = listener->config.coneInnerAngleInRadians;
+                float listenerOuterAngle = listener->config.coneOuterAngleInRadians;
+                float listenerOuterGain = listener->config.coneOuterGain;
 
-                angleAttenuation *= ProcessAngularAttenuation(listenerDirection, glm::normalize(positionRelative), listenerInnerAngle, listenerOuterAngle, listenerOuterGain);
+                angleAttenuation *= ProcessAngularAttenuation(listenerDirection, normalize(positionRelative),
+                                                              listenerInnerAngle, listenerOuterAngle,
+                                                              listenerOuterGain);
 
-                //HZ_CORE_TRACE_TAG("Sound Spatializer", "Angle Attenuation: {}", angleAttenuation);
+                //AL_CORE_TRACE_TAG("Sound Spatializer", "Angle Attenuation: {}", angleAttenuation);
             }
 
             gainAttenuation *= angleAttenuation;
@@ -348,14 +385,15 @@ namespace Almond::Audio::DSP
         }
 
         // TODO: make this affect where the curve starts and where it hits 0.0f instead of just clamping the multiplier
-        gainAttenuation = std::clamp(gainAttenuation, source.SpatializationConfig->MinGain, source.SpatializationConfig->MaxGain);
+        gainAttenuation = std::clamp(gainAttenuation, source.SpatializationConfig->MinGain,
+                                     source.SpatializationConfig->MaxGain);
 
-        //HZ_CORE_TRACE_TAG("Sound Spatializer", "Gain attenuation: {}", gainAttenuation);
+        //AL_CORE_TRACE_TAG("Sound Spatializer", "Gain attenuation: {}", gainAttenuation);
 
         glm::vec3 listenerVel(0.0f);
         if (listener)
         {
-            listenerVel = glm::vec3{ listener->velocity.x, listener->velocity.y, listener->velocity.z };
+            listenerVel = glm::vec3{listener->velocity.x, listener->velocity.y, listener->velocity.z};
         }
 
 
@@ -373,7 +411,8 @@ namespace Almond::Audio::DSP
             {
                 glm::vec3 lp(listener->position.x, listener->position.y, listener->position.z);
 
-                source.SpatializerNode.DopplerPitch = ProcessDopplerPitch(lp - position, velocity, listenerVel, SPEED_OF_SOUND, source.SpatializationConfig->DopplerFactor);
+                source.SpatializerNode.DopplerPitch = ProcessDopplerPitch(
+                    lp - position, velocity, listenerVel, SPEED_OF_SOUND, source.SpatializationConfig->DopplerFactor);
 
                 //? A bit of a hack to let Miniaudio know that we need to update pitch and handle all of the resapling boilerplate
                 pEngineNode->spatializer.dopplerPitch = source.SpatializerNode.DopplerPitch;
@@ -387,10 +426,12 @@ namespace Almond::Audio::DSP
 
     void Spatializer::UpdateVBAP(const Source& source, bool isInitialPosition /*= false*/)
     {
-        const VBAP::PositionUpdateData updateData{ source.vbapAzimuth,
-                                             source.Spread,
-                                             source.Focus,
-                                             source.DistanceAttenuationFactor * source.AngleAttenuationFactor };
+        VBAP::PositionUpdateData updateData{
+            source.vbapAzimuth,
+            source.Spread,
+            source.Focus,
+            source.DistanceAttenuationFactor * source.AngleAttenuationFactor
+        };
 
         VBAP::UpdateVBAP(source.SpatializerNode.vbap.get(), updateData, source.Converter, isInitialPosition);
     }
@@ -404,10 +445,11 @@ namespace Almond::Audio::DSP
     //==============================================================================
     /// SPATIALIZED SOURCES
 
-    bool Spatializer::InitSource(uint32_t sourceID, ma_engine_node* nodeToInsertAfter, const Ref<SpatializationConfig>& config)
+    bool Spatializer::InitSource(uint32_t sourceID, ma_engine_node* nodeToInsertAfter,
+                                 const Ref<SpatializationConfig>& config)
     {
         AL_CORE_ASSERT(!m_Sources.contains(sourceID));
-        
+
         //Source source;
         //source.sourceID = sourceID;
         const auto& [it, success] = m_Sources.emplace(sourceID, Source());
@@ -418,7 +460,7 @@ namespace Almond::Audio::DSP
         {
             if (result != MA_SUCCESS)
             {
-                AL_CORE_ASSERT(false && errorMessage)
+                AL_CORE_ASSERT(false && errorMessage);
                 ReleaseSource(sourceID);
                 return true;
             }
@@ -426,7 +468,9 @@ namespace Almond::Audio::DSP
             return false;
         };
 
-        const ma_allocation_callbacks* allocationCallbacks = &m_Engine->pResourceManager->config.allocationCallbacks;
+        ma_allocation_callbacks* allocationCallbacks = &m_Engine->pResourceManager->config.allocationCallbacks;
+
+        //------------- Base Node -------------
 
         // Using Quad virtual speaker setup for panning
         source.InternalChannelCount = 4;
@@ -434,9 +478,9 @@ namespace Almond::Audio::DSP
         const uint32_t sourceChannels = nodeToInsertAfter->resampler.config.channels;
         const uint32_t sourceNodeChannels = ma_node_get_output_channels(nodeToInsertAfter, 0);
 
-        const uint32_t numInputChannels[1]{ sourceNodeChannels };
-        const uint32_t numOutputChannels[1]{ sourceNodeChannels };
-        const uint32_t numIntermChannels[1]{ source.InternalChannelCount };
+        const uint32_t numInputChannels[1]{sourceNodeChannels};
+        const uint32_t numOutputChannels[1]{sourceNodeChannels};
+        const uint32_t numIntermChannels[1]{source.InternalChannelCount};
 
         ma_node_config nodeConfig = ma_node_config_init();
         nodeConfig.vtable = &spatializer_node_vtable;
@@ -444,8 +488,10 @@ namespace Almond::Audio::DSP
         nodeConfig.pOutputChannels = numOutputChannels;
         nodeConfig.initialState = ma_node_state_stopped;
 
-        ma_result result = ma_node_init(&m_Engine->nodeGraph, &nodeConfig, allocationCallbacks, &source.SpatializerNode);
-        if (abortIfFailed(result, "Node Init failed")) return false;
+        ma_result result = ma_node_init(&m_Engine->nodeGraph, &nodeConfig, allocationCallbacks,
+                                        &source.SpatializerNode);
+        if (abortIfFailed(result, "Node Init failed"))
+            return false;
 
         source.SpatializerNode.channelsIn = numInputChannels[0];
         source.SpatializerNode.channelsOut = numOutputChannels[0];
@@ -453,25 +499,30 @@ namespace Almond::Audio::DSP
 
 
         //----------------- VBAP -----------------
-         
+
         // Surround channel map for MDAP
-        ma_get_standard_channel_map(ma_standard_channel_map_default, source.InternalChannelMap, std::size(source.InternalChannelMap), source.InternalChannelCount);
+        ma_get_standard_channel_map(ma_standard_channel_map_default, source.InternalChannelMap,
+                                    std::size(source.InternalChannelMap),
+                                    source.InternalChannelCount);
 
         // Initialize channel converter
-        const ma_channel_converter_config channelMapConfig = ma_channel_converter_config_init(
-            ma_format_f32,                      // Sample format
-            source.InternalChannelCount,        // Input channels
-            source.InternalChannelMap,          // Input channel map
-            numOutputChannels[0],               // Output channels
-            nullptr,                            // Output channel map
-            ma_channel_mix_mode_rectangular);   // The mixing algorithm to use when combining channels.
+        ma_channel_converter_config channelMapConfig = ma_channel_converter_config_init(
+            ma_format_f32, // Sample format
+            source.InternalChannelCount, // Input channels
+            source.InternalChannelMap, // Input channel map
+            numOutputChannels[0], // Output channels
+            nullptr, // Output channel map
+            ma_channel_mix_mode_rectangular); // The mixing algorithm to use when combining channels.
 
         result = ma_channel_converter_init(&channelMapConfig, &source.Converter);
-        if (abortIfFailed(result, "Channel converter Init failed")) return false;
+        if (abortIfFailed(result, "Channel converter Init failed"))
+            return false;
 
         //? For now only using 4 channels intermediate layout, so no need to initialize converter for each Source
         // Store channel map for MDAP
-        ma_get_standard_channel_map(ma_standard_channel_map_default, source.SourceChannelMap, std::size(source.SourceChannelMap), sourceChannels);
+        ma_get_standard_channel_map(ma_standard_channel_map_default, source.SourceChannelMap,
+                                    std::size(source.SourceChannelMap),
+                                    sourceChannels);
 
 
         //-------- Initialize Spatializer ----------
@@ -484,8 +535,10 @@ namespace Almond::Audio::DSP
         // Need to make sure to initialize VBAP to the number of channels of the input source file
         // otherwise the panning is weird
         source.SpatializerNode.vbap = CreateScope<VBAPData>();
-        const bool res = VBAP::InitVBAP(source.SpatializerNode.vbap.get(), sourceChannels, source.InternalChannelCount, source.SourceChannelMap, source.InternalChannelMap);
-        if (abortIfFailed(res ? MA_SUCCESS : MA_INVALID_ARGS, "Channel converter Init failed")) return false;
+        bool res = VBAP::InitVBAP(source.SpatializerNode.vbap.get(), sourceChannels, source.InternalChannelCount,
+                                  source.SourceChannelMap, source.InternalChannelMap);
+        if (abortIfFailed(res ? MA_SUCCESS : MA_INVALID_ARGS, "Channel converter Init failed"))
+            return false;
 
         //-------- Routing ----------
 
@@ -493,11 +546,13 @@ namespace Almond::Audio::DSP
 
         // attach spatializer output to the same destination as the node it's connecting to
         result = ma_node_attach_output_bus(&source.SpatializerNode, 0, output, 0);
-        if (abortIfFailed(result, "Node attach failed")) return false;
+        if (abortIfFailed(result, "Node attach failed"))
+            return false;
 
         // attach passed in node to spatializer
         result = ma_node_attach_output_bus(nodeToInsertAfter, 0, &source.SpatializerNode, 0);
-        if (abortIfFailed(result, "Node attach failed")) return false;
+        if (abortIfFailed(result, "Node attach failed"))
+            return false;
 
         source.bInitialized = true;
 
@@ -506,11 +561,11 @@ namespace Almond::Audio::DSP
 
     bool Spatializer::ReleaseSource(uint32_t sourceID)
     {
-        const auto sIt = m_Sources.find(sourceID);
+        auto sIt = m_Sources.find(sourceID);
         if (sIt == m_Sources.end())
         {
-			//? Disabled the error massage to prevent the spam. Neen to not update position on audio objects with disabled spatializer.
-			//AL_CORE_ERROR_TAG("Sound Spatializer", "Invalid sourceID {}.", sourceID);
+            //? Disabled the error massage to prevent the spam. Neen to not update position on audio objects with disabled spatializer.
+            //AL_CORE_ERROR_TAG("Sound Spatializer", "Invalid sourceID {}.", sourceID);
             return false;
         }
 
@@ -532,20 +587,20 @@ namespace Almond::Audio::DSP
         auto* output = source.SpatializerNode.base.pOutputBuses->pInputNode;
         auto* input = source.SpatializerNode.targetEngineNode;
 
-        const ma_result result = ma_node_attach_output_bus(input, 0, output, 0); //? might want to stop the spatializer node before doing this
-        if (abortIfFailed(result, "Node attach failed")) return false;
+        ma_result result = ma_node_attach_output_bus(input, 0, output, 0);
+        //? might want to stop the spatializer node before doing this
+        if (abortIfFailed(result, "Node attach failed"))
+            return false;
 
         // Uninitialize miniaudio nodes
         if (source.bInitialized)
         {
             if (reinterpret_cast<ma_node_base*>(&source.SpatializerNode)->vtable != nullptr)
             {
-                const ma_allocation_callbacks* allocationCallbacks = &m_Engine->pResourceManager->config.allocationCallbacks;
+                ma_allocation_callbacks* allocationCallbacks = &m_Engine->pResourceManager->config.allocationCallbacks;
                 // ma_engine could have been uninitialized by this point, in which case allocation callbacs would've been invalidated
                 if (!allocationCallbacks->onFree)
-                {
                     allocationCallbacks = nullptr;
-                }
 
                 ma_node_uninit(&source.SpatializerNode, allocationCallbacks);
                 source.SpatializerNode.targetEngineNode = nullptr;
@@ -563,14 +618,14 @@ namespace Almond::Audio::DSP
         return true;
     }
 
-    void Spatializer::UpdateSourcePosition(uint32_t sourceID, const Audio::Transform& transform, glm::vec3 velocity)
+    void Spatializer::UpdateSourcePosition(uint32_t sourceID, const Transform& transform, glm::vec3 velocity)
     {
-        const auto sIt = m_Sources.find(sourceID);
+        auto sIt = m_Sources.find(sourceID);
         if (sIt == m_Sources.end())
         {
             //? For now this is going to be firing for all of the entities with disabled spatialization.
             //? Disabled the error massage to prevent the spam. Neen to not update position on audio objects with disabled spatializer.
-            //HZ_CORE_ERROR_TAG("Sound Spatializer", "UpdateSourcePosition() Invalid sourceID {}.", sourceID);
+            //AL_CORE_ERROR_TAG("Sound Spatializer", "UpdateSourcePosition() Invalid sourceID {}.", sourceID);
             return;
         }
 
@@ -591,19 +646,20 @@ namespace Almond::Audio::DSP
         const auto& lup = m_ListenerTransform.Up;
 
         // Position of the source ralative to listener plane
-        const glm::mat4 lookatM = glm::lookAt(lp, lp + lr, lup);
+        const glm::mat4 lookatM = lookAt(lp, lp + lr, lup);
         glm::vec3 relativePos = lookatM * glm::vec4(position, 1.0f);
 
         // Direction from the source to listener in source's plane
-        const glm::mat4 lookatMR = glm::lookAt(position, position + orientation, sourceUp);
-        const glm::vec3 relativeDir = glm::normalize(lookatMR * glm::vec4(lp, 1.0f));
+        const glm::mat4 lookatMR = lookAt(position, position + orientation, sourceUp);
+        glm::vec3 relativeDir = normalize(lookatMR * glm::vec4(lp, 1.0f));
 
         // TODO: pass in transform matrix as function argument instead of doing this double conversion
 
-        const float distance = glm::length(relativePos);
+        const float distance = length(relativePos);
 
         // When the sound is on top of us, we can't do vector math properly
-        if (distance < 1e-6f)   //? this might still backfire when the source is above the listener but the distance is more than 0
+        if (distance < 1e-6f)
+        //? this might still backfire when the source is above the listener but the distance is more than 0
         {
             //pos.z = -0.001f;
             relativePos.z = -0.001f;
@@ -613,11 +669,11 @@ namespace Almond::Audio::DSP
         // TODO: elevation and height spread?
 
         // Angle of source relative to listener in XZ plane
-        const float azimuth = VectorAngle(glm::normalize(relativePos));
+        float azimuth = VectorAngle(normalize(relativePos));
 
-        //HZ_CORE_INFO_TAG("Sound Spatializer", "Relative Pos: X {0} | Y {1} | Z {2}", relativePos.x, relativePos.y, relativePos.z);
+        //AL_CORE_INFO_TAG("Sound Spatializer", "Relative Pos: X {0} | Y {1} | Z {2}", relativePos.x, relativePos.y, relativePos.z);
 
-        //HZ_CORE_TRACE_TAG("Sound Spatializer", "Angle degrees: {}", glm::degrees(azimuth));
+        //AL_CORE_TRACE_TAG("Sound Spatializer", "Angle degrees: {}", glm::degrees(azimuth));
 
         source.Distance = distance;
         source.vbapAzimuth = azimuth;
@@ -629,9 +685,7 @@ namespace Almond::Audio::DSP
         source.Velocity = velocity;
 
         if (source.SpatializationConfig->bSpreadFromSourceSize)
-        {
             source.Spread = GetSpreadFromSourceSize(source.SpatializationConfig->SourceSize, distance);
-        }
 
         UpdatePositionalData(source, &m_Engine->listeners[0]);
         UpdateVBAP(source, !source.bInitialPositionSet);
@@ -646,7 +700,7 @@ namespace Almond::Audio::DSP
         FlagRealtimeForUpdate(source); // TODO: mark dirty in bulk?
     }
 
-    void Spatializer::UpdateListener(const Audio::Transform& transform, glm::vec3 velocity)
+    void Spatializer::UpdateListener(const Transform& transform, glm::vec3 velocity)
     {
         m_ListenerTransform = transform;
         m_ListenerVelocity = velocity;
@@ -657,28 +711,28 @@ namespace Almond::Audio::DSP
 
         // Need to update sources when the listener position changed
 
-        for (auto& source : m_Sources | std::views::values)
+        for (auto& [sourceID, source] : m_Sources)
         {
             const auto& sp = source.Transform.Position;
             const auto& sr = source.Transform.Orientation;
             const auto& sup = source.Transform.Up;
 
             // Position of the source ralative to listener
-            const glm::mat4 lookatM = glm::lookAt(lp, lp + lr, lup);
+            const glm::mat4 lookatM = lookAt(lp, lp + lr, lup);
             glm::vec3 relativePos = lookatM * glm::vec4(sp, 1.0f);
 
             // Direction from the source to listener
-            const glm::mat4 lookatMR = glm::lookAt(sp, sp + sr, sup);
-            const glm::vec3 relativeDir = glm::normalize(lookatMR * glm::vec4(lp, 1.0f));
+            const glm::mat4 lookatMR = lookAt(sp, sp + sr, sup);
+            glm::vec3 relativeDir = normalize(lookatMR * glm::vec4(lp, 1.0f));
 
-            const float distance = glm::length(relativePos);
+            const float distance = length(relativePos);
 
             // TODO: elevation and height spread?
 
             // Angle of source relative to listener in XZ plane
-            const float azimuth = VectorAngle(glm::normalize(relativePos));
+            float azimuth = VectorAngle(normalize(relativePos));
 
-            //HZ_CORE_TRACE_TAG("Sound Spatializer", "Angle degrees: {}", glm::degrees(azimuth));
+            //AL_CORE_TRACE_TAG("Sound Spatializer", "Angle degrees: {}", glm::degrees(azimuth));
 
             source.Distance = distance;
             source.vbapAzimuth = azimuth;
@@ -686,17 +740,20 @@ namespace Almond::Audio::DSP
             source.RelativeDir = relativeDir;
 
             if (source.SpatializationConfig->bSpreadFromSourceSize)
-            {
                 source.Spread = GetSpreadFromSourceSize(source.SpatializationConfig->SourceSize, distance);
-            }
         }
 
-        std::for_each(std::execution::par_unseq, m_Sources.begin(), m_Sources.end(), [&](std::pair<const uint32_t, Source>& IDSourcePair) 
-        {
-            auto& source = IDSourcePair.second;
-            UpdatePositionalData(source, &m_Engine->listeners[0]);
-            UpdateVBAP(source);
-            FlagRealtimeForUpdate(source);
-        });
+        std::for_each(
+#ifndef _LIBCPP_VERSION
+    std::execution::par_unseq,
+#endif
+            m_Sources.begin(), m_Sources.end(),
+                      [&](std::pair<const uint32_t, Source>& IDSourcePair)
+                      {
+                          auto& source = IDSourcePair.second;
+                          UpdatePositionalData(source, &m_Engine->listeners[0]);
+                          UpdateVBAP(source);
+                          FlagRealtimeForUpdate(source);
+                      });
     }
 }

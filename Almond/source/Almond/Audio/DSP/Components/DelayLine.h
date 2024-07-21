@@ -5,11 +5,12 @@
 #include <algorithm>
 #include <cmath>
 
-#include "Almond/Audio/SourceAllocator.h"
+#include "Almond/Audio/SourceManager.h"
+
 
 namespace Almond::Audio::DSP
 {
-	class DelayLine
+    class DelayLine
     {
     public:
         explicit DelayLine(int maximumDelayInSamples = 0)
@@ -22,28 +23,26 @@ namespace Almond::Audio::DSP
 
         void SetDelay(float newDelayInSamples)
         {
-            const auto upperLimit = static_cast<float>(m_TotalSize - 1);
+            auto upperLimit = static_cast<float>(m_TotalSize - 1);
 
             //? for now just setting delay to 1 sample, in the future might make sense to completely bypass it
             //? if delay time set to 0 by the user
-            if (newDelayInSamples <= 0)
-            {
-                newDelayInSamples = 1;
-            }
+            if (newDelayInSamples <= 0) newDelayInSamples = 1;
             assert(newDelayInSamples > 0 && newDelayInSamples < upperLimit);
-            
+
             m_Delay = std::clamp(newDelayInSamples, static_cast<float>(0), upperLimit);
             m_DelayInt = static_cast<int>(std::floor(m_Delay));
         }
+
         void SetDelayMs(uint32_t milliseconds)
-        { 
+        {
             SetDelay(static_cast<float>(static_cast<double>(milliseconds) / 1000.0 * m_SampleRate));
         }
 
-        [[nodiscard]] float GetDelay() const { return m_Delay; }
-        [[nodiscard]] uint32_t GetDelayMs() const { return static_cast<uint32_t>(m_Delay / m_SampleRate * 1000.0); }
+        float GetDelay() const { return m_Delay; }
+        uint32_t GetDelayMs() const { return static_cast<uint32_t>(m_Delay / m_SampleRate * 1000.0); }
 
-        double GetSampleRate() { return m_SampleRate; }
+        double GetSampleRate() const { return m_SampleRate; }
 
         void SetConfig(uint32_t numChannels, double sampleRate)
         {
@@ -66,48 +65,43 @@ namespace Almond::Audio::DSP
 
         void Reset()
         {
-            for (const auto vec : { &m_WritePos, &m_ReadPos })
-            {
+            for (auto vec : {&m_WritePos, &m_ReadPos})
                 std::ranges::fill(*vec, 0);
-            }
 
-            for(auto& ch : m_BufferData)
-            {
+            for (auto& ch : m_BufferData)
                 std::ranges::fill(ch, 0.0f);
-            }
         }
 
         void PushSample(int channel, float sample)
         {
             m_BufferData.at(channel).at(m_WritePos[static_cast<size_t>(channel)]) = sample;
-            m_WritePos[static_cast<size_t>(channel)] = (m_WritePos[static_cast<size_t>(channel)] + m_TotalSize - 1) % m_TotalSize;
+            m_WritePos[static_cast<size_t>(channel)] = (m_WritePos[static_cast<size_t>(channel)] + m_TotalSize - 1) %
+                m_TotalSize;
         }
+
         float PopSample(int channel, float delayInSamples = -1, bool updateReadPointer = true)
         {
             if (delayInSamples >= 0)
-            {
                 SetDelay(delayInSamples);
-            }
 
-            const float result = [&, channel]
+            float result = [&, channel]()
             {
-                const auto index = (m_ReadPos[static_cast<size_t>(channel)] + m_DelayInt) % m_TotalSize;
+                auto index = (m_ReadPos[static_cast<size_t>(channel)] + m_DelayInt) % m_TotalSize;
                 return m_BufferData.at(channel).at(index);
             }();
 
             if (updateReadPointer)
-            {
-                m_ReadPos[static_cast<size_t>(channel)] = (m_ReadPos[static_cast<size_t>(channel)] + m_TotalSize - 1) % m_TotalSize;
-            }
+                m_ReadPos[static_cast<size_t>(channel)] = (m_ReadPos[static_cast<size_t>(channel)] + m_TotalSize - 1) %
+                    m_TotalSize;
 
             return result;
         }
 
     private:
         double m_SampleRate;
-	    std::vector<std::vector<float, Allocator<float>>> m_BufferData;
+        std::vector<std::vector<float, SourceManager::Allocator<float>>> m_BufferData;
         std::vector<int> m_WritePos, m_ReadPos;
         float m_Delay = 0.0;
         int m_DelayInt = 0, m_TotalSize = 4;
     };
-}
+} // namespace Almond::Audio::DSP

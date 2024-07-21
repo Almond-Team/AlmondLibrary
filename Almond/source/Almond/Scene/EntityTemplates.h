@@ -1,63 +1,81 @@
 ﻿#pragma once
-#include "Entity.h"
 
 namespace Almond
 {
-    template<typename T, typename... Args>
+    template <typename T, typename... Args>
     T& Entity::AddComponent(Args&&... args)
     {
-        AL_CORE_ASSERT(!HasComponent<T>(), "Entity already has component!")
+        AL_CORE_VERIFY(!HasComponent<T>(), "Entity already has component!");
         return m_Scene->m_Registry.emplace<T>(m_EntityHandle, std::forward<Args>(args)...);
     }
 
-    template<typename T>
+    template <typename T>
     T& Entity::GetComponent()
     {
-        AL_CORE_ASSERT(HasComponent<T>(), "Entity doesn't have component!")
+        AL_CORE_VERIFY(HasComponent<T>(), "Entity doesn't have component!");
         return m_Scene->m_Registry.get<T>(m_EntityHandle);
     }
 
-    template<typename T>
+    template <typename T>
     const T& Entity::GetComponent() const
     {
-        AL_CORE_ASSERT(HasComponent<T>(), "Entity doesn't have component!")
+        AL_CORE_VERIFY(HasComponent<T>(), "Entity doesn't have component!");
         return m_Scene->m_Registry.get<T>(m_EntityHandle);
     }
 
-    template<typename... T>
+    template <typename T>
+    T* Entity::TryGetComponent()
+    {
+        AL_CORE_VERIFY(IsValid());
+        return m_Scene->m_Registry.try_get<T>(m_EntityHandle);
+    }
+
+    template <typename T>
+    const T* Entity::TryGetComponent() const
+    {
+        AL_CORE_VERIFY(IsValid());
+        return m_Scene->m_Registry.try_get<T>(m_EntityHandle);
+    }
+
+    template <typename... T>
     bool Entity::HasComponent()
     {
+        AL_CORE_VERIFY(IsValid());
         return m_Scene->m_Registry.has<T...>(m_EntityHandle);
     }
 
-    template<typename... T>
+    template <typename... T>
     bool Entity::HasComponent() const
     {
+        AL_CORE_VERIFY(IsValid());
         return m_Scene->m_Registry.has<T...>(m_EntityHandle);
     }
 
-    template<typename...T>
+    template <typename... T>
     bool Entity::HasAny()
     {
-        return m_Scene->m_Registry.has<T...>(m_EntityHandle);
+        AL_CORE_VERIFY(IsValid());
+        return m_Scene->m_Registry.any<T...>(m_EntityHandle);
     }
 
-    template<typename...T>
+    template <typename... T>
     bool Entity::HasAny() const
     {
-        return m_Scene->m_Registry.has<T...>(m_EntityHandle);
+        AL_CORE_VERIFY(IsValid());
+        return m_Scene->m_Registry.any<T...>(m_EntityHandle);
     }
 
-    template<typename T>
+    template <typename T>
     void Entity::RemoveComponent()
     {
-        AL_CORE_ASSERT(HasComponent<T>(), "Entity doesn't have component!");
+        AL_CORE_VERIFY(HasComponent<T>(), "Entity doesn't have component!");
         m_Scene->m_Registry.remove<T>(m_EntityHandle);
     }
 
-    template<typename T>
-    void Entity::RemoveComponentIfExists()
+    template <typename T>
+    void Entity::RemoveComponentIfExists() const
     {
-        m_Scene->m_Registry.remove<T>(m_EntityHandle);
+        AL_CORE_VERIFY(IsValid());
+        m_Scene->m_Registry.remove_if_exists<T>(m_EntityHandle);
     }
 }

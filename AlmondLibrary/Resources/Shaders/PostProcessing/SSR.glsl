@@ -1,5 +1,5 @@
 // ---------------------------------------
-// -- Almond Engine SSR shader --
+// -- Hazel Engine SSR shader --
 // ---------------------------------------
 // - References:
 //      AMD's Stochastic screen-space reflections https://gpuopen.com/fidelityfx-sssr/
@@ -14,27 +14,27 @@
 
 #include <Buffers.glslh>
 
-layout(binding = 1, rgba16f) restrict writeonly uniform image2D outColor;
-layout(binding = 2) uniform sampler2D u_InputColor;
-layout(binding = 3) uniform sampler2D u_Normal;
-layout(binding = 4) uniform sampler2D u_HiZBuffer;
-layout(binding = 5) uniform sampler2D u_MetalnessRoughness;
-layout(binding = 6) uniform sampler2D u_VisibilityBuffer;
+layout(set = 1, binding = 1, rgba16f) restrict writeonly uniform image2D outColor;
+layout(set = 1, binding = 2) uniform sampler2D u_InputColor;
+layout(set = 1, binding = 3) uniform sampler2D u_Normal;
+layout(set = 1, binding = 4) uniform sampler2D u_HiZBuffer;
+layout(set = 1, binding = 5) uniform sampler2D u_MetalnessRoughness;
+layout(set = 1, binding = 6) uniform sampler2D u_VisibilityBuffer;
 
 #define GTAO_REFLECTION_OCCLUSION (__AL_REFLECTION_OCCLUSION_METHOD & AL_REFLECTION_OCCLUSION_METHOD_GTAO)
 #define HBAO_REFLECTION_OCCLUSION (__AL_REFLECTION_OCCLUSION_METHOD & AL_REFLECTION_OCCLUSION_METHOD_HBAO)
 
 #if GTAO_REFLECTION_OCCLUSION
-	layout(binding = 7) uniform usampler2D u_GTAOTex;
+	layout(set = 1, binding = 7) uniform usampler2D u_GTAOTex;
 #endif
 
 #if HBAO_REFLECTION_OCCLUSION
-	layout(binding = 8) uniform sampler2D u_HBAOTex;
+	layout(set = 1, binding = 8) uniform sampler2D u_HBAOTex;
 #endif
 
 layout(push_constant) uniform SSRInfo
 {
-	vec2 ALBUVFactor;
+	vec2 HZBUVFactor;
 	vec2 FadeIn;
 	float Brightness;
 	float DepthTolerance;
@@ -148,7 +148,7 @@ float FetchDepth(ivec2 coords, int lod)
 
 ivec2 GetDepthMipResolution(int mipLevel)
 {
-	return ivec2(textureSize(u_HiZBuffer, mipLevel) * u_SSRInfo.ALBUVFactor);
+	return ivec2(textureSize(u_HiZBuffer, mipLevel) * u_SSRInfo.HZBUVFactor);
 }
 
 // Inputs are screen XY and viewspace depth, output is viewspace position

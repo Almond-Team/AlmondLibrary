@@ -1,6 +1,10 @@
-ApplicationSettings:
-  Almond Library:
+EditorApplicationSettings:
+  AlmondLibrary:
     AdvancedMode: false
+    HighlightUnsetMeshes: true
+    TranslationSnapValue: 0.5
+    RotationSnapValue: 45
+    ScaleSnapValue: 0.5
   ContentBrowser:
     ShowAssetTypes: true
     ThumbnailSize: 128

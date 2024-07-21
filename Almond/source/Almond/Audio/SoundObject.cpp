@@ -10,46 +10,31 @@ namespace Almond
         switch (state)
         {
             case ESoundPlayState::Stopped:
-            {
                 str = "Stopped";
-                break;
-            }
+            break;
             case ESoundPlayState::Starting:
-            {
                 str = "Starting";
-                break;
-            }
+            break;
             case ESoundPlayState::Playing:
-            {
                 str = "Playing";
-                break;
-            }
+            break;
             case ESoundPlayState::Pausing:
-            {
                 str = "Pausing";
-                break;
-            }
+            break;
             case ESoundPlayState::Paused:
-            {
                 str = "Paused";
-                break;
-            }
+            break;
             case ESoundPlayState::Stopping:
-            {
                 str = "Stopping";
-                break;
-            }
+            break;
             case ESoundPlayState::FadingOut:
-            {
                 str = "FadingOut";
-                break;
-            }
+            break;
             case ESoundPlayState::FadingIn:
-            {
                 str = "FadingIn";
+            break;
+            default:
                 break;
-            }
-            default: break;
         }
         return str;
     }
@@ -63,4 +48,5 @@ namespace Almond
         m_Sound = /*CreateScope<ISound>*/(std::move(sound));
         return m_Sound.get();
     }
-}
+
+} // namespace Almond

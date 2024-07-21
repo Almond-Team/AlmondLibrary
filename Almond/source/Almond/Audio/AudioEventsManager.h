@@ -3,8 +3,8 @@
 #include "AudioEngine.h"
 #include "EntityIDMaps.h"
 
-namespace Almond::Audio
-{
+namespace Almond::Audio {
+
 	class AudioEventsManager
 	{
 	public:
@@ -20,12 +20,12 @@ namespace Almond::Audio
 		
 		void PostTrigger(const EventInfo& eventInfo);
 
-		[[nodiscard]] uint32_t GetNumberOfActiveEvents() const { return m_EventRegistry.Count(); }
-		[[nodiscard]] uint32_t GetNumberOfActiveSources(const EventID& playingEvent) const { return m_EventRegistry.GetNumberOfSources(playingEvent); }
-		[[nodiscard]] std::vector<SourceID> GetActiveSources(EventID playingEvent) const { return m_EventRegistry.Get(playingEvent).ActiveSources; }
+		uint32_t GetNumberOfActiveEvents() const { return m_EventRegistry.Count(); }
+		uint32_t GetNumberOfActiveSources(EventID playingEvent) const { return m_EventRegistry.GetNumberOfSources(playingEvent); }
+		std::vector<SourceID> GetActiveSources(EventID playingEvent) const { return m_EventRegistry.Get(playingEvent).ActiveSources; }
 
 		/** Execute Action on all active sources of a playing event. */
-		bool ExecuteActionOnPlayingEvent(EventID playingEvent, EActionTypeOnPlayingEvent action);
+		bool ExecuteActionOnPlayingEvent(EventID playingEvent, EActionTypeOnPlayingEvent action) const;
 
 	private:
 		friend MiniAudioEngine::MiniAudioEngine();
@@ -43,10 +43,10 @@ namespace Almond::Audio
 
 	private:
 		MiniAudioEngine& m_AudioEngine;
-		std::queue<std::pair<ECommandType, EventInfo>> m_CommandQueue{};
+		std::queue<std::pair<Audio::ECommandType, Audio::EventInfo>> m_CommandQueue;
 
 		// Map of all active Events
-		EventRegistry m_EventRegistry;
+		Audio::EventRegistry m_EventRegistry;
 
 		Delegate<void(EventID, UUID)> m_OnEventFinished;
 
@@ -77,4 +77,5 @@ namespace Almond::Audio
 			Delegate<void(EActionTypeOnPlayingEvent action, const std::vector<SourceID>& sources)> ExecuteOnSources; //? not ideal to pass vector by reference, need to be careful with the lifetime
 		} m_ActionHandler;
 	};
-}
+
+} // namespace Hazel::Audio

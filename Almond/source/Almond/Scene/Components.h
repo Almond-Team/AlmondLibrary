@@ -1,20 +1,24 @@
 ﻿#pragma once
 
-#include "Almond/Animation/AnimationController.h"
+#include "Almond/Animation/AnimationGraph.h"
 #include "Almond/Asset/Asset.h"
+#include "Almond/Asset/MeshColliderAsset.h"
 #include "Almond/Core/UUID.h"
 #include "Almond/Math/Math.h"
+#include "Almond/Physics/PhysicsTypes.h"
 #include "Almond/Renderer/MaterialAsset.h"
+#include "Almond/Renderer/Mesh.h"
+#include "Almond/Renderer/SceneEnvironment.h"
+#include "Almond/Renderer/Texture.h"
+#include "Almond/Scene/SceneCamera.h"
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/norm.hpp>
 #include <glm/gtx/quaternion.hpp>
 
-#include "Almond/Physics/PhysicsTypes.h"
-#include "Almond/Asset/MeshColliderAsset.h"
-
-#include "Almond/Physics/ColliderMaterial.h"
+#include <limits>
 
 // ADDING A NEW COMPONENT
 // ----------------------
@@ -26,348 +30,428 @@
 // 5) ditto Scene::CreatePrefabEntity()
 // 6) ditto Prefab::CreatePrefabFromEntity()
 // 7) ditto Scene::CopyTo()
-// 8) If the component is to be accessible from C# go to https://docs.hazelengine.com/Scripting/Extending/ExposingComponents.html and follow the steps outlined there
+// 8) If the component is to be accessible from C# go to https://docs.Almondengine.com/Scripting/Extending/ExposingComponents.html and follow the steps outlined there
 
 
 namespace Almond
 {
-	struct IDComponent
-	{
-		UUID ID = 0;
-	};
+    struct IDComponent
+    {
+        UUID ID = 0;
+    };
 
-	struct TagComponent
-	{
-		std::string Tag;
+    struct TagComponent
+    {
+        std::string Tag;
 
-		TagComponent() = default;
-		TagComponent(const TagComponent& other) = default;
-		TagComponent(std::string tag)
-			: Tag(std::move(tag)) {}
+        TagComponent() = default;
+        TagComponent(const TagComponent& other) = default;
 
-		operator std::string& () { return Tag; }
-		operator const std::string& () const { return Tag; }
-	};
+        TagComponent(std::string tag)
+            : Tag(std::move(tag))
+        {
+        }
 
-	struct RelationshipComponent
-	{
-		UUID ParentHandle = 0;
-		std::vector<UUID> Children;
+        operator std::string&() { return Tag; }
+        operator const std::string&() const { return Tag; }
+    };
 
-		RelationshipComponent() = default;
-		RelationshipComponent(const RelationshipComponent& other) = default;
-		RelationshipComponent(const UUID parent)
-			: ParentHandle(parent) {}
-	};
+    struct RelationshipComponent
+    {
+        UUID ParentHandle = 0;
+        std::vector<UUID> Children;
 
-	struct TransformComponent
-	{
-		glm::vec3 Translation = { 0.0f, 0.0f, 0.0f };
-		glm::vec3 Scale = { 1.0f, 1.0f, 1.0f };
-	private:
-		// These are private so that you are forced to set them via
-		// SetRotation() or SetRotationEuler()
-		// This avoids situation where one of them gets set and the other is forgotten.
-		//
-		// Why do we need both a quat and Euler angle representation for rotation?
-		// Because Euler suffers from gimbal lock -> rotations should be stored as quaternions.
-		//
-		// BUT: quaternions are confusing, and humans like to work with Euler angles.
-		// We cannot store just the quaternions and translate to/from Euler because the conversion
-		// Euler -> quat -> Euler is not invariant.
-		//
-		// It's also sometimes useful to be able to store rotations > 360 degrees which
-		// quats do not support.
-		//
-		// Accordingly, we store Euler for "editor" stuff that humans work with, 
-		// and quats for everything else.  The two are maintained in-sync via the SetRotation()
-		// methods.
-		glm::vec3 RotationEuler = { 0.0f, 0.0f, 0.0f };
-		glm::quat Rotation = { 1.0f, 0.0f, 0.0f, 0.0f };
+        RelationshipComponent() = default;
+        RelationshipComponent(const RelationshipComponent& other) = default;
 
-	public:
-		TransformComponent() = default;
-		TransformComponent(const TransformComponent& other) = default;
-		TransformComponent(const glm::vec3& translation)
-			: Translation(translation)
-		{
-		}
+        RelationshipComponent(const UUID& parent)
+            : ParentHandle(parent)
+        {
+        }
+    };
 
-		[[nodiscard]] glm::mat4 GetTransform() const
-		{
-			return glm::translate(glm::mat4(1.0f), Translation)
-				* glm::toMat4(Rotation)
-				* glm::scale(glm::mat4(1.0f), Scale);
-		}
+    struct TransformComponent
+    {
+        glm::vec3 Translation = {0.0f, 0.0f, 0.0f};
+        glm::vec3 Scale = {1.0f, 1.0f, 1.0f};
 
-		void SetTransform(const glm::mat4& transform)
-		{
-			Math::DecomposeTransform(transform, Translation, Rotation, Scale);
-			RotationEuler = glm::eulerAngles(Rotation);
-		}
+    private:
+        // These are private so that you are forced to set them via
+        // SetRotation() or SetRotationEuler()
+        // This avoids situation where one of them gets set and the other is forgotten.
+        //
+        // Why do we need both a quat and Euler angle representation for rotation?
+        // Because Euler suffers from gimbal lock -> rotations should be stored as quaternions.
+        //
+        // BUT: quaternions are confusing, and humans like to work with Euler angles.
+        // We cannot store just the quaternions and translate to/from Euler because the conversion
+        // Euler -> quat -> Euler is not invariant.
+        //
+        // It's also sometimes useful to be able to store rotations > 360 degrees which
+        // quats do not support.
+        //
+        // Accordingly, we store Euler for "editor" stuff that humans work with, 
+        // and quats for everything else.  The two are maintained in-sync via the SetRotation()
+        // methods.
+        glm::vec3 RotationEuler = {0.0f, 0.0f, 0.0f};
+        glm::quat Rotation = {1.0f, 0.0f, 0.0f, 0.0f};
 
-		[[nodiscard]] glm::vec3 GetRotationEuler() const
-		{
-			return RotationEuler;
-		}
+    public:
+        TransformComponent() = default;
+        TransformComponent(const TransformComponent& other) = default;
 
-		void SetRotationEuler(const glm::vec3& euler)
-		{
-			RotationEuler = euler;
-			Rotation = glm::quat(RotationEuler);
-		}
+        TransformComponent(const glm::vec3& translation)
+            : Translation(translation)
+        {
+        }
 
-		[[nodiscard]] glm::quat GetRotation() const
-		{
-			return Rotation;
-		}
+        glm::mat4 GetTransform() const
+        {
+            return translate(glm::mat4(1.0f), Translation)
+                * toMat4(Rotation)
+                * scale(glm::mat4(1.0f), Scale);
+        }
 
-		void SetRotation(const glm::quat& quat)
-		{
-			Rotation = quat;
-			RotationEuler = glm::eulerAngles(Rotation);
-		}
+        void SetTransform(const glm::mat4& transform)
+        {
+            Math::DecomposeTransform(transform, Translation, Rotation, Scale);
+            RotationEuler = eulerAngles(Rotation);
+        }
 
-		friend class SceneSerializer;
-	};
+        glm::vec3 GetRotationEuler() const
+        {
+            return RotationEuler;
+        }
 
-	struct MeshComponent
-	{
-		AssetHandle Mesh;
-		uint32_t SubmeshIndex = 0;
-		Ref<Almond::MaterialTable> MaterialTable = Ref<Almond::MaterialTable>::Create();
-		std::vector<UUID> BoneEntityIds; // If mesh is rigged, these are the entities whose transforms will used to "skin" the rig.
-		bool Visible = true;
+        void SetRotationEuler(const glm::vec3& euler)
+        {
+            RotationEuler = euler;
+            Rotation = glm::quat(RotationEuler);
+        }
 
-		MeshComponent() = default;
-		MeshComponent(const MeshComponent& other)
-			: Mesh(other.Mesh), SubmeshIndex(other.SubmeshIndex), MaterialTable(Ref<Almond::MaterialTable>::Create(other.MaterialTable)), BoneEntityIds(other.BoneEntityIds)
-		{}
-		MeshComponent(const AssetHandle& mesh, uint32_t submeshIndex = 0)
-			: Mesh(mesh), SubmeshIndex(submeshIndex)
-		{}
-	};
+        glm::quat GetRotation() const
+        {
+            return Rotation;
+        }
 
-	struct StaticMeshComponent
-	{
-		AssetHandle StaticMesh;
-		Ref<Almond::MaterialTable> MaterialTable = Ref<Almond::MaterialTable>::Create();
-		bool Visible = true;
+        void SetRotation(const glm::quat& quat)
+        {
+            // wrap given euler angles to range [-pi, pi]
+            auto wrapToPi = [](glm::vec3 v)
+            {
+                return mod(v + glm::pi<float>(), 2.0f * glm::pi<float>()) - glm::pi<float>();
+            };
 
-		StaticMeshComponent() = default;
-		StaticMeshComponent(const StaticMeshComponent& other)
-			: StaticMesh(other.StaticMesh), MaterialTable(Ref<Almond::MaterialTable>::Create(other.MaterialTable))
-		{
-		}
-		StaticMeshComponent(const AssetHandle& staticMesh)
-			: StaticMesh(staticMesh) {}
-	};
+            auto originalEuler = RotationEuler;
+            Rotation = quat;
+            RotationEuler = eulerAngles(Rotation);
 
-	struct AnimationComponent
-	{
-		AssetHandle AnimationController;
-		std::vector<UUID> BoneEntityIds; // AnimationController refers to a skeleton.  Skeleton has a collection of bones.  Each bone affects the transform of an entity. These are those entities.
-		Ref<Almond::AnimationData> AnimationData = Ref<Almond::AnimationData>::Create(); // Cached info about the current "state" of animation for this component.
-		UUID RootMotionTarget = 0; // If root motion is enabled, apply extracted root motion to the transform of this entity (can be "null", in which case root motion is not applied anywhere, effectively making the animation play "in-place")
-		bool EnableRootMotion = false;
+            // A given quat can be represented by many Euler angles (technically infinitely many),
+            // and glm::eulerAngles() can only give us one of them which may or may not be the one we want.
+            // Here we have a look at some likely alternatives and pick the one that is closest to the original Euler angles.
+            // This is an attempt to avoid sudden 180deg flips in the Euler angles when we SetRotation(quat).
 
-		AnimationComponent() = default;
-		AnimationComponent(const AnimationComponent& other)
-			: AnimationController(other.AnimationController)
-			, BoneEntityIds(other.BoneEntityIds) // After copying an AnimationComponent, we will generally need to reset the bone entity ids (e.g. to point to copied entities that the copied component belongs to.)  See Scene::DuplicateEntity()
-			, AnimationData(Ref<Almond::AnimationData>::Create(other.AnimationData)) // Each AnimationComponent needs its own data
-			, RootMotionTarget(other.RootMotionTarget)
-			, EnableRootMotion(other.EnableRootMotion)
-		{
-		}
-	};
+            glm::vec3 alternate1 = {
+                RotationEuler.x - glm::pi<float>(), glm::pi<float>() - RotationEuler.y,
+                RotationEuler.z - glm::pi<float>()
+            };
+            glm::vec3 alternate2 = {
+                RotationEuler.x + glm::pi<float>(), glm::pi<float>() - RotationEuler.y,
+                RotationEuler.z - glm::pi<float>()
+            };
+            glm::vec3 alternate3 = {
+                RotationEuler.x + glm::pi<float>(), glm::pi<float>() - RotationEuler.y,
+                RotationEuler.z + glm::pi<float>()
+            };
+            glm::vec3 alternate4 = {
+                RotationEuler.x - glm::pi<float>(), glm::pi<float>() - RotationEuler.y,
+                RotationEuler.z + glm::pi<float>()
+            };
 
-	struct SpriteRendererComponent
-	{
-		glm::vec4 Color = { 1.0f, 1.0f, 1.0f, 1.0f };
-		AssetHandle Texture = 0;
-		float TilingFactor = 1.0f;
-		glm::vec2 UVStart{ 0.0f, 0.0f };
-		glm::vec2 UVEnd{ 1.0f, 1.0f };
+            // We pick the alternative that is closest to the original value.
+            float distance0 = length2(wrapToPi(RotationEuler - originalEuler));
+            float distance1 = length2(wrapToPi(alternate1 - originalEuler));
+            float distance2 = length2(wrapToPi(alternate2 - originalEuler));
+            float distance3 = length2(wrapToPi(alternate3 - originalEuler));
+            float distance4 = length2(wrapToPi(alternate4 - originalEuler));
 
-		SpriteRendererComponent() = default;
-		SpriteRendererComponent(const SpriteRendererComponent& other) = default;
-	};
+            float best = distance0;
+            if (distance1 < best)
+            {
+                best = distance1;
+                RotationEuler = alternate1;
+            }
+            if (distance2 < best)
+            {
+                best = distance2;
+                RotationEuler = alternate2;
+            }
+            if (distance3 < best)
+            {
+                best = distance3;
+                RotationEuler = alternate3;
+            }
+            if (distance4 < best)
+            {
+                best = distance4;
+                RotationEuler = alternate4;
+            }
 
-	struct TextComponent
-	{
-		std::string TextString{};
-		size_t TextHash{};
+            RotationEuler = wrapToPi(RotationEuler);
+        }
 
-		// Font
-		AssetHandle FontHandle;
-		glm::vec4 Color = { 1.0f, 1.0f, 1.0f, 1.0f };
-		float LineSpacing = 0.0f;
-		float Kerning = 0.0f;
+        friend class SceneSerializer;
+    };
 
-		// Layout
-		float MaxWidth = 10.0f;
+    struct MeshComponent
+    {
+        AssetHandle Mesh;
+    };
 
-		TextComponent() = default;
-		TextComponent(const TextComponent& other) = default;
-	};
+    struct MeshTagComponent
+    {
+        UUID MeshEntity;
+    };
 
-	struct RigidBodyComponent
-	{
-		EBodyType BodyType = EBodyType::Static;
-		uint32_t LayerID = 0;
-		bool EnableDynamicTypeChange = false;
+    struct SubmeshComponent
+    {
+        AssetHandle Mesh;
+        Ref<MaterialTable> MaterialTable = Ref<Almond::MaterialTable>::Create();
+        std::vector<UUID> BoneEntityIds;
+        // TODO: (0x) BoneEntityIds should be a separate component (not all meshes need this).  If mesh is rigged, these are the entities whose transforms will used to "skin" the rig.
+        uint32_t SubmeshIndex = 0;
+        bool Visible = true;
 
-		float Mass = 1.0f;
-		float LinearDrag = 0.01f;
-		float AngularDrag = 0.05f;
-		bool DisableGravity = false;
-		bool IsTrigger = false;
-		bool IsKinematic = false;
-		ECollisionDetectionType CollisionDetection = ECollisionDetectionType::Discrete;
+        SubmeshComponent() = default;
 
-		glm::vec3 InitialLinearVelocity = glm::vec3(0.0f);
-		glm::vec3 InitialAngularVelocity = glm::vec3(0.0f);
+        SubmeshComponent(const SubmeshComponent& other)
+            : Mesh(other.Mesh), MaterialTable(Ref<Almond::MaterialTable>::Create(other.MaterialTable)),
+              BoneEntityIds(other.BoneEntityIds), SubmeshIndex(other.SubmeshIndex), Visible(other.Visible)
+        {
+        }
 
-		float MaxLinearVelocity = 500.0f;
-		float MaxAngularVelocity = 50.0f;
+        SubmeshComponent(const AssetHandle& mesh, uint32_t submeshIndex = 0)
+            : Mesh(mesh), SubmeshIndex(submeshIndex)
+        {
+        }
+    };
 
-		EActorAxis LockedAxes = EActorAxis::None;
+    struct StaticMeshComponent
+    {
+        AssetHandle StaticMesh;
+        Ref<MaterialTable> MaterialTable = Ref<Almond::MaterialTable>::Create();
+        bool Visible = true;
 
-		RigidBodyComponent() = default;
-		RigidBodyComponent(const RigidBodyComponent& other) = default;
-	};
+        StaticMeshComponent() = default;
 
-	// A physics actor specifically tailored to character movement
-	// For now we support capsule character volume only
-	struct CharacterControllerComponent
-	{
-		float SlopeLimitDeg;
-		float StepOffset;
-		uint32_t LayerID = 0;
-		bool DisableGravity = false;
-	};
+        StaticMeshComponent(const StaticMeshComponent& other)
+            : StaticMesh(other.StaticMesh), MaterialTable(Ref<Almond::MaterialTable>::Create(other.MaterialTable)),
+              Visible(other.Visible)
+        {
+        }
 
-	// Fixed Joints restricts an object's movement to be dependent upon another object.
-	// This is somewhat similar to Parenting but is implemented through physics rather than Transform hierarchy
-	struct FixedJointComponent
-	{
-		UUID ConnectedEntity;
+        StaticMeshComponent(const AssetHandle& staticMesh)
+            : StaticMesh(staticMesh)
+        {
+        }
+    };
 
-		bool IsBreakable = true;
-		float BreakForce = 100.0f;
-		float BreakTorque = 10.0f;
+    struct AnimationComponent
+    {
+        AssetHandle AnimationGraphHandle;
+        std::vector<UUID> BoneEntityIds;
+        // AnimationGraph refers to a skeleton.  Skeleton has a collection of bones.  Each bone affects the transform of an entity. These are those entities.
+        Ref<AnimationGraph::AnimationGraph> AnimationGraph;
 
-		bool EnableCollision = false;
-		bool EnablePreProcessing = true;
-	};
+        // Note: generally if you copy an AnimationComponent, then you will need to:
+        // a) Reset the bone entity ids (e.g.to point to copied entities that the copied component belongs to).  See Scene::DuplicateEntity()
+        // b) Create a new independent AnimationGraph instance.  See Scene::DuplicateEntity()
+    };
 
-	struct CompoundColliderComponent
-	{
-		bool IncludeStaticChildColliders = true;
-		bool IsImmutable = true;
+    struct CameraComponent
+    {
+        enum class Type { None = -1, Perspective, Orthographic };
 
-		std::vector<UUID> CompoundedColliderEntities;
-	};
+        Type ProjectionType;
 
-	struct BoxColliderComponent
-	{
-		glm::vec3 HalfSize = { 0.5f, 0.5f, 0.5f };
-		glm::vec3 Offset = { 0.0f, 0.0f, 0.0f };
+        SceneCamera Camera;
+        bool Primary = true;
 
-		ColliderMaterial Material;
-	};
+        CameraComponent() = default;
+        CameraComponent(const CameraComponent& other) = default;
 
-	struct SphereColliderComponent
-	{
-		float Radius = 0.5f;
-		glm::vec3 Offset = { 0.0f, 0.0f, 0.0f };
+        operator SceneCamera&() { return Camera; }
+        operator const SceneCamera&() const { return Camera; }
+    };
 
-		ColliderMaterial Material;
-	};
+    struct SpriteRendererComponent
+    {
+        glm::vec4 Color = {1.0f, 1.0f, 1.0f, 1.0f};
+        AssetHandle Texture = 0;
+        float TilingFactor = 1.0f;
+        glm::vec2 UVStart{0.0f, 0.0f};
+        glm::vec2 UVEnd{1.0f, 1.0f};
+        bool ScreenSpace = false;
 
-	struct CapsuleColliderComponent
-	{
-		float Radius = 0.5f;
-		float HalfHeight = 0.5f;
-		glm::vec3 Offset = { 0.0f, 0.0f, 0.0f };
+        SpriteRendererComponent() = default;
+        SpriteRendererComponent(const SpriteRendererComponent& other) = default;
+    };
 
-		ColliderMaterial Material;
-	};
+    struct TextComponent
+    {
+        std::string TextString;
+        size_t TextHash = 0;
 
-	struct MeshColliderComponent
-	{
-		AssetHandle ColliderAsset = 0;
-		uint32_t SubmeshIndex = 0;
-		bool UseSharedShape = false;
-		ColliderMaterial Material;
-		ECollisionComplexity CollisionComplexity = ECollisionComplexity::Default;
+        // Font
+        AssetHandle FontHandle;
+        glm::vec4 Color = {1.0f, 1.0f, 1.0f, 1.0f};
+        float LineSpacing = 0.0f;
+        float Kerning = 0.0f;
 
-		MeshColliderComponent() = default;
-		MeshColliderComponent(const MeshColliderComponent& other) = default;
-		MeshColliderComponent(const AssetHandle& colliderAsset, uint32_t submeshIndex = 0)
-			: ColliderAsset(colliderAsset), SubmeshIndex(submeshIndex)
-		{
-		}
-	};
+        // Layout
+        float MaxWidth = 10.0f;
 
-	enum class LightType
-	{
-		None = 0, Directional = 1, Point = 2, Spot = 3
-	};
+        bool ScreenSpace = false;
+        bool DropShadow = false;
+        float ShadowDistance = 0.0f;
+        glm::vec4 ShadowColor = {0.0f, 0.0f, 0.0f, 1.0f};
 
-	struct DirectionalLightComponent
-	{
-		glm::vec3 Radiance = { 1.0f, 1.0f, 1.0f };
-		float Intensity = 1.0f;
-		bool CastShadows = true;
-		bool SoftShadows = true;
-		float LightSize = 0.5f; // For PCSS
-		float ShadowAmount = 1.0f;
-	};
+        TextComponent() = default;
+        TextComponent(const TextComponent& other) = default;
+    };
 
-	struct PointLightComponent
-	{
-		glm::vec3 Radiance = { 1.0f, 1.0f, 1.0f };
-		float Intensity = 1.0f;
-		float LightSize = 0.5f; // For PCSS
-		float MinRadius = 1.f;
-		float Radius = 10.f;
-		bool CastsShadows = true;
-		bool SoftShadows = true;
-		float Falloff = 1.f;
-	};
+    struct RigidBodyComponent
+    {
+        EBodyType BodyType = EBodyType::Static;
+        uint32_t LayerID = 0;
+        bool EnableDynamicTypeChange = false;
 
-	struct SpotLightComponent
-	{
-		glm::vec3 Radiance{ 1.0f };
-		float Intensity = 1.0f;
-		float Range = 10.0f;
-		float Angle = 60.0f;
-		float AngleAttenuation = 5.0f;
-		bool CastsShadows = false;
-		bool SoftShadows = false;
-		float Falloff = 1.0f;
-	};
+        float Mass = 1.0f;
+        float LinearDrag = 0.01f;
+        float AngularDrag = 0.05f;
+        bool DisableGravity = false;
+        bool IsTrigger = false;
+        ECollisionDetectionType CollisionDetection = ECollisionDetectionType::Discrete;
 
-	struct SkyLightComponent
-	{
-		AssetHandle SceneEnvironment;
-		float Intensity = 1.0f;
-		float Lod = 0.0f;
+        glm::vec3 InitialLinearVelocity = glm::vec3(0.0f);
+        glm::vec3 InitialAngularVelocity = glm::vec3(0.0f);
 
-		bool DynamicSky = false;
-		glm::vec3 TurbidityAzimuthInclination = { 2.0, 0.0, 0.0 };
-	};
+        float MaxLinearVelocity = 500.0f;
+        float MaxAngularVelocity = 50.0f;
 
-	struct AudioListenerComponent
-	{
-		//int ListenerID = -1;
-		bool Active = false;
-		float ConeInnerAngleInRadians = 6.283185f; /* 360 degrees. */;
-		float ConeOuterAngleInRadians = 6.283185f; /* 360 degrees. */;
-		float ConeOuterGain = 0.0f;
-		AudioListenerComponent() = default;
-		AudioListenerComponent(const AudioListenerComponent& other) = default;
-	};
+        EActorAxis LockedAxes = EActorAxis::None;
+
+        RigidBodyComponent() = default;
+        RigidBodyComponent(const RigidBodyComponent& other) = default;
+    };
+
+    struct CompoundColliderComponent
+    {
+        bool IncludeStaticChildColliders = true;
+        bool IsImmutable = true;
+
+        std::vector<UUID> CompoundedColliderEntities;
+    };
+
+    struct BoxColliderComponent
+    {
+        glm::vec3 HalfSize = {0.5f, 0.5f, 0.5f};
+        glm::vec3 Offset = {0.0f, 0.0f, 0.0f};
+
+        ColliderMaterial Material;
+    };
+
+    struct SphereColliderComponent
+    {
+        float Radius = 0.5f;
+        glm::vec3 Offset = {0.0f, 0.0f, 0.0f};
+
+        ColliderMaterial Material;
+    };
+
+    struct CapsuleColliderComponent
+    {
+        float Radius = 0.5f;
+        float HalfHeight = 0.5f;
+        glm::vec3 Offset = {0.0f, 0.0f, 0.0f};
+
+        ColliderMaterial Material;
+    };
+
+    struct MeshColliderComponent
+    {
+        AssetHandle ColliderAsset = 0;
+        uint32_t SubmeshIndex = 0;
+        bool UseSharedShape = false;
+        ColliderMaterial Material;
+        ECollisionComplexity CollisionComplexity = ECollisionComplexity::Default;
+
+        MeshColliderComponent() = default;
+        MeshColliderComponent(const MeshColliderComponent& other) = default;
+
+        MeshColliderComponent(const AssetHandle& colliderAsset, uint32_t submeshIndex = 0)
+            : ColliderAsset(colliderAsset), SubmeshIndex(submeshIndex)
+        {
+        }
+    };
+
+    enum class LightType
+    {
+        None = 0, Directional = 1, Point = 2, Spot = 3
+    };
+
+    struct DirectionalLightComponent
+    {
+        glm::vec3 Radiance = {1.0f, 1.0f, 1.0f};
+        float Intensity = 1.0f;
+        bool CastShadows = true;
+        bool SoftShadows = true;
+        float LightSize = 0.5f; // For PCSS
+        float ShadowAmount = 1.0f;
+    };
+
+    struct PointLightComponent
+    {
+        glm::vec3 Radiance = {1.0f, 1.0f, 1.0f};
+        float Intensity = 1.0f;
+        float LightSize = 0.5f; // For PCSS
+        float MinRadius = 1.f;
+        float Radius = 10.f;
+        bool CastsShadows = true;
+        bool SoftShadows = true;
+        float Falloff = 1.f;
+    };
+
+    struct SpotLightComponent
+    {
+        glm::vec3 Radiance{1.0f};
+        float Intensity = 1.0f;
+        float Range = 10.0f;
+        float Angle = 60.0f;
+        float AngleAttenuation = 5.0f;
+        bool CastsShadows = false;
+        bool SoftShadows = false;
+        float Falloff = 1.0f;
+    };
+
+    struct SkyLightComponent
+    {
+        AssetHandle SceneEnvironment;
+        float Intensity = 1.0f;
+        float Lod = 0.0f;
+
+        bool DynamicSky = false;
+        glm::vec3 TurbidityAzimuthInclination = {2.0, 0.0, 0.0};
+    };
+
+    struct AudioListenerComponent
+    {
+        //int ListenerID = -1;
+        bool Active = false;
+        float ConeInnerAngleInRadians = 6.283185f; /* 360 degrees. */;
+        float ConeOuterAngleInRadians = 6.283185f; /* 360 degrees. */;
+        float ConeOuterGain = 0.0f;
+        AudioListenerComponent() = default;
+        AudioListenerComponent(const AudioListenerComponent& other) = default;
+    };
 }

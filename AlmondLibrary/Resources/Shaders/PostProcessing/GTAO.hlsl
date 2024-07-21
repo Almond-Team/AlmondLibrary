@@ -20,12 +20,13 @@
 #include <Types.hlslh>
 
 // input output textures for the second pass
-[[vk::binding(1)]] Texture2D<float4>           u_ViewNormal;   // source normal map
-[[vk::binding(2)]] Texture2D<uint>             u_HilbertLut;   // hilbert lookup table
-[[vk::combinedImageSampler]] [[vk::binding(3)]] Texture2D<lpfloat> u_HiZDepth;
-[[vk::combinedImageSampler]] [[vk::binding(3)]] SamplerState u_samplerPointClamp;
-[[vk::binding(4)]] RWTexture2D<uint>           o_AOwBentNormals;   // output AO term (includes bent normals if enabled - packed as R11G11B10 scaled by AO)
-[[vk::binding(5)]] RWTexture2D<unorm float>    o_Edges;   // output depth-based edges used by the denoiser
+[[vk::binding(1, 1)]] Texture2D<float4> u_ViewNormal; // source normal map
+[[vk::binding(2, 1)]] Texture2D<uint> u_HilbertLut; // hilbert lookup table
+[[vk::combinedImageSampler]] [[vk::binding(3, 1)]] Texture2D<lpfloat> u_HiZDepth;
+[[vk::combinedImageSampler]] [[vk::binding(3, 1)]] SamplerState u_samplerPointClamp;
+[[vk::binding(4, 1)]] RWTexture2D<uint> o_AOwBentNormals;
+// output AO term (includes bent normals if enabled - packed as R11G11B10 scaled by AO)
+[[vk::binding(5, 1)]] RWTexture2D<unorm float> o_Edges; // output depth-based edges used by the denoiser
 
 #define XE_GTAO_DEPTH_MIP_LEVELS                    5                   // this one is hard-coded to 5 for now
 #define XE_GTAO_NUMTHREADS_X                        16                   // these can be changed
@@ -51,8 +52,8 @@ struct GTAOConstants
     float ShadowTolerance;
     float Padding;
 };
-[[vk::push_constant]] ConstantBuffer<GTAOConstants> u_GTAOConsts;
 
+[[vk::push_constant]] ConstantBuffer<GTAOConstants> u_GTAOConsts;
 
 
 #ifndef XE_GTAO_USE_DEFAULT_CONSTANTS
@@ -62,18 +63,21 @@ struct GTAOConstants
 // some constants reduce performance if provided as dynamic values; if these constants are not required to be dynamic and they match default values, 
 // set XE_GTAO_USE_DEFAULT_CONSTANTS and the code will compile into a more efficient shader
 #define XE_GTAO_DEFAULT_RADIUS_MULTIPLIER               (1.457f  )  // allows us to use different value as compared to ground truth radius to counter inherent screen space biases
+
 #define XE_GTAO_DEFAULT_FALLOFF_RANGE                   (0.615f  )  // distant samples contribute less
 #define XE_GTAO_DEFAULT_SAMPLE_DISTRIBUTION_POWER       (2.0f    )  // small crevices more important than big surfaces
 #define XE_GTAO_DEFAULT_THIN_OCCLUDER_COMPENSATION      (0.0f    )  // the new 'thickness heuristic' approach
 #define XE_GTAO_DEFAULT_FINAL_VALUE_POWER               (2.2f    )  // modifies the final ambient occlusion value using power function - this allows some of the above heuristics to do different things
+
 #define XE_GTAO_DEFAULT_DEPTH_MIP_SAMPLING_OFFSET       (3.30f   )  // main trade-off between performance (memory bandwidth) and quality (temporal stability is the first affected, thin objects next)
+
 
 #define XE_GTAO_PI               	(3.1415926535897932384626433832795)
 #define XE_GTAO_PI_HALF             (1.5707963267948966192313216916398)
 
 #if defined(XE_GTAO_FP32_DEPTHS) && XE_GTAO_USE_HALF_FLOAT_PRECISION
 #error Using XE_GTAO_USE_HALF_FLOAT_PRECISION with 32bit depths is not supported yet unfortunately (it is possible to apply fp16 on parts not related to depth but this has not been done yet)
-#endif 
+#endif
 
 uint XeGTAO_FLOAT4_to_R8G8B8A8_UNORM(lpfloat4 unpackedInput)
 {
@@ -93,7 +97,8 @@ float3 XeGTAO_ComputeViewspacePosition(const float2 screenPos, const float views
     return ret;
 }
 
-lpfloat4 XeGTAO_CalculateEdges(const lpfloat centerZ, const lpfloat leftZ, const lpfloat rightZ, const lpfloat topZ, const lpfloat bottomZ)
+lpfloat4 XeGTAO_CalculateEdges(const lpfloat centerZ, const lpfloat leftZ, const lpfloat rightZ, const lpfloat topZ,
+                               const lpfloat bottomZ)
 {
     lpfloat4 edgesLRTB = lpfloat4(leftZ, rightZ, topZ, bottomZ) - (lpfloat)centerZ;
 
@@ -121,6 +126,7 @@ lpfloat XeGTAO_FastSqrt(float x)
 {
     return (lpfloat)(asfloat(0x1fbd1df5 + (asint(x) >> 1)));
 }
+
 // input [-1, 1] and output [0, PI], from https://seblagarde.wordpress.com/2014/12/01/inverse-trigonometric-functions-gpu-optimization-for-amd-gcn-architecture/
 lpfloat XeGTAO_FastACos(lpfloat inX)
 {
@@ -137,7 +143,8 @@ uint XeGTAO_EncodeVisibilityBentNormal(lpfloat visibility, lpfloat3 bentNormal)
     return XeGTAO_FLOAT4_to_R8G8B8A8_UNORM(lpfloat4(bentNormal * 0.5 + 0.5, visibility));
 }
 
-void XeGTAO_OutputWorkingTerm(const uint2 pixCoord, lpfloat visibility, lpfloat3 bentNormal, RWTexture2D<uint> o_AOwBentNormals)
+void XeGTAO_OutputWorkingTerm(const uint2 pixCoord, lpfloat visibility, lpfloat3 bentNormal,
+                              RWTexture2D<uint> o_AOwBentNormals)
 {
     visibility = (lpfloat)saturate(visibility / XE_GTAO_OCCLUSION_TERM_SCALE);
 #if __AL_GTAO_COMPUTE_BENT_NORMALS
@@ -161,7 +168,7 @@ lpfloat3x3 XeGTAO_RotFromToMatrix(lpfloat3 from, lpfloat3 to)
 
     const lpfloat3 v = cross(from, to);
     /* ... use this hand optimized version (9 mults less) */
-    const lpfloat h = (1.0) / (1.0 + e);      /* optimization by Gottfried Chen */
+    const lpfloat h = (1.0) / (1.0 + e); /* optimization by Gottfried Chen */
     const lpfloat hvx = h * v.x;
     const lpfloat hvz = h * v.z;
     const lpfloat hvxy = hvx * v.y;
@@ -194,10 +201,12 @@ float LinearizeDepth(const float screenDepth)
 
 float4 LinearizeDepth(const float4 screenDepths)
 {
-    return float4(LinearizeDepth(screenDepths.x), LinearizeDepth(screenDepths.y), LinearizeDepth(screenDepths.z), LinearizeDepth(screenDepths.w));
+    return float4(LinearizeDepth(screenDepths.x), LinearizeDepth(screenDepths.y), LinearizeDepth(screenDepths.z),
+                  LinearizeDepth(screenDepths.w));
 }
 
-void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpfloat sliceCount, lpfloat stepsPerSlice, const lpfloat2 localNoise)
+void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpfloat sliceCount, lpfloat stepsPerSlice,
+                     const lpfloat2 localNoise)
 {
     lpfloat4 viewspaceNormalLuminance = (lpfloat4)u_ViewNormal.Load(int3(inputPixCoords, 0));
     lpfloat3 viewspaceNormal = viewspaceNormalLuminance.xyz;
@@ -206,9 +215,16 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
 
     float2 normalizedScreenPos = (inputPixCoords + 0.5.xx) * u_ScreenData.InvFullResolution;
 
-    float4 deviceZs = u_HiZDepth.GatherRed(u_samplerPointClamp, float2(inputPixCoords * u_ScreenData.InvFullResolution * u_GTAOConsts.HZBUVFactor));
+    float4 deviceZs = u_HiZDepth.GatherRed(u_samplerPointClamp,
+                                           float2(
+                                               inputPixCoords * u_ScreenData.InvFullResolution * u_GTAOConsts.
+                                               HZBUVFactor));
     lpfloat4 valuesUL = (lpfloat4)LinearizeDepth(deviceZs);
-    lpfloat4 valuesBR = (lpfloat4)LinearizeDepth(u_HiZDepth.GatherRed(u_samplerPointClamp, float2(inputPixCoords * u_ScreenData.InvFullResolution * u_GTAOConsts.HZBUVFactor), int2(1, 1)));
+    lpfloat4 valuesBR = (lpfloat4)LinearizeDepth(u_HiZDepth.GatherRed(u_samplerPointClamp,
+                                                                      float2(
+                                                                          inputPixCoords * u_ScreenData.
+                                                                          InvFullResolution * u_GTAOConsts.HZBUVFactor),
+                                                                      int2(1, 1)));
 
     // viewspace Z at the center
     lpfloat viewspaceZ = valuesUL.y; //u_HiZDepth.SampleLevel( u_samplerPointClamp, normalizedScreenPos, 0 ).x; 
@@ -219,14 +235,15 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
     const lpfloat pixRZ = valuesBR.z;
     const lpfloat pixBZ = valuesBR.x;
 
-    lpfloat4 edgesLRTB = XeGTAO_CalculateEdges((lpfloat)viewspaceZ, (lpfloat)pixLZ, (lpfloat)pixRZ, (lpfloat)pixTZ, (lpfloat)pixBZ);
+    lpfloat4 edgesLRTB = XeGTAO_CalculateEdges((lpfloat)viewspaceZ, (lpfloat)pixLZ, (lpfloat)pixRZ, (lpfloat)pixTZ,
+                                               (lpfloat)pixBZ);
     o_Edges[outputPixCoord] = XeGTAO_PackEdges(edgesLRTB);
 
     // Move center pixel slightly towards camera to avoid imprecision artifacts due to depth buffer imprecision; offset depends on depth texture format used
 #ifdef XE_GTAO_FP32_DEPTHS
     viewspaceZ *= 0.99999;     // this is good for FP32 depth buffer
 #else
-    viewspaceZ *= 0.99920;     // this is good for FP16 depth buffer
+    viewspaceZ *= 0.99920; // this is good for FP16 depth buffer
 #endif
 
     const float3 pixCenterPos = XeGTAO_ComputeViewspacePosition(normalizedScreenPos, viewspaceZ);
@@ -250,8 +267,8 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
     const lpfloat falloffFrom = effectRadius * ((lpfloat)1 - (lpfloat)u_GTAOConsts.EffectFalloffRange);
 
     // fadeout precompute optimisation
-    const lpfloat falloffMul = (lpfloat)-1.0 / (falloffRange);
-    const lpfloat falloffAdd = falloffFrom / (falloffRange)+(lpfloat)1.0;
+    const lpfloat falloffMul = (lpfloat) - 1.0 / (falloffRange);
+    const lpfloat falloffAdd = falloffFrom / (falloffRange) + (lpfloat)1.0;
 
     lpfloat visibility = 0;
 #if __AL_GTAO_COMPUTE_BENT_NORMALS
@@ -266,7 +283,8 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
         const lpfloat noiseSample = (lpfloat)localNoise.y;
 
         // quality settings / tweaks / hacks
-        const lpfloat pixelTooCloseThreshold = 1.3;      // if the offset is under approx pixel size (pixelTooCloseThreshold), push it out to the minimum distance
+        const lpfloat pixelTooCloseThreshold = 1.3;
+        // if the offset is under approx pixel size (pixelTooCloseThreshold), push it out to the minimum distance
 
         // approx viewspace pixel size at inputPixCoords; approximation of NDCToViewspace( normalizedScreenPos.xy + u_ScreenData.InvFullResolution.xy, pixCenterPos.z ).xy - pixCenterPos.xy;
         const float2 pixelDirRBViewspaceSizeAtCenterZ = viewspaceZ.xx * u_GTAOConsts.NDCToViewMul_x_PixelSize;
@@ -297,7 +315,7 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
             lpfloat phi = sliceK * XE_GTAO_PI;
             lpfloat cosPhi = cos(phi);
             lpfloat sinPhi = sin(phi);
-            lpfloat2 omega = lpfloat2(cosPhi, -sinPhi);       //lpfloat2 on omega causes issues with big radii
+            lpfloat2 omega = lpfloat2(cosPhi, -sinPhi); //lpfloat2 on omega causes issues with big radii
 
             // convert to screen units (pixels) for later use
             omega *= screenspaceRadius;
@@ -340,7 +358,8 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
             for (lpfloat step = 0; step < stepsPerSlice; step++)
             {
                 // R1 sequence (http://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/)
-                const lpfloat stepBaseNoise = lpfloat(slice + step * stepsPerSlice) * 0.6180339887498948482; // <- this should unroll
+                const lpfloat stepBaseNoise = lpfloat(slice + step * stepsPerSlice) * 0.6180339887498948482;
+                // <- this should unroll
                 lpfloat stepNoise = frac(noiseSample + stepBaseNoise);
 
                 // approx line 20 from the paper, with added noise
@@ -358,22 +377,29 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
                 lpfloat sampleOffsetLength = length(sampleOffset);
 
                 // note: when sampling, using point_point_point or point_point_linear sampler works, but linear_linear_linear will cause unwanted interpolation between neighbouring depth values on the same MIP level!
-                const lpfloat mipLevel = (lpfloat)clamp(log2(sampleOffsetLength) - u_GTAOConsts.DepthMIPSamplingOffset, 0, XE_GTAO_DEPTH_MIP_LEVELS);
+                const lpfloat mipLevel = (lpfloat)clamp(log2(sampleOffsetLength) - u_GTAOConsts.DepthMIPSamplingOffset,
+                                                        0, XE_GTAO_DEPTH_MIP_LEVELS);
 
                 // Snap to pixel center (more correct direction math, avoids artifacts due to sampling pos not matching depth texel center - messes up slope - but adds other 
                 // artifacts due to them being pushed off the slice). Also use full precision for high res cases.
                 sampleOffset = round(sampleOffset) * (lpfloat2)u_ScreenData.InvFullResolution;
 
                 float2 sampleScreenPos0 = normalizedScreenPos + sampleOffset;
-                float  SZ0 = LinearizeDepth(u_HiZDepth.SampleLevel(u_samplerPointClamp, sampleScreenPos0 * u_GTAOConsts.HZBUVFactor, mipLevel).x);
+                float SZ0 = LinearizeDepth(
+                    u_HiZDepth.SampleLevel(u_samplerPointClamp, sampleScreenPos0 * u_GTAOConsts.HZBUVFactor,
+                                           mipLevel).x);
                 float3 samplePos0 = XeGTAO_ComputeViewspacePosition(sampleScreenPos0, SZ0);
 
                 float2 sampleScreenPos1 = normalizedScreenPos - sampleOffset;
-                float  SZ1 = LinearizeDepth(u_HiZDepth.SampleLevel(u_samplerPointClamp, sampleScreenPos1 * u_GTAOConsts.HZBUVFactor, mipLevel).x);
+                float SZ1 = LinearizeDepth(
+                    u_HiZDepth.SampleLevel(u_samplerPointClamp, sampleScreenPos1 * u_GTAOConsts.HZBUVFactor,
+                                           mipLevel).x);
                 float3 samplePos1 = XeGTAO_ComputeViewspacePosition(sampleScreenPos1, SZ1);
 
-                float3 sampleDelta0 = (samplePos0 - float3(pixCenterPos)); // using lpfloat for sampleDelta causes precision issues
-                float3 sampleDelta1 = (samplePos1 - float3(pixCenterPos)); // using lpfloat for sampleDelta causes precision issues
+                float3 sampleDelta0 = (samplePos0 - float3(pixCenterPos));
+                // using lpfloat for sampleDelta causes precision issues
+                float3 sampleDelta1 = (samplePos1 - float3(pixCenterPos));
+                // using lpfloat for sampleDelta causes precision issues
                 lpfloat sampleDist0 = (lpfloat)length(sampleDelta0);
                 lpfloat sampleDist1 = (lpfloat)length(sampleDelta1);
 
@@ -387,8 +413,10 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
                 lpfloat weight1 = saturate(sampleDist1 * falloffMul + falloffAdd);
 #else
                 // this is our own thickness heuristic that relies on sooner discarding samples behind the center
-                lpfloat falloffBase0 = length(lpfloat3(sampleDelta0.x, sampleDelta0.y, sampleDelta0.z * (1 + thinOccluderCompensation)));
-                lpfloat falloffBase1 = length(lpfloat3(sampleDelta1.x, sampleDelta1.y, sampleDelta1.z * (1 + thinOccluderCompensation)));
+                lpfloat falloffBase0 = length(lpfloat3(sampleDelta0.x, sampleDelta0.y,
+                                                       sampleDelta0.z * (1 + thinOccluderCompensation)));
+                lpfloat falloffBase1 = length(lpfloat3(sampleDelta1.x, sampleDelta1.y,
+                                                       sampleDelta1.z * (1 + thinOccluderCompensation)));
                 lpfloat weight0 = saturate(falloffBase0 * falloffMul + falloffAdd);
                 lpfloat weight1 = saturate(falloffBase1 * falloffMul + falloffAdd);
 #endif
@@ -398,8 +426,10 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
                 lpfloat shc1 = (lpfloat)dot(sampleHorizonVec1, viewVec);
 
                 // discard unwanted samples
-                shc0 = lerp(lowHorizonCos0, shc0, weight0); // this would be more correct but too expensive: cos(lerp( acos(lowHorizonCos0), acos(shc0), weight0 ));
-                shc1 = lerp(lowHorizonCos1, shc1, weight1); // this would be more correct but too expensive: cos(lerp( acos(lowHorizonCos1), acos(shc1), weight1 ));
+                shc0 = lerp(lowHorizonCos0, shc0, weight0);
+                // this would be more correct but too expensive: cos(lerp( acos(lowHorizonCos0), acos(shc0), weight0 ));
+                shc1 = lerp(lowHorizonCos1, shc1, weight1);
+                // this would be more correct but too expensive: cos(lerp( acos(lowHorizonCos1), acos(shc1), weight1 ));
 
                 // thickness heuristic - see "4.3 Implementation details, Height-field assumption considerations"
 #if 0   // (disabled, not used) this should match the paper
@@ -417,6 +447,7 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
             }
 
 #if 1       // I can't figure out the slight overdarkening on high slopes, so I'm adding this fudge - in the training set, 0.05 is close (PSNR 21.34) to disabled (PSNR 21.45)
+
             projectedNormalVecLength = lerp(projectedNormalVecLength, 1, 0.05);
 #endif
 
@@ -427,8 +458,10 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
             h0 = n + clamp(h0 - n, (lpfloat)-XE_GTAO_PI_HALF, (lpfloat)XE_GTAO_PI_HALF);
             h1 = n + clamp(h1 - n, (lpfloat)-XE_GTAO_PI_HALF, (lpfloat)XE_GTAO_PI_HALF);
 #endif
-            lpfloat iarc0 = ((lpfloat)cosNorm + (lpfloat)2 * (lpfloat)h0 * (lpfloat)sin(n) - (lpfloat)cos((lpfloat)2 * (lpfloat)h0 - n)) / (lpfloat)4;
-            lpfloat iarc1 = ((lpfloat)cosNorm + (lpfloat)2 * (lpfloat)h1 * (lpfloat)sin(n) - (lpfloat)cos((lpfloat)2 * (lpfloat)h1 - n)) / (lpfloat)4;
+            lpfloat iarc0 = ((lpfloat)cosNorm + (lpfloat)2 * (lpfloat)h0 * (lpfloat)sin(n) - (lpfloat)cos(
+                (lpfloat)2 * (lpfloat)h0 - n)) / (lpfloat)4;
+            lpfloat iarc1 = ((lpfloat)cosNorm + (lpfloat)2 * (lpfloat)h1 * (lpfloat)sin(n) - (lpfloat)cos(
+                (lpfloat)2 * (lpfloat)h1 - n)) / (lpfloat)4;
             lpfloat localVisibility = (lpfloat)projectedNormalVecLength * (lpfloat)(iarc0 + iarc1);
             visibility += localVisibility;
 
@@ -442,8 +475,11 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
 #endif
         }
         visibility /= (lpfloat)sliceCount;
-        visibility = (lpfloat)pow(visibility, (lpfloat)u_GTAOConsts.FinalValuePower * lerp(1.0f, (lpfloat)u_GTAOConsts.ShadowTolerance, viewspaceNormalLuminance.a));
-        visibility = max((lpfloat)0.03, visibility); // disallow total occlusion (which wouldn't make any sense anyhow since pixel is visible but also helps with packing bent normals)
+        visibility = (lpfloat)pow(
+            visibility, (lpfloat)u_GTAOConsts.FinalValuePower * lerp(1.0f, (lpfloat)u_GTAOConsts.ShadowTolerance,
+                                                                     viewspaceNormalLuminance.a));
+        visibility = max((lpfloat)0.03, visibility);
+        // disallow total occlusion (which wouldn't make any sense anyhow since pixel is visible but also helps with packing bent normals)
 
 #if __AL_GTAO_COMPUTE_BENT_NORMALS
         bentNormal = normalize(bentNormal);
@@ -454,12 +490,13 @@ void XeGTAO_MainPass(const int2 outputPixCoord, const int2 inputPixCoords, lpflo
 }
 
 // Engine-specific screen & temporal noise loader
-lpfloat2 SpatioTemporalNoise(uint2 pixCoord, uint temporalIndex)    // without TAA, temporalIndex is always 0
+lpfloat2 SpatioTemporalNoise(uint2 pixCoord, uint temporalIndex) // without TAA, temporalIndex is always 0
 {
     float2 noise;
     // Hilbert curve driving R2 (see https://www.shadertoy.com/view/3tB3z3)
     uint index = u_HilbertLut.Load(uint3(pixCoord % 64, 0)).x;
-    index += 288 * (temporalIndex % 64); // why 288? tried out a few and that's the best so far (with XE_HILBERT_LEVEL 6U) - but there's probably better :)
+    index += 288 * (temporalIndex % 64);
+    // why 288? tried out a few and that's the best so far (with XE_HILBERT_LEVEL 6U) - but there's probably better :)
     // R2 sequence - see http://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/
     return lpfloat2(frac(0.5 + index * float2(0.75487766624669276005, 0.5698402909980532659114)));
 }
@@ -470,5 +507,6 @@ void main(const uint2 pixCoord : SV_DispatchThreadID)
 {
     const int2 outputPixCoords = pixCoord;
     const int2 inputPixCoords = outputPixCoords * (1 + int(u_GTAOConsts.HalfRes));
-    XeGTAO_MainPass(outputPixCoords, inputPixCoords, 9, 3, SpatioTemporalNoise(inputPixCoords, u_GTAOConsts.NoiseIndex));
+    XeGTAO_MainPass(outputPixCoords, inputPixCoords, 9, 3,
+                    SpatioTemporalNoise(inputPixCoords, u_GTAOConsts.NoiseIndex));
 }

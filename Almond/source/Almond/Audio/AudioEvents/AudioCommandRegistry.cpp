@@ -1,276 +1,268 @@
-﻿#include "alpch.h"
+﻿#include <alpch.h>
 #include "AudioCommandRegistry.h"
 
-#include <ranges>
-
+#include "Almond/Core/Application.h"
 #include "Almond/Utils/FileSystem.h"
 #include "Almond/Utils/StringUtils.h"
 #include "Almond/Asset/AssetManager.h"
-#include "Almond/Core/Application.h"
 
 #include "yaml-cpp/yaml.h"
 #include "Almond/Utils/SerializationMacros.h"
 
 namespace Almond
 {
-	using namespace Audio;
+    using namespace Audio;
 
-	std::function<void()> AudioCommandRegistry::onRegistryChange = nullptr;
+    std::function<void()> AudioCommandRegistry::onRegistryChange = nullptr;
 
-	void AudioCommandRegistry::Init(const WeakRef<AudioCommandRegistry>& instance)
-	{
-		if (!instance)
-		{
-			AL_CORE_ASSERT(false, "Invalid instance of AudioCommandsRegistry.");
-			return;
-		}
+    void AudioCommandRegistry::Init(const WeakRef<AudioCommandRegistry>& instance)
+    {
+        if (!instance)
+        {
+            AL_CORE_ASSERT(false, "Invalid instance of AudioCommandsRegistry.");
+            return;
+        }
 
-		s_ActiveRegistry = instance;
-		s_ActiveRegistry->LoadCommandRegistry(Library::GetActive()->GetAudioCommandsRegistryPath());
-	}
+        s_ActiveRegistry = instance;
+        s_ActiveRegistry->LoadCommandRegistry(Library::GetActive()->GetAudioCommandsRegistryPath());
+    }
 
-	void AudioCommandRegistry::Shutdown()
-	{
-		s_ActiveRegistry = nullptr;
-	}
+    void AudioCommandRegistry::Shutdown()
+    {
+        s_ActiveRegistry = nullptr;
+    }
 
-	bool AudioCommandRegistry::AddNewCommand(ECommandType type, const char* uniqueName)
-	{
-		if (!s_ActiveRegistry)
-		{
-			AL_CORE_ASSERT(false);
-			return false;
-		}
+    bool AudioCommandRegistry::AddNewCommand(ECommandType type, const char* uniqueName)
+    {
+        if (!s_ActiveRegistry)
+        {
+            AL_CORE_ASSERT(false);
+            return false;
+        }
 
-		CommandID id{ uniqueName };
+        CommandID id{uniqueName};
 
-		bool result = false;
+        bool result = false;
 
-		switch (type)
-		{
-			case ECommandType::Trigger:
-			{
-				if (DoesCommandExist(type, id))	result = false;
-				else
-				{
-					auto com = TriggerCommand();
-					com.DebugName = uniqueName;
-					s_ActiveRegistry->m_Triggers.emplace(id, std::move(com));
-					result = true;
-				}
-				break;
-			}
-			case ECommandType::Switch:
-			{
-				if (DoesCommandExist(type, id))	result = false;
-				else
-				{
-					auto com = SwitchCommand();
-					com.DebugName = uniqueName;
-					s_ActiveRegistry->m_Switches.emplace(id, std::move(com));
-					result = true;
-				}
-				break;
-			}
-			case ECommandType::State:
-			{
-				if (DoesCommandExist(type, id))	result = false;
-				else
-				{
-					auto com = StateCommand();
-					com.DebugName = uniqueName;
-					s_ActiveRegistry->m_States.emplace(id, std::move(com));
-					result = true;
-				}
-				break;
-			}
-			case ECommandType::Parameter:
-			{
-				if (DoesCommandExist(type, id))	result = false;
-				else
-				{
-					auto com = ParameterCommand();
-					com.DebugName = uniqueName;
-					s_ActiveRegistry->m_Parameters.emplace(id, std::move(com));
-					result = true;
-				}
-				break;
-			}
-		default: result = false;
-		}
+        switch (type)
+        {
+            case ECommandType::Trigger:
+                if (DoesCommandExist(type, id)) result = false;
+                else
+                {
+                    auto com = TriggerCommand();
+                    com.DebugName = uniqueName;
+                    s_ActiveRegistry->m_Triggers.emplace(id, std::move(com));
+                    result = true;
+                }
+                break;
+            case ECommandType::Switch:
+                if (DoesCommandExist(type, id)) result = false;
+                else
+                {
+                    auto com = SwitchCommand();
+                    com.DebugName = uniqueName;
+                    s_ActiveRegistry->m_Switches.emplace(id, std::move(com));
+                    result = true;
+                }
+                break;
+            case ECommandType::State:
+                if (DoesCommandExist(type, id)) result = false;
+                else
+                {
+                    auto com = StateCommand();
+                    com.DebugName = uniqueName;
+                    s_ActiveRegistry->m_States.emplace(id, std::move(com));
+                    result = true;
+                }
+                break;
+            case ECommandType::Parameter:
+                if (DoesCommandExist(type, id)) result = false;
+                else
+                {
+                    auto com = ParameterCommand();
+                    com.DebugName = uniqueName;
+                    s_ActiveRegistry->m_Parameters.emplace(id, std::move(com));
+                    result = true;
+                }
+                break;
+            default: result = false;
+        }
 
-		if(result)
-		{
-			OnRegistryChange();
-		}
+        if (result)
+            OnRegistryChange();
 
-		return result;
-	}
+        return result;
+    }
 
-	bool AudioCommandRegistry::DoesCommandExist(ECommandType type, const CommandID& commandID)
-	{
-		if (!s_ActiveRegistry)
-		{
-			AL_CORE_ASSERT(false);
-			return false;
-		}
+    bool AudioCommandRegistry::DoesCommandExist(ECommandType type, const CommandID& commandID)
+    {
+        if (!s_ActiveRegistry)
+        {
+            AL_CORE_ASSERT(false);
+            return false;
+        }
 
-		auto isInRegistry = [](auto& registry, const CommandID& id) -> bool
-		{
-			if (registry.find(id) != registry.end()) return true;
+        auto isInRegistry = [](auto& registry, const CommandID& id) -> bool
+        {
+            if (registry.find(id) != registry.end())
+            {
+                return true;
+            }
 
-			return false;
-		};
-		switch (type)
-		{
-			case ECommandType::Trigger: return isInRegistry(s_ActiveRegistry->m_Triggers, commandID);
-			case ECommandType::Switch: return isInRegistry(s_ActiveRegistry->m_Switches, commandID);
-			case ECommandType::State: return isInRegistry(s_ActiveRegistry->m_States, commandID);
-			case ECommandType::Parameter: return isInRegistry(s_ActiveRegistry->m_Parameters, commandID);
-			default: return false;
-		}
-	}
+            return false;
+        };
+        switch (type)
+        {
+            case ECommandType::Trigger: return isInRegistry(s_ActiveRegistry->m_Triggers, commandID);
+                break;
+            case ECommandType::Switch: return isInRegistry(s_ActiveRegistry->m_Switches, commandID);
+                break;
+            case ECommandType::State: return isInRegistry(s_ActiveRegistry->m_States, commandID);
+                break;
+            case ECommandType::Parameter: return isInRegistry(s_ActiveRegistry->m_Parameters, commandID);
+                break;
+            default:
+                return false;
+        }
+    }
 
-	void AudioCommandRegistry::LoadCommandRegistry(const std::filesystem::path& filepath)
-	{
-		if (!FileSystem::Exists(filepath) || FileSystem::IsDirectory(filepath)) return;
-		
-		std::ifstream stream(filepath);
-		AL_CORE_ASSERT(stream);
-		std::stringstream strStream;
-		strStream << stream.rdbuf();
+    void AudioCommandRegistry::LoadCommandRegistry(const std::filesystem::path& filepath)
+    {
+        if (!FileSystem::Exists(filepath) || FileSystem::IsDirectory(filepath))
+            return;
 
-		std::vector<YAML::Node> documents = YAML::LoadAll(strStream.str());
-		YAML::Node data = documents[0];
+        std::ifstream stream(filepath);
+        AL_CORE_ASSERT(stream);
+        std::stringstream strStream;
+        strStream << stream.rdbuf();
 
-		auto triggers	= data["Triggers"];
+        std::vector<YAML::Node> documents = YAML::LoadAll(strStream.str());
+        YAML::Node data = documents[0];
 
-		/* TODO:
-			auto switches		= data["Switches"];
-			auto states		= data["States"];
-			auto parameters	= data["Parameters"];
-		*/
+        auto triggers = data["Triggers"];
 
-		if (!triggers)
-		{
-			AL_CORE_ERROR("CommandRegistry appears to be corrupted!");
-			return;
-		}
+        /* TODO:
+            auto switches		= data["Switches"];
+            auto states		= data["States"];
+            auto parameters	= data["Parameters"];
+        */
 
-		m_Triggers.reserve(triggers.size());
+        if (!triggers)
+        {
+            AL_CORE_ERROR("CommandRegistry appears to be corrupted!");
+            return;
+        }
 
-		for (auto entry : triggers)
-		{
-			TriggerCommand trigger;
+        m_Triggers.reserve(triggers.size());
 
-			AL_DESERIALIZE_PROPERTY(DebugName, trigger.DebugName, entry, std::string(""));
-			
-			if (trigger.DebugName.empty())
-			{
-				AL_CORE_ERROR("Tried to load invalid command. Command must have a DebugName, or an ID!");
-				continue;
-			}
-			
-			auto actions = entry["Actions"];
-			trigger.Actions.GetVector().reserve(actions.size());
+        for (auto entry : triggers)
+        {
+            TriggerCommand trigger;
 
-			for (auto actionEntry : actions)
-			{
-				TriggerAction action;
-				std::string type;
-				std::string context;
+            AL_DESERIALIZE_PROPERTY(DebugName, trigger.DebugName, entry, std::string(""));
 
-				AL_DESERIALIZE_PROPERTY(Type, type, actionEntry, std::string(""));
-				AL_DESERIALIZE_PROPERTY_ASSET(Target, action.Target, actionEntry, SoundConfig);
-				AL_DESERIALIZE_PROPERTY(Context, context, actionEntry, std::string(""));
+            if (trigger.DebugName.empty())
+            {
+                AL_CORE_ERROR("Tried to load invalid command. Command must have a DebugName, or an ID!");
+                continue;
+            }
 
-				action.Type = Utils::AudioActionTypeFromString(type);
-				action.Context = Utils::AudioActionContextFromString(context);
+            auto actions = entry["Actions"];
+            trigger.Actions.GetVector().reserve(actions.size());
 
-				trigger.Actions.PushBack(action);
-			}
-			m_Triggers[CommandID(trigger.DebugName.c_str())] = trigger;
-		}
+            for (auto actionEntry : actions)
+            {
+                TriggerAction action;
+                std::string type;
+                std::string context;
 
-		OnRegistryChange();
-	}
+                AL_DESERIALIZE_PROPERTY(Type, type, actionEntry, std::string(""));
+                AL_DESERIALIZE_PROPERTY_ASSET(Target, action.Target, actionEntry, SoundConfig);
+                AL_DESERIALIZE_PROPERTY(Context, context, actionEntry, std::string(""));
 
-	void AudioCommandRegistry::Serialize()
-	{
-		if (!s_ActiveRegistry)
-		{
-			AL_CORE_ASSERT(false);
-			return;
-		}
+                action.Type = Utils::AudioActionTypeFromString(type);
+                action.Context = Utils::AudioActionContextFromString(context);
 
-		s_ActiveRegistry->WriteRegistryToFile(Library::GetAudioCommandsRegistryPath());
-	}
+                trigger.Actions.PushBack(action);
+            }
+            m_Triggers[CommandID(trigger.DebugName.c_str())] = trigger;
+        }
 
-	void AudioCommandRegistry::WriteRegistryToFile(const std::filesystem::path& filepath)
-	{
-		if (Application::IsRuntime()) return;
+        OnRegistryChange();
+    }
 
-		YAML::Emitter out;
-		out << YAML::BeginMap;
+    void AudioCommandRegistry::Serialize()
+    {
+        if (!s_ActiveRegistry)
+        {
+            AL_CORE_ASSERT(false);
+            return;
+        }
 
-		out << YAML::Key << "Triggers" << YAML::BeginSeq;
+        s_ActiveRegistry->WriteRegistryToFile(Library::GetAudioCommandsRegistryPath());
+    }
 
-		std::map<Audio::CommandID, TriggerCommand> sortedTriggers;
-		for (auto& [commandID, trigger] : m_Triggers)
-		{
-			sortedTriggers[commandID] = trigger;
-		}
+    void AudioCommandRegistry::WriteRegistryToFile(const std::filesystem::path& filepath)
+    {
+        if (Application::IsRuntime())
+            return;
 
-		for (auto& trigger : sortedTriggers | std::views::values)
-		{
-			out << YAML::BeginMap; // Trigger entry
-			AL_SERIALIZE_PROPERTY(DebugName, trigger.DebugName, out);
+        YAML::Emitter out;
+        out << YAML::BeginMap;
 
-			out << YAML::Key << "Actions" << YAML::BeginSeq;
-			for (auto& action : trigger.Actions.GetVector())
-			{
-				out << YAML::BeginMap;
-				AL_SERIALIZE_PROPERTY(Type, Utils::AudioActionTypeToString(action.Type), out);
-				AL_SERIALIZE_PROPERTY_ASSET(Target, action.Target, out);
-				AL_SERIALIZE_PROPERTY(Context, Utils::AudioActionContextToString(action.Context), out);
-				out << YAML::EndMap;
-			}
-			out << YAML::EndSeq; // Actions
-			out << YAML::EndMap; // Trigger entry
-		}
-		out << YAML::EndSeq;// Triggers
-		out << YAML::EndMap;
+        out << YAML::Key << "Triggers" << YAML::BeginSeq;
 
-		// TODO: Switches, States, Parameters
+        std::map<CommandID, TriggerCommand> sortedTriggers;
+        for (auto& [commandID, trigger] : m_Triggers)
+            sortedTriggers[commandID] = trigger;
 
-		std::ofstream fout(filepath);
-		fout << out.c_str();
-	}
+        for (auto& [commandID, trigger] : sortedTriggers)
+        {
+            out << YAML::BeginMap; // Trigger entry
+            AL_SERIALIZE_PROPERTY(DebugName, trigger.DebugName, out);
 
-	std::unordered_set<AssetHandle> AudioCommandRegistry::GetAllAssets()
-	{
-		std::unordered_set<AssetHandle> handles;
+            out << YAML::Key << "Actions" << YAML::BeginSeq;
+            for (auto& action : trigger.Actions.GetVector())
+            {
+                out << YAML::BeginMap;
+                AL_SERIALIZE_PROPERTY(Type, Utils::AudioActionTypeToString(action.Type), out);
+                AL_SERIALIZE_PROPERTY_ASSET(Target, action.Target, out);
+                AL_SERIALIZE_PROPERTY(Context, Utils::AudioActionContextToString(action.Context), out);
+                out << YAML::EndMap;
+            }
+            out << YAML::EndSeq; // Actions
+            out << YAML::EndMap; // Trigger entry
+        }
+        out << YAML::EndSeq; // Triggers
+        out << YAML::EndMap;
 
-		const auto& registry = GetRegistry<TriggerCommand>();
-		for (const auto& trigger : registry | std::views::values)
-		{
-			for (const TriggerAction& triggerAction : trigger.Actions)
-			{
-				if (triggerAction.Target)
-				{
-					handles.insert(triggerAction.Target->Handle);
-				}
-			}
-		}
+        // TODO: Switches, States, Parameters
 
-		return handles;
-	}
+        std::ofstream fout(filepath);
+        fout << out.c_str();
+    }
 
-	void AudioCommandRegistry::OnRegistryChange()
-	{
-		if (onRegistryChange)
-		{
-			onRegistryChange();
-		}
-	}
-}
+    std::unordered_set<AssetHandle> AudioCommandRegistry::GetAllAssets()
+    {
+        std::unordered_set<AssetHandle> handles;
+
+        const auto& registry = GetRegistry<TriggerCommand>();
+        for (const auto& [commandID, trigger] : registry)
+        {
+            for (const TriggerAction& triggerAction : trigger.Actions)
+            {
+                if (triggerAction.Target)
+                    handles.insert(triggerAction.Target->Handle);
+            }
+        }
+
+        return handles;
+    }
+
+    void AudioCommandRegistry::OnRegistryChange()
+    {
+        if (onRegistryChange)
+            onRegistryChange();
+    }
+} // namespace Almond

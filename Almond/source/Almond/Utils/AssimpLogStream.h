@@ -14,11 +14,13 @@ namespace Almond
             if (Assimp::DefaultLogger::isNullLogger())
             {
                 Assimp::DefaultLogger::create("", Assimp::Logger::VERBOSE);
-                Assimp::DefaultLogger::get()->attachStream(new AssimpLogStream, Assimp::Logger::Debugging | Assimp::Logger::Info | Assimp::Logger::Warn | Assimp::Logger::Err);
+                Assimp::DefaultLogger::get()->attachStream(new AssimpLogStream,
+                                                           Assimp::Logger::Debugging | Assimp::Logger::Info |
+                                                           Assimp::Logger::Warn | Assimp::Logger::Err);
             }
         }
 
-        virtual void write(const char* message) override
+        void write(const char* message) override
         {
             std::string msg(message);
             if (!msg.empty() && msg[msg.length() - 1] == '\n')

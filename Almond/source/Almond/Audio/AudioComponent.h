@@ -46,6 +46,5 @@ namespace Almond
 		AudioComponent() = default;
 		explicit AudioComponent(const UUID& parent) : ParentHandle(parent) {}
 	};
-}
 
-
+} // namespace Hazel

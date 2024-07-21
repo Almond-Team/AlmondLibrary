@@ -13,7 +13,7 @@ namespace Almond {
 		{
 			InitializeCore();
 			Application* app = CreateApplication(argc, argv);
-			AL_CORE_ASSERT(app, "Client Application is null!")
+			AL_CORE_ASSERT(app, "Client Application is null!");
 			app->Run();
 			delete app;
 			ShutdownCore();

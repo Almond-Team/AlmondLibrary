@@ -1,5 +1,7 @@
 ﻿#pragma once
 
+#include "Almond/Library/Library.h"
+
 #include <map>
 
 namespace Almond
@@ -8,14 +10,14 @@ namespace Almond
     {
         std::string Name;
         std::string FilePath;
-        time_t LastOpened{};
+        time_t LastOpened;
     };
 
     struct UserPreferences : RefCounted
     {
         bool ShowWelcomeScreen = true;
         std::string StartupLibrary;
-        std::map<time_t, RecentLibrary, std::greater<>> RecentLibraries;
+        std::map<time_t, RecentLibrary, std::greater<time_t>> RecentLibraries;
 
         // Not Serialized
         std::string FilePath;
@@ -25,7 +27,7 @@ namespace Almond
     {
     public:
         UserPreferencesSerializer(const Ref<UserPreferences>& preferences);
-        ~UserPreferencesSerializer() = default;
+        ~UserPreferencesSerializer();
 
         void Serialize(const std::filesystem::path& filepath);
         void Deserialize(const std::filesystem::path& filepath);

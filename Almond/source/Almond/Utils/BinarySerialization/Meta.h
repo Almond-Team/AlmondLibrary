@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Almond/Core/Logger/Assert.h"
+#include "Almond/Core/Assert.h"
 
 #include <cstdint>
 

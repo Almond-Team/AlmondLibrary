@@ -1,9 +1,14 @@
 #include "alpch.h"
 #include "Layer.h"
 
-using namespace Almond;
-
-Layer::Layer(std::string debugName)
-	: m_DebugName(std::move(debugName))
+namespace Almond
 {
+    Layer::Layer(const std::string& debugName)
+        : m_DebugName(debugName)
+    {
+    }
+
+    Layer::~Layer()
+    {
+    }
 }

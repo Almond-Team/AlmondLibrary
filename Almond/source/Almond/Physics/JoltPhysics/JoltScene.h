@@ -12,79 +12,85 @@
 
 namespace Almond
 {
-	class HZBroadPhaseLayerInterface;
+    class HZBroadPhaseLayerInterface;
 
-	class JoltScene : public PhysicsScene
-	{
-	public:
-		JoltScene(const Ref<Scene>& scene);
-		~JoltScene();
+    class JoltScene : public PhysicsScene
+    {
+    public:
+        JoltScene(const Ref<Scene>& scene);
+        ~JoltScene() override;
 
-		void Simulate(float ts) override;
+        void Destroy() override;
 
-		glm::vec3 GetGravity() const override { return JoltUtils::FromJoltVector(m_JoltSystem->GetGravity()); }
-		void SetGravity(const glm::vec3& gravity) override { m_JoltSystem->SetGravity(JoltUtils::ToJoltVector(gravity)); }
+        void Simulate(float ts) override;
 
-		virtual Ref<PhysicsBody> CreateBody(Entity entity, BodyAddType addType = BodyAddType::AddImmediate) override;
-		virtual void DestroyBody(Entity entity) override;
+        glm::vec3 GetGravity() const override { return JoltUtils::FromJoltVector(m_JoltSystem->GetGravity()); }
 
-		virtual void SetBodyType(Entity entity, EBodyType bodyType) override;
+        void SetGravity(const glm::vec3& gravity) override
+        {
+            m_JoltSystem->SetGravity(JoltUtils::ToJoltVector(gravity));
+        }
 
-		virtual void OnScenePostStart() override;
+        Ref<PhysicsBody> CreateBody(Entity entity, BodyAddType addType = BodyAddType::AddImmediate) override;
+        void DestroyBody(Entity entity) override;
 
-		virtual bool CastRay(const RayCastInfo* rayCastInfo, SceneQueryHit& outHit) override;
-		virtual bool CastShape(const ShapeCastInfo* shapeCastInfo, SceneQueryHit& outHit) override;
-		virtual int32_t OverlapShape(const ShapeOverlapInfo* shapeOverlapInfo, SceneQueryHit** outHits) override;
+        void SetBodyType(Entity entity, EBodyType bodyType) override;
 
-		void MarkKinematic(Ref<JoltBody> body);
-		void UnmarkKinematic(Ref<JoltBody> body);
+        void OnScenePostStart() override;
 
-		Ref<CharacterController> CreateCharacterController(Entity entity) override;
-		void DestroyCharacterController(Entity entity) override;
+        bool CastRay(const RayCastInfo* rayCastInfo, SceneQueryHit& outHit) override;
+        bool CastShape(const ShapeCastInfo* shapeCastInfo, SceneQueryHit& outHit) override;
+        int32_t OverlapShape(const ShapeOverlapInfo* shapeOverlapInfo, SceneQueryHit** outHits) override;
 
-	protected:
-		void SynchronizeBodyTransform(WeakRef<PhysicsBody> body) override;
+        void Teleport(Entity entity, const glm::vec3& targetPosition, const glm::quat& targetRotation,
+                      bool force = false) override;
 
-	public:
-		static JPH::BodyInterface& GetBodyInterface(bool inShouldLock = true);
-		static const JPH::BodyLockInterface& GetBodyLockInterface(bool inShouldLock = true);
-		static JPH::PhysicsSystem& GetJoltSystem();
+        void MarkKinematic(const Ref<JoltBody>& body);
+        void UnmarkKinematic(const Ref<JoltBody>& body);
 
-	private:
-		void ProcessBulkStorage();
+    protected:
+        void SynchronizeBodyTransform(WeakRef<PhysicsBody> body) override;
 
-	private:
-		std::unique_ptr<JPH::PhysicsSystem> m_JoltSystem;
-		std::unique_ptr<JoltLayerInterface> m_JoltLayerInterface;
-		std::unique_ptr<JoltContactListener> m_JoltContactListener;
+    public:
+        static JPH::BodyInterface& GetBodyInterface(bool inShouldLock = true);
+        static const JPH::BodyLockInterface& GetBodyLockInterface(bool inShouldLock = true);
+        static JPH::PhysicsSystem& GetJoltSystem();
 
-		JPH::BodyID* m_BulkAddBuffer = nullptr;
-		size_t m_BulkBufferCount = 0;
-		size_t m_BodiesAddedSinceOptimization = 0;
+    private:
+        void ProcessBulkStorage();
 
-		std::vector<WeakRef<JoltBody>> m_KinematicBodies;
+        std::unique_ptr<JPH::PhysicsSystem> m_JoltSystem;
+        std::unique_ptr<JoltLayerInterface> m_JoltLayerInterface;
+        std::unique_ptr<JoltContactListener> m_JoltContactListener;
 
-		inline static JPH::Plane s_AirPlane = JPH::Plane::sFromPointAndNormal(JPH::Vec3(0.0f, 100000.0f, 0.0f), JPH::Vec3(0.0f, 1.0f, 0.0f));
+        JPH::BodyID* m_BulkAddBuffer = nullptr;
+        size_t m_BulkBufferCount = 0;
+        size_t m_BodiesAddedSinceOptimization = 0;
 
-	private:
-		static constexpr size_t s_BroadPhaseOptimizationThreashold = 500;
-		static constexpr size_t s_MaxBulkBodyIDBufferSize = 2500;
+        JPH::BodyID* m_OverlapIDBuffer = nullptr;
+        size_t m_OverlapIDBufferCount = 20;
 
-	};
+        std::vector<WeakRef<JoltBody>> m_KinematicBodies;
 
-	struct JoltRayCastBodyFilter : public JPH::BodyFilter
-	{
-		JoltRayCastBodyFilter(const JoltScene* scene, const ExcludedEntityMap& excludedEntities);
-		virtual ~JoltRayCastBodyFilter() = default;
+        inline static JPH::Plane s_AirPlane = JPH::Plane::sFromPointAndNormal(
+            JPH::Vec3(0.0f, 100000.0f, 0.0f), JPH::Vec3(0.0f, 1.0f, 0.0f));
 
-		/// Filter function. Returns true if we should collide with inBodyID
-		[[nodiscard]] virtual bool ShouldCollide(const JPH::BodyID& inBodyID) const;
+        static constexpr size_t s_BroadPhaseOptimizationThreashold = 500;
+        static constexpr size_t s_MaxBulkBodyIDBufferSize = 2500;
+    };
 
-		/// Filter function. Returns true if we should collide with inBody (this is called after the body is locked and makes it possible to filter based on body members)
-		[[nodiscard]] virtual bool ShouldCollideLocked(const JPH::Body& inBody) const;
+    struct JoltRayCastBodyFilter : JPH::BodyFilter
+    {
+        JoltRayCastBodyFilter(const JoltScene* scene, const ExcludedEntityMap& excludedEntities);
+        ~JoltRayCastBodyFilter() override = default;
 
-	private:
-		std::unordered_set<JPH::BodyID> m_ExcludedBodies;
-	};
+        /// Filter function. Returns true if we should collide with inBodyID
+        bool ShouldCollide(const JPH::BodyID& inBodyID) const override;
 
+        /// Filter function. Returns true if we should collide with inBody (this is called after the body is locked and makes it possible to filter based on body members)
+        bool ShouldCollideLocked(const JPH::Body& inBody) const override;
+
+    private:
+        std::unordered_set<JPH::BodyID> m_ExcludedBodies;
+    };
 }

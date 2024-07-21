@@ -1,5 +1,5 @@
-﻿#include "alpch.h"
-#include "comb.hpp"
+﻿#include <alpch.h>
+
 // Comb filter implementation
 //
 // Written by Jezar at Dreampoint, June 2000
@@ -14,37 +14,35 @@ comb::comb()
     bufidx = 0;
 }
 
-void comb::setbuffer(float *buf, int size) 
+void comb::setbuffer(float* buf, int size)
 {
-    buffer = buf; 
+    buffer = buf;
     bufsize = size;
 }
 
-void comb::mute()
+void comb::mute() const
 {
-    for (int i=0; i<bufsize; i++)
-    {
-        buffer[i]=0;
-    }
+    for (int i = 0; i < bufsize; i++)
+        buffer[i] = 0;
 }
 
-void comb::setdamp(float val) 
+void comb::setdamp(float val)
 {
-    damp1 = val; 
-    damp2 = 1-val;
+    damp1 = val;
+    damp2 = 1 - val;
 }
 
-float comb::getdamp() 
+float comb::getdamp() const
 {
     return damp1;
 }
 
-void comb::setfeedback(float val) 
+void comb::setfeedback(float val)
 {
     feedback = val;
 }
 
-float comb::getfeedback() 
+float comb::getfeedback() const
 {
     return feedback;
 }

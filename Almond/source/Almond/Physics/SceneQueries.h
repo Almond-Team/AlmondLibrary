@@ -4,110 +4,124 @@
 
 namespace Almond
 {
-	struct SceneQueryHit
-	{
-		uint64_t HitEntity = 0;
-		glm::vec3 Position = glm::vec3(0.0f);
-		glm::vec3 Normal = glm::vec3(0.0f);
-		float Distance = 0.0f;
-		Ref<PhysicsShape> HitCollider = nullptr;
+    struct SceneQueryHit
+    {
+        uint64_t HitEntity = 0;
+        glm::vec3 Position = glm::vec3(0.0f);
+        glm::vec3 Normal = glm::vec3(0.0f);
+        float Distance = 0.0f;
+        Ref<PhysicsShape> HitCollider = nullptr;
 
-		void Clear()
-		{
-			HitEntity = 0;
-			Position = glm::vec3(std::numeric_limits<float>::max());
-			Normal = glm::vec3(std::numeric_limits<float>::max());
-			Distance = std::numeric_limits<float>::max();
-			HitCollider = nullptr;
-		}
-	};
+        void Clear()
+        {
+            HitEntity = 0;
+            Position = glm::vec3(std::numeric_limits<float>::max());
+            Normal = glm::vec3(std::numeric_limits<float>::max());
+            Distance = std::numeric_limits<float>::max();
+            HitCollider = nullptr;
+        }
+    };
 
-	using ExcludedEntityMap = std::unordered_set<UUID>;
+    using ExcludedEntityMap = std::unordered_set<UUID>;
 
-	struct RayCastInfo
-	{
-		glm::vec3 Origin{};
-		glm::vec3 Direction{};
-		float MaxDistance{};
-		ExcludedEntityMap ExcludedEntities{};
-	};
+    struct RayCastInfo
+    {
+        glm::vec3 Origin;
+        glm::vec3 Direction;
+        float MaxDistance;
+        ExcludedEntityMap ExcludedEntities;
+    };
 
-	enum class ShapeCastType { Box, Sphere, Capsule };
+    enum class ShapeCastType { Box, Sphere, Capsule };
 
-	struct ShapeCastInfo
-	{
-		ShapeCastInfo(ShapeCastType castType)
-			: m_Type(castType) {}
+    struct ShapeCastInfo
+    {
+        ShapeCastInfo(ShapeCastType castType)
+            : m_Type(castType)
+        {
+        }
 
-		glm::vec3 Origin = glm::vec3(0.0f);
-		glm::vec3 Direction = glm::vec3(0.0f);
-		float MaxDistance = 0.0f;
-		ExcludedEntityMap ExcludedEntities;
+        glm::vec3 Origin = glm::vec3(0.0f);
+        glm::vec3 Direction = glm::vec3(0.0f);
+        float MaxDistance = 0.0f;
+        ExcludedEntityMap ExcludedEntities;
 
-		[[nodiscard]] ShapeCastType GetCastType() const { return m_Type; }
+        ShapeCastType GetCastType() const { return m_Type; }
 
-	private:
-		ShapeCastType m_Type;
-	};
+    private:
+        ShapeCastType m_Type;
+    };
 
-	struct BoxCastInfo : ShapeCastInfo
-	{
-		BoxCastInfo() : ShapeCastInfo(ShapeCastType::Box) {}
+    struct BoxCastInfo : ShapeCastInfo
+    {
+        BoxCastInfo() : ShapeCastInfo(ShapeCastType::Box)
+        {
+        }
 
-		glm::vec3 HalfExtent = glm::vec3(0.0f);
-	};
+        glm::vec3 HalfExtent = glm::vec3(0.0f);
+    };
 
-	struct SphereCastInfo : ShapeCastInfo
-	{
-		SphereCastInfo() : ShapeCastInfo(ShapeCastType::Sphere) {}
+    struct SphereCastInfo : ShapeCastInfo
+    {
+        SphereCastInfo() : ShapeCastInfo(ShapeCastType::Sphere)
+        {
+        }
 
-		float Radius = 0.0f;
-	};
+        float Radius = 0.0f;
+    };
 
-	struct CapsuleCastInfo : ShapeCastInfo
-	{
-		CapsuleCastInfo() : ShapeCastInfo(ShapeCastType::Capsule) {}
+    struct CapsuleCastInfo : ShapeCastInfo
+    {
+        CapsuleCastInfo() : ShapeCastInfo(ShapeCastType::Capsule)
+        {
+        }
 
-		float HalfHeight = 0.0f;
-		float Radius = 0.0f;
-	};
+        float HalfHeight = 0.0f;
+        float Radius = 0.0f;
+    };
 
-	struct ShapeOverlapInfo
-	{
-		ShapeOverlapInfo(ShapeCastType castType)
-			: m_Type(castType)
-		{
-		}
+    struct ShapeOverlapInfo
+    {
+        ShapeOverlapInfo(ShapeCastType castType)
+            : m_Type(castType)
+        {
+        }
 
-		glm::vec3 Origin = glm::vec3(0.0f);
+        glm::vec3 Origin = glm::vec3(0.0f);
 
-		ExcludedEntityMap ExcludedEntities;
+        ExcludedEntityMap ExcludedEntities;
 
-		[[nodiscard]] ShapeCastType GetCastType() const { return m_Type; }
+        ShapeCastType GetCastType() const { return m_Type; }
 
-	private:
-		ShapeCastType m_Type;
-	};
+    private:
+        ShapeCastType m_Type;
+    };
 
-	struct BoxOverlapInfo : ShapeOverlapInfo
-	{
-		BoxOverlapInfo() : ShapeOverlapInfo(ShapeCastType::Box) {}
+    struct BoxOverlapInfo : ShapeOverlapInfo
+    {
+        BoxOverlapInfo() : ShapeOverlapInfo(ShapeCastType::Box)
+        {
+        }
 
-		glm::vec3 HalfExtent = glm::vec3(0.0f);
-	};
+        glm::vec3 HalfExtent = glm::vec3(0.0f);
+    };
 
-	struct SphereOverlapInfo : ShapeOverlapInfo
-	{
-		SphereOverlapInfo() : ShapeOverlapInfo(ShapeCastType::Sphere) {}
+    struct SphereOverlapInfo : ShapeOverlapInfo
+    {
+        SphereOverlapInfo() : ShapeOverlapInfo(ShapeCastType::Sphere)
+        {
+        }
 
-		float Radius = 0.0f;
-	};
+        float Radius = 0.0f;
+    };
 
-	struct CapsuleOverlapInfo : ShapeOverlapInfo
-	{
-		CapsuleOverlapInfo() : ShapeOverlapInfo(ShapeCastType::Capsule) {}
+    struct CapsuleOverlapInfo : ShapeOverlapInfo
+    {
+        CapsuleOverlapInfo() : ShapeOverlapInfo(ShapeCastType::Capsule)
+        {
+        }
 
-		float HalfHeight = 0.0f;
-		float Radius = 0.0f;
-	};
+        float HalfHeight = 0.0f;
+        float Radius = 0.0f;
+    };
 }

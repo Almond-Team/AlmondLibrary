@@ -1,12 +1,15 @@
 #pragma once
 
-#include <memory>
 #include "Ref.h"
 
-namespace Almond
-{
+#include <functional>
+#include  <memory>
+
+namespace Almond {
+
 	void InitializeCore();
 	void ShutdownCore();
+
 }
 
 #if !defined(AL_PLATFORM_WINDOWS) && !defined(AL_PLATFORM_LINUX)
@@ -15,25 +18,31 @@ namespace Almond
 
 #define BIT(x) (1u << x)
 
-#ifdef AL_COMPILER_MSVC
-	#define AL_BIND_EVENT_FN(fn) std::bind(&##fn, this, std::placeholders::_1)
-#else
-	#define AL_BIND_EVENT_FN(fn) std::bind(&fn, this, std::placeholders::_1)
+#if defined(__GNUC__)
+	#if defined(__clang__)
+		#define AL_COMPILER_CLANG
+	#else
+		#define AL_COMPILER_GCC
+	#endif
+#elif defined(_MSC_VER)
+	#define AL_COMPILER_MSVC
 #endif
+
+#define AL_BIND_EVENT_FN(fn) std::bind(&fn, this, std::placeholders::_1)
 
 #ifdef AL_COMPILER_MSVC
 	#define AL_FORCE_INLINE __forceinline
-#elif defined(AL_COMPILER_CLANG)
+	#define AL_EXPLICIT_STATIC static
+#elif defined(__GNUC__)
 	#define AL_FORCE_INLINE __attribute__((always_inline)) inline
+	#define AL_EXPLICIT_STATIC
 #else
 	#define AL_FORCE_INLINE inline
+	#define AL_EXPLICIT_STATIC
 #endif
 
-#include "Logger/Assert.h"
-#include "Logger/Log.h"
+namespace Almond {
 
-namespace Almond
-{
 	// Pointer wrappers
 	template<typename T>
 	using Scope = std::unique_ptr<T>;
@@ -69,7 +78,8 @@ namespace Almond
 		AL_FORCE_INLINE void SetDirty() noexcept { flag = true; }
 		AL_FORCE_INLINE bool CheckAndResetIfDirty() noexcept
 		{
-			if (flag) return !(flag = !flag);
+			if (flag)
+				return !((flag = !flag));
 			return false;
 		}
 
@@ -78,4 +88,5 @@ namespace Almond
 	private:
 		bool flag = false;
 	};
+
 }

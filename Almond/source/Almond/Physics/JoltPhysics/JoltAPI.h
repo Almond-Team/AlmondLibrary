@@ -3,12 +3,13 @@
 #include "Almond/Physics/PhysicsAPI.h"
 
 #ifdef AL_ENABLE_ASSERTS
-    #define JPH_ENABLE_ASSERTS
+#define JPH_ENABLE_ASSERTS
 #endif
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Core/JobSystemThreadPool.h>
+#include <Jolt/Core/Profiler.h>
 
 namespace Almond
 {
@@ -16,18 +17,18 @@ namespace Almond
     {
     public:
         JoltAPI();
-        ~JoltAPI();
+        ~JoltAPI() override;
 
-        virtual void Init() override;
-        virtual void Shutdown() override;
+        void Init() override;
+        void Shutdown() override;
 
-        [[nodiscard]] JPH::TempAllocator* GetTempAllocator() const;
-        [[nodiscard]] JPH::JobSystemThreadPool* GetJobThreadPool() const;
+        JPH::TempAllocator* GetTempAllocator() const;
+        JPH::JobSystemThreadPool* GetJobThreadPool() const;
 
-        [[nodiscard]] virtual const std::string& GetLastErrorMessage() const override;
-        [[nodiscard]] virtual Ref<PhysicsScene> CreateScene(const Ref<Scene>& scene) const override;
+        const std::string& GetLastErrorMessage() const override;
+        Ref<PhysicsScene> CreateScene(const Ref<Scene>& scene) const override;
 
-        [[nodiscard]] virtual Ref<MeshCookingFactory> GetMeshCookingFactory() const override;
-        [[nodiscard]] virtual Ref<PhysicsCaptureManager> GetCaptureManager() const override;
+        Ref<MeshCookingFactory> GetMeshCookingFactory() const override;
+        Ref<PhysicsCaptureManager> GetCaptureManager() const override;
     };
 }

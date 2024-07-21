@@ -3,7 +3,7 @@
 
 #include "Almond/Physics/PhysicsSystem.h"
 
-#include "Almond/utils/FileSystem.h"
+#include "Almond/Utils/FileSystem.h"
 
 namespace Almond
 {
@@ -15,10 +15,11 @@ namespace Almond
 
     void PhysicsCaptureManager::RemoveCapture(const std::filesystem::path& capturePath)
     {
-        m_Captures.erase(std::ranges::remove_if(m_Captures, [&capturePath](const std::filesystem::path& filepath)
-        {
-            return filepath == capturePath;
-        }).begin());
+        m_Captures.erase(std::ranges::remove_if(m_Captures,
+                                                [&capturePath](const std::filesystem::path& filepath)
+                                                {
+                                                    return filepath == capturePath;
+                                                }).begin());
     }
 
     PhysicsCaptureManager::PhysicsCaptureManager()
@@ -26,16 +27,12 @@ namespace Almond
         switch (PhysicsAPI::Current())
         {
             case PhysicsAPIType::Jolt:
-            {
                 m_CapturesDirectory = std::filesystem::path("Captures") / "Jolt";
                 break;
-            }
         }
 
         if (!FileSystem::Exists(m_CapturesDirectory))
-        {
             FileSystem::CreateDirectory(m_CapturesDirectory);
-        }
 
         for (auto capturePath : std::filesystem::directory_iterator(m_CapturesDirectory))
         {
@@ -49,9 +46,7 @@ namespace Almond
             }
 
             if (FileSystem::IsNewer(path, m_RecentCapture))
-            {
                 m_RecentCapture = path;
-            }
         }
     }
 }

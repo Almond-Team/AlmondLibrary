@@ -13,8 +13,8 @@ namespace Almond::JoltUtils
     {
         switch (collisionType)
         {
-        case ECollisionDetectionType::Discrete: return JPH::EMotionQuality::Discrete;
-        case ECollisionDetectionType::Continuous: return JPH::EMotionQuality::LinearCast;
+            case ECollisionDetectionType::Discrete: return JPH::EMotionQuality::Discrete;
+            case ECollisionDetectionType::Continuous: return JPH::EMotionQuality::LinearCast;
         }
 
         return JPH::EMotionQuality::Discrete;
@@ -24,8 +24,9 @@ namespace Almond::JoltUtils
     {
         switch (bodyType)
         {
-        case EBodyType::Static: return JPH::EMotionType::Static;
-        case EBodyType::Dynamic: return JPH::EMotionType::Dynamic;
+            case EBodyType::Static: return JPH::EMotionType::Static;
+            case EBodyType::Dynamic: return JPH::EMotionType::Dynamic;
+            case EBodyType::Kinematic: return JPH::EMotionType::Kinematic;
         }
 
         return JPH::EMotionType::Static;

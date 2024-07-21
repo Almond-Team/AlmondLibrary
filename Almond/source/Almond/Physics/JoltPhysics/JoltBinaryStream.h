@@ -2,7 +2,6 @@
 
 #include "Almond/Core/Buffer.h"
 
-#include <Jolt/Jolt.h>
 #include <Jolt/Core/StreamIn.h>
 #include <Jolt/Core/StreamOut.h>
 
@@ -16,21 +15,21 @@ namespace Almond
         {
         }
 
-        ~JoltBinaryStreamReader()
+        ~JoltBinaryStreamReader() override
         {
             m_Buffer = nullptr;
             m_ReadBytes = 0;
         }
 
-        virtual void ReadBytes(void* outData, size_t inNumBytes) override
+        void ReadBytes(void* outData, size_t inNumBytes) override
         {
             memcpy(outData, static_cast<byte*>(m_Buffer->Data) + m_ReadBytes, inNumBytes);
             m_ReadBytes += inNumBytes;
         }
 
-        virtual bool IsEOF() const override { return m_Buffer == nullptr || m_ReadBytes > m_Buffer->Size; }
+        bool IsEOF() const override { return m_Buffer == nullptr || m_ReadBytes > m_Buffer->Size; }
 
-        virtual bool IsFailed() const override
+        bool IsFailed() const override
         {
             return m_Buffer == nullptr || m_Buffer->Data == nullptr || m_Buffer->Size == 0;
         }
@@ -45,7 +44,7 @@ namespace Almond
     public:
         void WriteBytes(const void* inData, size_t inNumBytes) override
         {
-            const size_t currentOffset = m_TempBuffer.size();
+            size_t currentOffset = m_TempBuffer.size();
             m_TempBuffer.resize(currentOffset + inNumBytes);
             memcpy(m_TempBuffer.data() + currentOffset, inData, inNumBytes);
         }

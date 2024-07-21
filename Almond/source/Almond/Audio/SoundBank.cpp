@@ -1,228 +1,225 @@
 ﻿#include "alpch.h"
 #include "SoundBank.h"
 
-#include "Almond/Serialization/FileStream.h"
 #include "Almond/Asset/AssetManager.h"
 #include "Almond/Core/Application.h"
+#include "Almond/Core/Hash.h"
+#include "Almond/Serialization/FileStream.h"
 
 namespace Almond
 {
-	//==============================================================================
-	class RangedFileReader : public FileStreamReader
-	{
-	public:
-		RangedFileReader(const Ref<const SoundBank>& source, const std::filesystem::path& path, size_t start, size_t size)
-			: FileStreamReader(path), m_Start(start), m_End(start + size), m_Source(source)
-		{
-			FileStreamReader::SetStreamPosition(m_Start);
-		}
+    //==============================================================================
+    class RangedFileReader : public FileStreamReader
+    {
+    public:
+        RangedFileReader(const Ref<const SoundBank>& source, const std::filesystem::path& path, size_t start,
+                         size_t size)
+            : FileStreamReader(path), m_Start(start), m_End(start + size), m_Source(source)
+        {
+            FileStreamReader::SetStreamPosition(m_Start);
+        }
 
-		uint64_t GetStreamPosition() override
-		{
-			return FileStreamReader::GetStreamPosition() - m_Start;
-		}
+        uint64_t GetStreamPosition() override
+        {
+            return FileStreamReader::GetStreamPosition() - m_Start;
+        }
 
-		void SetStreamPosition(uint64_t position) override
-		{
-			FileStreamReader::SetStreamPosition(m_Start + std::min(position, m_End));
-		}
+        void SetStreamPosition(uint64_t position) override
+        {
+            FileStreamReader::SetStreamPosition(m_Start + std::min(position, m_End));
+        }
 
-		bool ReadData(char* destination, size_t size) override
-		{
-			const size_t sizeToRead = std::min(size, m_End - GetStreamPosition());
-			return FileStreamReader::ReadData(destination, sizeToRead);
-		}
-		
-	private:
-		size_t m_Start, m_End;
-		// Storing a reference of the source SoundBank
-		// to keep it alive while reader might be using it
-		Ref<const SoundBank> m_Source;
-	};
+        bool ReadData(char* destination, size_t size) override
+        {
+            const size_t sizeToRead = std::min(size, m_End - GetStreamPosition());
+            return FileStreamReader::ReadData(destination, sizeToRead);
+        }
 
-	//==============================================================================
-	SoundBank::SoundBank(const std::filesystem::path& path)
-		: m_Path(path)
-	{
-		// Read index table
-		FileStreamReader reader(path);
-		if (!reader) return;
+    private:
+        size_t m_Start, m_End;
+        // Storing a reference of the source SoundBank
+        // to keep it alive while reader might be using it
+        Ref<const SoundBank> m_Source;
+    };
 
-		reader.ReadRaw(m_File.Header);
-		if (memcmp(m_File.Header.HEADER, "ALSB", 4) != 0) return;
+    //==============================================================================
+    SoundBank::SoundBank(const std::filesystem::path& path)
+        : m_Path(path)
+    {
+        // Read index table
+        FileStreamReader reader(path);
+        if (!reader)
+            return;
 
-		if (m_File.Header.Version != SoundBankFile::CurrentVersion) return;
+        reader.ReadRaw(m_File.Header);
+        if (memcmp(m_File.Header.HEADER, "ALSB", 4) != 0)
+            return;
 
-		m_Loaded = true;
-		for (uint32_t i = 0; i < m_File.Header.AudioFileCount; ++i)
-		{
-			AssetHandle handle;
-			reader.ReadRaw(handle);
-			auto& audioFileInfo = m_File.Index.AudioFiles[handle];
-			reader.ReadRaw(audioFileInfo);
-		}
+        if (m_File.Header.Version != SoundBankFile::CurrentVersion)
+            return;
 
-		AL_CONSOLE_LOG_TRACE("Audio: SoundBank: Successfully loaded SoundBank. Number of files in the SoundBank - {}", m_File.Header.AudioFileCount);
-	}
+        m_Loaded = true;
+        for (uint32_t i = 0; i < m_File.Header.AudioFileCount; ++i)
+        {
+            AssetHandle handle;
+            reader.ReadRaw(handle);
+            auto& audioFileInfo = m_File.Index.AudioFiles[handle];
+            reader.ReadRaw(audioFileInfo);
+        }
 
-	bool SoundBank::Contains(const AssetHandle& audioFileAsset) const
-	{
-		return m_File.Index.AudioFiles.contains(audioFileAsset);
-	}
+        AL_CONSOLE_LOG_TRACE("Audio: SoundBank: Successfully loaded SoundBank. Number of files in the SoundBank - {}",
+                             m_File.Header.AudioFileCount);
+    }
 
-	size_t SoundBank::GetFileSize(const AssetHandle& audioFileAsset) const
-	{
-		if (!Contains(audioFileAsset)) return 0;
+    bool SoundBank::Contains(const AssetHandle& audioFileAsset) const
+    {
+        return m_File.Index.AudioFiles.contains(audioFileAsset);
+    }
 
-		return m_File.Index.AudioFiles.at(audioFileAsset).PackedSize;
-	}
+    size_t SoundBank::GetFileSize(const AssetHandle& audioFileAsset) const
+    {
+        if (!Contains(audioFileAsset))
+            return 0;
 
-	const AudioFileUtils::AudioFileInfo* SoundBank::GetFileInfo(const AssetHandle& audioFileAsset) const
-	{
-		if (!Contains(audioFileAsset)) return {};
+        return m_File.Index.AudioFiles.at(audioFileAsset).PackedSize;
+    }
 
-		return &m_File.Index.AudioFiles.at(audioFileAsset).Info;
-	}
+    const AudioFileUtils::AudioFileInfo* SoundBank::GetFileInfo(const AssetHandle& audioFileAsset) const
+    {
+        if (!Contains(audioFileAsset))
+            return {};
 
-	StreamReader* SoundBank::CreateReaderFor(const AssetHandle& audioFileAsset) const
-	{
-		if (!m_Loaded)
-			return nullptr;
+        return &m_File.Index.AudioFiles.at(audioFileAsset).Info;
+    }
 
-		if (!Contains(audioFileAsset))
-		{
-			// if (!Application::IsRuntime())
-			// {
-			// 	return nullptr;
-			// }
-			// else
-			// {
-			// 	HZ_CORE_VERIFY(false);
-			// }
-			return nullptr;
-		}
+    StreamReader* SoundBank::CreateReaderFor(const AssetHandle& audioFileAsset) const
+    {
+        if (!m_Loaded)
+            return nullptr;
 
-		const auto& audioFileInfo = m_File.Index.AudioFiles.at(audioFileAsset);
+        if (!Contains(audioFileAsset))
+        {
+            if (!Application::IsRuntime())
+            {
+                return nullptr;
+            }
+            AL_CORE_VERIFY(false);
+        }
 
-		// Custom reader that reads only a section of a file
-		auto reader = new RangedFileReader(this, m_Path, audioFileInfo.DataOffset, audioFileInfo.PackedSize);
-		if (!(*reader))
-		{
-			delete reader;
-			reader = nullptr;
-		}
+        const auto& audioFileInfo = m_File.Index.AudioFiles.at(audioFileAsset);
 
-		return reader;
-	}
+        // Custom reader that reads only a section of a file
+        auto reader = new RangedFileReader(this, m_Path, audioFileInfo.DataOffset, audioFileInfo.PackedSize);
+        if (!(*reader))
+        {
+            delete reader;
+            reader = nullptr;
+        }
 
-	Ref<SoundBank> SoundBank::Create(const std::vector<AssetHandle>& waveAssets, const std::filesystem::path& path)
-	{
-		//AL_CORE_VERIFY(!Application::IsRuntime());
+        return reader;
+    }
 
-		// Error checking
-		{
-			std::string errorMsg;
+    Ref<SoundBank> SoundBank::Create(const std::vector<AssetHandle>& waveAssets, const std::filesystem::path& path)
+    {
+        AL_CORE_VERIFY(!Application::IsRuntime());
 
-			if (waveAssets.empty())
-			{
-				errorMsg = "No Wave Assets were found reference by 'Play' audio trigger events.";
-			}
-			else if (path.empty())
-			{
-				errorMsg = "Specified Sound Bank path is empty.";
-			}
-			else if (std::filesystem::exists(path) && std::filesystem::is_directory(path))
-			{
-				errorMsg = "Specified Sound Bank path is an existing directory.";
-			}
+        // Error checking
+        {
+            std::string errorMsg;
 
-			if (!errorMsg.empty())
-			{
-				AL_CONSOLE_LOG_ERROR("Failed to create Sound Bank. {}", errorMsg);
-				return nullptr;
-			}
-		}
+            if (waveAssets.empty())
+                errorMsg = "No Wave Assets were found reference by 'Play' audio trigger events.";
+            else if (path.empty())
+                errorMsg = "Specified Sound Bank path is empty.";
+            else if (exists(path) && is_directory(path))
+                errorMsg = "Specified Sound Bank path is an existing directory.";
 
-		if (std::filesystem::exists(path))
-		{
-			std::filesystem::remove(path);
-		}
+            if (!errorMsg.empty())
+            {
+                AL_CONSOLE_LOG_ERROR("Failed to create Sound Bank. {}", errorMsg);
+                return nullptr;
+            }
+        }
 
-		auto soundBank = Ref(new SoundBank());
-		soundBank->m_Path = path;
+        if (exists(path))
+            std::filesystem::remove(path);
 
-		auto& soundBankFile = soundBank->m_File;
+        auto soundBank = Ref<SoundBank>(new SoundBank());
+        soundBank->m_Path = path;
 
-		soundBankFile.Header.Version = SoundBankFile::CurrentVersion;
-		soundBankFile.Header.AudioFileCount = static_cast<uint32_t>(waveAssets.size());
+        auto& soundBankFile = soundBank->m_File;
 
-		FileStreamWriter serializer(path);
+        soundBankFile.Header.Version = SoundBankFile::CurrentVersion;
+        soundBankFile.Header.AudioFileCount = static_cast<uint32_t>(waveAssets.size());
 
-		// Write header
-		serializer.WriteRaw<SoundBankFile::FileHeader>(soundBankFile.Header);
+        FileStreamWriter serializer(path);
 
-		// ===============
-		// Write index
-		// ===============
-		// Write dummy data for shader programs
-		uint64_t indexTableSize = SoundBankFile::IndexTable::CalculateSizeRequirements(soundBankFile.Header.AudioFileCount);
-		
-		uint64_t indexTablePos = serializer.GetStreamPosition();
-		serializer.WriteZero(indexTableSize);
+        // Write header
+        serializer.WriteRaw<SoundBankFile::FileHeader>(soundBankFile.Header);
 
-		// Write Audio File Infos
-		for (const auto& handle : waveAssets)
-		{
-			auto audioFile = AssetManager::GetAsset<AudioFile>(handle);
-			const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(audioFile);
+        // ===============
+        // Write index
+        // ===============
+        // Write dummy data for shader programs
+        uint64_t indexTableSize = SoundBankFile::IndexTable::CalculateSizeRequirements(
+            soundBankFile.Header.AudioFileCount);
 
-			auto fileSystemPath = Library::GetEditorAssetManager()->GetFileSystemPath(metadata);
-		
-			if (!std::filesystem::exists(fileSystemPath))
-			{
-				AL_CORE_ASSERT(false)
-				continue;
-			}	
-			
-			// Create file info entry
-			{
-				SoundBankFile::AudioFileInfo info{};
-				info.DataOffset = serializer.GetStreamPosition();
-				info.PackedSize = audioFile->FileSize;
+        uint64_t indexTablePos = serializer.GetStreamPosition();
+        serializer.WriteZero(indexTableSize);
 
-				auto optInfo = AudioFileUtils::GetFileInfo(fileSystemPath.string());
-				AL_CORE_ASSERT(optInfo)
-				info.Info = *optInfo;
-				
-				// Print filepath relative to Assets dir path
-				auto serializedPath = std::filesystem::relative(fileSystemPath, Library::GetAssetDirectory());
-				const std::string serializedPathString = serializedPath.string();
-				AL_CORE_WARN("SoundBank - {}", serializedPathString);
+        // Write Audio File Infos
+        for (const auto& handle : waveAssets)
+        {
+            auto audioFile = AssetManager::GetAsset<AudioFile>(handle);
+            const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(audioFile->Handle);
 
-				soundBankFile.Index.AudioFiles[handle] = info;
-			}
+            auto fileSystemPath = Library::GetEditorAssetManager()->GetFileSystemPath(metadata);
 
-			// Read audio file from the audio file and write into SoundBankFile
-			Buffer encodedFile;
-			FileStreamReader reader(fileSystemPath);
-			encodedFile.Allocate(static_cast<uint32_t>(audioFile->FileSize));
-			reader.ReadBuffer(encodedFile, static_cast<uint32_t>(audioFile->FileSize));
+            if (!exists(fileSystemPath))
+            {
+                AL_CORE_ASSERT(false);
+                continue;
+            }
 
-			serializer.WriteBuffer(encodedFile, false);
-		}
+            // Create file info entry
+            {
+                SoundBankFile::AudioFileInfo info;
+                info.DataOffset = serializer.GetStreamPosition();
+                info.PackedSize = audioFile->FileSize;
 
-		// Write program index
-		serializer.SetStreamPosition(indexTablePos);
-		uint64_t begin = indexTablePos;
-		for (const auto& [assetHandle, audioFileInfo] : soundBankFile.Index.AudioFiles)
-		{
-			serializer.WriteRaw(assetHandle);
-			serializer.WriteRaw(audioFileInfo);
-		}
-		uint64_t end = serializer.GetStreamPosition();
-		uint64_t s = end - begin;
+                auto optInfo = AudioFileUtils::GetFileInfo(fileSystemPath.string());
+                AL_CORE_ASSERT(optInfo);
+                info.Info = *optInfo;
 
-		soundBank->m_Loaded = true;
-		return soundBank;
-	}
-}
+                // Print filepath relative to Assets dir path
+                auto serializedPath = relative(fileSystemPath, Library::GetAssetDirectory());
+                const std::string serializedPathString = serializedPath.string();
+                AL_CORE_WARN("SoundBank - {}", serializedPathString);
+
+                soundBankFile.Index.AudioFiles[handle] = info;
+            }
+
+            // Read audio file from the audio file and write into SoundBankFile
+            Buffer encodedFile;
+            FileStreamReader reader(fileSystemPath);
+            encodedFile.Allocate(static_cast<uint32_t>(audioFile->FileSize));
+            reader.ReadBuffer(encodedFile, static_cast<uint32_t>(audioFile->FileSize));
+
+            serializer.WriteBuffer(encodedFile, false);
+        }
+
+        // Write program index
+        serializer.SetStreamPosition(indexTablePos);
+        uint64_t begin = indexTablePos;
+        for (const auto& [assetHandle, audioFileInfo] : soundBankFile.Index.AudioFiles)
+        {
+            serializer.WriteRaw(assetHandle);
+            serializer.WriteRaw(audioFileInfo);
+        }
+        uint64_t end = serializer.GetStreamPosition();
+        uint64_t s = end - begin;
+
+        soundBank->m_Loaded = true;
+        return soundBank;
+    }
+} // namespace Almond

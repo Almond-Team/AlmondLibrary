@@ -1,6 +1,8 @@
 project "Almond"
 	kind "StaticLib"
 
+	debuggertype "NativeWithManagedCore"
+
 	targetdir ("%{wks.location}/bin/" .. outputdir .. "/%{prj.name}")
 	objdir ("%{wks.location}/intermediate/" .. outputdir .. "/%{prj.name}")
 
@@ -14,6 +16,9 @@ project "Almond"
 		"source/**.hpp",
 		"source/**.cpp",
 
+		"Platform/" .. firstToUpper(os.target()) .. "/**.hpp",
+		"Platform/" .. firstToUpper(os.target()) .. "/**.cpp",
+
 		"vendor/FastNoise/**.cpp",
 
 		"vendor/yaml-cpp/src/**.cpp",
@@ -22,63 +27,29 @@ project "Almond"
 
 		"vendor/VulkanMemoryAllocator/**.h",
 		"vendor/VulkanMemoryAllocator/**.cpp",
+
+		"vendor/imgui/misc/cpp/imgui_stdlib.cpp",
+		"vendor/imgui/misc/cpp/imgui_stdlib.h",
+
+		"vendor/llvm/15.0.0/include/**.h",
 	}
 
 	includedirs
 	{
-		"source",
-		"vendor",
-
-		--"vendor/spdlog/include",
-		--"%{IncludeDir.Assimp}",
-		--"%{IncludeDir.stb}",
-		--"%{IncludeDir.yaml_cpp}",
-		--"%{IncludeDir.GLFW}",
-		--"%{IncludeDir.Vulkan}",
-		--"%{IncludeDir.VulkanSDK_LocalInclude}",
-		--"%{IncludeDir.glm}",
-		--"%{IncludeDir.ImGui}",
-		--"%{IncludeDir.ImGuiNodeEditor}",
-		--"%{IncludeDir.entt}",
-		--"%{IncludeDir.FastNoise}",
-		--"%{IncludeDir.NFD_Extended}",
-		--"%{IncludeDir.JoltPhysics}",
-		--"%{IncludeDir.JoltPhysics}/Jolt",
-		--"%{IncludeDir.msdf_atlas_gen}",
-		--"%{IncludeDir.msdfgen}",
-		--"%{IncludeDir.VulkanSDK}",
-		--"%{IncludeDir.miniaudio}",
-		--"%{IncludeDir.farbot}",
-		--"%{IncludeDir.choc}",
-		--"%{IncludeDir.magic_enum}",
+		"source/",
+		"vendor/",
 	}
 
 	IncludeDependencies()
 
-	--links
-	--{
-	--	"GLFW",
-	--	"ImGui",
-	--	"Optick",
-	--	"msdf-atlas-gen",
-	--	"JoltPhysics",
-	--	"NFD-Extended",
-	--
-	--	"%{Library.Vulkan}",
-	--	"%{Library.VulkanUtils}",
-	--
-	--	-- "%{Library.PhysX}",
-	--	-- "%{Library.PhysXCharacterKinematic}",
-	--	-- "%{Library.PhysXCommon}",
-	--	-- "%{Library.PhysXCooking}",
-	--	-- "%{Library.PhysXExtensions}",
-	--	-- "%{Library.PhysXFoundation}",
-	--	-- "%{Library.PhysXPvd}",
-	--}
+	links
+	{
+		--"%{Dependencies.llvm.LibDir}/**.lib",
+	}
 
 	defines { "GLM_FORCE_DEPTH_ZERO_TO_ONE", }
 
-	filter "files:vendor/FastNoise/**.cpp or files:vendor/yaml-cpp/src/**.cpp"
+	filter "files:vendor/FastNoise/**.cpp or files:vendor/yaml-cpp/src/**.cpp or files:vendor/imgui/misc/cpp/imgui_stdlib.cpp or files:src/Almond/Tiering/TieringSerializer.cpp or files:src/Almond/Core/ApplicationSettings.cpp"
 		flags { "NoPCH" }
 
 	filter "system:windows"
@@ -87,18 +58,22 @@ project "Almond"
 	
 	filter "system:linux"
 		defines { "AL_PLATFORM_LINUX", "__EMULATE_UUID" }
-	
-	filter "configurations:Debug"
+
+	filter "configurations:Debug or configurations:Debug-AS"
 		symbols "On"
-		defines { "AL_DEBUG", "_DEBUG", }
+		defines { "AL_DEBUG", "_DEBUG", "ACL_ON_ASSERT_ABORT", }
+
+	filter { "system:windows", "configurations:Debug-AS" }
+		sanitize { "Address" }
+		flags { "NoRuntimeChecks", "NoIncrementalLink" }
 	
 	filter "configurations:Release"
 		optimize "On"
 		vectorextensions "AVX2"
 		isaextensions { "BMI", "POPCNT", "LZCNT", "F16C" }
 		defines { "AL_RELEASE", "NDEBUG", }
-	
-	filter { "configurations:Debug or configurations:Release" }
+
+	filter { "configurations:Debug or configurations:Debug-AS or configurations:Release" }
 		defines 
 		{
 			"AL_TRACK_MEMORY",
@@ -120,6 +95,6 @@ project "Almond"
 			"source/Platform/Vulkan/ShaderCompiler/**.cpp",
 			"source/Platform/Vulkan/Debug/**.cpp",
 		
-			"source/Almond/Animation/AnimationImporterAssimp.cpp",
+			"source/Almond/Asset/AssimpAnimationImporter.cpp",
 			"source/Almond/Asset/AssimpMeshImporter.cpp",
 		}

@@ -4,6 +4,7 @@
 
 #include "Almond/Core/Timer.h"
 #include "Almond/Scene/Scene.h"
+#include "Almond/Scene/Entity.h"
 
 #include "Audio.h"
 #include "VFS.h"
@@ -14,10 +15,6 @@
 #include "AudioEvents/CommandID.h"
 #include "AudioComponent.h"
 #include "Almond/Scene/Components.h"
-#include "Almond/Audio/DSP/Reverb/Reverb.h"
-#include "Almond/Audio/DSP/Components/revmodel.hpp"
-#include "Almond/Audio/DSP/Components/DelayLine.h"
-#include "Almond/Audio/SoundGraph/Utils/SoundGraphCache.h"
 #include "Almond/Utils/ContainerUtils.h"
 
 #include "AudioPlayback.h"
@@ -162,8 +159,8 @@ namespace Almond
         }
 
         bool HasChanged(bool resetFlag) const 
-        {
-	        const bool changed = m_Changed.load();
+        { 
+            bool changed = m_Changed.load();
             if (resetFlag) m_Changed.store(false);
             return changed;
         }
@@ -224,9 +221,6 @@ namespace Almond
 		//==================================================================================
         static Audio::Stats GetStats();
 
-		// NOTE(Peter): DON'T USE THIS! I ADDED THIS TO SOLVE WEIRD ACCESS DONE BY ALLOC CALLBACKS IN SourceManager.cpp!
-		static Audio::Stats& GetStatsReference();
-
 		/* Initializes AudioEngine and hardware. This is called from AudioEngine instance construct. 
             Executed on Audio Thread.
 
@@ -272,7 +266,7 @@ namespace Almond
 		Audio::ResourceManager* GetResourceManager() { return m_ResourceManager.get(); }
 		const Audio::ResourceManager* GetResourceManager() const { return m_ResourceManager.get(); }
 
-        Audio::DSP::Reverb* GetMasterReverb() const { return m_MasterReverb.get(); }
+        Audio::DSP::Reverb* GetMasterReverb() { return m_MasterReverb.get(); }
 
 		struct UserConfig
 		{
@@ -500,10 +494,10 @@ namespace Almond
 
 		mutable std::mutex m_UserConfigLock;
 		UserConfig m_UserConfig;
-        Scope<Audio::DSP::Reverb> m_MasterReverb = nullptr;
+        Scope<Audio::DSP::Reverb> m_MasterReverb;
 
-		Scope<Audio::ResourceManager> m_ResourceManager = nullptr;
-		Scope<Audio::VFS> m_ResourceManagerVFS = nullptr;
+		Scope<Audio::ResourceManager> m_ResourceManager;
+		Scope<Audio::VFS> m_ResourceManagerVFS;
 		Scope<SourceManager> m_SourceManager;
 		Scope<Audio::AudioEventsManager> m_EventsManager;
 
@@ -592,4 +586,4 @@ namespace Almond
 		
 		Delegate<void(Audio::EventID, Audio::SourceID)> m_OnSourceFinished;
     };
-}
+} // namespace Almond

@@ -1,6 +1,8 @@
 ﻿#version 450 core
 #pragma stage : vert
 
+#include <Buffers.glslh>
+
 // Vertex buffer
 layout(location = 0) in vec3 a_Position;
 layout(location = 1) in vec3 a_Normal;
@@ -16,19 +18,6 @@ layout(location = 7) in vec4 a_MRow2;
 // Bone influences
 layout(location = 8) in ivec4 a_BoneIndices;
 layout(location = 9) in vec4 a_BoneWeights;
-
-layout (std140, binding = 0) uniform Camera
-{
-	mat4 u_ViewProjectionMatrix;
-};
-
-const int MAX_BONES = 100;
-const int MAX_ANIMATED_MESHES = 1024;
-
-layout (std140, set = 1, binding = 0) readonly buffer BoneTransforms
-{
-	mat4 BoneTransforms[MAX_BONES * MAX_ANIMATED_MESHES];
-} r_BoneTransforms;
 
 layout(push_constant) uniform BoneTransformIndex
 {
@@ -49,7 +38,7 @@ void main()
 	boneTransform     += r_BoneTransforms.BoneTransforms[(u_BoneTransformIndex.Base + gl_InstanceIndex) * MAX_BONES + a_BoneIndices[2]] * a_BoneWeights[2];
 	boneTransform     += r_BoneTransforms.BoneTransforms[(u_BoneTransformIndex.Base + gl_InstanceIndex) * MAX_BONES + a_BoneIndices[3]] * a_BoneWeights[3];
 
-	gl_Position = u_ViewProjectionMatrix * transform * boneTransform * vec4(a_Position, 1.0);
+	gl_Position = u_Camera.ViewProjectionMatrix * transform * boneTransform * vec4(a_Position, 1.0);
 }
 
 #version 450 core

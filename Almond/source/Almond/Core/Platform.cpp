@@ -10,13 +10,13 @@ namespace Almond
 {
     uint64_t Platform::GetCurrentDateTimeU64()
     {
-        const std::string string = GetCurrentDateTimeString();
+        std::string string = GetCurrentDateTimeString();
         return std::stoull(string);
     }
 
     std::string Platform::GetCurrentDateTimeString()
     {
-        const std::time_t currentTime = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+        std::time_t currentTime = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
         std::tm* localTime = std::localtime(&currentTime);
 
         int year = localTime->tm_year + 1900;
@@ -25,7 +25,7 @@ namespace Almond
         int hour = localTime->tm_hour;
         int minute = localTime->tm_min;
 
-        //return fmt::format("{}{00}{00}{00}{00}", year, month, day, hour, minute);
-        return fmt::format("{:%Y%m%d%H%M}", *localTime);
+        return std::format("{}{:02}{:02}{:02}{:02}", year, month, day, hour, minute);
+        //return std::format("{:%Y%m%d%H%M}", *localTime);
     }
 }

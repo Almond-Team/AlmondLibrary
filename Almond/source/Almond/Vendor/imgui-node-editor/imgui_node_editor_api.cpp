@@ -35,20 +35,20 @@ static int BuildIdList(C& container, I* list, int listSize, F&& accept)
             {
                 list[count] = I(object->ID().AsPointer());
                 ++count;
-                --listSize;}
+                --listSize;
+            }
         }
 
         return count;
     }
-    else
-        return static_cast<int>(std::count_if(container.begin(), container.end(), accept));
+    return static_cast<int>(std::count_if(container.begin(), container.end(), accept));
 }
 
 
 //------------------------------------------------------------------------------
 ax::NodeEditor::EditorContext* ax::NodeEditor::CreateEditor(const Config* config)
 {
-    return reinterpret_cast<ax::NodeEditor::EditorContext*>(new ax::NodeEditor::Detail::EditorContext(config));
+    return reinterpret_cast<EditorContext*>(new Detail::EditorContext(config));
 }
 
 void ax::NodeEditor::DestroyEditor(EditorContext* ctx)
@@ -59,7 +59,7 @@ void ax::NodeEditor::DestroyEditor(EditorContext* ctx)
     if (lastContext != ctx)
         SetCurrentEditor(ctx);
 
-    auto editor = reinterpret_cast<ax::NodeEditor::Detail::EditorContext*>(ctx);
+    auto editor = reinterpret_cast<Detail::EditorContext*>(ctx);
 
     delete editor;
 
@@ -74,25 +74,22 @@ const ax::NodeEditor::Config& ax::NodeEditor::GetConfig(EditorContext* ctx)
 
     if (ctx)
     {
-        auto editor = reinterpret_cast<ax::NodeEditor::Detail::EditorContext*>(ctx);
+        auto editor = reinterpret_cast<Detail::EditorContext*>(ctx);
 
         return editor->GetConfig();
     }
-    else
-    {
-        static Config s_EmptyConfig;
-        return s_EmptyConfig;
-    }
+    static Config s_EmptyConfig;
+    return s_EmptyConfig;
 }
 
 void ax::NodeEditor::SetCurrentEditor(EditorContext* ctx)
 {
-    s_Editor = reinterpret_cast<ax::NodeEditor::Detail::EditorContext*>(ctx);
+    s_Editor = reinterpret_cast<Detail::EditorContext*>(ctx);
 }
 
 ax::NodeEditor::EditorContext* ax::NodeEditor::GetCurrentEditor()
 {
-    return reinterpret_cast<ax::NodeEditor::EditorContext*>(s_Editor);
+    return reinterpret_cast<EditorContext*>(s_Editor);
 }
 
 ax::NodeEditor::Style& ax::NodeEditor::GetStyle()
@@ -229,11 +226,11 @@ ImDrawList* ax::NodeEditor::GetNodeBackgroundDrawList(NodeId nodeId)
 {
     if (auto node = s_Editor->FindNode(nodeId))
         return s_Editor->GetNodeBuilder().GetUserBackgroundDrawList(node);
-    else
-        return nullptr;
+    return nullptr;
 }
 
-bool ax::NodeEditor::Link(LinkId id, PinId startPinId, PinId endPinId, const ImVec4& color/* = ImVec4(1, 1, 1, 1)*/, float thickness/* = 1.0f*/)
+bool ax::NodeEditor::Link(LinkId id, PinId startPinId, PinId endPinId, const ImVec4& color/* = ImVec4(1, 1, 1, 1)*/,
+                          float thickness/* = 1.0f*/)
 {
     return s_Editor->DoLink(id, startPinId, endPinId, ImColor(color), thickness);
 }
@@ -253,13 +250,12 @@ bool ax::NodeEditor::BeginCreate(const ImVec4& color, float thickness)
         context.SetStyle(ImColor(color), thickness);
         return true;
     }
-    else
-        return false;
+    return false;
 }
 
 bool ax::NodeEditor::QueryNewLink(PinId* startId, PinId* endId)
 {
-    using Result = ax::NodeEditor::Detail::CreateItemAction::Result;
+    using Result = Detail::CreateItemAction::Result;
 
     auto& context = s_Editor->GetItemCreator();
 
@@ -268,7 +264,7 @@ bool ax::NodeEditor::QueryNewLink(PinId* startId, PinId* endId)
 
 bool ax::NodeEditor::QueryNewLink(PinId* startId, PinId* endId, const ImVec4& color, float thickness)
 {
-    using Result = ax::NodeEditor::Detail::CreateItemAction::Result;
+    using Result = Detail::CreateItemAction::Result;
 
     auto& context = s_Editor->GetItemCreator();
 
@@ -281,7 +277,7 @@ bool ax::NodeEditor::QueryNewLink(PinId* startId, PinId* endId, const ImVec4& co
 
 bool ax::NodeEditor::QueryNewNode(PinId* pinId)
 {
-    using Result = ax::NodeEditor::Detail::CreateItemAction::Result;
+    using Result = Detail::CreateItemAction::Result;
 
     auto& context = s_Editor->GetItemCreator();
 
@@ -290,7 +286,7 @@ bool ax::NodeEditor::QueryNewNode(PinId* pinId)
 
 bool ax::NodeEditor::QueryNewNode(PinId* pinId, const ImVec4& color, float thickness)
 {
-    using Result = ax::NodeEditor::Detail::CreateItemAction::Result;
+    using Result = Detail::CreateItemAction::Result;
 
     auto& context = s_Editor->GetItemCreator();
 
@@ -303,7 +299,7 @@ bool ax::NodeEditor::QueryNewNode(PinId* pinId, const ImVec4& color, float thick
 
 bool ax::NodeEditor::AcceptNewItem()
 {
-    using Result = ax::NodeEditor::Detail::CreateItemAction::Result;
+    using Result = Detail::CreateItemAction::Result;
 
     auto& context = s_Editor->GetItemCreator();
 
@@ -312,7 +308,7 @@ bool ax::NodeEditor::AcceptNewItem()
 
 bool ax::NodeEditor::AcceptNewItem(const ImVec4& color, float thickness)
 {
-    using Result = ax::NodeEditor::Detail::CreateItemAction::Result;
+    using Result = Detail::CreateItemAction::Result;
 
     auto& context = s_Editor->GetItemCreator();
 
@@ -332,7 +328,7 @@ void ax::NodeEditor::RejectNewItem()
 
 void ax::NodeEditor::RejectNewItem(const ImVec4& color, float thickness)
 {
-    using Result = ax::NodeEditor::Detail::CreateItemAction::Result;
+    using Result = Detail::CreateItemAction::Result;
 
     auto& context = s_Editor->GetItemCreator();
 
@@ -458,7 +454,7 @@ bool ax::NodeEditor::HasSelectionChanged()
 
 int ax::NodeEditor::GetSelectedObjectCount()
 {
-    return (int)s_Editor->GetSelectedObjects().size();
+    return static_cast<int>(s_Editor->GetSelectedObjects().size());
 }
 
 int ax::NodeEditor::GetSelectedNodes(NodeId* nodes, int size)
@@ -481,16 +477,14 @@ bool ax::NodeEditor::IsNodeSelected(NodeId nodeId)
 {
     if (auto node = s_Editor->FindNode(nodeId))
         return s_Editor->IsSelected(node);
-    else
-        return false;
+    return false;
 }
 
 bool ax::NodeEditor::IsLinkSelected(LinkId linkId)
 {
     if (auto link = s_Editor->FindLink(linkId))
         return s_Editor->IsSelected(link);
-    else
-        return false;
+    return false;
 }
 
 void ax::NodeEditor::ClearSelection()
@@ -536,16 +530,14 @@ bool ax::NodeEditor::DeleteNode(NodeId nodeId)
 {
     if (auto node = s_Editor->FindNode(nodeId))
         return s_Editor->GetItemDeleter().Add(node);
-    else
-        return false;
+    return false;
 }
 
 bool ax::NodeEditor::DeleteLink(LinkId linkId)
 {
     if (auto link = s_Editor->FindLink(linkId))
         return s_Editor->GetItemDeleter().Add(link);
-    else
-        return false;
+    return false;
 }
 
 bool ax::NodeEditor::HasAnyLinks(NodeId nodeId)

@@ -8,15 +8,15 @@ namespace Almond
 	struct FastRandom
 	{
 		FastRandom() = default;
-		FastRandom(const int seed) noexcept : m_State(seed) {}
+		explicit FastRandom(const int seed) noexcept : State(seed) {}
 
-		void SetSeed(const int newSeed) noexcept { m_State = newSeed; }
-		[[nodiscard]] int GetCurrentSeed() const noexcept { return m_State; }
+		void SetSeed(const int newSeed) noexcept { State = newSeed; }
+		int GetCurrentSeed() const noexcept { return State; }
 
 		int GetInt32() noexcept
 		{
-			m_State = (LCG_A * m_State + LCG_C) % LCG_M;
-			return m_State;
+			State = (LCG_A * State + LCG_C) % LCG_M;
+			return State;
 		}
 
 		unsigned int	GetUInt32() noexcept { return static_cast<unsigned int>(GetInt32()); }
@@ -34,33 +34,44 @@ namespace Almond
 			return scaleToRangeF32(GetFloat32(), low, high);
 		}
 
-		double GetFloat64InRange(const double low, const double high) noexcept
+		double GetFloat64InRange(double low, double high) noexcept
 		{
-			const auto scaleToRangeF64 = [](const double x, const double low, const double high)
+			const auto scaleToRangeF64 = [](double x, double low, double high)
 			{
 				return low + x * (high - low);
 			};
 			return scaleToRangeF64(GetFloat64(), low, high);
 		}
 
-		int GetInt32InRange(const int low, const int high) noexcept
+		int GetInt32InRange(int low, int high) noexcept
 		{
 			if (low >= high)
 				return low;
 
-			return static_cast<int>(low + GetUInt32() / (0xFFFFFFFF / (high - low + 1) + 1));
+			return low + GetUInt32() / (0xFFFFFFFF / (high - low + 1) + 1);
 		}
 
-		float	GetInRange(const float low, const float high) { return GetFloat32InRange(low, high); }
-		double	GetInRange(const double low, const double high) { return GetFloat64InRange(low, high); }
-		int		GetInRange(const int low, const int high) { return GetInt32InRange(low, high); }
+		float	GetInRange(float low, float high) { return GetFloat32InRange(low, high); }
+		double	GetInRange(double low, double high) { return GetFloat64InRange(low, high); }
+		int		GetInRange(int low, int high) { return GetInt32InRange(low, high); }
 
 	private:
-		int m_State = DEFAULT_LCG_SEED;
+		int State = DEFAULT_LCG_SEED;
 
 		static constexpr auto DEFAULT_LCG_SEED = 4321;
 		static constexpr auto LCG_M = 2147483647;
 		static constexpr auto LCG_A = 48271;
 		static constexpr auto LCG_C = 0;
 	};
+
+
+	namespace Utils {
+		inline int GetSeedFromCurrentTime() noexcept
+		{
+			int64_t timeSinceEpoch = std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::system_clock::now()).time_since_epoch().count();
+
+			// NOTE(Yan): Time is used for seed, so 32-bits is fine
+			return static_cast<int>(timeSinceEpoch);
+		}
+	}
 }

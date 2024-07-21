@@ -6,7 +6,7 @@
 #include "choc/containers/choc_SmallVector.h"
 
 namespace Almond
-{ 
+{
     class SoundGraphPatchPreset
     {
     public:
@@ -56,10 +56,9 @@ namespace Almond
 
         Parameter* begin();
         Parameter* end();
-		
-    private:
+
         choc::SmallVector<Parameter, 32> m_Parameters;
 
         Parameter* m_ChangedRangeEnd = nullptr;
     };
-}
+} // namespace Almond

@@ -82,47 +82,47 @@ namespace ed = ax::NodeEditor::Detail;
 
 
 //------------------------------------------------------------------------------
-static const int c_BackgroundChannelCount = 1;
-static const int c_LinkChannelCount       = 4;
-static const int c_UserLayersCount        = 5;
+static constexpr int c_BackgroundChannelCount = 1;
+static constexpr int c_LinkChannelCount       = 4;
+static constexpr int c_UserLayersCount        = 5;
 
-static const int c_UserLayerChannelStart  = 0;
-static const int c_BackgroundChannelStart = c_UserLayerChannelStart  + c_UserLayersCount;
-static const int c_LinkStartChannel       = c_BackgroundChannelStart + c_BackgroundChannelCount;
-static const int c_NodeStartChannel       = c_LinkStartChannel       + c_LinkChannelCount;
+static constexpr int c_UserLayerChannelStart  = 0;
+static constexpr int c_BackgroundChannelStart = c_UserLayerChannelStart  + c_UserLayersCount;
+static constexpr int c_LinkStartChannel       = c_BackgroundChannelStart + c_BackgroundChannelCount;
+static constexpr int c_NodeStartChannel       = c_LinkStartChannel       + c_LinkChannelCount;
 
-static const int c_BackgroundChannel_SelectionRect = c_BackgroundChannelStart + 0;
+static constexpr int c_BackgroundChannel_SelectionRect = c_BackgroundChannelStart + 0;
 
-static const int c_UserChannel_Content         = c_UserLayerChannelStart + 1;
-static const int c_UserChannel_Grid            = c_UserLayerChannelStart + 2;
-static const int c_UserChannel_HintsBackground = c_UserLayerChannelStart + 3;
-static const int c_UserChannel_Hints           = c_UserLayerChannelStart + 4;
+static constexpr int c_UserChannel_Content         = c_UserLayerChannelStart + 1;
+static constexpr int c_UserChannel_Grid            = c_UserLayerChannelStart + 2;
+static constexpr int c_UserChannel_HintsBackground = c_UserLayerChannelStart + 3;
+static constexpr int c_UserChannel_Hints           = c_UserLayerChannelStart + 4;
 
-static const int c_LinkChannel_Selection  = c_LinkStartChannel + 0;
-static const int c_LinkChannel_Links      = c_LinkStartChannel + 1;
-static const int c_LinkChannel_Flow       = c_LinkStartChannel + 2;
-static const int c_LinkChannel_NewLink    = c_LinkStartChannel + 3;
+static constexpr int c_LinkChannel_Selection  = c_LinkStartChannel + 0;
+static constexpr int c_LinkChannel_Links      = c_LinkStartChannel + 1;
+static constexpr int c_LinkChannel_Flow       = c_LinkStartChannel + 2;
+static constexpr int c_LinkChannel_NewLink    = c_LinkStartChannel + 3;
 
-static const int c_ChannelsPerNode           = 5;
-static const int c_NodeBaseChannel           = 0;
-static const int c_NodeBackgroundChannel     = 1;
-static const int c_NodeUserBackgroundChannel = 2;
-static const int c_NodePinChannel            = 3;
-static const int c_NodeContentChannel        = 4;
+static constexpr int c_ChannelsPerNode           = 5;
+static constexpr int c_NodeBaseChannel           = 0;
+static constexpr int c_NodeBackgroundChannel     = 1;
+static constexpr int c_NodeUserBackgroundChannel = 2;
+static constexpr int c_NodePinChannel            = 3;
+static constexpr int c_NodeContentChannel        = 4;
 
-static const float c_GroupSelectThickness       = 6.0f;  // canvas pixels
-static const float c_LinkSelectThickness        = 5.0f;  // canvas pixels
-static const float c_NavigationZoomMargin       = 0.1f;  // percentage of visible bounds
-static const float c_MouseZoomDuration          = 0.15f; // seconds
-static const float c_SelectionFadeOutDuration   = 0.15f; // seconds
+static constexpr float c_GroupSelectThickness       = 6.0f;  // canvas pixels
+static constexpr float c_LinkSelectThickness        = 5.0f;  // canvas pixels
+static constexpr float c_NavigationZoomMargin       = 0.1f;  // percentage of visible bounds
+static constexpr float c_MouseZoomDuration          = 0.15f; // seconds
+static constexpr float c_SelectionFadeOutDuration   = 0.15f; // seconds
 
-static const auto  c_MaxMoveOverEdgeSpeed       = 10.0f;
-static const auto  c_MaxMoveOverEdgeDistance    = 300.0f;
+static constexpr auto  c_MaxMoveOverEdgeSpeed       = 10.0f;
+static constexpr auto  c_MaxMoveOverEdgeDistance    = 300.0f;
 
 #if IMGUI_VERSION_NUM > 18101
-static const auto  c_AllRoundCornersFlags = ImDrawFlags_RoundCornersAll;
+static constexpr auto  c_AllRoundCornersFlags = ImDrawFlags_RoundCornersAll;
 #else
-static const auto  c_AllRoundCornersFlags = 15;
+static constexpr auto  c_AllRoundCornersFlags = 15;
 #endif
 
 
@@ -132,7 +132,7 @@ extern "C" __declspec(dllimport) void __stdcall OutputDebugStringA(const char* s
 
 static void LogV(const char* fmt, va_list args)
 {
-    const int buffer_size = 1024;
+    constexpr int buffer_size = 1024;
     static char buffer[1024];
 
     vsnprintf(buffer, buffer_size - 1, fmt, args);
@@ -754,52 +754,52 @@ ImRect ed::Node::GetRegionBounds(NodeRegion region) const
             bounds.Max.x -= activeAreaMinimumSize;
             return bounds;
         }
-        else if (region == NodeRegion::Bottom)
+        if (region == NodeRegion::Bottom)
         {
             bounds.Min.y = bounds.Max.y - activeAreaMinimumSize;
             bounds.Min.x += activeAreaMinimumSize;
             bounds.Max.x -= activeAreaMinimumSize;
             return bounds;
         }
-        else if (region == NodeRegion::Left)
+        if (region == NodeRegion::Left)
         {
             bounds.Max.x = bounds.Min.x + activeAreaMinimumSize;
             bounds.Min.y += activeAreaMinimumSize;
             bounds.Max.y -= activeAreaMinimumSize;
             return bounds;
         }
-        else if (region == NodeRegion::Right)
+        if (region == NodeRegion::Right)
         {
             bounds.Min.x = bounds.Max.x - activeAreaMinimumSize;
             bounds.Min.y += activeAreaMinimumSize;
             bounds.Max.y -= activeAreaMinimumSize;
             return bounds;
         }
-        else if (region == NodeRegion::TopLeft)
+        if (region == NodeRegion::TopLeft)
         {
             bounds.Max.x = bounds.Min.x + activeAreaMinimumSize * 2;
             bounds.Max.y = bounds.Min.y + activeAreaMinimumSize * 2;
             return bounds;
         }
-        else if (region == NodeRegion::TopRight)
+        if (region == NodeRegion::TopRight)
         {
             bounds.Min.x = bounds.Max.x - activeAreaMinimumSize * 2;
             bounds.Max.y = bounds.Min.y + activeAreaMinimumSize * 2;
             return bounds;
         }
-        else if (region == NodeRegion::BottomRight)
+        if (region == NodeRegion::BottomRight)
         {
             bounds.Min.x = bounds.Max.x - activeAreaMinimumSize * 2;
             bounds.Min.y = bounds.Max.y - activeAreaMinimumSize * 2;
             return bounds;
         }
-        else if (region == NodeRegion::BottomLeft)
+        if (region == NodeRegion::BottomLeft)
         {
             bounds.Max.x = bounds.Min.x + activeAreaMinimumSize * 2;
             bounds.Min.y = bounds.Max.y - activeAreaMinimumSize * 2;
             return bounds;
         }
-        else if (region == NodeRegion::Header)
+        if (region == NodeRegion::Header)
         {
             bounds.Min.x += activeAreaMinimumSize;
             bounds.Max.x -= activeAreaMinimumSize;
@@ -807,7 +807,7 @@ ImRect ed::Node::GetRegionBounds(NodeRegion region) const
             bounds.Max.y  = ImMax(bounds.Min.y + activeAreaMinimumSize, m_GroupBounds.Min.y);
             return bounds;
         }
-        else if (region == NodeRegion::Center)
+        if (region == NodeRegion::Center)
         {
             bounds.Max.x -= activeAreaMinimumSize;
             bounds.Min.y  = ImMax(bounds.Min.y + activeAreaMinimumSize, m_GroupBounds.Min.y);
@@ -826,12 +826,11 @@ ed::NodeRegion ed::Node::GetRegion(const ImVec2& point) const
     {
         if (m_Bounds.Contains(point))
             return NodeRegion::Header;
-        else
-            return NodeRegion::None;
+        return NodeRegion::None;
     }
-    else if (m_Type == NodeType::Group)
+    if (m_Type == NodeType::Group)
     {
-        static const NodeRegion c_Regions[] =
+        static constexpr NodeRegion c_Regions[] =
         {
             // Corners first, they may overlap other regions.
             NodeRegion::TopLeft,
@@ -1061,6 +1060,7 @@ ed::EditorContext::EditorContext(const ax::NodeEditor::Config* config)
     , m_IsFirstFrame(true)
     , m_IsFocused(false)
     , m_IsHovered(false)
+    , m_UserInputEnabled(true)
     , m_IsHoveredWithoutOverlapp(false)
     , m_ShortcutsEnabled(true)
     , m_Style()
@@ -1340,7 +1340,7 @@ void ed::EditorContext::End()
 
             if (result == EditorAction::True)
                 return true;
-            else if (/*!possibleAction &&*/ result == EditorAction::Possible)
+            if (/*!possibleAction &&*/ result == EditorAction::Possible)
                 possibleAction = &action;
             else if (result == EditorAction::Possible)
                 action.Reject();
@@ -1382,7 +1382,7 @@ void ed::EditorContext::End()
         if (!IsGroup(control.ActiveNode))
         {
             // Bring active node to front
-            auto activeNodeIt = std::find(m_Nodes.begin(), m_Nodes.end(), control.ActiveNode);
+            auto activeNodeIt = std::ranges::find(m_Nodes, control.ActiveNode);
             std::rotate(activeNodeIt, activeNodeIt + 1, m_Nodes.end());
         }
         else if (!isDragging && m_CurrentAction && m_CurrentAction->AsDrag())
@@ -1391,9 +1391,9 @@ void ed::EditorContext::End()
             std::vector<Node*> nodes;
             control.ActiveNode->GetGroupedNodes(nodes);
 
-            std::stable_partition(m_Nodes.begin(), m_Nodes.end(), [&nodes](Node* node)
+            std::ranges::stable_partition(m_Nodes, [&nodes](const Node* node)
             {
-                return std::find(nodes.begin(), nodes.end(), node) == nodes.end();
+                return std::ranges::find(nodes, node) == nodes.end();
             });
 
             sortGroups = true;
@@ -1407,7 +1407,7 @@ void ed::EditorContext::End()
         auto groupsItEnd = std::stable_partition(m_Nodes.begin(), m_Nodes.end(), IsGroup);
 
         // Sort groups by area
-        std::sort(m_Nodes.begin(), groupsItEnd, [this](Node* lhs, Node* rhs)
+        std::sort(m_Nodes.begin(), groupsItEnd, [this](const Node* lhs, const Node* rhs)
         {
             const auto& lhsSize = lhs == m_SizeAction.m_SizedNode ? m_SizeAction.GetStartGroupBounds().GetSize() : lhs->m_GroupBounds.GetSize();
             const auto& rhsSize = rhs == m_SizeAction.m_SizedNode ? m_SizeAction.GetStartGroupBounds().GetSize() : rhs->m_GroupBounds.GetSize();
@@ -1420,7 +1420,7 @@ void ed::EditorContext::End()
     }
 
     // Apply Z order
-    std::stable_sort(m_Nodes.begin(), m_Nodes.end(), [](const auto& lhs, const auto& rhs)
+    std::ranges::stable_sort(m_Nodes, [](const auto& lhs, const auto& rhs)
     {
         return lhs->m_ZPosition < rhs->m_ZPosition;
     });
@@ -1431,7 +1431,7 @@ void ed::EditorContext::End()
     // node drawing order.
     {
         // Copy group nodes
-        auto liveNodeCount = static_cast<int>(std::count_if(m_Nodes.begin(), m_Nodes.end(), [](Node* node) { return node->m_IsLive; }));
+        auto liveNodeCount = static_cast<int>(std::ranges::count_if(m_Nodes, [](const Node* node) { return node->m_IsLive; }));
 
         // Reserve two additional channels for sorted list of channels
         auto nodeChannelCount = m_DrawList->_Splitter._Count;
@@ -1451,7 +1451,7 @@ void ed::EditorContext::End()
             targetChannel += c_ChannelsPerNode;
         };
 
-        auto groupsItEnd = std::find_if(m_Nodes.begin(), m_Nodes.end(), [](Node* node) { return !IsGroup(node); });
+        auto groupsItEnd = std::ranges::find_if(m_Nodes, [](const Node* node) { return !IsGroup(node); });
 
         // Copy group nodes
         std::for_each(m_Nodes.begin(), groupsItEnd, copyNode);
@@ -1478,8 +1478,8 @@ void ed::EditorContext::End()
 		ImU32 GRID_COLOR = GetColor(StyleColor_Grid, 0.8f);// ImClamp(m_Canvas.ViewScale() * m_Canvas.ViewScale(), 0.0f, 1.0f));
 		ImU32 GRID_COLOR2 = GetColor(StyleColor_Grid, 1.0f);// ImClamp(m_Canvas.ViewScale() * m_Canvas.ViewScale() + 0.2f, 0.0f, 1.0f));
 
-		constexpr float gridSize = 24.0f;// 32.0f;
-        const float GRID_ZOOM_FACTOR = glm::ceil(1.0f / (m_Canvas.ViewScale() * 1.0f));
+        constexpr float gridSize = 24.0f;// 32.0f;
+		const float GRID_ZOOM_FACTOR = glm::ceil(1.0f / (m_Canvas.ViewScale() * 1.0f));
 		float GRID_SX = gridSize * GRID_ZOOM_FACTOR;
 		float GRID_SY = gridSize * GRID_ZOOM_FACTOR;
 		ImVec2 VIEW_POS = m_Canvas.ViewRect().Min;
@@ -1777,7 +1777,7 @@ void ed::EditorContext::SelectObject(Object* object)
 
 void ed::EditorContext::DeselectObject(Object* object)
 {
-    auto objectIt = std::find(m_SelectedObjects.begin(), m_SelectedObjects.end(), object);
+    auto objectIt = std::ranges::find(m_SelectedObjects, object);
     if (objectIt == m_SelectedObjects.end())
         return;
 
@@ -2002,24 +2002,29 @@ bool ed::EditorContext::IsHoveredWithoutOverlapp() const
     return m_IsHoveredWithoutOverlapp;
 }
 
+void ed::EditorContext::EnableUserInput(bool enable)
+{
+    m_UserInputEnabled = enable;
+}
+
 bool ed::EditorContext::CanAcceptUserInput() const
 {
-    return m_IsFocused && m_IsHovered;
+    return m_IsFocused && m_IsHovered && m_UserInputEnabled;
 }
 
 int ed::EditorContext::CountLiveNodes() const
 {
-    return (int)std::count_if(m_Nodes.begin(),  m_Nodes.end(),  [](const Node* node)  { return node->m_IsLive; });
+    return static_cast<int>(std::ranges::count_if(m_Nodes, [](const Node* node) { return node->m_IsLive; }));
 }
 
 int ed::EditorContext::CountLivePins() const
 {
-    return (int)std::count_if(m_Pins.begin(),   m_Pins.end(),   [](const Pin*  pin)   { return pin->m_IsLive; });
+    return static_cast<int>(std::ranges::count_if(m_Pins, [](const Pin* pin) { return pin->m_IsLive; }));
 }
 
 int ed::EditorContext::CountLiveLinks() const
 {
-    return (int)std::count_if(m_Links.begin(),  m_Links.end(),  [](const Link* link)  { return link->m_IsLive; });
+    return static_cast<int>(std::ranges::count_if(m_Links, [](const Link* link) { return link->m_IsLive; }));
 }
 
 ed::Pin* ed::EditorContext::CreatePin(PinId id, PinKind kind)
@@ -2027,7 +2032,7 @@ ed::Pin* ed::EditorContext::CreatePin(PinId id, PinKind kind)
     IM_ASSERT(nullptr == FindObject(id));
     auto pin = new Pin(this, id, kind);
     m_Pins.push_back({id, pin});
-    std::sort(m_Pins.begin(), m_Pins.end());
+    std::ranges::sort(m_Pins);
     return pin;
 }
 
@@ -2057,7 +2062,7 @@ ed::Link* ed::EditorContext::CreateLink(LinkId id)
     IM_ASSERT(nullptr == FindObject(id));
     auto link = new Link(this, id);
     m_Links.push_back({id, link});
-    std::sort(m_Links.begin(), m_Links.end());
+    std::ranges::sort(m_Links);
 
     return link;
 }
@@ -2081,7 +2086,7 @@ static inline auto FindItemInLinear(C& container, Id id)
 }
 
 template <typename C, typename Id>
-static inline auto FindItemIn(C& container, Id id)
+static auto FindItemIn(C& container, Id id)
 {
 //# if defined(_DEBUG)
 //    auto start = container.data();
@@ -2123,12 +2128,12 @@ ed::Object* ed::EditorContext::FindObject(ObjectId id)
 {
     if (id.IsNodeId())
         return FindNode(id.AsNodeId());
-    else if (id.IsLinkId())
+    if (id.IsLinkId())
         return FindLink(id.AsLinkId());
-    else if (id.IsPinId())
+    if (id.IsPinId())
         return FindPin(id.AsPinId());
-    else
-        return nullptr;
+
+    return nullptr;
 }
 
 ed::Node* ed::EditorContext::GetNode(NodeId id)
@@ -2146,16 +2151,14 @@ ed::Pin* ed::EditorContext::GetPin(PinId id, PinKind kind)
         pin->m_Kind = kind;
         return pin;
     }
-    else
-        return CreatePin(id, kind);
+    return CreatePin(id, kind);
 }
 
 ed::Link* ed::EditorContext::GetLink(LinkId id)
 {
     if (auto link = FindLink(id))
         return link;
-    else
-        return CreateLink(id);
+    return CreateLink(id);
 }
 
 void ed::EditorContext::LoadSettings()
@@ -2449,7 +2452,7 @@ ed::Control ed::EditorContext::BuildControl(bool allowOffscreen)
             // Node with a hole
             ImGui::PushID(node->m_ID.AsPointer());
 
-            static const NodeRegion c_Regions[] =
+            static constexpr NodeRegion c_Regions[] =
             {
                 NodeRegion::TopLeft,
                 NodeRegion::TopRight,
@@ -2581,30 +2584,28 @@ void ed::EditorContext::ShowMetrics(const Control& control)
     auto getObjectName = [](Object* object)
     {
         if (!object) return "";
-        else if (object->AsNode())  return "Node";
-        else if (object->AsPin())   return "Pin";
-        else if (object->AsLink())  return "Link";
-        else return "";
+        if (object->AsNode())  return "Node";
+        if (object->AsPin())   return "Pin";
+        if (object->AsLink())  return "Link";
+        return "";
     };
 
     auto getHotObjectName = [&control, &getObjectName]()
     {
         if (control.HotObject)
             return getObjectName(control.HotObject);
-        else if (control.BackgroundHot)
+        if (control.BackgroundHot)
             return "Background";
-        else
-            return "<unknown>";
+        return "<unknown>";
     };
 
     auto getActiveObjectName = [&control, &getObjectName]()
     {
         if (control.ActiveObject)
             return getObjectName(control.ActiveObject);
-        else if (control.BackgroundActive)
+        if (control.BackgroundActive)
             return "Background";
-        else
-            return "<unknown>";
+        return "<unknown>";
     };
 
     auto liveNodeCount  = CountLiveNodes();
@@ -2871,13 +2872,14 @@ bool ed::Settings::Parse(const std::string& string, Settings& settings)
         auto id        = reinterpret_cast<void*>(strtoull(idStart, nullptr, 10));
         if (str.compare(0, separator, "node") == 0)
             return ObjectId(NodeId(id));
-        else if (str.compare(0, separator, "link") == 0)
+        if (str.compare(0, separator, "link") == 0)
             return ObjectId(LinkId(id));
-        else if (str.compare(0, separator, "pin") == 0)
+        if (str.compare(0, separator, "pin") == 0)
             return ObjectId(PinId(id));
-        else
-            // fallback to old format
-            return ObjectId(NodeId(id)); //return ObjectId();
+        
+        // fallback to old format
+        return ObjectId(NodeId(id));
+        //return ObjectId();
     };
 
     //auto& settingsObject = settingsValue.get<json::object>();
@@ -3255,7 +3257,7 @@ ed::FlowAnimation* ed::FlowAnimationController::GetOrCreate(Link* link)
 {
     // Return live animation which match target link
     {
-        auto animationIt = std::find_if(m_Animations.begin(), m_Animations.end(), [link](FlowAnimation* animation) { return animation->m_Link == link; });
+        auto animationIt = std::find_if(m_Animations.begin(), m_Animations.end(), [link](const FlowAnimation* animation) { return animation->m_Link == link; });
         if (animationIt != m_Animations.end())
             return *animationIt;
     }
@@ -3292,7 +3294,7 @@ const float ed::NavigateAction::s_DefaultZoomLevels[] =
 	0.1f, 0.15f, 0.20f, 0.25f, 0.33f, 0.5f, 0.75f, 1.0f, 1.25f, 1.50f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f
 };
 
-const int ed::NavigateAction::s_DefaultZoomLevelCount = sizeof(s_DefaultZoomLevels) / sizeof(*s_DefaultZoomLevels);
+const int ed::NavigateAction::s_DefaultZoomLevelCount = std::size(s_DefaultZoomLevels);
 
 ed::NavigateAction::NavigateAction(EditorContext* editor, ImGuiEx::Canvas& canvas):
     EditorAction(editor),
@@ -3449,7 +3451,7 @@ bool ed::NavigateAction::HandleZoom(const Control& control)
     m_Animation.Finish();
 
     auto mousePos = io.MousePos;
-    auto steps    = (int)io.MouseWheel;
+    auto steps    = static_cast<int>(io.MouseWheel);
     auto newZoom  = MatchZoom(steps, m_ZoomLevels[steps < 0 ? 0 : m_ZoomLevelCount - 1]);
 
     auto oldView   = GetView();
@@ -3567,8 +3569,8 @@ bool ed::NavigateAction::MoveOverEdge(const ImVec2& canvasSize)
     if (screenMousePos.x <= -FLT_MAX || screenMousePos.y <= -FLT_MAX)
         return false;
 
-    const auto minDistance       = ImVec2(-c_MaxMoveOverEdgeDistance, -c_MaxMoveOverEdgeDistance);
-    const auto maxDistance       = ImVec2( c_MaxMoveOverEdgeDistance,  c_MaxMoveOverEdgeDistance);
+    constexpr auto minDistance       = ImVec2(-c_MaxMoveOverEdgeDistance, -c_MaxMoveOverEdgeDistance);
+    constexpr auto maxDistance       = ImVec2( c_MaxMoveOverEdgeDistance,  c_MaxMoveOverEdgeDistance);
 
     const auto screenPointOnEdge  = ImRect_ClosestPoint(screenRect, screenMousePos, true);
     const auto offset             = ImMin(ImMax(screenPointOnEdge - screenMousePos, minDistance), maxDistance);
@@ -3802,10 +3804,10 @@ void ed::SizeAction::ShowMetrics()
     auto getObjectName = [](Object* object)
     {
         if (!object) return "";
-        else if (object->AsNode())  return "Node";
-        else if (object->AsPin())   return "Pin";
-        else if (object->AsLink())  return "Link";
-        else return "";
+        if (object->AsNode())  return "Node";
+        if (object->AsPin())   return "Pin";
+        if (object->AsLink())  return "Link";
+        return "";
     };
 
     ImGui::Text("%s:", GetName());
@@ -3904,7 +3906,7 @@ ed::EditorAction::AcceptResult ed::DragAction::Accept(const Control& control)
 
             auto isAlreadyPicked = [this](Node* node)
             {
-                return std::find(m_Objects.begin(), m_Objects.end(), node) != m_Objects.end();
+                return std::ranges::find(m_Objects, node) != m_Objects.end();
             };
 
             for (auto candidate : groupedNodes)
@@ -4008,10 +4010,10 @@ void ed::DragAction::ShowMetrics()
     auto getObjectName = [](Object* object)
     {
         if (!object) return "";
-        else if (object->AsNode())  return "Node";
-        else if (object->AsPin())   return "Pin";
-        else if (object->AsLink())  return "Link";
-        else return "";
+        if (object->AsNode())  return "Node";
+        if (object->AsPin())   return "Pin";
+        if (object->AsLink())  return "Link";
+        return "";
     };
 
     ImGui::Text("%s:", GetName());
@@ -4142,19 +4144,19 @@ bool ed::SelectAction::Process(const Control& control)
 
             if (m_SelectGroups)
             {
-                auto endIt = std::remove_if(m_CandidateObjects.begin(), m_CandidateObjects.end(), [](Object* object) { return !IsGroup(object->AsNode()); });
+                auto endIt = std::ranges::remove_if(m_CandidateObjects, [](Object* object) { return !IsGroup(object->AsNode()); }).begin();
                 m_CandidateObjects.erase(endIt, m_CandidateObjects.end());
             }
             else
             {
-                auto endIt = std::remove_if(m_CandidateObjects.begin(), m_CandidateObjects.end(), [](Object* object) { return IsGroup(object->AsNode()); });
+                auto endIt = std::ranges::remove_if(m_CandidateObjects, [](Object* object) { return IsGroup(object->AsNode()); }).begin();
                 m_CandidateObjects.erase(endIt, m_CandidateObjects.end());
             }
         }
 
         m_CandidateObjects.insert(m_CandidateObjects.end(), m_SelectedObjectsAtStart.begin(), m_SelectedObjectsAtStart.end());
-        std::sort(m_CandidateObjects.begin(), m_CandidateObjects.end());
-        m_CandidateObjects.erase(std::unique(m_CandidateObjects.begin(), m_CandidateObjects.end()), m_CandidateObjects.end());
+        std::ranges::sort(m_CandidateObjects);
+        m_CandidateObjects.erase(std::ranges::unique(m_CandidateObjects).begin(), m_CandidateObjects.end());
     }
     else
     {
@@ -4245,19 +4247,17 @@ ed::EditorAction::AcceptResult ed::ContextMenuAction::Accept(const Control& cont
             m_ContextId     = contextId;
             return Possible;
         }
-        else if (isReleased && m_CandidateMenu == candidateMenu && m_ContextId == contextId)
+        if (isReleased && m_CandidateMenu == candidateMenu && m_ContextId == contextId)
         {
             m_CurrentMenu   = m_CandidateMenu;
             m_CandidateMenu = ContextMenuAction::None;
             return True;
         }
-        else
-        {
-            m_CandidateMenu = None;
-            m_CurrentMenu   = None;
-            m_ContextId     = ObjectId();
-            return False;
-        }
+
+        m_CandidateMenu = None;
+        m_CurrentMenu   = None;
+        m_ContextId     = ObjectId();
+        return False;
     }
 
     return False;
@@ -4401,8 +4401,8 @@ ed::EditorAction::AcceptResult ed::ShortcutAction::Accept(const Control& control
                 if (!extra.empty())
                 {
                     m_Context.insert(m_Context.end(), extra.begin(), extra.end());
-                    std::sort(m_Context.begin(), m_Context.end());
-                    m_Context.erase(std::unique(m_Context.begin(), m_Context.end()), m_Context.end());
+                    std::ranges::sort(m_Context);
+                    m_Context.erase(std::ranges::unique(m_Context).begin(), m_Context.end());
                 }
             }
             else if (control.HotObject && control.HotObject->IsSelectable() && !IsGroup(control.HotObject->AsNode()))
@@ -4419,20 +4419,20 @@ ed::EditorAction::AcceptResult ed::ShortcutAction::Accept(const Control& control
             //    return False;
 
             // If no links are selected, pick all links between nodes within context
-            const auto hasAnyLinks = std::any_of(m_Context.begin(), m_Context.end(), [](Object* object) { return object->AsLink() != nullptr; });
+            const auto hasAnyLinks = std::ranges::any_of(m_Context, [](Object* object) { return object->AsLink() != nullptr; });
             if (!hasAnyLinks && m_Context.size() > 1) // one node cannot make connection to anything
             {
                 // Collect nodes in sorted vector viable for binary search
                 std::vector<ObjectWrapper<Node>> nodes;
 
                 nodes.reserve(m_Context.size());
-                std::for_each(m_Context.begin(), m_Context.end(), [&nodes](Object* object) { if (auto node = object->AsNode()) nodes.push_back({node->m_ID, node}); });
+                std::ranges::for_each(m_Context, [&nodes](Object* object) { if (auto node = object->AsNode()) nodes.push_back({node->m_ID, node}); });
 
-                std::sort(nodes.begin(), nodes.end());
+                std::ranges::sort(nodes);
 
                 auto isNodeInContext = [&nodes](NodeId nodeId)
                 {
-                    return std::binary_search(nodes.begin(), nodes.end(), ObjectWrapper<Node>{nodeId, nullptr});
+                    return std::ranges::binary_search(nodes, ObjectWrapper<Node>{nodeId, nullptr});
                 };
 
                 // Collect links connected to nodes and drop those reaching out of context
@@ -4442,14 +4442,14 @@ ed::EditorAction::AcceptResult ed::ShortcutAction::Accept(const Control& control
                     Editor->FindLinksForNode(node.m_ID, links, true);
 
                 // Remove duplicates
-                std::sort(links.begin(), links.end());
-                links.erase(std::unique(links.begin(), links.end()), links.end());
+                std::ranges::sort(links);
+                links.erase(std::ranges::unique(links).begin(), links.end());
 
                 // Drop out of context links
-                links.erase(std::remove_if(links.begin(), links.end(), [&isNodeInContext](Link* link)
+                std::erase_if(links, [&isNodeInContext](const Link* link)
                 {
                     return !isNodeInContext(link->m_StartPin->m_Node->m_ID) || !isNodeInContext(link->m_EndPin->m_Node->m_ID);
-                }), links.end());
+                });
 
                 // Append links and remove duplicates
                 m_Context.insert(m_Context.end(), links.begin(), links.end());
@@ -4648,13 +4648,13 @@ bool ed::CreateItemAction::Process(const Control& control)
         m_lastStartPinKind = candidate.m_StartPin->m_Kind;
         m_lastStartPivot = candidate.m_StartPin->m_Pivot;
         m_lastStartDir = candidate.m_StartPin->m_Dir;
-        m_lastStartPinCorners = candidate.m_StartPin->m_Corners;
+        m_lastStartPinCorners = static_cast<float>(candidate.m_StartPin->m_Corners);
         m_lastStartPinStrength = candidate.m_StartPin->m_Strength;
 
         m_lastEndPinKind = candidate.m_EndPin->m_Kind;
         m_lastEndPivot = candidate.m_EndPin->m_Pivot;
         m_lastEndDir = candidate.m_EndPin->m_Dir;
-        m_lastEndPinCorners = candidate.m_EndPin->m_Corners;
+        m_lastEndPinCorners = static_cast<float>(candidate.m_EndPin->m_Corners);
         m_lastEndPinStrength = candidate.m_EndPin->m_Strength;
 #endif
     }
@@ -4838,8 +4838,8 @@ ed::CreateItemAction::Result ed::CreateItemAction::AcceptItem()
         m_LinkEnd   = nullptr;
         return True;
     }
-    else
-        return False;
+
+    return False;
 }
 
 ed::CreateItemAction::Result ed::CreateItemAction::QueryLink(PinId* startId, PinId* endId)
@@ -4897,13 +4897,13 @@ void ed::CreateItemAction::DrawLastLink()
     ed::Pin startPin(Editor, 0, m_lastStartPinKind);
     startPin.m_Pivot = m_lastStartPivot;
     startPin.m_Dir = m_lastStartDir;
-    startPin.m_Corners = m_lastStartPinCorners;
+    startPin.m_Corners = static_cast<int>(m_lastStartPinCorners);
     startPin.m_Strength = m_lastStartPinStrength;
 
     ed::Pin endPin(Editor, 0, m_lastEndPinKind);
     endPin.m_Pivot = m_lastEndPivot;
     endPin.m_Dir = m_lastEndDir;
-    endPin.m_Corners = m_lastEndPinCorners;
+    endPin.m_Corners = static_cast<int>(m_lastEndPinCorners);
     endPin.m_Strength = m_lastEndPinStrength;
 
     ed::Link candidate(Editor, 0);
@@ -5114,7 +5114,7 @@ bool ed::DeleteItemsAction::QueryItem(ObjectId* itemId, IteratorType itemType)
 
     m_UserAction = Undetermined;
 
-    auto itemCount = (int)m_CandidateObjects.size();
+    auto itemCount = static_cast<int>(m_CandidateObjects.size());
     while (m_CandidateItemIndex < itemCount)
     {
         auto item = m_CandidateObjects[m_CandidateItemIndex];
@@ -5525,8 +5525,8 @@ bool ed::HintBuilder::Begin(NodeId nodeId)
     auto& view = Editor->GetView();
     auto& rect = Editor->GetRect();
 
-    const float c_min_zoom = 0.75f;
-    const float c_max_zoom = 0.50f;
+    constexpr float c_min_zoom = 0.75f;
+    constexpr float c_max_zoom = 0.50f;
 
     if (view.Scale > 0.75f)
         return false;
@@ -5842,7 +5842,7 @@ bool ed::Config::Save(const std::string& data, SaveReasonFlags flags)
     {
         return SaveSettings(data.c_str(), data.size(), flags, UserPointer);
     }
-    else if (SettingsFile)
+    if (SettingsFile)
     {
         std::ofstream settingsFile(SettingsFile);
         if (settingsFile)

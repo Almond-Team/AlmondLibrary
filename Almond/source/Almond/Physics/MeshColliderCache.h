@@ -3,7 +3,7 @@
 #include "Almond/Asset/Asset.h"
 #include "MeshCookingFactory.h"
 
-#include <map>
+#include <unordered_map>
 
 namespace Almond
 {
@@ -25,15 +25,18 @@ namespace Almond
         void Clear();
 
     private:
-        void AddDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<StaticMesh>& debugMesh);
-        void AddDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<Mesh>& debugMesh);
+        void AddSimpleDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<StaticMesh>& debugMesh);
+        void AddSimpleDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<Mesh>& debugMesh);
+        void AddComplexDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<StaticMesh>& debugMesh);
+        void AddComplexDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<Mesh>& debugMesh);
 
-    private:
-        std::map<AssetHandle, std::map<AssetHandle, CachedColliderData>> m_MeshData;
+        std::unordered_map<AssetHandle, std::map<AssetHandle, CachedColliderData>> m_MeshData;
 
         // Editor-only
-        std::map<AssetHandle, std::map<AssetHandle, Ref<StaticMesh>>> m_DebugStaticMeshes;
-        std::map<AssetHandle, std::map<AssetHandle, Ref<Mesh>>> m_DebugMeshes;
+        std::unordered_map<AssetHandle, std::map<AssetHandle, Ref<StaticMesh>>> m_DebugSimpleStaticMeshes;
+        std::unordered_map<AssetHandle, std::map<AssetHandle, Ref<Mesh>>> m_DebugSimpleMeshes;
+        std::unordered_map<AssetHandle, std::map<AssetHandle, Ref<StaticMesh>>> m_DebugComplexStaticMeshes;
+        std::unordered_map<AssetHandle, std::map<AssetHandle, Ref<Mesh>>> m_DebugComplexMeshes;
 
         AssetHandle m_BoxMesh = 0, m_SphereMesh = 0, m_CapsuleMesh = 0;
 

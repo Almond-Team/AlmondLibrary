@@ -39,7 +39,7 @@ namespace Almond::Audio
         void PreloadEventSources(Audio::CommandID eventID);
         void UnloadEventSources(Audio::CommandID eventID);
 
-        bool IsStreaming(AssetHandle sourceFile) const;
+        bool IsStreaming(const AssetHandle& sourceFile) const;
 
     private:
         std::vector<AssetHandle> CollectWaveHandlesForPlayAction(const TriggerAction& playAction) const;
@@ -51,4 +51,4 @@ namespace Almond::Audio
         // any audio data from the SoundBank
         std::unordered_map<AssetHandle, Buffer> m_LoadedFiles;
     };
-}
+} // namespace Almond::Audio

@@ -9,13 +9,12 @@ namespace Almond
     {
     public:
         SceneRendererPanel() = default;
-        virtual ~SceneRendererPanel() = default;
+        ~SceneRendererPanel() override = default;
 
         void SetContext(const Ref<SceneRenderer>& context) { m_Context = context; }
-        virtual void OnImGuiRender(bool& isOpen) override;
-        
+        void OnImGuiRender(bool& isOpen) override;
+
     private:
         Ref<SceneRenderer> m_Context;
     };
-
 }

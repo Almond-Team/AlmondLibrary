@@ -32,8 +32,8 @@ struct OutputBlock
 
 layout (location = 0) in OutputBlock Input;
 
-layout (binding = 5) uniform sampler2D u_ViewNormalsTexture;
-layout (binding = 6) uniform sampler2D u_DepthTexture;
+layout (set = 1, binding = 0) uniform sampler2D u_ViewNormalsTexture;
+layout (set = 1, binding = 1) uniform sampler2D u_DepthTexture;
 
 float LinearizeDepth(const float screenDepth)
 {

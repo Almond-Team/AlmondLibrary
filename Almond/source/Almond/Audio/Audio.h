@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include "Almond/Core/Timer.h"
-#include "Almond/Core/Timestep.h"
+#include "Almond/Core/TimeStep.h"
 #include "Almond/Core/Delegate.h"
 
 #include "choc/audio/choc_SampleBuffers.h"
@@ -10,7 +10,6 @@
 #include <thread>
 #include <atomic>
 #include <queue>
-
 
 /*  --------------------------
     Audio specific definitions
@@ -22,7 +21,7 @@
 namespace Almond
 {
     class MiniAudioEngine;
-	
+
     namespace Audio
     {
         class AudioThreadFence;
@@ -32,8 +31,9 @@ namespace Almond
 namespace Almond::Audio
 {
     //static constexpr auto PCM_FRAME_CHUNK_SIZE = 1024;                                            //? for now unable to set engine block size
-    static constexpr auto PCM_FRAME_CHUNK_SIZE = 480;                                               //  default block size with WASAPI backend
-    static constexpr auto PCM_FRAME_CHUNK_MS = static_cast<uint32_t>(PCM_FRAME_CHUNK_SIZE / 48000.0f * 1000);    //  arbitrary value for sample rate, only need aproximate value ms
+    static constexpr auto PCM_FRAME_CHUNK_SIZE = 480; //  default block size with WASAPI backend
+    static constexpr auto PCM_FRAME_CHUNK_MS = static_cast<uint32_t>(PCM_FRAME_CHUNK_SIZE / 48000.0f * 1000);
+    //  arbitrary value for sample rate, only need aproximate value ms
     static constexpr auto STOPPING_FADE_MS = 28;
     static constexpr float SPEED_OF_SOUND = 343.3f;
 
@@ -48,20 +48,20 @@ namespace Almond::Audio
         {
         }
 
-        void Execute()
+        void Execute() const
         {
             m_Func();
         }
 
-        const char* GetID() { return m_JobID; }
+        const char* GetID() const { return m_JobID; }
 
     private:
-        AudioThreadCallbackFunction const m_Func;
+        const AudioThreadCallbackFunction m_Func;
         const char* m_JobID;
     };
 
     //==============================================================================
-	///	Audio Update Thread
+    ///	Audio Update Thread
     class AudioThread // TODO: inherit from Almond::Thread
     {
     public:
@@ -79,28 +79,27 @@ namespace Almond::Audio
         static void OnUpdate();
         static float GetFrameTime() { return s_LastFrameTime.load(); }
 
-        template<auto TFunction, class TClass>
+        template <auto TFunction, class TClass>
         static void BindUpdateFunction(TClass* object)
         {
-			using TUpdateFunc = void(TClass::*)(Timestep);
-			static_assert(std::is_same_v<decltype(TFunction), TUpdateFunc>, "Invalid Update function signature.");
+            using TUpdateFunc = void(TClass::*)(Timestep);
+            static_assert(std::is_same_v<decltype(TFunction), TUpdateFunc>, "Invalid Update function signature.");
 
-			onUpdateCallback.Bind<TFunction>(object);
+            onUpdateCallback.Bind<TFunction>(object);
         }
 
-    private:
-        static inline std::thread* s_AudioThread{ nullptr };
-        static inline std::atomic<bool > s_ThreadActive{ false };
-		static inline std::atomic<std::thread::id> s_AudioThreadID{ std::thread::id() };
-        
+        static inline std::thread* s_AudioThread{nullptr};
+        static inline std::atomic<bool> s_ThreadActive{false};
+        static inline std::atomic<std::thread::id> s_AudioThreadID{std::thread::id()};
+
         //? std::queue may not be the best option here 
         static inline std::queue<AudioFunctionCallback*> s_AudioThreadJobs;
         static inline std::mutex s_AudioThreadJobsLock;
 
-		static inline Delegate<void(Timestep)> onUpdateCallback;
+        static inline Delegate<void(Timestep)> onUpdateCallback;
         static inline Timer s_Timer;
-		static inline Timestep s_TimeStep{ 0.0f };
-		static inline std::atomic<float> s_LastFrameTime{ 0.0f };
+        static inline Timestep s_TimeStep{0.0f};
+        static inline std::atomic<float> s_LastFrameTime{0.0f};
     };
 
 
@@ -129,29 +128,32 @@ namespace Almond::Audio
         return std::this_thread::get_id() == AudioThread::GetThreadID();
     }
 
-	//==============================================================================
-	/// Used to wait for all pending audio thread tasks to complete
-	class AudioThreadFence
-	{
-	public:
-		AudioThreadFence();
-		~AudioThreadFence();
+    //==============================================================================
+    /// Used to wait for all pending audio thread tasks to complete
+    class AudioThreadFence
+    {
+    public:
+        AudioThreadFence();
+        ~AudioThreadFence();
 
-		void Begin();
-		void BeginAndWait();
-        [[nodiscard]] bool IsReady() const { return !m_Counter->GetRefCount(); }
-		void Wait() const;
+        void Begin();
+        void BeginAndWait();
+        bool IsReady() const { return !m_Counter->GetRefCount(); }
+        void Wait() const;
 
-	private:
-		struct Counter : RefCounted {};
-		Counter* m_Counter = new Counter();
-	};
+    private:
+        struct Counter : RefCounted
+        {
+        };
+
+        Counter* m_Counter = new Counter();
+    };
 
     struct Transform
     {
-        glm::vec3 Position{ 0.0f, 0.0f, 0.0f };
-        glm::vec3 Orientation{ 0.0f, 0.0f, -1.0f };
-        glm::vec3 Up{ 0.0f, 1.0f, 0.0f };
+        glm::vec3 Position{0.0f, 0.0f, 0.0f};
+        glm::vec3 Orientation{0.0f, 0.0f, -1.0f};
+        glm::vec3 Up{0.0f, 1.0f, 0.0f};
 
         bool operator==(const Transform& other) const
         {
@@ -162,7 +164,6 @@ namespace Almond::Audio
         {
             return !(*this == other);
         }
-
     };
 
     //==============================================================================
@@ -172,29 +173,29 @@ namespace Almond::Audio
         return a + t * (b - a);
     }
 
-	static float NormalizedToFrequency(float value)
-	{
-		const float octaveRange = glm::log2(20000.0f / 20.0f);
-		return glm::exp2(value * octaveRange) * (20.0f);
-	}
+    static float NormalizedToFrequency(float value)
+    {
+        const float octaveRange = glm::log2(22000.0f / 20.0f);
+        return glm::exp2(value * octaveRange) * (20.0f);
+    }
 
-	//==============================================================================
+    //==============================================================================
     class SampleBufferOperations
     {
     public:
-        static void ApplyGainRamp(float* data, uint32_t numSamples, uint32_t numChannels, float gainStart, float gainEnd)
+        static void ApplyGainRamp(float* data, uint32_t numSamples, uint32_t numChannels, float gainStart,
+                                  float gainEnd)
         {
             const float delta = (gainEnd - gainStart) / static_cast<float>(numSamples);
             for (uint32_t i = 0; i < numSamples; ++i)
             {
                 for (uint32_t ch = 0; ch < numChannels; ++ch)
-                {
                     data[i * numChannels + ch] *= gainStart + delta * i;
-                }
             }
         }
 
-        static void ApplyGainRampToSingleChannel(float* data, uint32_t numSamples, uint32_t numChannels, uint32_t channel, float gainStart, float gainEnd)
+        static void ApplyGainRampToSingleChannel(float* data, uint32_t numSamples, uint32_t numChannels,
+                                                 uint32_t channel, float gainStart, float gainEnd)
         {
             const float delta = (gainEnd - gainStart) / static_cast<float>(numSamples);
             for (uint32_t i = 0; i < numSamples; ++i)
@@ -204,41 +205,45 @@ namespace Almond::Audio
         }
 
         static void AddAndApplyGainRamp(float* dest, const float* source, uint32_t destChannel, uint32_t sourceChannel,
-                                                uint32_t destNumChannels, uint32_t sourceNumChannels, uint32_t numSamples, float gainStart, float gainEnd)
+                                        uint32_t destNumChannels, uint32_t sourceNumChannels, uint32_t numSamples,
+                                        float gainStart, float gainEnd)
         {
             if (gainEnd == gainStart)
             {
                 for (uint32_t i = 0; i < numSamples; ++i)
-                {
-                    dest[i * destNumChannels + destChannel] += source[i * sourceNumChannels + sourceChannel] * gainStart;
-                }
+                    dest[i * destNumChannels + destChannel] += source[i * sourceNumChannels + sourceChannel] *
+                        gainStart;
             }
             else
             {
                 const float delta = (gainEnd - gainStart) / static_cast<float>(numSamples);
                 for (uint32_t i = 0; i < numSamples; ++i)
                 {
-                    dest[i * destNumChannels + destChannel] += source[i * sourceNumChannels + sourceChannel] * gainStart;
+                    dest[i * destNumChannels + destChannel] += source[i * sourceNumChannels + sourceChannel] *
+                        gainStart;
                     gainStart += delta;
                 }
             }
         }
 
         static void AddAndApplyGain(float* dest, const float* source, uint32_t destChannel, uint32_t sourceChannel,
-                                            uint32_t destNumChannels, uint32_t sourceNumChannels, uint32_t numSamples, float gain)
+                                    uint32_t destNumChannels, uint32_t sourceNumChannels, uint32_t numSamples,
+                                    float gain)
         {
             for (uint32_t i = 0; i < numSamples; ++i)
                 dest[i * destNumChannels + destChannel] += source[i * sourceNumChannels + sourceChannel] * gain;
         }
 
-        static bool ContentMatches(const float* buffer1, const float* buffer2, uint32_t frameCount, uint32_t numChannels)
+        static bool ContentMatches(const float* buffer1, const float* buffer2, uint32_t frameCount,
+                                   uint32_t numChannels)
         {
             for (uint32_t frame = 0; frame < frameCount; ++frame)
             {
                 for (uint32_t chan = 0; chan < numChannels; ++chan)
                 {
                     const auto pos = frame * numChannels + chan;
-                    if (buffer1[pos] != buffer2[pos]) return false;
+                    if (buffer1[pos] != buffer2[pos])
+                        return false;
                 }
             }
 
@@ -248,12 +253,10 @@ namespace Almond::Audio
         static void AddDeinterleaved(float* dest, const float* source, uint32_t numSamples)
         {
             for (uint32_t i = 0; i < numSamples; ++i)
-            {
                 dest[i] += source[i];
-            }
         }
 
-        template<typename SampleType>
+        template <typename SampleType>
         static void Deinterleave(choc::buffer::ChannelArrayBuffer<SampleType>& dest, const float* source)
         {
             auto numChannels = dest.getNumChannels();
@@ -305,16 +308,14 @@ namespace Almond::Audio
             }
         }
 
-        template<typename T, template<typename> typename LayoutTypet>
+        template <typename T, template<typename> typename LayoutTypet>
         static T GetMagnitude(const choc::buffer::BufferView<T, LayoutTypet>& buffer, int startSample, int numSamples)
         {
             T mag(0);
             for (int i = 0; i < buffer.getNumChannels(); ++i)
             {
                 for (int s = 0; s < numSamples; ++s)
-                {
                     mag = std::max(std::abs(buffer.getChannel(i).data.data[s]), mag);
-                }
 
                 // TODO: test which way is faster
                 //choc::span channelData(buffer.getChannel(i).fromFrame(startSample).getIterator(i).sample, numSamples);
@@ -325,25 +326,26 @@ namespace Almond::Audio
             return mag;
         }
 
-        template<typename T>
-        static T GetRMSLevel(const choc::buffer::ChannelArrayBuffer<T>& buffer, int channel, int startSample, int numSamples) noexcept
+        template <typename T>
+        static T GetRMSLevel(const choc::buffer::ChannelArrayBuffer<T>& buffer, int channel, int startSample,
+                             int numSamples) noexcept
         {
             assert(channel >= 0 && channel < buffer.getNumChannels());
             assert(startSample >= 0 && numSamples >= 0 && startSample + numSamples <= buffer.getNumFrames());
 
-            if (numSamples <= 0 || channel < 0 || channel >= buffer.getNumChannels() || buffer.getNumFrames() == 0) return T(0);
+            if (numSamples <= 0 || channel < 0 || channel >= buffer.getNumChannels() || buffer.getNumFrames() == 0)
+                return T(0);
 
             T* data = &buffer.getSample(channel, startSample);
             double sum = 0.0;
 
             for (int i = 0; i < numSamples; ++i)
             {
-                const auto sample = static_cast<double>(data[i]);
+                auto sample = static_cast<double>(data[i]);
                 sum += sample * sample;
             }
 
-            return static_cast<T> (std::sqrt(sum / numSamples));
+            return static_cast<T>(std::sqrt(sum / numSamples));
         }
-
     };
-}
+} // namespace Almond::Audio

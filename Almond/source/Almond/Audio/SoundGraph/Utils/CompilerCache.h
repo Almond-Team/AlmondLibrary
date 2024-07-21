@@ -3,202 +3,199 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
-#include <chrono>
 
 namespace Almond
 {
-	//==============================================================================
-	/**
-		CompilerCache base layer that implements cache error handling.
-	*/
-	struct CompilerCacheBase : RefCounted
-	{
-		CompilerCacheBase(const CompilerCacheBase&) = delete;
-		CompilerCacheBase& operator=(const CompilerCacheBase&) = delete;
-		CompilerCacheBase() = default;
-		virtual ~CompilerCacheBase() = default;
+    //==============================================================================
+    /**
+        CompilerCache base layer that implements cache error handling.
+    */
+    struct CompilerCacheBase : RefCounted
+    {
+        CompilerCacheBase(const CompilerCacheBase&) = delete;
+        CompilerCacheBase& operator=(const CompilerCacheBase&) = delete;
+        CompilerCacheBase() = default;
+        ~CompilerCacheBase() override = default;
 
-		virtual std::string GetFilePrefix() const = 0;
-		std::string GetFileName(const char* cacheKey) const { return GetFilePrefix() + cacheKey; }
+        virtual std::string GetFilePrefix() const = 0;
+        std::string GetFileName(const char* cacheKey) const { return GetFilePrefix() + cacheKey; }
 
-		enum class EError
-		{
-			None = 0,
-			FailedToFindFile,
-			DifferenSizeOfDestinationAndCache,
-			FailedToReadFile
-		};
+        enum class EError
+        {
+            None = 0,
+            FailedToFindFile,
+            DifferenSizeOfDestinationAndCache,
+            FailedToReadFile
+        };
 
-		struct ReadResult
-		{
-			const char* Key = nullptr;
-			EError Error = EError::None;
-		};
+        struct ReadResult
+        {
+            const char* Key = nullptr;
+            EError Error = EError::None;
+        };
 
-		std::vector<ReadResult> GetCacheErrors()
-		{
-			std::scoped_lock sl(m_Lock);
+        std::vector<ReadResult> GetCacheErrors()
+        {
+            std::scoped_lock sl(m_Lock);
 
-			std::vector<ReadResult> copy = m_Results;
-			m_Results.clear();
-			return copy;
-		}
+            std::vector<ReadResult> copy = m_Results;
+            m_Results.clear();
+            return copy;
+        }
 
-		virtual void StoreItemInCache(const char* key, const void* sourceData, uint64_t size) = 0;
-		virtual uint64_t ReadItemFromCache(const char* key, void* destAddress, uint64_t destSize) = 0;
-		virtual std::filesystem::path GetFileForKey(const char* cacheKey) const = 0;
+        virtual void StoreItemInCache(const char* key, const void* sourceData, uint64_t size) = 0;
+        virtual uint64_t ReadItemFromCache(const char* key, void* destAddress, uint64_t destSize) = 0;
+        virtual std::filesystem::path GetFileForKey(const char* cacheKey) const = 0;
 
-	protected:
-		void StoreCacheResult(const ReadResult& result)
-		{
-			m_Results.push_back(result);
-		}
+    protected:
+        void StoreCacheResult(const ReadResult& result)
+        {
+            m_Results.push_back(result);
+        }
 
-	protected:
-		mutable std::mutex m_Lock;
-		std::vector<ReadResult> m_Results;
-	};
+        mutable std::mutex m_Lock;
+        std::vector<ReadResult> m_Results;
+    };
 
 
-	//==============================================================================
-	/**
-		Implements a simple CompilerCache that stores the cached object code chunks
-		as files in a folder.
-	*/
-	struct CompilerCacheFolder : CompilerCacheBase
-	{
-		CompilerCacheFolder(const CompilerCacheFolder&) = delete;
-		CompilerCacheFolder& operator=(const CompilerCacheFolder&) = delete;
+    //==============================================================================
+    /**
+        Implements a simple CompilerCache that stores the cached object code chunks
+        as files in a folder.
+    */
+    struct CompilerCacheFolder : CompilerCacheBase
+    {
+        CompilerCacheFolder(const CompilerCacheFolder&) = delete;
+        CompilerCacheFolder& operator=(const CompilerCacheFolder&) = delete;
 
-		/** Creates a cache in the given folder (which must exist!) */
-		CompilerCacheFolder(std::filesystem::path cacheFolder, uint32_t maxNumFilesToCache)
-			: m_MaxNumFiles(maxNumFilesToCache), m_Folder(std::move(cacheFolder))
-		{
-			PurgeOldestFiles(m_MaxNumFiles);
-		}
+        /** Creates a cache in the given folder (which must exist!) */
+        CompilerCacheFolder(std::filesystem::path cacheFolder, uint32_t maxNumFilesToCache)
+            : m_MaxNumFiles(maxNumFilesToCache), m_Folder(std::move(cacheFolder))
+        {
+            PurgeOldestFiles(m_MaxNumFiles);
+        }
 
-		~CompilerCacheFolder() = default;
+        ~CompilerCacheFolder() override = default;
 
-		std::string GetFilePrefix() const override { return "sound_graph_cache_"; }
+        std::string GetFilePrefix() const override { return "sound_graph_cache_"; }
 
-		void StoreItemInCache(const char* key, const void* sourceData, uint64_t size) override
-		{
-			{
-				std::scoped_lock sl(m_Lock);
-				const auto file = GetFileForKey(key);
-				//file.replaceWithData(sourceData, (size_t)size);
-				//std::filesystem::path tempFile = file / "_temp";
+        void StoreItemInCache(const char* key, const void* sourceData, uint64_t size) override
+        {
+            {
+                std::scoped_lock sl(m_Lock);
+                auto file = GetFileForKey(key);
+                //file.replaceWithData(sourceData, (size_t)size);
+                //std::filesystem::path tempFile = file / "_temp";
 
-				std::ofstream stream(file, std::ios::binary | std::ios::trunc);
+                std::ofstream stream(file, std::ios::binary | std::ios::trunc);
 
-				if (!stream)
-				{
-					stream.close();
-					AL_CORE_ASSERT(false);
-					return;
-				}
+                if (!stream)
+                {
+                    stream.close();
+                    AL_CORE_ASSERT(false);
+                    return;
+                }
 
-				stream.write((char*)sourceData, size);
-				stream.close();
-			}
+                stream.write((char*)sourceData, size);
+                stream.close();
+            }
 
-			//if (std::filesystem::exists(file))
-			//    remove(file);
-			//rename(tempFile.string().c_str(), file.string().c_str());
+            //if (std::filesystem::exists(file))
+            //    remove(file);
+            //rename(tempFile.string().c_str(), file.string().c_str());
 
-			PurgeOldestFiles(m_MaxNumFiles);
-		}
+            PurgeOldestFiles(m_MaxNumFiles);
+        }
 
-		uint64_t ReadItemFromCache(const char* key, void* destAddress, uint64_t destSize) override
-		{
-			std::scoped_lock sl(m_Lock);
-			const auto file = GetFileForKey(key);
-			const uint64_t fileSize = std::filesystem::exists(file) ? (uint64_t)std::filesystem::file_size(file) : 0;
+        uint64_t ReadItemFromCache(const char* key, void* destAddress, uint64_t destSize) override
+        {
+            std::scoped_lock sl(m_Lock);
+            auto file = GetFileForKey(key);
+            uint64_t fileSize = exists(file) ? file_size(file) : 0;
 
-			if (fileSize == 0)
-			{
-				StoreCacheResult({ key, EError::FailedToFindFile });
-				return 0;
-			}
+            if (fileSize == 0)
+            {
+                StoreCacheResult({key, EError::FailedToFindFile});
+                return 0;
+            }
 
-			if (destAddress == nullptr || destSize < fileSize) return fileSize;
+            if (destAddress == nullptr || destSize < fileSize)
+                return fileSize;
 
-			auto readEntireFile = [&]() -> bool
-			{
-				std::ifstream fin(file.c_str(), std::ios::binary | std::ios::ate);
+            auto readEntireFile = [&]() -> bool
+            {
+                std::ifstream fin(file.c_str(), std::ios::binary | std::ios::ate);
 
-				if (fin.good())
-				{
-					const auto end = fin.tellg();
-					fin.seekg(0, std::ios::beg);
-					const auto size = end - fin.tellg();
-					AL_CORE_ASSERT(size != 0);
+                if (fin.good())
+                {
+                    auto end = fin.tellg();
+                    fin.seekg(0, std::ios::beg);
+                    auto size = end - fin.tellg();
+                    AL_CORE_ASSERT(size != 0);
 
-					if (destSize != size)
-					{
-						StoreCacheResult({ key, EError::DifferenSizeOfDestinationAndCache });
-						return false;
-					}
+                    if (destSize != size)
+                    {
+                        StoreCacheResult({key, EError::DifferenSizeOfDestinationAndCache});
+                        return false;
+                    }
 
-					if (fin.read(static_cast<char*>(destAddress), destSize))
-					{
-						return true;
-					}
-					
-					StoreCacheResult({ key, EError::FailedToReadFile });
-					return false;
-				}
+                    if (fin.read(static_cast<char*>(destAddress), destSize))
+                    {
+                        return true;
+                    }
+                    StoreCacheResult({key, EError::FailedToReadFile});
+                    return false;
+                }
+                StoreCacheResult({key, EError::FailedToReadFile});
+                return false;
+            };
 
-				StoreCacheResult({ key, EError::FailedToReadFile });
-				return false;
-			};
+            if (!readEntireFile())
+                return 0;
 
-			if (!readEntireFile()) return 0;
+            last_write_time(file, std::filesystem::file_time_type::clock::now());
 
-			std::filesystem::last_write_time(file, std::filesystem::file_time_type::clock::now());
+            return fileSize;
+        }
 
-			return fileSize;
-		}
+        bool PurgeOldestFiles(uint32_t maxNumFilesToRetain) const
+        {
+            using filepath = std::filesystem::path;
 
-		bool PurgeOldestFiles(uint32_t maxNumFilesToRetain) const
-		{
-			using filepath = std::filesystem::path;
-			std::vector<filepath> files;
+            bool anyFailed = false;
 
-			bool anyFailed = false;
+            {
+                std::vector<filepath> files;
+                std::scoped_lock sl(m_Lock);
 
-			{
-				std::scoped_lock sl(m_Lock);
+                for (const auto& dirEntry : std::filesystem::directory_iterator(m_Folder))
+                {
+                    if (dirEntry.path().filename().string().rfind(GetFilePrefix(), 0) == 0)
+                        files.push_back(dirEntry.path());
+                }
 
-				for (const auto& dirEntry : std::filesystem::directory_iterator(m_Folder))
-				{
-					if (dirEntry.path().filename().string().rfind(GetFilePrefix(), 0) == 0)
-					{
-						files.push_back(dirEntry.path());
-					}
-				}
+                if (files.size() > maxNumFilesToRetain)
+                {
+                    std::ranges::sort(files, [](const filepath& lhs, const filepath& rhs)
+                    {
+                        return last_write_time(lhs) < last_write_time(rhs);
+                    });
 
-				if (files.size() > maxNumFilesToRetain)
-				{
-					std::ranges::sort(files, [](const filepath& lhs, const filepath& rhs)
-					{
-						return std::filesystem::last_write_time(lhs) < std::filesystem::last_write_time(rhs);
-					});
+                    for (size_t i = 0; i < files.size() - maxNumFilesToRetain; ++i)
+                        anyFailed |= !remove(files[i]);
+                }
+            }
 
-					for (size_t i = 0; i < files.size() - maxNumFilesToRetain; ++i)
-					{
-						anyFailed |= !remove(files[i]);
-					}
-				}
-			}
+            return !anyFailed;
+        }
 
-			return !anyFailed;
-		}
+        std::filesystem::path GetFileForKey(const char* cacheKey) const final
+        {
+            return m_Folder / GetFileName(cacheKey);
+        }
 
-		std::filesystem::path GetFileForKey(const char* cacheKey) const final { return m_Folder / GetFileName(cacheKey); }
-
-	private:
-		uint32_t m_MaxNumFiles;
-		std::filesystem::path m_Folder;
-	};
-}
+    private:
+        uint32_t m_MaxNumFiles;
+        std::filesystem::path m_Folder;
+    };
+} // namespace Hazel

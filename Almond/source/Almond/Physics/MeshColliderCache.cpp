@@ -1,6 +1,5 @@
 ﻿#include "alpch.h"
 #include "MeshColliderCache.h"
-
 #include "PhysicsSystem.h"
 
 #include "Almond/Asset/AssetManager.h"
@@ -8,173 +7,200 @@
 
 namespace Almond
 {
-	namespace Utils {
+    namespace Utils
+    {
+        static std::filesystem::path GetCacheDirectory()
+        {
+            return Library::GetCacheDirectory() / "Colliders";
+        }
 
-		static std::filesystem::path GetCacheDirectory()
-		{
-			return Library::GetCacheDirectory() / "Colliders";
-		}
+        static void CreateCacheDirectoryIfNeeded()
+        {
+            std::filesystem::path cacheDirectory = GetCacheDirectory();
+            if (!exists(cacheDirectory))
+                create_directories(cacheDirectory);
+        }
+    }
 
-		static void CreateCacheDirectoryIfNeeded()
-		{
-			const std::filesystem::path cacheDirectory = GetCacheDirectory();
-			if (!std::filesystem::exists(cacheDirectory))
-			{
-				std::filesystem::create_directories(cacheDirectory);
-			}
-		}
-	}
+    void MeshColliderCache::Init()
+    {
+        m_BoxMesh = MeshFactory::CreateBox(glm::vec3(1));
+        m_SphereMesh = MeshFactory::CreateSphere(0.5f);
+        m_CapsuleMesh = MeshFactory::CreateCapsule(0.5f, 1.0f);
+    }
 
-	void MeshColliderCache::Init()
-	{
-		m_BoxMesh = MeshFactory::CreateBox(glm::vec3(1));
-		m_SphereMesh = MeshFactory::CreateSphere(0.5f);
-		m_CapsuleMesh = MeshFactory::CreateCapsule(0.5f, 1.0f);
-	}
+    const CachedColliderData& MeshColliderCache::GetMeshData(const Ref<MeshColliderAsset>& colliderAsset)
+    {
+        AssetHandle collisionMesh = colliderAsset->ColliderMesh;
 
-	const CachedColliderData& MeshColliderCache::GetMeshData(const Ref<MeshColliderAsset>& colliderAsset)
-	{
-		const AssetHandle collisionMesh = colliderAsset->ColliderMesh;
+        if (m_MeshData.contains(collisionMesh))
+        {
+            const auto& meshDataMap = m_MeshData.at(collisionMesh);
+            if (meshDataMap.contains(colliderAsset->Handle))
+                return meshDataMap.at(colliderAsset->Handle);
 
-		if (m_MeshData.contains(collisionMesh))
-		{
-			const auto& meshDataMap = m_MeshData.at(collisionMesh);
-			if (meshDataMap.contains(colliderAsset->Handle)) return meshDataMap.at(colliderAsset->Handle);
+            return meshDataMap.at(0);
+        }
 
-			return meshDataMap.at(0);
-		}
+        // Create/load collision mesh
+        /*	auto[simpleMeshResult, complexMeshResult] = CookingFactory::CookMesh(colliderAsset->Handle);
+            AL_CORE_ASSERT(m_MeshData.find(collisionMesh) != m_MeshData.end());*/
+        const auto& meshDataMap = m_MeshData.at(collisionMesh);
+        AL_CORE_ASSERT(meshDataMap.contains(colliderAsset->Handle));
+        return meshDataMap.at(colliderAsset->Handle);
+    }
 
-		// Create/load collision mesh
-	/*	auto[simpleMeshResult, complexMeshResult] = CookingFactory::CookMesh(colliderAsset->Handle);
-		AL_CORE_ASSERT(m_MeshData.find(collisionMesh) != m_MeshData.end());*/
-		const auto& meshDataMap = m_MeshData.at(collisionMesh);
-		AL_CORE_ASSERT(meshDataMap.contains(colliderAsset->Handle));
-		return meshDataMap.at(colliderAsset->Handle);
-	}
+    // Debug meshes get created in CookingFactory::CookMesh
+    Ref<Mesh> MeshColliderCache::GetDebugMesh(const Ref<MeshColliderAsset>& colliderAsset)
+    {
+        AssetHandle collisionMesh = colliderAsset->ColliderMesh;
+        auto& map = colliderAsset->CollisionComplexity == ECollisionComplexity::UseComplexAsSimple
+                        ? m_DebugComplexMeshes
+                        : m_DebugSimpleMeshes;
 
-	// Debug meshes get created in CookingFactory::CookMesh
-	Ref<Mesh> MeshColliderCache::GetDebugMesh(const Ref<MeshColliderAsset>& colliderAsset)
-	{
-		const AssetHandle collisionMesh = colliderAsset->ColliderMesh;
-		if (m_DebugMeshes.contains(collisionMesh))
-		{
-			const auto& debugMeshes = m_DebugMeshes.at(collisionMesh);
-			
-			if (debugMeshes.contains(colliderAsset->Handle)) return debugMeshes.at(colliderAsset->Handle);
+        if (auto debugMeshes = map.find(collisionMesh); debugMeshes != map.end())
+        {
+            if (auto debugMesh = debugMeshes->second.find(colliderAsset->Handle); debugMesh != debugMeshes->second.
+                end())
+                return debugMesh->second;
 
-			if (!debugMeshes.contains(0)) return nullptr;
+            if (auto debugMesh = debugMeshes->second.find(0); debugMesh != debugMeshes->second.end())
+                return debugMesh->second;
+        }
 
-			return debugMeshes.at(0);
-		}
+        return nullptr;
+    }
 
-		return nullptr;
-	}
 
-	Ref<StaticMesh> MeshColliderCache::GetDebugStaticMesh(const Ref<MeshColliderAsset>& colliderAsset)
-	{
-		const AssetHandle collisionMesh = colliderAsset->ColliderMesh;
-		
-		if (m_DebugStaticMeshes.contains(collisionMesh))
-		{
-			const auto& debugMeshes = m_DebugStaticMeshes.at(collisionMesh);
+    Ref<StaticMesh> MeshColliderCache::GetDebugStaticMesh(const Ref<MeshColliderAsset>& colliderAsset)
+    {
+        AssetHandle collisionMesh = colliderAsset->ColliderMesh;
+        auto& map = colliderAsset->CollisionComplexity == ECollisionComplexity::UseComplexAsSimple
+                        ? m_DebugComplexStaticMeshes
+                        : m_DebugSimpleStaticMeshes;
 
-			if (debugMeshes.contains(colliderAsset->Handle)) return debugMeshes.at(colliderAsset->Handle);
+        if (auto debugMeshes = map.find(collisionMesh); debugMeshes != map.end())
+        {
+            if (auto debugMesh = debugMeshes->second.find(colliderAsset->Handle); debugMesh != debugMeshes->second.
+                end())
+                return debugMesh->second;
 
-			if (!debugMeshes.contains(0)) return nullptr;
+            if (auto debugMesh = debugMeshes->second.find(0); debugMesh != debugMeshes->second.end())
+                return debugMesh->second;
+        }
 
-			return debugMeshes.at(0);
-		}
+        return nullptr;
+    }
 
-		return nullptr;
-	}
 
-	bool MeshColliderCache::Exists(const Ref<MeshColliderAsset>& colliderAsset) const
-	{
-		const AssetHandle collisionMesh = colliderAsset->ColliderMesh;
-		
-		if (!m_MeshData.contains(collisionMesh)) return false;
+    bool MeshColliderCache::Exists(const Ref<MeshColliderAsset>& colliderAsset) const
+    {
+        AssetHandle collisionMesh = colliderAsset->ColliderMesh;
 
-		const auto& meshDataMap = m_MeshData.at(collisionMesh);
-		if (AssetManager::IsMemoryAsset(colliderAsset->Handle)) return meshDataMap.contains(0);
+        if (!m_MeshData.contains(collisionMesh))
+            return false;
 
-		return meshDataMap.contains(colliderAsset->Handle);
-	}
+        const auto& meshDataMap = m_MeshData.at(collisionMesh);
+        if (AssetManager::GetMemoryAsset(colliderAsset->Handle))
+            return meshDataMap.contains(0);
 
-	void MeshColliderCache::Rebuild()
-	{
-		/*AL_CORE_INFO_TAG("Physics", "Rebuilding collider cache");
+        return meshDataMap.contains(colliderAsset->Handle);
+    }
 
-		if (!FileSystem::DeleteFile(Utils::GetCacheDirectory()))
-		{
-			AL_CORE_ERROR_TAG("Physics", "Failed to delete collider cache!");
-			return;
-		}
+    void MeshColliderCache::Rebuild()
+    {
+        /*AL_CORE_INFO_TAG("Physics", "Rebuilding collider cache");
 
-		Clear();
+        if (!FileSystem::DeleteFile(Utils::GetCacheDirectory()))
+        {
+            AL_CORE_ERROR_TAG("Physics", "Failed to delete collider cache!");
+            return;
+        }
 
-		const auto& assetRegistry = Project::GetEditorAssetManager()->GetAssetRegistry();
-		const auto& memoryAssets = AssetManager::GetMemoryOnlyAssets();
+        Clear();
 
-		for (const auto& [filepath, metadata] : assetRegistry)
-		{
-			if (metadata.Type != AssetType::MeshCollider)
-				continue;
+        const auto& assetRegistry = Project::GetEditorAssetManager()->GetAssetRegistry();
+        const auto& memoryAssets = AssetManager::GetMemoryOnlyAssets();
 
-			auto [simpleMeshResult, complexMeshResult] = CookingFactory::CookMesh(metadata.Handle, true);
+        for (const auto& [filepath, metadata] : assetRegistry)
+        {
+            if (metadata.Type != AssetType::MeshCollider)
+                continue;
 
-			if (simpleMeshResult != CookingResult::Success)
-				AL_CORE_ERROR_TAG("Physics", "Failed to cook simple collider for '{0}'", metadata.Handle);
+            auto [simpleMeshResult, complexMeshResult] = CookingFactory::CookMesh(metadata.Handle, true);
 
-			if (complexMeshResult != CookingResult::Success)
-				AL_CORE_ERROR_TAG("Physics", "Failed to cook complex collider for '{0}'", metadata.Handle);
-		}
+            if (simpleMeshResult != CookingResult::Success)
+                AL_CORE_ERROR_TAG("Physics", "Failed to cook simple collider for '{0}'", metadata.Handle);
 
-		for (const auto& [handle, asset] : memoryAssets)
-		{
-			if (asset->GetAssetType() != AssetType::MeshCollider)
-				continue;
+            if (complexMeshResult != CookingResult::Success)
+                AL_CORE_ERROR_TAG("Physics", "Failed to cook complex collider for '{0}'", metadata.Handle);
+        }
 
-			auto[simpleMeshResult, complexMeshResult] = CookingFactory::CookMesh(handle, true);
+        for (const auto& [handle, asset] : memoryAssets)
+        {
+            if (asset->GetAssetType() != AssetType::MeshCollider)
+                continue;
 
-			if (simpleMeshResult != CookingResult::Success)
-				AL_CORE_ERROR_TAG("Physics", "Failed to cook simple collider for '{0}'", handle);
+            auto[simpleMeshResult, complexMeshResult] = CookingFactory::CookMesh(handle, true);
 
-			if (complexMeshResult != CookingResult::Success)
-				AL_CORE_ERROR_TAG("Physics", "Failed to cook complex collider for '{0}'", handle);
-		}
-	
-		AL_CORE_INFO_TAG("Physics", "Finished rebuilding collider cache");*/
-	}
+            if (simpleMeshResult != CookingResult::Success)
+                AL_CORE_ERROR_TAG("Physics", "Failed to cook simple collider for '{0}'", handle);
 
-	void MeshColliderCache::Clear()
-	{
-		m_MeshData.clear();
-		m_DebugStaticMeshes.clear();
-		m_DebugMeshes.clear();
-	}
+            if (complexMeshResult != CookingResult::Success)
+                AL_CORE_ERROR_TAG("Physics", "Failed to cook complex collider for '{0}'", handle);
+        }
+    
+        AL_CORE_INFO_TAG("Physics", "Finished rebuilding collider cache");*/
+    }
 
-	void MeshColliderCache::AddDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<StaticMesh>& debugMesh)
-	{
-		if (AssetManager::IsMemoryAsset(colliderAsset->Handle))
-		{
-			m_DebugStaticMeshes[colliderAsset->ColliderMesh][0] = debugMesh;
-		}
-		else
-		{
-			m_DebugStaticMeshes[colliderAsset->ColliderMesh][colliderAsset->Handle] = debugMesh;
-		}
-	}
+    void MeshColliderCache::Clear()
+    {
+        m_MeshData.clear();
+        m_DebugSimpleStaticMeshes.clear();
+        m_DebugSimpleMeshes.clear();
+        m_DebugComplexStaticMeshes.clear();
+        m_DebugComplexMeshes.clear();
+    }
 
-	void MeshColliderCache::AddDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<Mesh>& debugMesh)
-	{
-		if (AssetManager::IsMemoryAsset(colliderAsset->Handle))
-		{
-			m_DebugMeshes[colliderAsset->ColliderMesh][0] = debugMesh;
-		}
-		else
-		{
-			m_DebugMeshes[colliderAsset->ColliderMesh][colliderAsset->Handle] = debugMesh;
-		}
-	}
+    void MeshColliderCache::AddSimpleDebugMesh(const Ref<MeshColliderAsset>& colliderAsset,
+                                               const Ref<StaticMesh>& debugMesh)
+    {
+        AL_CORE_ASSERT(debugMesh->GetAssetType() == AssetType::StaticMesh,
+                       "Wrong overload of AddSimpleDebugMesh() called.  Expected Ref<StaticMesh>!");
+        if (AssetManager::GetMemoryAsset(colliderAsset->Handle))
+            m_DebugSimpleStaticMeshes[colliderAsset->ColliderMesh][0] = debugMesh;
+        else
+            m_DebugSimpleStaticMeshes[colliderAsset->ColliderMesh][colliderAsset->Handle] = debugMesh;
+    }
+
+    void MeshColliderCache::AddSimpleDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<Mesh>& debugMesh)
+    {
+        AL_CORE_ASSERT(debugMesh->GetAssetType() == AssetType::Mesh,
+                       "Wrong overload of AddSimpleDebugMesh() called.  Expected Ref<Mesh>!");
+        if (AssetManager::GetMemoryAsset(colliderAsset->Handle))
+            m_DebugSimpleMeshes[colliderAsset->ColliderMesh][0] = debugMesh;
+        else
+            m_DebugSimpleMeshes[colliderAsset->ColliderMesh][colliderAsset->Handle] = debugMesh;
+    }
+
+    void MeshColliderCache::AddComplexDebugMesh(const Ref<MeshColliderAsset>& colliderAsset,
+                                                const Ref<StaticMesh>& debugMesh)
+    {
+        AL_CORE_ASSERT(debugMesh->GetAssetType() == AssetType::StaticMesh,
+                       "Wrong overload of AddComplexDebugMesh() called.  Expected Ref<StaticMesh>!");
+        if (AssetManager::GetMemoryAsset(colliderAsset->Handle))
+            m_DebugComplexStaticMeshes[colliderAsset->ColliderMesh][0] = debugMesh;
+        else
+            m_DebugComplexStaticMeshes[colliderAsset->ColliderMesh][colliderAsset->Handle] = debugMesh;
+    }
+
+    void MeshColliderCache::AddComplexDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<Mesh>& debugMesh)
+    {
+        AL_CORE_ASSERT(debugMesh->GetAssetType() == AssetType::Mesh,
+                       "Wrong overload of AddComplexDebugMesh() called.  Expected Ref<Mesh>!");
+        if (AssetManager::GetMemoryAsset(colliderAsset->Handle))
+            m_DebugComplexMeshes[colliderAsset->ColliderMesh][0] = debugMesh;
+        else
+            m_DebugComplexMeshes[colliderAsset->ColliderMesh][colliderAsset->Handle] = debugMesh;
+    }
 }
-

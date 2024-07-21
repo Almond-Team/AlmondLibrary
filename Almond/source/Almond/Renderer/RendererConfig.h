@@ -2,8 +2,8 @@
 
 #include <string>
 
-namespace Almond
-{
+namespace Almond {
+
 	struct RendererConfig
 	{
 		uint32_t FramesInFlight = 3;
@@ -16,4 +16,5 @@ namespace Almond
 
 		std::string ShaderPackPath;
 	};
+
 }

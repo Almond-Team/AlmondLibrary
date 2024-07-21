@@ -1,6 +1,8 @@
 ﻿#version 450 core
 #pragma stage : vert
 
+#include <Buffers.glslh>
+
 // Vertex buffer
 layout(location = 0) in vec3 a_Position;
 layout(location = 1) in vec3 a_Normal;
@@ -13,11 +15,6 @@ layout(location = 5) in vec4 a_MRow0;
 layout(location = 6) in vec4 a_MRow1;
 layout(location = 7) in vec4 a_MRow2;
 
-layout (std140, binding = 0) uniform Camera
-{
-	mat4 u_ViewProjectionMatrix;
-};
-
 void main()
 {
 	mat4 transform = mat4(
@@ -27,7 +24,7 @@ void main()
 		vec4(a_MRow0.w, a_MRow1.w, a_MRow2.w, 1.0)
 	);
 
-	gl_Position = u_ViewProjectionMatrix * transform * vec4(a_Position, 1.0);
+	gl_Position = u_Camera.ViewProjectionMatrix * transform * vec4(a_Position, 1.0);
 }
 
 #version 450 core

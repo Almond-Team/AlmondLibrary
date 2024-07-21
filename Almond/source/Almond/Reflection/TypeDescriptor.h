@@ -17,330 +17,330 @@
 
 namespace Almond::Type
 {
-	struct TDummyTag {};
+    struct TDummyTag
+    {
+    };
 
-	template<typename T, typename TTag = TDummyTag>
-	struct Description;
+    template <typename T, typename TTag = TDummyTag>
+    struct Description;
 
-	template<typename T, typename TTag = TDummyTag>
-	using Described = is_specialized<Description<std::remove_cvref_t<T>, TTag>>;
+    template <typename T, typename TTag = TDummyTag>
+    using Described = is_specialized<Description<std::remove_cvref_t<T>, TTag>>;
 
-#if __cplusplus >= 202002L // C++20
-	template<typename T>
-	concept Described = requires{ Description<T>{}; };
-#endif
+    //==============================================================================
+    /**
+        Utility wrapper to operate on a list of member pointers.
+    */
+    template <auto... MemberPointers>
+    struct MemberList
+    {
+        //==============================================================================
+        /// Helper type definitions
 
-	//==============================================================================
-	/**
-		Utility wrapper to operate on a list of member pointers.
-	*/
-	template<auto... MemberPointers>
-	struct MemberList
-	{
-		//==============================================================================
-		/// Helper type definitions
+        using TTuple = decltype(std::tuple(MemberPointers...));
 
-	public:
-		using TTuple = decltype(std::tuple(MemberPointers...));
+    private:
+        template <size_t MemberIndex>
+        using TMemberType = typename member_pointer::return_type<std::remove_cvref_t<decltype(std::get<
+            MemberIndex>(TTuple()))>>::type;
 
-	private:
-		template<size_t MemberIndex>
-		using TMemberType = typename member_pointer::return_type<std::remove_cvref_t<decltype(std::get<MemberIndex>(TTuple()))>>::type;
+        template <typename TMemberPtr>
+        using TMemberPtrType = typename member_pointer::return_type<std::remove_cvref_t<TMemberPtr>>::type;
 
-		template<typename TMemberPtr>
-		using TMemberPtrType = typename member_pointer::return_type<std::remove_cvref_t<TMemberPtr>>::type;
+    public:
+        using TVariant = std::variant<filter_void_t<TMemberPtrType<decltype(MemberPointers)>>...>;
 
-	public:
-		using TVariant = std::variant<filter_void_t<TMemberPtrType<decltype(MemberPointers)>>...>;
+        static constexpr size_t Count() { return sizeof ...(MemberPointers); }
 
-	public:
-		static constexpr size_t Count() { return sizeof ... (MemberPointers); }
+        //==============================================================================
+        /// Call function on member list, or for each member
 
-		//==============================================================================
-		/// Call function on member list, or for each member
+        /** Apply a function to variadic pack of the member list. */
+        template <typename TObj, typename TFunc>
+        static constexpr auto Apply(TFunc func, TObj& obj)
+        {
+            return func(obj.*MemberPointers...);
+        }
 
-		/** Apply a function to variadic pack of the member list. */
-		template<typename TObj, typename TFunc>
-		static constexpr auto Apply(TFunc func, TObj& obj)
-		{
-			return func(obj.*MemberPointers...);
-		}
+        /** Apply a function to variadic pack of the member list. */
+        template <typename TObj, typename TFunc>
+        static constexpr auto Apply(TFunc func, const TObj& obj)
+        {
+            return func(obj.*MemberPointers...);
+        }
 
-		/** Apply a function to variadic pack of the member list. */
-		template<typename TObj, typename TFunc>
-		static constexpr auto Apply(TFunc func, const TObj& obj)
-		{
-			return func(obj.*MemberPointers...);
-		}
+        /** Apply a function to each member that's not a member function. */
+        template <typename TObj, typename TFunc>
+        static constexpr auto ApplyForEach(TFunc func, TObj& obj)
+        {
+            return (ApplyIfMemberNotFunction(func, MemberPointers, obj), ...);
+        }
 
-		/** Apply a function to each member that's not a member function. */
-		template<typename TObj, typename TFunc>
-		static constexpr auto ApplyForEach(TFunc func, TObj& obj)
-		{
-			return (ApplyIfMemberNotFunction(func, MemberPointers, obj), ...);
-		}
+        /** Apply function to default initialized variables for each member type.
+            This version does not require instance of the object of the described type.
+            @param f		- function to apply for each member type
+            @return		function return type
+        */
+        template <typename TFunc>
+        static constexpr auto ApplyToStaticType(TFunc f)
+        {
+            return f(MemberPointers...);
+        }
 
-		/** Apply function to default initialized variables for each member type.
-			This version does not require instance of the object of the described type.
-			@param f		- function to apply for each member type
-			@return		function return type
-		*/
-		template<typename TFunc>
-		static constexpr auto ApplyToStaticType(TFunc f)
-		{
-			return f(MemberPointers...);
-		}
+    private:
+        template <typename TFunc, typename TMemberPtr, typename TObj>
+        static constexpr auto ApplyIfMemberNotFunction(TFunc func, TMemberPtr member, TObj& obj)
+        {
+            if constexpr (!std::is_member_function_pointer_v<decltype(member)>)
+                func(obj.*member);
+        }
 
-	private:
-		template<typename TFunc, typename TMemberPtr, typename TObj>
-		static constexpr auto ApplyIfMemberNotFunction(TFunc func, TMemberPtr member, TObj& obj)
-		{
-			if constexpr (!std::is_member_function_pointer_v<decltype(member)>)
-			{
-				func(obj.*member);
-			}
-		}
+        template <typename TObj, typename TFunc>
+        static constexpr auto ApplyToMember(size_t memberIndex, TFunc&& f, TObj&& obj)
+        {
+            int memberCounter = 0;
 
-		template<typename TObj, typename TFunc>
-		static constexpr auto ApplyToMember(size_t memberIndex, TFunc&& f, TObj&& obj)
-		{
-			int memberCounter = 0;
+            // Utility to construct the 'unwrap' function and increment
+            // the counter within the variadic unpack.
+            auto unwrapWithCounter = [&memberCounter, &f, memberIndex]()
+            {
+                auto unwrap = [memberCounter, &f, memberIndex](auto& memb)
+                {
+                    if (memberCounter == memberIndex)
+                        f(memb);
+                };
 
-			// Utility to construct the 'unwrap' function and increment
-			// the counter within the variadic unpack.
-			auto unwrapWithCounter = [&memberCounter, &f, memberIndex]()
-			{
-				auto unwrap = [memberCounter, &f, memberIndex](auto& memb)
-				{
-					if (memberCounter == memberIndex)
-					{
-						f(memb);
-					}
-				};
+                memberCounter++;
 
-				memberCounter++;
+                return unwrap;
+            };
 
-				return unwrap;
-			};
+            (ApplyIfMemberNotFunction(unwrapWithCounter(), MemberPointers, std::forward<TObj>(obj)), ...);
+        }
 
-			(ApplyIfMemberNotFunction(unwrapWithCounter(), MemberPointers, std::forward<TObj>(obj)), ...);
-		}
+        template <size_t MemberIndex, typename TObj, typename TFunc>
+        constexpr static auto ApplyToMember(TFunc&& f, TObj&& obj)
+        {
+            f(obj.*Type::nth_element<MemberIndex>(MemberPointers...));
+        }
 
-		template<size_t MemberIndex, typename TObj, typename TFunc>
-		constexpr static auto ApplyToMember(TFunc&& f, TObj&& obj)
-		{
-			f(obj.*Type::nth_element<MemberIndex>(MemberPointers...));
-		}
+    public:
+        //==============================================================================
+        /// Set member values
 
-	public:
-		//==============================================================================
-		/// Set member values
+        template <typename TValue, typename TObj>
+        static constexpr bool SetMemberValue(size_t memberIndex, const TValue& value, TObj&& Obj)
+        {
+            bool valueSet = false;
 
-		template<typename TValue, typename TObj>
-		static constexpr bool SetMemberValue(size_t memberIndex, const TValue& value, TObj&& Obj)
-		{
-			bool valueSet = false;
+            ApplyToMember(memberIndex,
+                          [&](auto& memb)
+                          {
+                              //? DBG
+                              //const char* idM = typeid(decltype(memb)).name();
+                              //const char* idV = typeid(decltype(value)).name();
 
-			ApplyToMember(memberIndex, [&](auto& memb)
-			{
-				//? DBG
-				//const char* idM = typeid(decltype(memb)).name();
-				//const char* idV = typeid(decltype(value)).name();
+                              using TMemberNoCVR = std::remove_cvref_t<decltype(memb)>;
+                              using TValueNoCVR = std::remove_cvref_t<decltype(value)>;
 
-				using TMember = std::remove_cvref_t<decltype(memb)>;
+                              if constexpr (std::is_same_v<TValueNoCVR, TMemberNoCVR>) // SFINAE
+                              {
+                                  memb = std::forward<decltype(value)>(value);
+                                  valueSet = true;
+                              }
+                          }, std::forward<decltype(Obj)>(Obj));
 
-				if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, TMember>) // SFINAE
-				{
-					memb = std::forward<decltype(value)>(value);
-					valueSet = true;
-				}
-			}, std::forward<decltype(Obj)>(Obj));
+            return valueSet;
+        }
 
-			return valueSet;
-		}
+        template <size_t MemberIndex, typename TValue, typename TObj>
+        static constexpr bool SetMemberValue(const TValue& value, TObj&& Obj)
+        {
+            bool valueSet = false;
 
-		template<size_t MemberIndex, typename TValue, typename TObj>
-		static constexpr bool SetMemberValue(const TValue& value, TObj&& Obj)
-		{
-			bool valueSet = false;
+            ApplyToMember<MemberIndex>(
+                [&](auto& memb)
+                {
+                    //? DBG
+                    //const char* idM = typeid(decltype(memb)).name();
+                    //const char* idV = typeid(decltype(value)).name();
 
-			ApplyToMember<MemberIndex>([&](auto& memb)
-			{
-				//? DBG
-				//const char* idM = typeid(decltype(memb)).name();
-				//const char* idV = typeid(decltype(value)).name();
+                    using TMemberNoCVR = std::remove_cvref_t<decltype(memb)>;
+                    using TValueNoCVR = std::remove_cvref_t<decltype(value)>;
 
-				using TMember = std::remove_cvref_t<decltype(memb)>;
+                    if constexpr (std::is_same_v<TValueNoCVR, TMemberNoCVR>) // SFINAE
+                    {
+                        memb = std::forward<decltype(value)>(value);
+                        valueSet = true;
+                    }
+                }, std::forward<decltype(Obj)>(Obj));
 
-				if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, TMember>) // SFINAE
-				{
-					memb = std::forward<decltype(value)>(value);
-					valueSet = true;
-				}
-			}, std::forward<decltype(Obj)>(Obj));
+            return valueSet;
+        }
 
-			return valueSet;
-		}
+        //==============================================================================
+        /// Set member values
 
-		//==============================================================================
-		/// Set member values
+        template <size_t MemberIndex, typename TObj>
+        static constexpr auto GetMemberValue(const TObj& obj)
+        {
+            static_assert(Count() > MemberIndex);
 
-		template<size_t MemberIndex, typename TObj>
-		static constexpr auto GetMemberValue(const TObj& obj)
-		{
-			static_assert(Count() > MemberIndex);
+            auto filter = [&obj](auto member)
+            {
+                if constexpr (std::is_member_function_pointer_v<decltype(member)>)
+                    return;
+                else
+                    return obj.*member;
+            };
+            return filter(Type::nth_element<MemberIndex>(MemberPointers...));
+        }
 
-			auto filter = [&obj](auto member)
-			{
-				if constexpr (std::is_member_function_pointer_v<decltype(member)>) return;
-				else  return obj.*member;
-			};
-			return filter(Type::nth_element<MemberIndex>(MemberPointers...));
-		}
+        template <typename TValue, typename TObj>
+        static constexpr std::optional<TValue> GetMemberValueOfType(size_t memberIndex, const TObj& Obj)
+        {
+            std::optional<TValue> value{};
 
-		template<typename TValue, typename TObj>
-		static constexpr std::optional<TValue> GetMemberValueOfType(size_t memberIndex, const TObj& Obj)
-		{
-			std::optional<TValue> value{};
+            if (Count() > memberIndex)
+            {
+                ApplyToMember(memberIndex,
+                              [&](const auto& memb)
+                              {
+                                  using TMember = std::remove_cvref_t<decltype(memb)>;
+                                  //const char* typeID = typeid(TValue).name();
+                                  //const char* typeID2 = typeid(TMember).name();
 
-			if (Count() > memberIndex)
-			{
-				ApplyToMember(memberIndex, [&](const auto& memb)
-				{
-					using TMember = std::remove_cvref_t<decltype(memb)>;
-					//const char* typeID = typeid(TValue).name();
-					//const char* typeID2 = typeid(TMember).name();
+                                  if constexpr (std::is_same_v<TValue, TMember>) // SFINAE
+                                  {
+                                      value = memb;
+                                  }
+                              }, std::forward<decltype(Obj)>(Obj));
+            }
 
-					if constexpr (std::is_same_v<TValue, TMember>) // SFINAE
-					{
-						value = memb;
-					}
-				}, std::forward<decltype(Obj)>(Obj));
-			}
+            return value;
+        }
 
-			return value;
-		}
+        template <size_t MemberIndex, typename TVariantType, typename TObj>
+        static constexpr TVariantType GetMemberValue(const TObj& obj)
+        {
+            return TVariantType(GetMemberValue<MemberIndex>(obj));
+        }
 
-		template<size_t MemberIndex, typename TVariantType, typename TObj>
-		static constexpr TVariantType GetMemberValue(const TObj& obj)
-		{
-			return TVariantType(GetMemberValue<MemberIndex>(obj));
-		}
+        template <typename TVariantType, typename TObj>
+        static constexpr TVariantType GetMemberValue(size_t memberIndex, const TObj& obj)
+        {
+            TVariantType variant{};
+            if (Count() > memberIndex)
+            {
+                ApplyToMember(memberIndex,
+                              [&](const auto& memb)
+                              {
+                                  //using TMember = std::remove_cvref_t<decltype(memb)>;
+                                  //const char* typeID = typeid(TValue).name();
+                                  //const char* typeID2 = typeid(TMember).name();
 
-		template<typename TVariantType, typename TObj>
-		static constexpr TVariantType GetMemberValue(size_t memberIndex, const TObj& obj)
-		{
-			TVariantType variant{};
-			if (Count() > memberIndex)
-			{
-				ApplyToMember(memberIndex, [&](const auto& memb)
-				{
-					//using TMember = std::remove_cvref_t<decltype(memb)>;
-					//const char* typeID = typeid(TValue).name();
-					//const char* typeID2 = typeid(TMember).name();
+                                  variant = TVariantType(memb);
+                              }, std::forward<decltype(obj)>(obj));
+            }
 
-					variant = TVariantType(memb);
-				}, std::forward<decltype(obj)>(obj));
-			}
+            return variant;
+        }
 
-			return variant;
-		}
+        //==============================================================================
+        /// Query type information
 
-		//==============================================================================
-		/// Query type information
+        template <size_t MemberIndex>
+        static constexpr auto IsFunction()
+        {
+            static_assert(Count() > MemberIndex);
+            return std::is_member_function_pointer_v<decltype(Type::nth_element<MemberIndex>(MemberPointers...))>;
+        }
 
-		template<size_t MemberIndex>
-		static constexpr auto IsFunction()
-		{
-			static_assert(Count() > MemberIndex);
-			return std::is_member_function_pointer_v<decltype(Type::nth_element<MemberIndex>(MemberPointers...))>;
-		}
+        static constexpr std::optional<bool> IsFunction(size_t memberIndex)
+        {
+            std::optional<bool> isFunction;
 
-		static constexpr std::optional<bool> IsFunction(size_t memberIndex)
-		{
-			std::optional<bool> isFunction;
+            if (Count() > memberIndex)
+            {
+                int memberCounter = 0;
+                auto unwrap = [&isFunction, memberIndex](auto memb, int counter)
+                {
+                    if (counter == memberIndex)
+                    {
+                        isFunction = std::is_member_function_pointer_v<decltype(memb)>;
+                    }
+                };
 
-			if (Count() > memberIndex)
-			{
-				int memberCounter = 0;
-				auto unwrap = [&isFunction, memberIndex](auto memb, int counter)
-				{
-					if (counter == memberIndex)
-					{
-						isFunction = std::is_member_function_pointer_v<decltype(memb)>;
-					}
-				};
+                (unwrap(MemberPointers, memberCounter++), ...);
+            }
 
-				(unwrap(MemberPointers, memberCounter++), ...);
-			}
+            return isFunction;
+        }
 
-			return isFunction;
-		}
+        template <size_t MemberIndex>
+        static constexpr auto GetMemberSize()
+        {
+            return sizeof(TMemberType<MemberIndex>);
+        }
 
-		template<size_t MemberIndex>
-		static constexpr auto GetMemberSize()
-		{
-			return sizeof(TMemberType<MemberIndex>);
-		}
+        static constexpr auto GetMemberSize(size_t memberIndex)
+        {
+            std::optional<size_t> size;
 
-		static constexpr auto GetMemberSize(size_t memberIndex)
-		{
-			std::optional<size_t> size;
+            if (Count() > memberIndex)
+            {
+                int memberCounter = 0;
+                auto unwrap = [&size, memberIndex](auto memb, int counter)
+                {
+                    if (counter == memberIndex)
+                    {
+                        size = sizeof(filter_void_t<TMemberPtrType<decltype(memb)>>);
+                    }
+                };
 
-			if (Count() > memberIndex)
-			{
-				int memberCounter = 0;
-				auto unwrap = [&size, memberIndex](auto memb, int counter)
-				{
-					if (counter == memberIndex)
-					{
-						size = sizeof(filter_void_t<TMemberPtrType<decltype(memb)>>);
-					}
-				};
+                (unwrap(MemberPointers, memberCounter++), ...);
+            }
 
-				(unwrap(MemberPointers, memberCounter++), ...);
-			}
+            return size;
+        }
 
-			return size;
-		}
+        template <size_t MemberIndex>
+        static constexpr auto GetTypeName()
+        {
+            static_assert(Count() > MemberIndex);
+            return type::type_name<TMemberType<MemberIndex>>();
+        }
 
-		template<size_t MemberIndex>
-		static constexpr auto GetTypeName()
-		{
-			static_assert(Count() > MemberIndex);
-			return type::type_name<TMemberType<MemberIndex>>();
-		}
+        static constexpr auto GetTypeName(size_t memberIndex)
+        {
+            std::optional<std::string_view> name;
 
-		static constexpr auto GetTypeName(size_t memberIndex)
-		{
-			std::optional<std::string_view> name;
+            if (Count() > memberIndex)
+            {
+                int memberCounter = 0;
+                auto unwrap = [&name, memberIndex](auto memb, int counter)
+                {
+                    if (counter == memberIndex)
+                    {
+                        name = type::type_name<TMemberPtrType<decltype(memb)>>();
+                    }
+                };
 
-			if (Count() > memberIndex)
-			{
-				int memberCounter = 0;
-				auto unwrap = [&name, memberIndex](auto memb, int counter)
-				{
-					if (counter == memberIndex)
-					{
-						name = type::type_name<TMemberPtrType<decltype(memb)>>();
-					}
-				};
+                (unwrap(MemberPointers, memberCounter++), ...);
+            }
 
-				(unwrap(MemberPointers, memberCounter++), ...);
-			}
+            return name;
+        }
+    };
 
-			return name;
-		}
-	};
-
-	template<class TDescription, class TObjType, class TTag, class TList>
-	struct DescriptionInterface;
+    template <class TDescription, class TObjType, class TTag, class TList>
+    struct DescriptionInterface;
 
 #ifndef DESCRIBED
-	//==============================================================================
-	/**
-		Description provides reflection interface with access by strings.
-	 */
+    //==============================================================================
+    /**
+        Description provides reflection interface with access by strings.
+     */
 #define DESCRIBED_TAGGED(Class, Tag, ...) template<>								\
 struct Almond::Type::Description<Class, Tag> : Almond::Type::MemberList<__VA_ARGS__>, Almond::Type::DescriptionInterface<Almond::Type::Description<Class,Tag>, Class, Tag, Almond::Type::MemberList<__VA_ARGS__>>	\
 {																		\
@@ -368,162 +368,170 @@ public:																	\
 #define DESCRIBED(Class, ...) DESCRIBED_TAGGED(Class, Almond::Type::TDummyTag, __VA_ARGS__)
 #endif
 
-	 //==============================================================================
-	 /*
-		 A convinience interface to move some stuff out of the macro.
-	 */
-	template<class TDescription, class TObjType, class TTag, class TList>
-	struct DescriptionInterface
-	{
-		static_assert(std::is_same_v<TDescription, Description<TObjType, TTag>>);
+    //==============================================================================
+    /*
+        A convinience interface to move some stuff out of the macro.
+    */
+    template <class TDescription, class TObjType, class TTag, class TList>
+    struct DescriptionInterface
+    {
+        static_assert(std::is_same_v<TDescription, Description<TObjType, TTag>>);
 
-		static constexpr size_t NumberOfMembers = TList::Count();
+        static constexpr size_t NumberOfMembers = TList::Count();
 
-		static constexpr size_t IndexOf(std::string_view memberName)
-		{
-			for (size_t i = 0; i < TDescription::Count(); ++i)
-			{
-				if (TDescription::MemberNames[i] == memberName) return i;
-			}
+        static constexpr size_t IndexOf(std::string_view memberName)
+        {
+            for (size_t i = 0; i < TDescription::Count(); ++i)
+            {
+                if (TDescription::MemberNames[i] == memberName)
+                    return i;
+            }
 
-			return TDescription::INVALID_INDEX;
-		}
+            return TDescription::INVALID_INDEX;
+        }
 
-		static constexpr bool HasMember(std::string_view memberName)
-		{
-			for (const auto& name : TDescription::MemberNames)
-			{
-				if (name == memberName) return true;
-			}
-			return false;
-		}
+        static constexpr bool HasMember(std::string_view memberName)
+        {
+            for (const auto& name : TDescription::MemberNames)
+            {
+                if (name == memberName)
+                    return true;
+            }
+            return false;
+        }
 
-		static constexpr size_t INVALID_INDEX = static_cast<size_t>(-1);
+        static constexpr size_t INVALID_INDEX = static_cast<size_t>(-1);
 
-		static constexpr std::optional<std::string_view> GetMemberName(size_t memberIndex)
-		{
-			return (NumberOfMembers > memberIndex) ? std::optional<std::string_view>(TDescription::MemberNames[memberIndex]) : std::nullopt;
-		}
+        static constexpr std::optional<std::string_view> GetMemberName(size_t memberIndex)
+        {
+            return (NumberOfMembers > memberIndex)
+                       ? std::optional<std::string_view>(TDescription::MemberNames[memberIndex])
+                       : std::nullopt;
+        }
 
-		template<size_t MemberIndex>
-		static constexpr std::string_view GetMemberName()
-		{
-			static_assert(NumberOfMembers > MemberIndex);
-			return TDescription::MemberNames[MemberIndex];
-		}
+        template <size_t MemberIndex>
+        static constexpr std::string_view GetMemberName()
+        {
+            static_assert(NumberOfMembers > MemberIndex);
+            return TDescription::MemberNames[MemberIndex];
+        }
 
-		template<typename TValue>
-		static constexpr std::optional<TValue> GetMemberValueByName(std::string_view memberName, const TObjType& object)
-		{
-			const auto index = IndexOf(memberName);
-			return (NumberOfMembers > index) ? TList::template GetMemberValueOfType<TValue>(index, object) : std::nullopt;
-		}
+        template <typename TValue>
+        static constexpr std::optional<TValue> GetMemberValueByName(std::string_view memberName, const TObjType& object)
+        {
+            const auto index = IndexOf(memberName);
+            return (NumberOfMembers > index)
+                       ? TList::template GetMemberValueOfType<TValue>(index, object)
+                       : std::nullopt;
+        }
 
-		template<typename TVariantType>
-		static constexpr TVariantType GetMemberValueVariantByName(std::string_view memberName, const TObjType& object)
-		{
-			const auto index = IndexOf(memberName);
-			return (NumberOfMembers > index) ? TList::template GetMemberValue<TVariantType>(index, object) : TVariantType{};
-		}
+        template <typename TVariantType>
+        static constexpr TVariantType GetMemberValueVariantByName(std::string_view memberName, const TObjType& object)
+        {
+            const auto index = IndexOf(memberName);
+            return (NumberOfMembers > index)
+                       ? TList::template GetMemberValue<TVariantType>(index, object)
+                       : TVariantType{};
+        }
 
-		template<typename TValue>
-		static constexpr bool SetMemberValueByName(std::string_view memberName, const TValue& value, TObjType& object)
-		{
-			const auto index = IndexOf(memberName);
-			return (NumberOfMembers > index) ? TList::template SetMemberValue<TValue>(index, value, object) : false;
-		}
+        template <typename TValue>
+        static constexpr bool SetMemberValueByName(std::string_view memberName, const TValue& value, TObjType& object)
+        {
+            const auto index = IndexOf(memberName);
+            return (NumberOfMembers > index) ? TList::template SetMemberValue<TValue>(index, value, object) : false;
+        }
 
-		static constexpr std::optional<bool> IsFunctionByName(std::string_view memberName)
-		{
-			const auto index = IndexOf(memberName);
-			return (NumberOfMembers > index) ? TList::IsFunction(index) : std::nullopt;
-		}
+        static constexpr std::optional<bool> IsFunctionByName(std::string_view memberName)
+        {
+            const auto index = IndexOf(memberName);
+            return (NumberOfMembers > index) ? TList::IsFunction(index) : std::nullopt;
+        }
 
-		static constexpr std::optional<size_t> GetMemberSizeByName(std::string_view memberName)
-		{
-			const auto index = IndexOf(memberName);
-			return (NumberOfMembers > index) ? TList::GetMemberSize(index) : std::nullopt;
-		}
+        static constexpr std::optional<size_t> GetMemberSizeByName(std::string_view memberName)
+        {
+            const auto index = IndexOf(memberName);
+            return (NumberOfMembers > index) ? TList::GetMemberSize(index) : std::nullopt;
+        }
 
-		static constexpr std::optional<std::string_view> GetTypeNameByName(std::string_view memberName)
-		{
-			const auto index = IndexOf(memberName);
-			return (NumberOfMembers > index) ? std::optional<std::string_view>(TList::GetTypeName(index)) : std::nullopt;
-		}
+        static constexpr std::optional<std::string_view> GetTypeNameByName(std::string_view memberName)
+        {
+            const auto index = IndexOf(memberName);
+            return (NumberOfMembers > index)
+                       ? std::optional<std::string_view>(TList::GetTypeName(index))
+                       : std::nullopt;
+        }
 
-		static void Print(std::ostream& stream)
-		{
-			stream << "Class Name: '" << TDescription::ClassName << '\'' << '\n';
-			stream << "Namespace: '" << TDescription::Namespace << '\'' << '\n';
-			stream << "Number of members: " << NumberOfMembers << '\n';
-			stream << "Members:" << '\n';
-			stream << "---" << '\n';
+        static void Print(std::ostream& stream)
+        {
+            stream << "Class Name: '" << TDescription::ClassName << '\'' << '\n';
+            stream << "Namespace: '" << TDescription::Namespace << '\'' << '\n';
+            stream << "Number of members: " << NumberOfMembers << '\n';
+            stream << "Members:" << '\n';
+            stream << "---" << '\n';
 
-			for (int i = 0; i < static_cast<int>(NumberOfMembers); ++i)
-			{
-				stream << *TList::GetTypeName(i) << ' ' << TDescription::MemberNames[i] << ' ' << "(" << *TList::GetMemberSize(i) << " bytes)";
+            for (int i = 0; i < static_cast<int>(NumberOfMembers); ++i)
+            {
+                stream << *TList::GetTypeName(i) << ' ' << TDescription::MemberNames[i] << ' ' << "(" << *
+                    TList::GetMemberSize(i) << " bytes)";
 
-				if (*TList::IsFunction(i))
-				{
-					stream << " (function)";
-				}
+                if (*TList::IsFunction(i))
+                {
+                    stream << " (function)";
+                }
 
-				stream << '\n';
-			}
-			stream << "---" << '\n';
-		}
+                stream << '\n';
+            }
+            stream << "---" << '\n';
+        }
 
-		static void Print(std::ostream& stream, const TObjType& obj)
-		{
-			stream << "Class Name: '" << TDescription::ClassName << '\'' << '\n';
-			stream << "Namespace: '" << TDescription::Namespace << '\'' << '\n';
-			stream << "Number of members: " << NumberOfMembers << '\n';
-			stream << "Members:" << '\n';
-			stream << "---" << '\n';
+        static void Print(std::ostream& stream, const TObjType& obj)
+        {
+            stream << "Class Name: '" << TDescription::ClassName << '\'' << '\n';
+            stream << "Namespace: '" << TDescription::Namespace << '\'' << '\n';
+            stream << "Number of members: " << NumberOfMembers << '\n';
+            stream << "Members:" << '\n';
+            stream << "---" << '\n';
 
-			auto unwrapOuter = [&stream, &obj](auto... members)
-			{
-				int memberCounter = 0;
-				auto unwrap = [&stream, &obj](auto memb, int index)
-				{
-					stream << *TList::GetTypeName(index) << ' ';
-					stream << TDescription::MemberNames[index];
+            auto unwrapOuter = [&stream, &obj](auto... members)
+            {
+                int memberCounter = 0;
+                auto unwrap = [&stream, &obj](auto memb, int index)
+                {
+                    stream << *TList::GetTypeName(index) << ' ';
+                    stream << TDescription::MemberNames[index];
 
-					if constexpr (!std::is_member_function_pointer_v<decltype(memb)> && is_streamable_v<typename member_pointer::return_type<decltype(memb)>::type>)
-					{
-						stream << "{ " << (obj.*memb) << " }";
-					}
+                    if constexpr (!std::is_member_function_pointer_v<decltype(memb)> && is_streamable_v<typename
+                        member_pointer::return_type<decltype(memb)>::type>)
+                    {
+                        stream << "{ " << (obj.*memb) << " }";
+                    }
 
-					stream << ' ';
+                    stream << ' ';
 
-					stream << "(" << *TList::GetMemberSize(index) << " bytes)";
+                    stream << "(" << *TList::GetMemberSize(index) << " bytes)";
 
-					if (*TList::IsFunction(index))
-					{
-						stream << " (function)";
-					}
+                    if (*TList::IsFunction(index))
+                    {
+                        stream << " (function)";
+                    }
 
-					stream << '\n';
-				};
-				(unwrap(members, memberCounter++), ...);
+                    stream << '\n';
+                };
+                (unwrap(members, memberCounter++), ...);
+            };
+            TList::ApplyToStaticType(unwrapOuter);
 
-			};
-			TList::ApplyToStaticType(unwrapOuter);
+            stream << "---" << '\n';
+        }
+    };
 
-			stream << "---" << '\n';
-		}
-	};
-
-	template<typename T, typename... Ts>
-	std::ostream& operator<<(std::ostream& os, const std::variant<T, Ts...>& v)
-	{
-		std::visit([&os](auto&& arg)
-		{
-			os << arg;
-		}, v);
-		return os;
-	}
-}
-
-
-
+    template <typename T, typename... Ts>
+    std::ostream& operator<<(std::ostream& os, const std::variant<T, Ts...>& v)
+    {
+        std::visit([&os](auto&& arg)
+        {
+            os << arg;
+        }, v);
+        return os;
+    }
+} // namespace Almond::Type

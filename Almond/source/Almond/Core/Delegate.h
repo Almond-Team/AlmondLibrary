@@ -13,8 +13,8 @@
 
 #include <list>
 
-namespace Almond
-{
+namespace Almond {
+
 	template <class T>
 	class Delegate;
 
@@ -67,10 +67,9 @@ namespace Almond
 		{
 			Assign((TInstancePtr)(&lambda), LambdaStub<TLambda>);
 		}
-		
+
 		/// Member function binding
 		template<auto TFunction, class TClass>
-		requires std::is_same_v<decltype(TFunction), TReturn(TClass::*)(TArgs...) const> || std::is_same_v<decltype(TFunction), TReturn(TClass::*)(TArgs...)>
 		void Bind(TClass* object)
 		{
 			using TMembFunc = TReturn(TClass::*)(TArgs...);
@@ -82,7 +81,7 @@ namespace Almond
 			}
 			else 
 			{
-				// static_assert(std::is_same_v<decltype(TFunction), TMembFunc>, "Invalid function signature."); // TODO: C++20 'requires' woul've solved this
+				static_assert(std::is_same_v<decltype(TFunction), TMembFunc>, "Invalid function signature."); // TODO: C++20 'requires' woul've solved this
 				Assign((TInstancePtr)(object), MemberFunctionStub<TClass, TFunction>);
 			}
 		}
@@ -95,14 +94,13 @@ namespace Almond
 		}
 
 		//==========================================================================
-		[[nodiscard]] bool IsBound() const { return m_Invocation.Stub; }
+		bool IsBound() const { return m_Invocation.Stub; }
 		operator bool() const { return IsBound(); }
 
 		TReturn Invoke(TArgs...args) const
 		{
 			AL_CORE_ASSERT(IsBound(), "Trying to invoke unbound delegate.");
 			return std::invoke(m_Invocation.Stub, m_Invocation.Object, std::forward<TArgs>(args)...);
-			//return (*m_Invocation.Stub)(m_Invocation.Object, std::forward<TArgs>(args)...);
 		}
 
 	private:
@@ -154,7 +152,6 @@ namespace Almond
 		using TInstancePtr = typename TDelegate::TInstancePtr;
 		using TInternalFunction = typename TDelegate::TInternalFunction;
 		using InvocationElement = typename TDelegate::InvocationElement;
-		
 	public:
 		MulticastDelegate() = default;
 
@@ -179,7 +176,6 @@ namespace Almond
 
 		/// Member function binding
 		template<auto TFunction, class TClass>
-		requires std::is_same_v<decltype(TFunction), TReturn(TClass::*)(TArgs...) const> || std::is_same_v<decltype(TFunction), TReturn(TClass::*)(TArgs...)>
 		void Bind(TClass* object)
 		{
 			using TMembFunc = TReturn(TClass::*)(TArgs...);
@@ -191,7 +187,7 @@ namespace Almond
 			}
 			else
 			{
-				// static_assert(std::is_same_v<decltype(TFunction), TMembFunc>, "Invalid function signature."); // TODO: C++20 'requires' woul've solved this
+				static_assert(std::is_same_v<decltype(TFunction), TMembFunc>, "Invalid function signature."); // TODO: C++20 'requires' woul've solved this
 				Add((TInstancePtr)(object), MemberFunctionStub<TClass, TFunction>);
 			}
 		}
@@ -226,7 +222,7 @@ namespace Almond
 		}
 
 		//==========================================================================
-		[[nodiscard]] bool IsBound() const { return !m_InvocationList.empty(); }
+		bool IsBound() const { return !m_InvocationList.empty(); }
 		operator bool() const { return IsBound(); }
 
 		/** Multicast Delegate does not support return type handling. */
@@ -244,19 +240,20 @@ namespace Almond
 
 			for (const auto& element : m_InvocationList)
 			{
-				(*element.Stub)(element.Object, std::forward<TArgs>(args)...);
+				(*(element.Stub))(element.Object, std::forward<TArgs>(args)...);
 				
-				if (++i >= numberOfInvocations) break;
+				if (++i >= numberOfInvocations)
+					break;
 			}
 		}
 
 	private:
-		void Add(TInstancePtr anObject, TInternalFunction aStub)
+		inline void Add(TInstancePtr anObject, TInternalFunction aStub)
 		{
 			m_InvocationList.push_back(InvocationElement{ anObject, aStub });
 		}
 
-		void Remove(TInstancePtr anObject, TInternalFunction aStub)
+		inline void Remove(TInstancePtr anObject, TInternalFunction aStub)
 		{
 			m_InvocationList.remove(InvocationElement{ anObject, aStub });
 		}
@@ -285,10 +282,11 @@ namespace Almond
 		static TReturn LambdaStub(TInstancePtr thisPtr, TArgs... args)
 		{
 			TLambda* p = static_cast<TLambda*>(thisPtr);
-			return p->operator()(std::forward<TArgs>(args)...);
+			return (p->operator())(std::forward<TArgs>(args)...);
 		}
 
 	private:
 		std::list<InvocationElement> m_InvocationList;
 	};
-}
+
+} // namespace Almond

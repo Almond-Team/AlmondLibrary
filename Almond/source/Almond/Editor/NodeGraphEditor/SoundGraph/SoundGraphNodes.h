@@ -1,83 +1,36 @@
 ﻿#pragma once
-
-#include "Almond/Editor/NodeGraphEditor/Nodes.h"
-#include "Almond/Editor/NodeGraphEditor/SoundGraph/SoundGraphEditorTypes.h"
-#include "Almond/Editor/NodeGraphEditor/NodeGraphAsset.h"
+#include "SoundGraphAsset.h"
+#include "SoundGraphEditorTypes.h"
 
 #include "Almond/Audio/SoundGraph/Nodes/NodeDescriptors.h"
+#include "Almond/Editor/NodeGraphEditor/Nodes.h"
 
-
-#include "Almond/Reflection/MetaHelpers.h"
-
-#include "magic_enum.hpp"
+#include <choc/containers/choc_Value.h>
 
 #include <optional>
+#include <string>
+#include <string_view>
 
-namespace Almond::Nodes
+namespace Almond::SoundGraph
 {
-	template<class TNode, typename TMemberPtr>
-	constexpr SGTypes::ESGPinType GetPinTypeForMember()
-	{
-		using TMember = typename Type::member_pointer::return_type<TMemberPtr>::type;
-		using TMemberRaw = std::remove_pointer_t<TMember>;
+    std::optional<choc::value::Value> GetPinDefaultValueOverride(std::string_view nodeName,
+                                                                 std::string_view memberNameSanitized);
+    std::optional<SGTypes::ESGPinType> GetPinTypeForMemberOverride(std::string_view nodeName,
+                                                                   std::string_view memberNameSanitized);
 
-		//? DBG
-		//std::string_view tmp = typeid(TMemberPtr).name();
-		//std::string_view tm = typeid(TMember).name();
-		//std::string_view name = typeid(TMemberRaw).name();
+    namespace Impl
+    {
+        //==============================================================================
+        /** Utility struct to catch unwanted types by using function overloading instead of
+            function template partial specialization which is not available in C++
+        */
+        template <typename>
+        struct CatchType
+        {
+        };
 
-		SGTypes::ESGPinType type = SGTypes::ESGPinType::Flow;
 
-		//type = SGTypes::GetPinForValueType<TMemberRaw>();
-
-		if constexpr (std::is_same_v<TMemberRaw, float>)
-		{
-			type = SGTypes::ESGPinType::Float;
-		}
-		else if constexpr (std::is_same_v<TMemberRaw, int32_t>)
-		{
-			type = SGTypes::ESGPinType::Int;
-		}
-		else if constexpr (std::is_same_v<TMemberRaw, int64_t>)
-		{
-			type = SGTypes::ESGPinType::Object;
-		}
-		else if constexpr (std::is_same_v<TMemberRaw, bool>)
-		{
-			type = SGTypes::ESGPinType::Bool;
-		}
-
-		return type;
-	}
-
-	std::optional<choc::value::Value> GetPinDefaultValueOverride(std::string_view nodeName, std::string_view memberNameSanitized);
-	std::optional<SGTypes::ESGPinType> GetPinTypeForMemberOverride(std::string_view nodeName, std::string_view memberNameSanitized);
-
-	namespace Impl
-	{
-		//==============================================================================
-		/** Utility struct to catch unwanted types by using function overloading instead of
-			function template partial specialization which is not available in C++
-		*/
-		template <typename>
-		struct CatchType {};
-
-		//? slight coupling
-		constexpr std::string_view RemovePrefixAndSuffix(std::string_view name)
-		{
-			if (Utils::StartsWith(name, "in_"))
-			{
-				name.remove_prefix(sizeof("in_") - 1);
-			}
-			else if (Utils::StartsWith(name, "out_"))
-			{
-				name.remove_prefix(sizeof("out_") - 1);
-			}
-
-			return name;
-		}
-
-		//? Old way of parsing static node processor type info into dynamic editor graph nodes
+        //? Old way of parsing static node processor type info into dynamic editor graph nodes
 #if 0
 		//==============================================================================
 		/// Implementation of the CreatePin function. Parsing type data into a Pin object.
@@ -177,83 +130,94 @@ namespace Almond::Nodes
 				using TMemberDecay = std::conditional_t<isArray, std::remove_pointer_t<std::decay_t<TMember>>, std::decay_t<TMember>>;
 				return CreatePinImpl<TProcNode, TMemberPtr, TMemberDecay>(node, pinName, CatchType<TMemberDecay>{});
 			}
-	}
+		}
 #endif
 
-		//==============================================================================
-		template<typename TProcNode, typename TListDescr>
-		auto ConstructPinList()
-		{
-			using NodeDescr = NodeDescription<TProcNode>;
+        //==============================================================================
+        template <typename TProcNode, typename TListDescr>
+        auto ConstructPinList() //! no constexpr
+        {
+            using NodeDescr = NodeDescription<TProcNode>;
 
-			static constexpr bool isInputs = std::is_same_v<TListDescr, typename NodeDescr::Inputs>;
+            constexpr bool isInputs = std::is_same_v<TListDescr, typename NodeDescr::Inputs>;
 
-			std::vector<Pin*> list;
+            std::vector<Pin*> list;
 
-			TListDescr::ApplyToStaticType([&list](const auto&... members)
-			{
-				auto unpack = [&list, memberIndex = 0](auto memberPtr) mutable
-				{
-					using TMemberPtr = /*typename */decltype(memberPtr);
-					using TMember = typename Type::member_pointer::return_type<TMemberPtr>::type;
+            TListDescr::ApplyToStaticType(
+                [&list](const auto&... members)
+                {
+                    auto unpack = [&list, memberIndex = 0](auto memberPtr) mutable
+                    {
+                        using TMemberPtr = /*typename */decltype(memberPtr);
+                        using TMember = typename Type::member_pointer::return_type<TMemberPtr>::type;
 
-					const bool isArrayC = std::is_array_v<TMember>;
-					using TMemberDecay = std::conditional_t<isArrayC, std::remove_pointer_t<std::decay_t<TMember>>, std::decay_t<TMember>>;
+                        const bool isArrayC = std::is_array_v<TMember>;
+                        using TMemberDecay = std::conditional_t<
+                            isArrayC, std::remove_pointer_t<std::decay_t<TMember>>, std::decay_t<TMember>>;
 
-					const std::string pinName{ TListDescr::MemberNames[memberIndex] };
-					const std::string pinNameSanitized{ Impl::RemovePrefixAndSuffix(pinName) };
+                        std::string pinName{TListDescr::MemberNames[memberIndex]};
+                        const std::string pinNameSanitized{EndpointUtilities::Impl::RemovePrefixAndSuffix(pinName)};
 
-					std::optional<SGTypes::ESGPinType> opt = GetPinTypeForMemberOverride(TListDescr::ClassName, pinNameSanitized); //! no constexpr
-					const SGTypes::ESGPinType type = opt.value_or(GetPinTypeForMember<TProcNode, TMemberPtr>()); //! no constexpr
+                        std::optional<SGTypes::ESGPinType> opt = GetPinTypeForMemberOverride(
+                            TListDescr::ClassName, pinNameSanitized); //! no constexpr
+                        const SGTypes::ESGPinType type = opt.value_or(
+                            SGTypes::GetPinTypeForMember<TProcNode, TMemberPtr>()); //! no constexpr
 
-					Pin* pin = SGTypes::CreatePinForType(type);
-					AL_CORE_ASSERT(pin);
+                        Pin* pin = SGTypes::CreatePinForType(type);
+                        AL_CORE_ASSERT(pin);
 
-					if (!pin)
-					{
-						memberIndex++;
-						return false;
-					}
+                        if (!pin)
+                        {
+                            memberIndex++;
+                            return false;
+                        }
 
-					pin->Name = Utils::SplitAtUpperCase(pinNameSanitized);
+                        pin->Name = Utils::SplitAtUpperCase(pinNameSanitized);
 
-					//? slight coupling: assuming all array input and output variables in NodeProcessors named this way
-					const bool isArray = isArrayC || Type::is_array_v<TMemberDecay> || std::is_array_v<TMemberDecay> || Utils::StartsWith(pinName, "in_Array") || Utils::StartsWith(pinName, "out_Array");
-					pin->Storage = isArray ? StorageKind::Array : StorageKind::Value;
+                        //? slight coupling: assuming all array input and output variables in NodeProcessors named this way
+                        const bool isArray = isArrayC || Type::is_array_v<TMemberDecay> || std::is_array_v<TMemberDecay>
+                            || Utils::StartsWith(pinName, "in_Array") || Utils::StartsWith(pinName, "out_Array");
+                        pin->Storage = isArray ? StorageKind::Array : StorageKind::Value;
 
-					pin->Kind = isInputs ? PinKind::Input : PinKind::Output;
+                        pin->Kind = isInputs ? PinKind::Input : PinKind::Output;
 
-					if (isArray)
-					{
-						pin->Value = choc::value::Value();
-					}
-					else if (auto optValue = GetPinDefaultValueOverride(TListDescr::ClassName, pinNameSanitized))
-					{
-						pin->Value = *optValue;
-					}
+                        if (isArray)
+                        {
+                            pin->Value = choc::value::Value();
+                        }
+                        else if (auto optValue = GetPinDefaultValueOverride(TListDescr::ClassName, pinNameSanitized))
+                        {
+                            pin->Value = *optValue;
+                        }
 
-					list.push_back(pin);
+                        list.push_back(pin);
 
-					memberIndex++;
+                        memberIndex++;
 
-					return true;
-				};
+                        return true;
+                    };
 
-				return (unpack(members) && ...);
-			});
+                    return (unpack(members) && ...);
+                }
+            );
 
-			return list;
-		}
-	} // namespace Impl
+            return list;
+        }
+    } // namespace Impl
 
-	class SoundGraphNodeFactory : public Factory<SoundGraphNodeFactory>
-	{
-	public:
-		[[nodiscard]] Node* SpawnNode(const std::string& category, const std::string& type) const override { return SpawnNodeStatic(category, type); }
-		ImColor GetIconColor(int pinTypeID) const override { return SGTypes::GetPinColor(static_cast<SGTypes::ESGPinType>(pinTypeID)); }
 
-		using ProcessorInitArguments = std::map<std::string, std::map<std::string, const char*>>;
-		static const ProcessorInitArguments ProcessorArguments;
+    class SoundGraphNodeFactory : public Nodes::Factory<SoundGraphNodeFactory>
+    {
+    public:
+        using Types = SGTypes;
+
+        [[nodiscard]] Node* SpawnNode(const std::string& category, const std::string& type) const override
+        {
+            return SpawnNodeStatic(category, type);
+        }
+
+        using ProcessorInitArguments = std::map<std::string, std::map<std::string, const char*>>;
+        static const ProcessorInitArguments ProcessorArguments;
 
 #if 0
 		template<class TProcNode>
@@ -276,30 +240,32 @@ namespace Almond::Nodes
 				};
 
 				return (unpack(members) && ...);
-	});
+			});
 
 			return node;
 		}
 #endif
 
-		template<class TProcNode>
-		[[nodiscard]] static constexpr Node* CreateNodeForProcessor()
-		{
-			static_assert(DescribedNode<TProcNode>::value);
+        template <class TProcNode>
+        [[nodiscard]] static Node* CreateNodeForProcessor()
+        {
+            static_assert(DescribedNode<TProcNode>::value);
 
-			using TDescriptor = NodeDescription<TProcNode>;
+            using TDescriptor = NodeDescription<TProcNode>;
 
-			auto* newNode = new SGTypes::SGNode(0, Almond::Utils::SplitAtUpperCase(TDescriptor::Inputs::ClassName.data()), ImColor(255, 128, 128));
-			newNode->Inputs = Impl::ConstructPinList<TProcNode, typename TDescriptor::Inputs>();
-			newNode->Outputs = Impl::ConstructPinList<TProcNode, typename TDescriptor::Outputs>();
+            auto* newNode = new SGTypes::SGNode(Utils::SplitAtUpperCase(TDescriptor::Inputs::ClassName.data()),
+                                                ImColor(255, 128, 128));
+            newNode->Inputs = Impl::ConstructPinList<TProcNode, typename TDescriptor::Inputs>();
+            newNode->Outputs = Impl::ConstructPinList<TProcNode, typename TDescriptor::Outputs>();
 
-			return newNode;
-		}
+            return newNode;
+        }
 
-		[[nodiscard]] static Node* SpawnGraphPropertyNode(const Ref<SoundGraphAsset>& graph, std::string_view propertyName, ESoundGraphPropertyType type, std::optional<bool> isLocalVarGetter = {});
-	};
-
-} // namespace Almond::Nodes
+        [[nodiscard]] static Node* SpawnGraphPropertyNode(const Ref<SoundGraphAsset>& graph,
+                                                          std::string_view propertyName, EPropertyType type,
+                                                          std::optional<bool> isLocalVarGetter = {});
+    };
+} // namespace Almond::SoundGraph
 
 /* TODO: Static vs Dynamic
 
@@ -332,7 +298,6 @@ struct NodePinFactory
 	/*template<int MemberIndex>
 	static constexpr auto CreatePin()
 	{
-
 	}*/
 
 	//static constexpr int ii = magic_enum::enum_integer(*magic_enum::enum_cast<SGTypes::ESGPinType>("Audio"));

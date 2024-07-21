@@ -3,8 +3,8 @@
 #include "NodeDescriptors.h"
 #include "NodeTypes.h"
 
-namespace Almond::SoundGraph
-{
+namespace Almond::SoundGraph {
+
 	template<typename T>
 	GetRandom<T>::GetRandom(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
 	{

@@ -2,94 +2,88 @@
 
 #include "Almond/Physics/PhysicsBody.h"
 
-#include <Jolt/Jolt.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
 #include <Jolt/Physics/Constraints/SixDOFConstraint.h>
 
 namespace Almond
 {
-	class JoltBody : public PhysicsBody
-	{
-	public:
-		JoltBody(JPH::BodyInterface& bodyInterface, Entity entity);
-		~JoltBody();
+    class JoltBody : public PhysicsBody
+    {
+    public:
+        JoltBody(JPH::BodyInterface& bodyInterface, Entity entity);
+        ~JoltBody() override;
 
-		virtual void SetCollisionLayer(uint32_t layerID) override;
+        void SetCollisionLayer(uint32_t layerID) override;
 
-		virtual bool IsDynamic() const override;
+        bool IsStatic() const override;
+        bool IsDynamic() const override;
+        bool IsKinematic() const override;
 
-		virtual void SetGravityEnabled(bool isEnabled) override;
+        void MoveKinematic(const glm::vec3& targetPosition, const glm::quat& targetRotation,
+                           float deltaSeconds) override;
+        void Rotate(const glm::vec3& inRotationTimesDeltaTime) override;
 
-		virtual void AddForce(const glm::vec3& force, EForceMode forceMode = EForceMode::Force, bool forceWake = true) override;
-		virtual void AddForce(const glm::vec3& force, const glm::vec3& location, EForceMode forceMode = EForceMode::Force, bool forceWake = true) override;
-		virtual void AddTorque(const glm::vec3& torque, bool forceWake = true) override;
+        void SetGravityEnabled(bool isEnabled) override;
+        void AddForce(const glm::vec3& force, EForceMode forceMode = EForceMode::Force, bool forceWake = true) override;
+        void AddForce(const glm::vec3& force, const glm::vec3& location, EForceMode forceMode = EForceMode::Force,
+                      bool forceWake = true) override;
+        void AddTorque(const glm::vec3& torque, bool forceWake = true) override;
+        void AddRadialImpulse(const glm::vec3& origin, float radius, float strength, EFalloffMode falloff,
+                              bool velocityChange) override;
 
-		virtual void ChangeTriggerState(bool isTrigger) override;
-		virtual bool IsTrigger() const override;
+        void ChangeTriggerState(bool isTrigger) override;
+        bool IsTrigger() const override;
 
-		virtual float GetMass() const override;
-		virtual void SetMass(float mass) override;
+        float GetMass() const override;
+        void SetMass(float mass) override;
 
-		virtual void SetLinearDrag(float inLinearDrag) override;
-		virtual void SetAngularDrag(float inAngularDrag) override;
+        void SetLinearDrag(float inLinearDrag) override;
+        void SetAngularDrag(float inAngularDrag) override;
 
-		virtual glm::vec3 GetLinearVelocity() const override;
-		virtual void SetLinearVelocity(const glm::vec3& inVelocity) override;
+        glm::vec3 GetLinearVelocity() const override;
+        void SetLinearVelocity(const glm::vec3& inVelocity) override;
 
-		virtual glm::vec3 GetAngularVelocity() const override;
-		virtual void SetAngularVelocity(const glm::vec3& inVelocity) override;
+        glm::vec3 GetAngularVelocity() const override;
+        void SetAngularVelocity(const glm::vec3& inVelocity) override;
 
-		virtual float GetMaxLinearVelocity() const override;
-		virtual void SetMaxLinearVelocity(float inMaxVelocity) override;
+        float GetMaxLinearVelocity() const override;
+        void SetMaxLinearVelocity(float inMaxVelocity) override;
 
-		virtual float GetMaxAngularVelocity() const override;
-		virtual void SetMaxAngularVelocity(float inMaxVelocity) override;
+        float GetMaxAngularVelocity() const override;
+        void SetMaxAngularVelocity(float inMaxVelocity) override;
 
-		virtual bool IsSleeping() const override;
-		virtual void SetSleepState(bool inSleep) override;
+        bool IsSleeping() const override;
+        void SetSleepState(bool inSleep) override;
 
-		virtual void AddRadialImpulse(const glm::vec3& origin, float radius, float strength, EFalloffMode falloff, bool velocityChange) override;
+        void SetCollisionDetectionMode(ECollisionDetectionType collisionDetectionMode) override;
 
-		virtual void SetCollisionDetectionMode(ECollisionDetectionType collisionDetectionMode) override;
+        JPH::BodyID GetBodyID() const { return m_BodyID; }
 
-		JPH::BodyID GetBodyID() const { return m_BodyID; }
+        glm::vec3 GetTranslation() const override;
+        glm::quat GetRotation() const override;
 
-		virtual void SetKinematic(bool isKinematic) override;
-		virtual void SetKinematicTarget(const glm::vec3& targetPosition, const glm::quat& targetRotation) override;
-		virtual void GetKinematicTarget(glm::vec3& outTargetPosition, glm::quat& outTargetRotation) const override;
-		virtual bool IsKinematic() const override;
+        void SetTranslation(const glm::vec3& translation) override;
+        void SetRotation(const glm::quat& rotation) override;
 
-		virtual void SetTranslation(const glm::vec3& translation, bool autoWake = true) override;
-		virtual glm::vec3 GetTranslation() const override;
+    private:
+        void OnAxisLockUpdated(bool forceWake) override;
 
-		virtual void SetRotation(const glm::quat& rotation, bool autoWake = true) override;
-		virtual glm::quat GetRotation() const override;
+        void CreateStaticBody(JPH::BodyInterface& bodyInterface);
+        void CreateDynamicBody(JPH::BodyInterface& bodyInterface);
 
-		virtual void Rotate(const glm::vec3& inRotationTimesDeltaTime) override;
+        void CreateAxisLockConstraint(JPH::Body& body);
 
-	private:
-		virtual void OnAxisLockUpdated(bool forceWake) override;
+        void Release();
 
-	private:
-		void CreateStaticBody(JPH::BodyInterface& bodyInterface);
-		void CreateDynamicBody(JPH::BodyInterface& bodyInterface);
+        JPH::BodyID m_BodyID;
+        JPH::EMotionType m_OldMotionType = JPH::EMotionType::Static;
 
-		void TryMoveKinematic(float deltaTime);
+        glm::vec3 m_KinematicTargetPosition = {0.0f, 0.0f, 0.0f};
+        glm::quat m_KinematicTargetRotation = {0.0f, 0.0f, 0.0f, 1.0f};
+        float m_KinematicTargetTime = 0.0f;
 
-		void CreateAxisLockConstraint(JPH::Body& body);
+        JPH::SixDOFConstraint* m_AxisLockConstraint = nullptr;
 
-		void Release();
-
-	private:
-		JPH::BodyID m_BodyID;
-		JPH::EMotionType m_OldMotionType = JPH::EMotionType::Static;
-
-		glm::vec3 m_KinematicTargetPosition = { 0.0f, 0.0f, 0.0f };
-		glm::quat m_KinematicTargetRotation = { 0.0f, 0.0f, 0.0f, 1.0f };
-
-		JPH::SixDOFConstraint* m_AxisLockConstraint = nullptr;
-
-	private:
-		friend class JoltScene;
-	};
+        friend class JoltScene;
+    };
 }

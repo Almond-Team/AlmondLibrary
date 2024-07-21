@@ -1,6 +1,4 @@
-﻿#include "alpch.h"
-#include "allpass.hpp"
-
+﻿#include <alpch.h>
 // Allpass filter implementation
 //
 // Written by Jezar at Dreampoint, June 2000
@@ -14,26 +12,24 @@ allpass::allpass()
     bufidx = 0;
 }
 
-void allpass::setbuffer(float *buf, int size) 
+void allpass::setbuffer(float* buf, int size)
 {
-    buffer = buf; 
+    buffer = buf;
     bufsize = size;
 }
 
-void allpass::mute()
+void allpass::mute() const
 {
-    for (int i=0; i<bufsize; i++)
-    {
-        buffer[i]=0;
-    }
+    for (int i = 0; i < bufsize; i++)
+        buffer[i] = 0;
 }
 
-void allpass::setfeedback(float val) 
+void allpass::setfeedback(float val)
 {
     feedback = val;
 }
 
-float allpass::getfeedback() 
+float allpass::getfeedback() const
 {
     return feedback;
 }

@@ -1,27 +1,41 @@
 #pragma once
 
-#include "Almond/Core/Base.h"
+#include "Almond/Core/Events/Event.h"
 #include "Almond/Core/TimeStep.h"
-#include "Almond/Events/Event.h"
 
-namespace Almond {
+#include <string>
 
-	class Layer
-	{
-	public:
-		explicit Layer(std::string debugName = "Layer");
-		virtual ~Layer() = default;
+namespace Almond
+{
+    class Layer
+    {
+    public:
+        Layer(const std::string& name = "Layer");
+        virtual ~Layer();
 
-		virtual void OnAttach() {}
-		virtual void OnDetach() {}
-		virtual void OnUpdate(Timestep ts) {}
-		virtual void OnImGuiRender() {}
-		virtual void OnEvent(Event& event) {}
+        virtual void OnAttach()
+        {
+        }
 
-		const std::string& GetName() const { return m_DebugName; }
-	protected:
-		std::string m_DebugName;
-	};
+        virtual void OnDetach()
+        {
+        }
 
+        virtual void OnUpdate(Timestep ts)
+        {
+        }
+
+        virtual void OnImGuiRender()
+        {
+        }
+
+        virtual void OnEvent(Event& event)
+        {
+        }
+
+       const std::string& GetName() const { return m_DebugName; }
+
+    protected:
+        std::string m_DebugName;
+    };
 }
-

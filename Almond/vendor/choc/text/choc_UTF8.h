@@ -1,11 +1,11 @@
 //
 //    ██████ ██   ██  ██████   ██████
-//   ██      ██   ██ ██    ██ ██            ** Classy Header-Only Classes **
+//   ██      ██   ██ ██    ██ ██            ** Clean Header-Only Classes **
 //   ██      ███████ ██    ██ ██
 //   ██      ██   ██ ██    ██ ██           https://github.com/Tracktion/choc
 //    ██████ ██   ██  ██████   ██████
 //
-//   CHOC is (C)2022 Tracktion Corporation, and is offered under the terms of the ISC license:
+//   CHOC is (C)2021 Tracktion Corporation, and is offered under the terms of the ISC license:
 //
 //   Permission to use, copy, modify, and/or distribute this software for any purpose with or
 //   without fee is hereby granted, provided that the above copyright notice and this permission
@@ -29,7 +29,7 @@ namespace choc::text
 using UnicodeChar = uint32_t;
 
 //==============================================================================
-/** A non-owning pointer which can iterate over a chunk of null-terminated UTF-8 text
+/** A non-owning pointer which can iterate over a chunk of null-terminated UTF8 text
     and read it as wide unicode characters.
 */
 struct UTF8Pointer
@@ -154,16 +154,16 @@ private:
 };
 
 //==============================================================================
-/// Checks a given chunk of data to see whether it's valid UTF-8.
+/// Checks a given chunk of data to see whether it's valid, null-terminated UTF8.
 /// If no errors are found, this returns nullptr. If an error is found, it returns the address
-/// of the offending byte. Note that zero bytes in the data are considered to be valid UTF-8.
-const char* findInvalidUTF8Data (const void* dataToCheck, size_t numBytesToRead);
+/// of the offending byte.
+const char* findInvalidUTF8Data (const void* dataToCheck, size_t maxNumBytesToRead);
 
 /// Writes the bytes for a unicode character, and returns the number of bytes that were needed.
 /// The buffer passed in needs to have at least 4 bytes capacity.
 uint32_t convertUnicodeCodepointToUTF8 (char* dest, UnicodeChar codepoint);
 
-/// Appends a unicode codepoint to a std::string as a sequence of UTF-8 bytes.
+/// Appends a unicode codepoint to a std::string as a sequence of UTF8 bytes.
 void appendUTF8 (std::string& target, UnicodeChar codepoint);
 
 /// Checks whether a given codepoint is a high-surrogate
@@ -172,16 +172,8 @@ bool isUnicodeHighSurrogate (UnicodeChar codepoint);
 /// Checks whether a given codepoint is a low-surrogate
 bool isUnicodeLowSurrogate (UnicodeChar codepoint);
 
-struct SurrogatePair
-{
-    UnicodeChar high = 0, low = 0;
-};
-
-/// For a codepoint >= 0x10000, this will return a surrogate pair to represent it.
-SurrogatePair splitCodePointIntoSurrogatePair (UnicodeChar fullCodePoint);
-
 /// Combines a high and low surrogate into a single codepoint.
-UnicodeChar createUnicodeFromHighAndLowSurrogates (SurrogatePair);
+UnicodeChar createUnicodeFromHighAndLowSurrogates (UnicodeChar high, UnicodeChar low);
 
 /// Checks a UTF-8/CESU-8 string to see if it contains any surrogate pairs.
 /// If it does, then to use it as UTF-8 you'll probably need to run it through
@@ -198,7 +190,7 @@ bool isValidCESU8 (std::string_view utf8);
 
 /// Converts any 32-bit characters in this UTF-8 string to surrogate pairs, which makes
 /// the resulting string suitable for use at CESU-8.
-std::string convertUTF8ToCESU8 (UTF8Pointer);
+std::string convertUTF8ToCESU8 (UTF8Pointer utf8);
 
 
 //==============================================================================
@@ -249,20 +241,23 @@ inline const char* findInvalidUTF8Data (const void* dataToCheck, size_t numBytes
 {
     CHOC_ASSERT (dataToCheck != nullptr);
     auto source = static_cast<const char*> (dataToCheck);
-    const auto end = source + numBytes;
+    size_t offset = 0;
 
     for (;;)
     {
-        if (source >= end)
+        if (offset >= numBytes)
             return nullptr;
 
-        auto byte = static_cast<signed char> (*source);
+        auto byte = static_cast<signed char> (source[offset]);
 
-        if (byte >= 0)
+        if (byte > 0)
         {
-            ++source;
+            ++offset;
             continue;
         }
+
+        if (byte == 0)
+            return nullptr;
 
         int testBit = 0x40, numExtraBytes = 0;
 
@@ -272,26 +267,25 @@ inline const char* findInvalidUTF8Data (const void* dataToCheck, size_t numBytes
             ++numExtraBytes;
 
             if (numExtraBytes > 3
-                || source + static_cast<size_t> (numExtraBytes) >= end
-                || (numExtraBytes == 3 && *UTF8Pointer (source) > 0x10ffff))
+                || offset + static_cast<size_t> (numExtraBytes) >= numBytes
+                || (numExtraBytes == 3 && *UTF8Pointer (source + offset) > 0x10ffff))
             {
-                return source;
+                numExtraBytes = 0;
+                break;
             }
         }
 
         if (numExtraBytes == 0)
-            return source;
+            break;
 
-        ++source;
+        ++offset;
 
         for (int i = 0; i < numExtraBytes; ++i)
-        {
-            if ((*source & 0xc0) != 0x80)
-                return source;
-
-            ++source;
-        }
+            if ((source[offset++] & 0xc0) != 0x80)
+                break;
     }
+
+    return source + offset;
 }
 
 inline UnicodeChar UTF8Pointer::operator*() const
@@ -559,12 +553,12 @@ inline void appendUTF8 (std::string& target, UnicodeChar unicodeChar)
 inline bool isUnicodeHighSurrogate (UnicodeChar codepoint)   { return codepoint >= 0xd800 && codepoint <= 0xdbff; }
 inline bool isUnicodeLowSurrogate  (UnicodeChar codepoint)   { return codepoint >= 0xdc00 && codepoint <= 0xdfff; }
 
-inline UnicodeChar createUnicodeFromHighAndLowSurrogates (SurrogatePair pair)
+inline UnicodeChar createUnicodeFromHighAndLowSurrogates (UnicodeChar codepoint1, UnicodeChar codepoint2)
 {
-    if (! isUnicodeHighSurrogate (pair.high))   return pair.high;
-    if (! isUnicodeLowSurrogate (pair.low))     return 0;
+    if (! isUnicodeHighSurrogate (codepoint1))   return codepoint1;
+    if (! isUnicodeLowSurrogate (codepoint2))    return 0;
 
-    return (pair.high << 10) + pair.low - 0x35fdc00u;
+    return (codepoint1 << 10) + codepoint2 - 0x35fdc00u;
 }
 
 inline bool containsSurrogatePairs (UTF8Pointer text)
@@ -590,21 +584,13 @@ inline std::string convertSurrogatePairsToUTF8 (UTF8Pointer text)
         auto c = text.popFirstChar();
 
         if (choc::text::isUnicodeHighSurrogate (c))
-            c = createUnicodeFromHighAndLowSurrogates ({ c, text.popFirstChar() });
+            c = createUnicodeFromHighAndLowSurrogates (c, text.popFirstChar());
 
         if (c == 0)
             return result;
 
         appendUTF8 (result, c);
     }
-}
-
-inline SurrogatePair splitCodePointIntoSurrogatePair (UnicodeChar fullCodePoint)
-{
-    CHOC_ASSERT (fullCodePoint >= 0x10000);
-
-    return { static_cast<UnicodeChar> (0xd800u + ((fullCodePoint - 0x10000u) >> 10)),
-             static_cast<UnicodeChar> (0xdc00u + (fullCodePoint & 0x3ffu)) };
 }
 
 inline bool isValidCESU8 (std::string_view utf8)
@@ -627,19 +613,18 @@ inline std::string convertUTF8ToCESU8 (UTF8Pointer utf8)
         if (c == 0)
             return result;
 
-        if (c < 128)
+        if (c >= 0x10000)
         {
-            result += (char) c;
+            appendUTF8 (result, static_cast<UnicodeChar> (0xd800u + ((c - 0x10000u) >> 10)));
+            appendUTF8 (result, static_cast<UnicodeChar> (0xdc00u + (c & 0x3ffu)));
         }
-        else if (c >= 0x10000)
+        else if (c >= 128)
         {
-            auto pair = splitCodePointIntoSurrogatePair (c);
-            appendUTF8 (result, pair.high);
-            appendUTF8 (result, pair.low);
+            appendUTF8 (result, c);
         }
         else
         {
-            appendUTF8 (result, c);
+            result += (char) c;
         }
     }
 }

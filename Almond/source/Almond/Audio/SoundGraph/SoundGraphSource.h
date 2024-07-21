@@ -33,13 +33,14 @@ namespace Almond
         //==============================================================================
         /// Audio Callback Interface
         bool Init(uint32_t sampleRate, uint32_t maxBlockSize, const BusConfig& config);
-        void ProcessBlock(const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, const ma_uint32* pFrameCountOut);
+        void ProcessBlock(const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut,
+                          const ma_uint32* pFrameCountOut);
         void ReleaseResources() final;
 
         void SuspendProcessing(bool shouldBeSuspended) override;
         bool IsSuspended() override { return m_Suspended.load(); }
 
-		bool IsFinished() const noexcept { return bIsFinished && !m_IsPlaying; }
+        bool IsFinished() const noexcept { return bIsFinished && !m_IsPlaying; }
 
         //==============================================================================
         /// Audio Update thread
@@ -49,7 +50,7 @@ namespace Almond
         /// SoundGraph Interface
         bool InitializeDataSources(const std::vector<AssetHandle>& dataSources);
         void UninitializeDataSources();
-        
+
         /** Replace current graph with new one. This is called when a new graph has
             been constructed to assign it to this interface.
         */
@@ -58,7 +59,7 @@ namespace Almond
 
         //==============================================================================
         /// Patch Parameter Interface
-        
+
         /** Set graph parameter value. This will first hash the 'parameter' name,
             for better performance prefer using overload which takes 'parameterID',
             which is a prehashed parameter name.
@@ -72,8 +73,7 @@ namespace Almond
 
         /** Set graph parameter value.
         
-            @param parameterID
-            @param parameter    - parameter to change the value of.
+            @param parameterID    - parameter to change the value of.
             @param value        - must be of suppoerted value type.
             @return             'true' if parameter of supported type has been found
                                 and set to new value.
@@ -93,45 +93,51 @@ namespace Almond
 
         //==============================================================================
         /// SoundGraph outgoing events
-        static void HandleEvent(void* context, uint64_t frameIndex, Identifier endpointID, const choc::value::ValueView& eventData)
+        static void HandleEvent(void* context, uint64_t frameIndex, Identifier endpointID,
+                                const choc::value::ValueView& eventData)
         {
-			//! This is still in audio render thread!
+            //! This is still in audio render thread!
 
             /*if (auto& fn = static_cast<SoundGraphSource*> (context)->m_HandleOutgoingEvent)
                 fn(frameIndex, endpointID, eventData);*/
 
-			auto* owner = static_cast<SoundGraphSource*>(context);
-			owner->m_GraphOutgoingEvents.push({ [=]					//? this is bad, this is going probably to allocate and is called inside of audio Process Block
-			{
-				owner->m_HandleOutgoingEvent(frameIndex, endpointID, eventData);
-			} });
+            auto* owner = static_cast<SoundGraphSource*>(context);
+            owner->m_GraphOutgoingEvents.push({
+                [=] //? this is bad, this is going probably to allocate and is called inside of audio Process Block
+                {
+                    owner->m_HandleOutgoingEvent(frameIndex, endpointID, eventData);
+                }
+            });
         }
+
         static void HandleConsole(void* context, uint64_t frameIndex, const char* message)
         {
-			//! This is still in audio render thread!
+            //! This is still in audio render thread!
 
             /*if (auto& fn = static_cast<SoundGraphSource*> (context)->m_HandleConsoleMessage)
                 fn(frameIndex, message);*/
 
-			// TODO: mabe have preallocated buffer to copy the message into from render thread?
-			//		otherwise the message might get invalidated by the time Update thread gets
-			//		to ouput it
-			auto* owner = static_cast<SoundGraphSource*>(context);
-			owner->m_GraphOutgoingMessages.push({ [=]
-			{
-				owner->m_HandleConsoleMessage(frameIndex, message);
-			} });
+            // TODO: mabe have preallocated buffer to copy the message into from render thread?
+            //		otherwise the message might get invalidated by the time Update thread gets
+            //		to ouput it
+            auto* owner = static_cast<SoundGraphSource*>(context);
+            owner->m_GraphOutgoingMessages.push({
+                [=]
+                {
+                    owner->m_HandleConsoleMessage(frameIndex, message);
+                }
+            });
         }
 
         //==============================================================================
         /// Playback Interface
-		int GetNumDataSources() const;
+        int GetNumDataSources() const;
         bool AreAllDataSourcesAtEnd();
         bool IsAnyDataSourceReading() { return !AreAllDataSourcesAtEnd(); }
 
         bool SendPlayEvent();
 
-        uint64_t GetCurrentFrame() { return m_CurrentFrame.load(); }
+        uint64_t GetCurrentFrame() const { return m_CurrentFrame.load(); }
 
     private:
         /** Called after SoundGraph has been reset to collect endpoint handles
@@ -147,53 +153,57 @@ namespace Almond
         */
         void UpdateChangedParameters();
 
-    private:
         //============================================
         /// Audio Callback data
         std::atomic<bool> m_Suspended = false;
-		AtomicFlag flag_SuspendProcessing;
+        AtomicFlag flag_SuspendProcessing;
         uint32_t m_SampleRate = 0;
         uint32_t m_BlockSize = 0;
 
         std::atomic<bool> m_IsPlaying = false;
         std::atomic<uint64_t> m_CurrentFrame = 0;
 
-		// Has played and finished
-		bool bIsFinished = false;
+        // Has played and finished
+        bool bIsFinished = false;
 
         //============================================
         /// Audio Rounting and Source
-        
+
         // Output node.
         ma_engine_node m_EngineNode;
         Ref<SoundGraph::SoundGraph> m_Graph = nullptr;
 
         //============================================
         /// Parameter mapping
-        struct ParameterInfo
+        struct PrameterInfo
         {
-            uint32_t Handle; // TODO: use Identifier, or store Identifiers in a contiguous array with Handle being index in this array?
-             // TODO std::string Name;
+            uint32_t Handle;
+            // TODO: use Identifier, or store Identifiers in a contiguous array with Handle being index in this array?
+            // TODO std::string Name;
 
-            ParameterInfo(uint32_t handle/*, std::string_view name*/)
-                : Handle(handle)/*, Name(name) */{}
+            PrameterInfo(uint32_t handle/*, std::string_view name*/)
+                : Handle(handle) /*, Name(name) */
+            {
+            }
         };
-        std::unordered_map<uint32_t, ParameterInfo> m_ParameterHandles;
+
+        std::unordered_map<uint32_t, PrameterInfo> m_ParameterHandles;
 
         //============================================
         /// Communication with audio render thread
-		using PresetSafe = farbot::RealtimeObject<SoundGraphPatchPreset, farbot::RealtimeObjectOptions::nonRealtimeMutatable>;
+        using PresetSafe = farbot::RealtimeObject<
+            SoundGraphPatchPreset, farbot::RealtimeObjectOptions::nonRealtimeMutatable>;
         using PresetWrite = PresetSafe::ScopedAccess<farbot::ThreadType::nonRealtime>;
         using PresetRead = PresetSafe::ScopedAccess<farbot::ThreadType::realtime>;
 
         PresetSafe m_Preset;
 
-		AtomicFlag flag_PresetUpToDate;
+        AtomicFlag flag_PresetUpToDate;
         AtomicFlag flag_PlayRequested;
 
         //============================================
         /// Audio render thread player specific data
-        
+
         // Must be accessed only from audio thread. Set once when the
         // initial preset has been applied to SoundGraph.
         bool m_PresetIsInitialized = false;
@@ -201,12 +211,13 @@ namespace Almond
 
         //============================================
         /// SoundGraph outgoing event callbacks
-		using OnGraphMessageCb = std::function<void(uint64_t frameIndex, const char* message)>;
-		using OnGraphEventCb = std::function<void(uint64_t frameIndex, Identifier endpointID, const choc::value::ValueView& eventData)>;
-		OnGraphMessageCb m_HandleConsoleMessage = nullptr;
-		OnGraphEventCb m_HandleOutgoingEvent = nullptr;
+        using OnGraphMessageCb = std::function<void(uint64_t frameIndex, const char* message)>;
+        using OnGraphEventCb = std::function<void(uint64_t frameIndex, Identifier endpointID,
+                                                  const choc::value::ValueView& eventData)>;
+        OnGraphMessageCb m_HandleConsoleMessage = nullptr;
+        OnGraphEventCb m_HandleOutgoingEvent = nullptr;
 
-		choc::fifo::SingleReaderSingleWriterFIFO<std::function<void()>> m_GraphOutgoingEvents;
-		choc::fifo::SingleReaderSingleWriterFIFO<std::function<void()>> m_GraphOutgoingMessages;
+        choc::fifo::SingleReaderSingleWriterFIFO<std::function<void()>> m_GraphOutgoingEvents;
+        choc::fifo::SingleReaderSingleWriterFIFO<std::function<void()>> m_GraphOutgoingMessages;
     };
-}
+} // namespace Almond

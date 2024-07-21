@@ -2,6 +2,9 @@
 #include "Almond/Audio/SoundGraph/NodeProcessor.h"
 #include "Almond/Audio/SoundGraph/WaveSource.h"
 
+#include <random>
+#include <chrono>
+#include <array>
 #include <type_traits>
 
 #define LOG_DBG_MESSAGES 0
@@ -16,288 +19,282 @@
 
 namespace Almond::SoundGraph
 {
-	//==============================================================================
-	struct WavePlayer : NodeProcessor
-	{
-		struct IDs // TODO: could replace this with simple enum
-		{
-			DECLARE_ID(Play);
-			DECLARE_ID(Stop);
-		private:
-			IDs() = delete;
-		};
+    //==============================================================================
+    struct WavePlayer : NodeProcessor
+    {
+        struct IDs // TODO: could replace this with simple enum
+        {
+            DECLARE_ID(Play);
+            DECLARE_ID(Stop);
 
-		explicit WavePlayer(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
-		{
-			// Inputs
-			AddInEvent(IDs::Play, [this](float v) { Play(v); });
-			AddInEvent(IDs::Stop, [this](float v) { Stop(v); });
+        private:
+            IDs() = delete;
+        };
 
-			RegisterEndpoints();
-		}
+        explicit WavePlayer(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
+        {
+            // Inputs
+            AddInEvent(IDs::Play, [this](float v) { Play(v); });
+            AddInEvent(IDs::Stop, [this](float v) { Stop(v); });
 
-		// TODO: maybe non-pointer variables for these could be updated at the beginning of every buffer callback
-		//		to avoid constant access for pointers
-		int64_t* in_WaveAsset = nullptr; // This is pointing to some external data
-		float* in_StartTime = nullptr;
-		bool* in_Loop = nullptr;
-		int* in_NumberOfLoops = nullptr;
+            RegisterEndpoints();
+        }
 
-		// these must be located together,
-		// we directly memcpy into them
-		float out_OutLeft;
-		float out_OutRight;
+        // TODO: maybe non-pointer variables for these could be updated at the beginning of every buffer callback
+        //		to avoid constant access for pointers
+        int64_t* in_WaveAsset = nullptr; // This is pointing to some external data
+        float* in_StartTime = nullptr;
+        bool* in_Loop = nullptr;
+        int* in_NumberOfLoops = nullptr;
 
-		float out_PlaybackPosition{ 0.0f };
+        // these must be located together,
+        // we directly memcpy into them
+        float out_OutLeft;
+        float out_OutRight;
 
-		OutputEvent out_OnPlay{ *this };
-		OutputEvent out_OnFinish{ *this };
-		OutputEvent out_OnLooped{ *this };
+        float out_PlaybackPosition{0.0f};
 
-		Audio::WaveSource buffer; //? Should this be a pointer? This needs to be filled up externally, though we do access it locally most of the time
-	private:
-		//==============================================================================
-		// Internal
+        OutputEvent out_OnPlay{*this};
+        OutputEvent out_OnFinish{*this};
+        OutputEvent out_OnLooped{*this};
 
-		double sampleRate = 48000.0;
-		uint64_t waveAsset = 0;
+        Audio::WaveSource buffer;
+        //? Should this be a pointer? This needs to be filled up externally, though we do access it locally most of the time
+    private:
+        //==============================================================================
+        // Internal
 
-		// State variables
-		bool isInitialized = false;
-		bool swapOnInit = false;
+        double sampleRate = 48000.0;
+        uint64_t waveAsset = 0;
 
-		bool playing = false;
+        // State variables
+        bool isInitialized = false;
+        bool swapOnInit = false;
 
-		// Dynamic members
-		int64_t totalFrames = 0;
-		int64_t frameNumber = 0;
+        bool playing = false;
 
-		int64_t startSample = 0;
-		// current loop count since playback started
-		int loopCount = 0;
+        // Dynamic members
+        int64_t totalFrames = 0;
+        int64_t frameNumber = 0;
 
-		double framePlaybackFraction = 0.0;
+        int64_t startSample = 0;
+        // current loop count since playback started
+        int loopCount = 0;
 
-		Flag fPlay;
-		Flag fStop;
+        double framePlaybackFraction = 0.0;
 
-	public:
-		void Play(float)
-		{
-			DBG("PLAY EVENT");
-			fPlay.SetDirty();
-		}
+        Flag fPlay;
+        Flag fStop;
 
-		void Stop(float)
-		{
-			DBG("STOP EVENT");
-			fStop.SetDirty();
-		}
+    public:
+        void Play(float)
+        {
+            DBG("PLAY EVENT");
+            fPlay.SetDirty();
+        }
 
-	private:
-		//=============================================================================
-		/// Internal
-		void RegisterEndpoints();
-		void InitializeInputs();
+        void Stop(float)
+        {
+            DBG("STOP EVENT");
+            fStop.SetDirty();
+        }
 
-		void StartPlayback()
-		{
-			if (!isInitialized)
-			{
-				AL_CORE_WARN("!WavePlayer::Play() - Wave Player is not initialized.");
-				return;
-			}
+    private:
+        //=============================================================================
+        /// Internal
+        void RegisterEndpoints();
+        void InitializeInputs();
 
-			startSample = static_cast<int64_t>(*in_StartTime * sampleRate /*currentBuffer.sampleRate*/);
-			AL_CORE_ASSERT(startSample >= 0);
+        void StartPlayback()
+        {
+            if (!isInitialized)
+            {
+                AL_CORE_WARN("!WavePlayer::Play() - Wave Player is not initialized.");
+                return;
+            }
 
-			loopCount = 0; // TODO: might not want to reset loopCount in some cases
-			frameNumber = startSample;
+            startSample = static_cast<int64_t>(*in_StartTime * sampleRate /*currentBuffer.sampleRate*/);
+            AL_CORE_ASSERT(startSample >= 0);
 
-			// Getting updated wave asset to play when starting playback
-			/// When Play is triggered, it should be able play new sound immediately
-			// If Wave Asset was changed while playing, need to refill the buffer now
-			UpdateWaveSourceIfNeeded();
+            loopCount = 0; // TODO: might not want to reset loopCount in some cases
+            frameNumber = startSample;
 
-			// It is valid to request to play 0 handle,
-			// in such case we just ignore the playback request and stop
-			if (!buffer.WaveHandle)
-			{
-				// TODO: proper console out
-				// TODO: log macros should be sending to output message queue, for thread safety
-				//AL_CORE_WARN("!WavePlayer::Play() - invalid wave source id.");
+            // Getting updated wave asset to play when starting playback
+            /// When Play is triggered, it should be able play new sound immediately
+            // If Wave Asset was changed while playing, need to refill the buffer now
+            UpdateWaveSourceIfNeeded();
 
-				StopPlayback(true);
-				
-				return;
-			}
+            // It is valid to request to play 0 handle,
+            // in such case we just ignore the playback request and stop
+            if (!buffer.WaveHandle)
+            {
+                // TODO: proper console out
+                // TODO: log macros should be sending to output message queue, for thread safety
+                //AL_CORE_WARN("!WavePlayer::Play() - invalid wave source id.");
 
-			// If was already playing, need to fill the buffer from starting position
-			if (playing)
-			{
-				ForceRefillBuffer();
-			}
+                StopPlayback(true);
 
-			playing = true;
-			out_OnPlay(2.0f);
-		}
+                return;
+            }
 
-		void StopPlayback(bool notifyOnFinish)
-		{
-			playing = false;
-			loopCount = 0;
-			frameNumber = startSample;
-			buffer.ReadPosition = frameNumber;
+            // If was already playing, need to fill the buffer from starting position
+            if (playing)
+                ForceRefillBuffer();
 
-			UpdateWaveSourceIfNeeded();
+            playing = true;
+            out_OnPlay(2.0f);
+        }
 
-			if (notifyOnFinish)
-			{
-				out_OnFinish(2.0f);
-			}
-		}
+        void StopPlayback(bool notifyOnFinish)
+        {
+            playing = false;
+            loopCount = 0;
+            frameNumber = startSample;
+            buffer.ReadPosition = frameNumber;
 
-	public:
-		void Init() final
-		{
-			InitializeInputs();
+            UpdateWaveSourceIfNeeded();
 
-			// TODO: take a snapshot of the initial values and restore it when new graph is initialized, or copied (?)
+            if (notifyOnFinish)
+                out_OnFinish(2.0f);
+        }
 
-			// State variables
-			isInitialized = false;
-			swapOnInit = false;
-			playing = false;
+    public:
+        void Init() final
+        {
+            InitializeInputs();
 
-			// Dynamic members
-			totalFrames = 0;
-			frameNumber = 0;
-			//readPosition = 0;
+            // TODO: take a snapshot of the initial values and restore it when new graph is initialized, or copied (?)
 
-			startSample = 0;
-			loopCount = 0;
+            // State variables
+            isInitialized = false;
+            swapOnInit = false;
+            playing = false;
 
-			buffer.Clear();
-			UpdateWaveSourceIfNeeded();
+            // Dynamic members
+            totalFrames = 0;
+            frameNumber = 0;
+            //readPosition = 0;
 
-			isInitialized = true;
-		}
+            startSample = 0;
+            loopCount = 0;
 
-		void Process() final
-		{
-			if (fPlay.CheckAndResetIfDirty())
-			{
-				StartPlayback();
-			}
+            buffer.Clear();
+            UpdateWaveSourceIfNeeded();
 
-			if (fStop.CheckAndResetIfDirty())
-			{
-				StopPlayback(true);
-			}
+            isInitialized = true;
+        }
 
-			if (playing) //? this is quite hot check, need to optimize it, possibly remove it
-			{
-				// Need to do this check on the next frame after the last to read 
-				// to allow seamless chaining of sound waves
-				if (frameNumber >= buffer.TotalFrames)
-				{
-					if (*in_Loop)
-					{
-						++loopCount;
-						out_OnLooped(2.0f);//++loopCount;
+        void Process() final
+        {
+            if (fPlay.CheckAndResetIfDirty())
+                StartPlayback();
 
-						// Stop playback if previous sample was the last one of the last loop
-						if (*in_NumberOfLoops >= 0 && loopCount > *in_NumberOfLoops)
-						{
-							StopPlayback(true);
-							OutputSilence();
-						}
-						else
-						{
-							// If we still have loops to play, read the next frame of data
-							// and increment the counters from the 'startSample'
+            if (fStop.CheckAndResetIfDirty())
+                StopPlayback(true);
 
-							buffer.Channels.GetMultiple<2>(&out_OutLeft);
+            if (playing) //? this is quite hot check, need to optimize it, possibly remove it
+            {
+                // Need to do this check on the next frame after the last to read 
+                // to allow seamless chaining of sound waves
+                if (frameNumber >= buffer.TotalFrames)
+                {
+                    if (*in_Loop)
+                    {
+                        ++loopCount;
+                        out_OnLooped(2.0f); //++loopCount;
 
-							frameNumber = startSample;
-							buffer.ReadPosition = ++frameNumber;
-						}
-					}
-					else
-					{
-						// This is the next frame after the last one to read,
-						// now we can send OnFinsh event and proceed the execution
-						// on this current frame.
-						StopPlayback(true);
-						OutputSilence();
-					}
-				}
-				else
-				{
-					// make sure we read in the right order of interleaved channels
-					buffer.Channels.GetMultiple<2>(&out_OutLeft);
+                        // Stop playback if previous sample was the last one of the last loop
+                        if (*in_NumberOfLoops >= 0 && loopCount > *in_NumberOfLoops)
+                        {
+                            StopPlayback(true);
+                            OutputSilence();
+                        }
+                        else
+                        {
+                            // If we still have loops to play, read the next frame of data
+                            // and increment the counters from the 'startSample'
 
-					buffer.ReadPosition = ++frameNumber;
-				}
+                            buffer.Channels.GetMultiple<2>(&out_OutLeft);
 
-				out_PlaybackPosition = static_cast<float>(frameNumber * framePlaybackFraction);
-			}
-			else
-			{
-				OutputSilence();
-			}
-			//advance();
-		}
+                            frameNumber = startSample;
+                            buffer.ReadPosition = ++frameNumber;
+                        }
+                    }
+                    else
+                    {
+                        // This is the next frame after the last one to read,
+                        // now we can send OnFinsh event and proceed the execution
+                        // on this current frame.
+                        StopPlayback(true);
+                        OutputSilence();
+                    }
+                }
+                else
+                {
+                    // make sure we read in the right order of interleaved channels
+                    buffer.Channels.GetMultiple<2>(&out_OutLeft);
 
-	private:
-		inline void PreinitBuffer()
-		{
-			buffer.Clear();
-			buffer.StartPosition = startSample;
-			buffer.ReadPosition = frameNumber;
-			buffer.WaveHandle = waveAsset;
-		}
+                    buffer.ReadPosition = ++frameNumber;
+                }
 
-		void UpdateWaveSourceIfNeeded()
-		{
-			waveAsset = /*(uint64_t)*/ (*in_WaveAsset);
+                out_PlaybackPosition = static_cast<float>(frameNumber * framePlaybackFraction);
+            }
+            else
+            {
+                OutputSilence();
+            }
+            //advance();
+        }
 
-			if (buffer.WaveHandle != waveAsset)
-			{
-				PreinitBuffer();
+    private:
+        void PreinitBuffer()
+        {
+            buffer.Clear();
+            buffer.StartPosition = startSample;
+            buffer.ReadPosition = frameNumber;
+            buffer.WaveHandle = waveAsset;
+        }
 
-				if (buffer.WaveHandle)
-				{
-					const bool refilled = buffer.Refill();
-					AL_CORE_ASSERT(refilled);
+        void UpdateWaveSourceIfNeeded()
+        {
+            waveAsset = /*(uint64_t)*/ (*in_WaveAsset);
 
-					totalFrames = buffer.TotalFrames;
-					framePlaybackFraction = 1.0 / totalFrames;
-					isInitialized = static_cast<bool>(waveAsset) && refilled;
-				}
-				else // It is valid to request to play 0 handle
-				{
-					totalFrames = 0;
-					framePlaybackFraction = 0.0f;
-				}
-			}
-		}
+            if (buffer.WaveHandle != waveAsset)
+            {
+                PreinitBuffer();
 
-		void ForceRefillBuffer()
-		{
-			AL_CORE_ASSERT(waveAsset)
-			
-			buffer.ReadPosition = frameNumber;
-			const bool refilled = buffer.Refill();
-			AL_CORE_ASSERT(refilled);
-		}
+                if (buffer.WaveHandle)
+                {
+                    const bool refilled = buffer.Refill();
+                    AL_CORE_ASSERT(refilled);
 
-		void OutputSilence() noexcept
-		{
-			memset(&out_OutLeft, 0, sizeof(float) * 2);
-		}
-	};
-}
+                    totalFrames = buffer.TotalFrames;
+                    framePlaybackFraction = static_cast<double>(1.0 / totalFrames);
+                    isInitialized = static_cast<bool>(waveAsset) && refilled;
+                }
+                else // It is valid to request to play 0 handle
+                {
+                    totalFrames = 0;
+                    framePlaybackFraction = 0.0f;
+                }
+            }
+        }
+
+        void ForceRefillBuffer()
+        {
+            AL_CORE_ASSERT(waveAsset)
+
+            buffer.ReadPosition = frameNumber;
+            const bool refilled = buffer.Refill();
+            AL_CORE_ASSERT(refilled);
+        }
+
+        void OutputSilence() noexcept
+        {
+            memset(&out_OutLeft, 0, sizeof(float) * 2);
+        }
+    };
+} // Almond::SoundGraph
 
 #undef DECLARE_ID
 #undef LOG_DBG_MESSAGES

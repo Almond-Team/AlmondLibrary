@@ -43,7 +43,6 @@ namespace Almond
     private:
         static uint32_t GetNextLayerID();
 
-    private:
         static std::vector<PhysicsLayer> s_Layers;
         static std::vector<std::string> s_LayerNames;
         static PhysicsLayer s_NullLayer;

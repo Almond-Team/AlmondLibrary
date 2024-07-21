@@ -1380,6 +1380,7 @@ struct EditorContext
     bool IsFocused();
     bool IsHovered() const;
     bool IsHoveredWithoutOverlapp() const;
+    void EnableUserInput(bool enable);
     bool CanAcceptUserInput() const;
 
     void MakeDirty(SaveReasonFlags reason);
@@ -1488,10 +1489,10 @@ struct EditorContext
     /// "Create New Node" popup is active after dropping link drag.
     void DrawLastLink();
 
-private:
     void LoadSettings();
     void SaveSettings();
 
+private:
     Control BuildControl(bool allowOffscreen);
 
     void ShowMetrics(const Control& control);
@@ -1504,6 +1505,7 @@ private:
     bool                m_IsFirstFrame;
     bool                m_IsFocused;
     bool                m_IsHovered;
+	bool                m_UserInputEnabled;
     bool                m_IsHoveredWithoutOverlapp;
 
     bool                m_ShortcutsEnabled;

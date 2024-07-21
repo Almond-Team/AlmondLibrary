@@ -8,7 +8,7 @@ layout(location = 1) in vec4 a_Color;
 layout(location = 2) in vec2 a_TexCoord;
 layout(location = 3) in float a_TexIndex;
 
-layout (std140, binding = 0) uniform Camera
+layout (std140, set = 1, binding = 0) uniform Camera
 {
 	mat4 u_ViewProjection;
 };
@@ -49,7 +49,7 @@ struct VertexOutput
 layout (location = 0) in VertexOutput Input;
 layout (location = 5) in flat float TexIndex;
 
-layout (binding = 1) uniform sampler2D u_FontAtlases[32];
+layout (set = 0, binding = 0) uniform sampler2D u_FontAtlases[32];
 
 float median(float r, float g, float b)
 {

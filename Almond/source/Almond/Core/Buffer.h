@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Almond/Core/Base.h"
+#include "Almond/Core/Assert.h"
 
 namespace Almond {
 
@@ -14,7 +14,7 @@ namespace Almond {
 		{
 		}
 
-		Buffer(const void* data, uint64_t size = 0)
+		Buffer(const void* data, const uint64_t size = 0)
 			: Data(const_cast<void*>(data)), Size(size)
 		{
 		}
@@ -27,7 +27,7 @@ namespace Almond {
 			return buffer;
 		}
 
-		static Buffer Copy(const void* data, uint64_t size)
+		static Buffer Copy(const void* data, const uint64_t size)
 		{
 			Buffer buffer;
 			buffer.Allocate(size);
@@ -35,12 +35,13 @@ namespace Almond {
 			return buffer;
 		}
 
-		void Allocate(uint64_t size)
+		void Allocate(const uint64_t size)
 		{
 			delete[] static_cast<byte*>(Data);
 			Data = nullptr;
 
-			if (size == 0) return;
+			if (size == 0)
+				return;
 
 			Data = hnew byte[size];
 			Size = size;
@@ -53,51 +54,49 @@ namespace Almond {
 			Size = 0;
 		}
 
-		void ZeroInitialize()
+		void ZeroInitialize() const
 		{
 			if (Data)
-			{
 				memset(Data, 0, Size);
-			}
 		}
 
 		template<typename T>
-		T& Read(uint64_t offset = 0)
+		T& Read(const uint64_t offset = 0)
 		{
 			return *(T*)(static_cast<byte*>(Data) + offset);
 		}
 
 		template<typename T>
-		const T& Read(uint64_t offset = 0) const
+		const T& Read(const uint64_t offset = 0) const
 		{
 			return *(T*)(static_cast<byte*>(Data) + offset);
 		}
 
-		byte* ReadBytes(uint64_t size, uint64_t offset) const
+		byte* ReadBytes(const uint64_t size, const uint64_t offset) const
 		{
 			AL_CORE_ASSERT(offset + size <= Size, "Buffer overflow!");
-			byte* buffer = hnew byte[size];
+			auto buffer = hnew byte[size];
 			memcpy(buffer, static_cast<byte*>(Data) + offset, size);
 			return buffer;
 		}
 				
-		void Write(const void* data, uint64_t size, uint64_t offset = 0)
+		void Write(const void* data, const uint64_t size, const uint64_t offset = 0) const
 		{
 			AL_CORE_ASSERT(offset + size <= Size, "Buffer overflow!");
 			memcpy(static_cast<byte*>(Data) + offset, data, size);
 		}
 
-		operator bool() const
+		explicit operator bool() const
 		{
-			return Data;
+			return static_cast<bool>(Data);
 		}
 
-		byte& operator[](int index)
+		byte& operator[](const int index)
 		{
 			return static_cast<byte*>(Data)[index];
 		}
 
-		byte operator[](int index) const
+		byte operator[](const int index) const
 		{
 			return static_cast<byte*>(Data)[index];
 		}

@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#pragma once
 #include "Almond/Audio/SoundGraph/NodeProcessor.h"
 #include "Almond/Core/UUID.h"
 
@@ -7,246 +8,234 @@
 
 namespace Almond::SoundGraph
 {
-	//==========================================================================
-	struct RepeatTrigger : NodeProcessor
-	{
-		struct IDs
-		{
-			DECLARE_ID(Start);
-			DECLARE_ID(Stop);
-		private:
-			IDs() = delete;
-		};
+    //==========================================================================
+    struct RepeatTrigger : NodeProcessor
+    {
+        struct IDs
+        {
+            DECLARE_ID(Start);
+            DECLARE_ID(Stop);
 
-		explicit RepeatTrigger(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
-		{
-			AddInEvent(IDs::Start, [this](float v) { fStart.SetDirty(); });
-			AddInEvent(IDs::Stop, [this](float v) { fStop.SetDirty(); });
-			
-			RegisterEndpoints();
-		}
+        private:
+            IDs() = delete;
+        };
 
-		void Init() final
-		{
-			InitializeInputs();
+        explicit RepeatTrigger(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
+        {
+            AddInEvent(IDs::Start, [this](float v) { fStart.SetDirty(); });
+            AddInEvent(IDs::Stop, [this](float v) { fStop.SetDirty(); });
 
-			frameTime = 1.0f / 48000.0f; // TODO: get samplerate from the graph
-			counter = 0.0f;
-			playing = false;
-		}
+            RegisterEndpoints();
+        }
 
-		//==========================================================================
-		/// NodeProcessor setup
-		float* in_Period = nullptr;
-		OutputEvent out_Trigger{ *this };
+        void Init() final
+        {
+            InitializeInputs();
 
-	private:
-		bool playing = false;
-		float counter = 0.0f;
-		float frameTime = 0.0f;
+            frameTime = 1.0f / 48000.0f; // TODO: get samplerate from the graph
+            counter = 0.0f;
+            playing = false;
+        }
 
-		Flag fStart;
-		Flag fStop;
+        //==========================================================================
+        /// NodeProcessor setup
+        float* in_Period = nullptr;
+        OutputEvent out_Trigger{*this};
 
-	private:
-		void RegisterEndpoints();
-		void InitializeInputs();
+    private:
+        bool playing = false;
+        float counter = 0.0f;
+        float frameTime = 0.0f;
 
-	public:
-		void Start(float)
-		{
-			playing = true;
-			counter = 0.0f;		// TODO: might want to not reset the counter for a "retrigger"
-			out_Trigger(1.0f);
-		}
+        Flag fStart;
+        Flag fStop;
 
-		void Stop(float)
-		{
-			playing = false;
-			counter = 0.0f;
-		}
+        void RegisterEndpoints();
+        void InitializeInputs();
 
-		void Process() final
-		{
-			if (fStart.CheckAndResetIfDirty())
-			{
-				Start(1.0f);
-			}
-			if (fStop.CheckAndResetIfDirty())
-			{
-				Stop(1.0f);
-			}
+    public:
+        void Start(float)
+        {
+            playing = true;
+            counter = 0.0f; // TODO: might want to not reset the counter for a "retrigger"
+            out_Trigger(1.0f);
+        }
 
-			if (playing && (counter += frameTime) >= (*in_Period))
-			{
-				counter = 0.0f;
-				out_Trigger(1.0f);
-			}
-		}
-	};
+        void Stop(float)
+        {
+            playing = false;
+            counter = 0.0f;
+        }
 
-	//==========================================================================
-	struct TriggerCounter : NodeProcessor
-	{
-		struct IDs
-		{
-			DECLARE_ID(Trigger);
-			DECLARE_ID(Reset);
-		private:
-			IDs() = delete;
-		};
+        void Process() final
+        {
+            if (fStart.CheckAndResetIfDirty())
+                Start(1.0f);
+            if (fStop.CheckAndResetIfDirty())
+                Stop(1.0f);
 
-		explicit TriggerCounter(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
-		{
-			AddInEvent(IDs::Trigger, [this](float v) { fTrigger.SetDirty(); }); // TODO: wrap these flag + function call into a utility struct?
-			AddInEvent(IDs::Reset, [this](float v) { fReset.SetDirty(); });
+            if (playing && (counter += frameTime) >= (*in_Period))
+            {
+                counter = 0.0f;
+                out_Trigger(1.0f);
+            }
+        }
+    };
 
-			RegisterEndpoints();
-		}
+    //==========================================================================
+    struct TriggerCounter : NodeProcessor
+    {
+        struct IDs
+        {
+            DECLARE_ID(Trigger);
+            DECLARE_ID(Reset);
 
-		void Init() final
-		{
-			InitializeInputs();
+        private:
+            IDs() = delete;
+        };
 
-			out_Count = 0;
-			out_Value = (*in_StepSize);
-		}
+        explicit TriggerCounter(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
+        {
+            AddInEvent(IDs::Trigger, [this](float v) { fTrigger.SetDirty(); });
+            // TODO: wrap these flag + function call into a utility struct?
+            AddInEvent(IDs::Reset, [this](float v) { fReset.SetDirty(); });
 
-		//==========================================================================
-		/// NodeProcessor setup
-		float* in_StartValue = nullptr;
-		float* in_StepSize = nullptr;
-		int* in_ResetCount = nullptr;
+            RegisterEndpoints();
+        }
 
-		int out_Count = 0;
-		float out_Value = 0.0f;
+        void Init() final
+        {
+            InitializeInputs();
 
-		OutputEvent out_OnTrigger{ *this };
-		OutputEvent out_OnReset{ *this };
+            out_Count = 0;
+            out_Value = (*in_StepSize);
+        }
 
-	private:
-		Flag fTrigger;
-		Flag fReset;
+        //==========================================================================
+        /// NodeProcessor setup
+        float* in_StartValue = nullptr;
+        float* in_StepSize = nullptr;
+        int* in_ResetCount = nullptr;
 
-	private:
-		void RegisterEndpoints();
-		void InitializeInputs();
+        int out_Count = 0;
+        float out_Value = 0.0f;
 
-	public:
-		void Trigger(float)
-		{
-			++out_Count;
-			out_Value = (*in_StepSize) * out_Count + (*in_StartValue);
+        OutputEvent out_OnTrigger{*this};
+        OutputEvent out_OnReset{*this};
 
-			out_OnTrigger(1.0f);
+    private:
+        Flag fTrigger;
+        Flag fReset;
 
-			if ((out_Count >= (*in_ResetCount)) * static_cast<bool>(*in_ResetCount))
-			{
-				// TODO: should this be deffered to Process() with flag as well?
-				Reset(1.0f);
-			}
-		}
+        void RegisterEndpoints();
+        void InitializeInputs();
 
-		void Reset(float)
-		{
-			out_Value = (*in_StartValue);
-			out_Count = 0;
-			out_OnReset(1.0f);
-		}
+    public:
+        void Trigger(float)
+        {
+            ++out_Count;
+            out_Value = (*in_StepSize) * out_Count + (*in_StartValue);
 
-		void Process() final
-		{
-			if (fTrigger.CheckAndResetIfDirty())
-			{
-				Trigger(1.0f);
-			}
+            out_OnTrigger(1.0f);
 
-			if (fReset.CheckAndResetIfDirty())
-			{
-				Reset(1.0f);
-			}
-		}
-	};
+            if ((out_Count >= (*in_ResetCount)) * static_cast<bool>(*in_ResetCount))
+            {
+                // TODO: should this be deferred to Process() with flag as well?
+                Reset(1.0f);
+            }
+        }
 
-	//==========================================================================
-	struct DelayedTrigger : NodeProcessor
-	{
-		struct IDs
-		{
-			DECLARE_ID(Trigger);
-			DECLARE_ID(Reset);
-			
-		private:
-			IDs() = delete;
-		};
+        void Reset(float)
+        {
+            out_Value = (*in_StartValue);
+            out_Count = 0;
+            out_OnReset(1.0f);
+        }
 
-		explicit DelayedTrigger(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
-		{
-			AddInEvent(IDs::Trigger, [this](float v) { fTrigger.SetDirty(); });
-			AddInEvent(IDs::Reset, [this](float v) { fReset.SetDirty(); });
+        void Process() final
+        {
+            if (fTrigger.CheckAndResetIfDirty())
+                Trigger(1.0f);
 
-			RegisterEndpoints();
-		}
+            if (fReset.CheckAndResetIfDirty())
+                Reset(1.0f);
+        }
+    };
 
-		void Init() final
-		{
-			InitializeInputs();
+    //==========================================================================
+    struct DelayedTrigger : NodeProcessor
+    {
+        struct IDs
+        {
+            DECLARE_ID(Trigger);
+            DECLARE_ID(Reset);
 
-			frameTime = 1.0f / 48000.0f; // TODO: get samplerate from the graph
-			counter = 0.0f;
-			playing = false;
-		}
+        private:
+            IDs() = delete;
+        };
 
-		//==========================================================================
-		/// NodeProcessor setup
-		float* in_DelayTime = nullptr;
-		OutputEvent out_DelayedTrigger{ *this };
-		OutputEvent out_OnReset{ *this };
+        explicit DelayedTrigger(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        {
+            AddInEvent(IDs::Trigger, [this](float v) { fTrigger.SetDirty(); });
+            AddInEvent(IDs::Reset, [this](float v) { fReset.SetDirty(); });
 
-	private:
-		bool playing = false;
-		float counter = 0.0f;
-		float frameTime = 0.0f;
+            RegisterEndpoints();
+        }
 
-		Flag fTrigger;
-		Flag fReset;
+        void Init() final
+        {
+            InitializeInputs();
 
-	private:
-		void RegisterEndpoints();
-		void InitializeInputs();
+            frameTime = 1.0f / 48000.0f; // TODO: get samplerate from the graph
+            counter = 0.0f;
+            playing = false;
+        }
 
-	public:
-		void Trigger(float)
-		{
-			playing = true;
-			counter = 0.0f;
-		}
+        //==========================================================================
+        /// NodeProcessor setup
+        float* in_DelayTime = nullptr;
+        OutputEvent out_DelayedTrigger{*this};
+        OutputEvent out_OnReset{*this};
 
-		void Reset(float)
-		{
-			playing = false;
-			counter = 0.0f;
-			out_OnReset(1.0f);
-		}
+    private:
+        bool playing = false;
+        float counter = 0.0f;
+        float frameTime = 0.0f;
 
-		void Process() final
-		{
-			if (fTrigger.CheckAndResetIfDirty())
-			{
-				Trigger(1.0f);
-			}
+        Flag fTrigger;
+        Flag fReset;
 
-			if (fReset.CheckAndResetIfDirty())
-			{
-				Reset(1.0f);
-			}
+        void RegisterEndpoints();
+        void InitializeInputs();
 
-			if (playing && (counter += frameTime) >= (*in_DelayTime))
-			{
-				playing = false;
-				counter = 0.0f;
-				out_DelayedTrigger(1.0f);
-			}
-		}
-	};
-}
+    public:
+        void Trigger(float)
+        {
+            playing = true;
+            counter = 0.0f;
+        }
+
+        void Reset(float)
+        {
+            playing = false;
+            counter = 0.0f;
+            out_OnReset(1.0f);
+        }
+
+        void Process() final
+        {
+            if (fTrigger.CheckAndResetIfDirty())
+                Trigger(1.0f);
+
+            if (fReset.CheckAndResetIfDirty())
+                Reset(1.0f);
+
+            if (playing && (counter += frameTime) >= (*in_DelayTime))
+            {
+                playing = false;
+                counter = 0.0f;
+                out_DelayedTrigger(1.0f);
+            }
+        }
+    };
+} // namespace Almond::SoundGraph

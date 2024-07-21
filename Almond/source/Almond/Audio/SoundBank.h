@@ -78,4 +78,4 @@ namespace Almond
 		SoundBankFile m_File;
 		std::filesystem::path m_Path;
 	};
-}
+} // namespace Almond

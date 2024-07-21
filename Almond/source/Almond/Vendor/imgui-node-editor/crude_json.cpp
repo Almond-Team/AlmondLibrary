@@ -19,7 +19,7 @@
 # include <cmath>
 # include <cstring>
 # if CRUDE_JSON_IO
-#     include <stdio.h>
+#     include <cstdio>
 #     include <memory>
 # endif
 
@@ -33,7 +33,7 @@ value::value(value&& other)
         case type_t::object:    construct(m_Storage, std::move( *object_ptr(other.m_Storage))); break;
         case type_t::array:     construct(m_Storage, std::move(  *array_ptr(other.m_Storage))); break;
         case type_t::string:    construct(m_Storage, std::move( *string_ptr(other.m_Storage))); break;
-        case type_t::boolean:   construct(m_Storage, std::move(*boolean_ptr(other.m_Storage))); break;
+        case type_t::boolean:   construct(m_Storage, *boolean_ptr(other.m_Storage)); break;
         case type_t::number:    construct(m_Storage, std::move( *number_ptr(other.m_Storage))); break;
         default: break;
     }
@@ -393,7 +393,7 @@ private:
 
     cursor_state state()
     {
-        return cursor_state(this);
+        return {this};
     }
 
     bool accept_value(value& result)
@@ -510,8 +510,7 @@ private:
             result = std::move(v);
             return true;
         }
-        else
-            return false;
+        return false;
     }
 
     bool accept_characters(string& result)
@@ -534,7 +533,7 @@ private:
         {
             return accept_escape(c);
         }
-        else if (expect('\"'))
+        if (expect('\"'))
             return false;
 
         // #todo: Handle UTF-8 sequences.
@@ -575,8 +574,7 @@ private:
         if (accept_digit(result))
             return true;
 
-        auto c = peek();
-        if ((c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))
+        if (const auto c = peek(); (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))
         {
             advance();
             result.push_back(static_cast<char>(c));
@@ -615,14 +613,14 @@ private:
         string part;
         if (s(accept_onenine(part) && accept_digits(part)))
         {
-            result += std::move(part);
+            result += part;
             return true;
         }
 
         part.resize(0);
         if (accept_digit(part))
         {
-            result += std::move(part);
+            result += part;
             return true;
         }
 
@@ -630,7 +628,7 @@ private:
         if (s(accept('-') && accept_onenine(part) && accept_digits(part)))
         {
             result += '-';
-            result += std::move(part);
+            result += part;
             return true;
         }
 
@@ -638,7 +636,7 @@ private:
         if (s(accept('-') && accept_digit(part)))
         {
             result += '-';
-            result += std::move(part);
+            result += part;
             return true;
         }
 
@@ -654,7 +652,7 @@ private:
         while (accept_digit(part))
             ;
 
-        result += std::move(part);
+        result += part;
 
         return true;
     }
@@ -666,7 +664,7 @@ private:
             result.push_back('0');
             return true;
         }
-        else if (accept_onenine(result))
+        if (accept_onenine(result))
             return true;
 
         return false;
@@ -692,7 +690,7 @@ private:
         if (s(accept('.') && accept_digits(part)))
         {
             result += '.';
-            result += std::move(part);
+            result += part;
         }
 
         return true;
@@ -706,14 +704,14 @@ private:
         if (s(accept('e') && accept_sign(part) && accept_digits(part)))
         {
             result += 'e';
-            result += std::move(part);
+            result += part;
             return true;
         }
         part.resize(0);
         if (s(accept('E') && accept_sign(part) && accept_digits(part)))
         {
             result += 'E';
-            result += std::move(part);
+            result += part;
         }
 
         return true;
@@ -743,7 +741,7 @@ private:
             result = true;
             return true;
         }
-        else if (accept("false"))
+        if (accept("false"))
         {
             result = false;
             return true;
@@ -767,8 +765,7 @@ private:
     {
         if (expect(c))
             return advance();
-        else
-            return false;
+        return false;
     }
 
     bool accept(const char* str)
@@ -794,11 +791,10 @@ private:
     {
         if (!eof())
             return *m_Cursor;
-        else
-            return -1;
+        return -1;
     }
 
-    bool expect(char c)
+    bool expect(char c) const
     {
         return peek() == c;
     }

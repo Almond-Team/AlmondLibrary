@@ -6,24 +6,25 @@
 
 namespace Almond
 {
-	class AssetRegistry
-	{
-	public:
-		AssetMetadata& operator[](const AssetHandle& handle);
-		AssetMetadata& Get(const AssetHandle& handle);
-		[[nodiscard]] const AssetMetadata& Get(const AssetHandle& handle) const;
+    class AssetRegistry
+    {
+    public:
+        // note: no non-const Get() function.  If you need to modify the metadata, use Set().
+        // This aids correct usage in a multithreaded environment.
+        const AssetMetadata& Get(const AssetHandle& handle) const;
+        void Set(const AssetHandle& handle, const AssetMetadata& metadata);
 
-		[[nodiscard]] size_t Count() const { return m_AssetRegistry.size(); }
-		[[nodiscard]] bool Contains(const AssetHandle& handle) const;
-		size_t Remove(const AssetHandle& handle);
-		void Clear();
+        size_t Count() const { return m_AssetRegistry.size(); }
+        bool Contains(const AssetHandle& handle) const;
+        size_t Remove(const AssetHandle& handle);
+        void Clear();
 
-		auto begin() { return m_AssetRegistry.begin(); }
-		auto end() { return m_AssetRegistry.end(); }
-		[[nodiscard]] auto begin() const { return m_AssetRegistry.cbegin(); }
-		[[nodiscard]] auto end() const { return m_AssetRegistry.cend(); }
-		
-	private:
-		std::unordered_map<AssetHandle, AssetMetadata> m_AssetRegistry;
-	};
+        auto begin() { return m_AssetRegistry.begin(); }
+        auto end() { return m_AssetRegistry.end(); }
+        auto begin() const { return m_AssetRegistry.cbegin(); }
+        auto end() const { return m_AssetRegistry.cend(); }
+
+    private:
+        std::unordered_map<AssetHandle, AssetMetadata> m_AssetRegistry;
+    };
 }

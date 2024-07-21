@@ -8,7 +8,7 @@ namespace Almond
 {
     struct Ray
     {
-        glm::vec3 Origin{}, Direction{};
+        glm::vec3 Origin, Direction;
 
         Ray(const glm::vec3& origin, const glm::vec3& direction)
         {
@@ -18,7 +18,7 @@ namespace Almond
 
         static Ray Zero()
         {
-            return { {0.0f, 0.0f, 0.0f},{0.0f, 0.0f, 0.0f} };
+            return {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
         }
 
         bool IntersectsAABB(const AABB& aabb, float& t) const
@@ -60,19 +60,19 @@ namespace Almond
             return true;
         }
 
-		bool IntersectsTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, float& t) const
-		{
-			const glm::vec3 E1 = b - a;
-			const glm::vec3 E2 = c - a;
-			const glm::vec3 N = cross(E1, E2);
-			const float det = -glm::dot(Direction, N);
-			const float invdet = 1.f / det;
-			const glm::vec3 AO = Origin - a;
-			const glm::vec3 DAO = glm::cross(AO, Direction);
-			const float u = glm::dot(E2, DAO) * invdet;
-			const float v = -glm::dot(E1, DAO) * invdet;
-			t = glm::dot(AO, N) * invdet;
-			return (det >= 1e-6f && t >= 0.0f && u >= 0.0f && v >= 0.0f && (u + v) <= 1.0f);
-		}
+        bool IntersectsTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, float& t) const
+        {
+            const glm::vec3 E1 = b - a;
+            const glm::vec3 E2 = c - a;
+            const glm::vec3 N = cross(E1, E2);
+            const float det = -dot(Direction, N);
+            const float invdet = 1.f / det;
+            const glm::vec3 AO = Origin - a;
+            const glm::vec3 DAO = cross(AO, Direction);
+            const float u = dot(E2, DAO) * invdet;
+            const float v = -dot(E1, DAO) * invdet;
+            t = dot(AO, N) * invdet;
+            return (det >= 1e-6f && t >= 0.0f && u >= 0.0f && v >= 0.0f && (u + v) <= 1.0f);
+        }
     };
 }

@@ -3,6 +3,7 @@
 #version 450 core
 #pragma stage : vert
 
+#include <Buffers.glslh>
 
 // Vertex buffer
 layout(location = 0) in vec3 a_Position;
@@ -19,28 +20,6 @@ layout(location = 7) in vec4 a_MRow2;
 // Bone influences
 layout(location = 8) in ivec4 a_BoneIndices;
 layout(location = 9) in vec4 a_BoneWeights;
-
-layout(std140, binding = 0) uniform Camera
-{
-	mat4 u_ViewProjectionMatrix;
-	mat4 u_InverseViewProjectionMatrix;
-	mat4 u_ProjectionMatrix;
-	mat4 u_InverseProjectionMatrix;
-	mat4 u_ViewMatrix;
-	mat4 u_InverseViewMatrix;
-	float NearClip;
-	float FarClip;
-	float FOV; // Radians
-	float Padding0;
-};
-
-const int MAX_BONES = 100;
-const int MAX_ANIMATED_MESHES = 1024;
-
-layout (std140, set = 1, binding = 0) readonly buffer BoneTransforms
-{
-	mat4 BoneTransforms[MAX_BONES * MAX_ANIMATED_MESHES];
-} r_BoneTransforms;
 
 layout(push_constant) uniform BoneTransformIndex
 {
@@ -75,7 +54,7 @@ void main()
 
 	// Near and far are flipped for better precision.
 	// Only change along with the PBR shader.
-	gl_Position = u_ViewProjectionMatrix * worldPosition;
+	gl_Position = u_Camera.ViewProjectionMatrix * worldPosition;
 }
 
 #version 450 core

@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#include "Almond/Events/KeyEvent.h"
+#include "Almond/Core/Events/KeyEvent.h"
 #include "Almond/Audio/Editor/OrderedVector.h"
 #include "TreeModel.h"
 
@@ -12,94 +12,97 @@ struct ImGuiWindow;
 
 namespace Almond
 {
-	class Texture2D;
+    class Texture2D;
 }
+
 namespace YAML
 {
-	class Emitter;
-	class Node;
+    class Emitter;
+    class Node;
 }
 
 namespace Almond
 {
-	namespace Audio
-	{
-		struct TriggerCommand;
-	}
+    namespace Audio
+    {
+        struct TriggerCommand;
+    }
 
-	class AudioEventsEditor : public EditorPanel
-	{
-	public:
-		using CommandsTree = TreeModel<Audio::CommandID>;
+    class AudioEventsEditor : public EditorPanel
+    {
+    public:
+        using CommandsTree = TreeModel<Audio::CommandID>;
 
-		AudioEventsEditor();
-		virtual ~AudioEventsEditor();
+        AudioEventsEditor();
+        ~AudioEventsEditor() override;
 
-		virtual void OnLibraryChanged(const Ref<Library>& library) override;
-		virtual void OnImGuiRender(bool& isOpen) override;
-		virtual void OnEvent(Event& e) override;
+        virtual void OnLibraryChanged(const Ref<Library>& library) override;
+        void OnImGuiRender(bool& isOpen) override;
+        void OnEvent(Event& e) override;
 
-		static void Serialize();
-		static void SerializeTree(YAML::Emitter& out);
-		static void DeserializeTree(std::vector<YAML::Node>& data);
+        static void Serialize();
+        static void SerializeTree(YAML::Emitter& out);
+        static void DeserializeTree(std::vector<YAML::Node>& data);
 
-	private:
-		bool OnKeyPressedEvent(KeyPressedEvent& e);
+    private:
+        bool OnKeyPressedEvent(KeyPressedEvent& e);
 
-		void OnOpennesChange(bool opened);
+        void OnOpennesChange(bool opened);
 
-		void DrawEventsList();
-		void DrawEventDetails();
-		void DrawFolderDetails();
-		void DrawSelectionDetails();
+        void DrawEventsList();
+        void DrawEventDetails();
+        void DrawFolderDetails();
+        void DrawSelectionDetails();
 
-		void DrawTreeNode(CommandsTree::Node* treeNode, bool isRootNode = false);
+        void DrawTreeNode(CommandsTree::Node* treeNode, bool isRootNode = false);
 
-		void OnSelectionChanged(Audio::CommandID commandID);
-		void OnDeleteNode(CommandsTree::Node* treeNode);
+        void OnSelectionChanged(Audio::CommandID commandID);
+        void OnDeleteNode(CommandsTree::Node* treeNode);
 
-	private:
-		std::string GetUniqueName();
-		std::string GetUniqueFolderName(CommandsTree::Node* parentNode, const std::string& nameBase);
+        std::string GetUniqueName();
+        std::string GetUniqueFolderName(CommandsTree::Node* parentNode, const std::string& nameBase);
 
-		void ActivateRename(CommandsTree::Node* treeNode);
-		void OnEntryRenamed(CommandsTree::Node* treeNode, const char* newName);
-		bool IsRenaming();
-		std::optional<std::string> CheckNameConflict(const std::string& name, CommandsTree::Node* parentNode, const std::function<void()>& onReplaceDestination, const std::function<void()>& onCancel = nullptr);
-		bool CheckAndResolveNameConflict(CommandsTree::Node* newParent, CommandsTree::Node* node, CommandsTree::Node* oldParent);
+        void ActivateRename(CommandsTree::Node* treeNode);
+        void OnEntryRenamed(CommandsTree::Node* treeNode, const char* newName);
+        bool IsRenaming();
+        std::optional<std::string> CheckNameConflict(const std::string& name, CommandsTree::Node* parentNode,
+                                                     const std::function<void()>& onReplaceDestination,
+                                                     const std::function<void()>& onCancel = nullptr);
+        bool CheckAndResolveNameConflict(CommandsTree::Node* newParent, CommandsTree::Node* node,
+                                         CommandsTree::Node* oldParent);
 
-		void OnRegistryChanged();
+        void OnRegistryChanged();
 
-		void Reset();
+        void Reset();
 
-	private:
-		bool m_Open = false;
-		bool m_IsWindowFocused = false;
+        bool m_Open = false;
+        bool m_IsWindowFocused = false;
 
-		WeakRef<AudioCommandRegistry> m_Registry;
-		// Used to track when project changes and we need to serialize Tree View
-		static inline std::filesystem::path s_CurrentRegistryPath;
+        WeakRef<AudioCommandRegistry> m_Registry;
+        // Used to track when project changes and we need to serialize Tree View
+        static inline std::filesystem::path s_CurrentRegistryPath;
 
-		CommandsTree::Node* m_NewlyCreatedNode = nullptr;
-		CommandsTree::Node* m_RenamingEntry = nullptr;
-		OrderedVector<CommandsTree::Node*> m_Selection;
+        CommandsTree::Node* m_NewlyCreatedNode = nullptr;
+        CommandsTree::Node* m_RenamingEntry = nullptr;
+        OrderedVector<CommandsTree::Node*> m_Selection;
 
-		std::vector<CommandsTree::Node*> m_MarkedForDelete;
+        std::vector<CommandsTree::Node*> m_MarkedForDelete;
 
-		struct ReorderData
-		{
-			Ref<CommandsTree::Node> Node{};
-			CommandsTree::Node* NewParent{};
-		};
-		static std::vector<ReorderData> s_MarkedForReorder;
+        struct ReorderData
+        {
+            Ref<CommandsTree::Node> Node;
+            CommandsTree::Node* NewParent;
+        };
 
-		static CommandsTree s_Tree;
+        static std::vector<ReorderData> s_MarkedForReorder;
 
-		static ImGuiWindow* s_WindowHandle;
+        static CommandsTree s_Tree;
 
-		// Flags
-		bool m_Renaming = false;
-		std::string m_RenameConflict;
-		bool m_RenamingActive = false;
-	};
-}
+        static ImGuiWindow* s_WindowHandle;
+
+        // Flags
+        bool m_Renaming = false;
+        std::string m_RenameConflict;
+        bool m_RenamingActive = false;
+    };
+} // namespace Almond

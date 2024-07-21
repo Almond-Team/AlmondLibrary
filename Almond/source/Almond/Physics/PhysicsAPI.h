@@ -5,8 +5,8 @@
 #include "PhysicsBody.h"
 #include "PhysicsCaptureManager.h"
 
-namespace Almond
-{
+namespace Almond {
+
     enum class PhysicsAPIType
     {
         Jolt
@@ -32,4 +32,5 @@ namespace Almond
     private:
         inline static PhysicsAPIType s_CurrentPhysicsAPI = PhysicsAPIType::Jolt;
     };
+
 }

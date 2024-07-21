@@ -3,6 +3,8 @@
 #include <optional>
 #include <map>
 
+//#include "OrderedVector.h"
+
 namespace Almond
 {
     //? NOT USED YET
@@ -11,32 +13,40 @@ namespace Almond
         virtual void Select() = 0;
         virtual void Deselect() = 0;
         virtual void IsSelected() = 0;
-
     };
 
-    template<class ValueType>
+    template <class ValueType>
     struct TreeModel
     {
         struct Node : RefCounted
         {
             Node() = default;
-            Node(const TreeModel<ValueType>::Node& other)
+
+            Node(const Node& other)
                 : Tree(other.Tree)
-                , Name(other.Name)
-                , Value(other.Value)
-                , Parent(other.Parent)
-                , Children(other.Children)
+                  , Name(other.Name)
+                  , Value(other.Value)
+                  , Parent(other.Parent)
+                  , Children(other.Children)
             {
             }
 
             Node(TreeModel* tree) : Tree(tree)
-            {}
+            {
+            }
+
             Node(TreeModel* tree, ValueType value) : Tree(tree), Value(value)
-            {}
+            {
+            }
+
             Node(TreeModel* tree, ValueType value, Node* parent) : Tree(tree), Value(value), Parent(parent)
-            {}
-            Node(TreeModel* tree, std::optional<ValueType> optValue, Node* parent, const std::string& name) : Tree(tree), Name(name), Value(optValue), Parent(parent)
-            {}
+            {
+            }
+
+            Node(TreeModel* tree, std::optional<ValueType> optValue, Node* parent,
+                 const std::string& name) : Tree(tree), Name(name), Value(optValue), Parent(parent)
+            {
+            }
 
 
             TreeModel* Tree = nullptr;
@@ -45,11 +55,12 @@ namespace Almond
             std::optional<ValueType> Value;
 
             Node* Parent = nullptr;
-            //OrderedVector<Ref<Node>> Children;
+            //OrderedVector<Almond::Ref<Node>> Children;
             std::map<std::string, Ref<Node>> Children;
         };
 
-        Node RootNode{ this, std::nullopt, nullptr, "RootNode" };
+        Node RootNode{this, std::nullopt, nullptr, "RootNode"};
     };
+
     // TODO: serialize / deserialize Tree
-}
+} // namespace Almond

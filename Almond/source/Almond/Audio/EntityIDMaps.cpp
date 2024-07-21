@@ -4,17 +4,18 @@
 
 namespace Almond
 {
-	AudioComponent* AudioComponentRegistry::GetAudioComponent(UUID sceneID, uint64_t audioComponentID) const
+	AudioComponent* AudioComponentRegistry::GetAudioComponent(const Almond::UUID& sceneID, uint64_t audioComponentID) const
 	{
-		std::optional<Entity> o = Get(sceneID, audioComponentID);
-		if (o.has_value()) return &o->GetComponent<AudioComponent>();
+		std::optional<Almond::Entity> o = Get(sceneID, audioComponentID);
+		if (o.has_value())
+			return &o->GetComponent<AudioComponent>();
 		AL_CORE_ASSERT("Component was not found in registry");
 		return nullptr;
 	}
 
-	Entity AudioComponentRegistry::GetEntity(UUID sceneID, uint64_t audioComponentID) const
+	Almond::Entity AudioComponentRegistry::GetEntity(const Almond::UUID& sceneID, uint64_t audioComponentID) const
 	{
-		return Get(sceneID, UUID(audioComponentID)).value_or(Entity());
+		return Get(sceneID, Almond::UUID(audioComponentID)).value_or(Almond::Entity());
 	}
 
 	//===============================================================================================
@@ -22,33 +23,33 @@ namespace Almond
 	/*
 	Audio::ActiveTriggersRegistry::ActiveTriggersRegistry() {}
 
-	using TriggerScoped = Scope<TriggerCommand>;
+	using TriggerScoped = Almond::Scope<TriggerCommand>;
 
-	uint64_t ActiveTriggersRegistry::Count(UUID sceneID)
+	uint64_t ActiveTriggersRegistry::Count(Almond::UUID sceneID)
 	{
 		return GetCommandCount(sceneID);
 	}
 
-	std::optional<std::vector<TriggerScoped>*> ActiveTriggersRegistry::GetCommands(UUID sceneID, UUID objectID) const
+	std::optional<std::vector<TriggerScoped>*> ActiveTriggersRegistry::GetCommands(Almond::UUID sceneID, Almond::UUID objectID) const
 	{
 		return m_ActiveCommands.Get(sceneID, objectID);
 	}
 
-	void ActiveTriggersRegistry::AddTrigger(UUID sceneID, UUID objectID, TriggerCommand* trigger)
+	void ActiveTriggersRegistry::AddTrigger(Almond::UUID sceneID, Almond::UUID objectID, TriggerCommand* trigger)
 	{
 		if (auto* triggers = m_ActiveCommands.Get(sceneID, objectID).value_or(nullptr))
 		{
-			triggers->push_back(Scope<TriggerCommand>(trigger));
+			triggers->push_back(Almond::Scope<TriggerCommand>(trigger));
 		}
 		else
 		{
 			auto newTriggerList = new std::vector<std::unique_ptr<TriggerCommand>>();
-			newTriggerList->push_back(Scope<TriggerCommand>(trigger));
+			newTriggerList->push_back(Almond::Scope<TriggerCommand>(trigger));
 			m_ActiveCommands.Add(sceneID, objectID, newTriggerList);
 		}
 	}
 
-	bool ActiveTriggersRegistry::RemoveTrigger(UUID sceneID, UUID objectID, TriggerCommand* trigger)
+	bool ActiveTriggersRegistry::RemoveTrigger(Almond::UUID sceneID, Almond::UUID objectID, TriggerCommand* trigger)
 	{
 		if (auto* triggers = m_ActiveCommands.Get(sceneID, objectID).value_or(nullptr))
 		{
@@ -65,7 +66,7 @@ namespace Almond
 		return false;
 	}
 
-	bool ActiveTriggersRegistry::OnTriggerActionHandled(UUID sceneID, UUID objectID, TriggerCommand* trigger)
+	bool ActiveTriggersRegistry::OnTriggerActionHandled(Almond::UUID sceneID, Almond::UUID objectID, TriggerCommand* trigger)
 	{
 		if (RefreshActions(trigger))
 			return RefreshTriggers(sceneID, objectID);
@@ -73,7 +74,7 @@ namespace Almond
 			return false;
 	}
 
-	bool ActiveTriggersRegistry::OnPlaybackActionFinished(UUID sceneID, UUID objectID, Ref<SoundConfig> soundSource)
+	bool ActiveTriggersRegistry::OnPlaybackActionFinished(Almond::UUID sceneID, Almond::UUID objectID, Almond::Ref<SoundConfig> soundSource)
 	{
 		if (auto* triggers = m_ActiveCommands.Get(sceneID, objectID).value_or(nullptr))
 		{
@@ -126,7 +127,7 @@ namespace Almond
 		return false;
 	}
 
-	bool ActiveTriggersRegistry::RefreshTriggers(UUID sceneID, UUID objectID)
+	bool ActiveTriggersRegistry::RefreshTriggers(Almond::UUID sceneID, Almond::UUID objectID)
 	{
 		bool commandFullyHandled = false;
 
@@ -164,7 +165,7 @@ namespace Almond
 	namespace Audio
 	{
 
-		EventInfo::EventInfo(const CommandID& comdID, UUID objectID)
+		EventInfo::EventInfo(const CommandID& comdID, const Almond::UUID& objectID)
 			: commandID(comdID), ObjectID(objectID)
 		{
 		}
@@ -175,7 +176,7 @@ namespace Almond
 		{
 			std::scoped_lock lock{ m_Mutex };
 
-			const EventID eventID;
+			EventID eventID;
 			eventInfo.EventID = eventID;
 			m_PlaybackInstances[eventID] = eventInfo;
 			return eventID;
@@ -214,7 +215,8 @@ namespace Almond
 
 			//AL_CORE_ASSERT(m_PlaybackInstances.find(eventID) != m_PlaybackInstances.end());
 
-			if (m_PlaybackInstances.contains(eventID)) return static_cast<uint32_t>(m_PlaybackInstances.at(eventID).ActiveSources.size());
+			if (m_PlaybackInstances.contains(eventID))
+				return static_cast<uint32_t>(m_PlaybackInstances.at(eventID).ActiveSources.size());
 			return 0;
 		}
 
@@ -225,16 +227,11 @@ namespace Almond
 			AL_CORE_ASSERT(m_PlaybackInstances.contains(eventID));
 
 			auto& sources = m_PlaybackInstances.at(eventID).ActiveSources;
-			const auto it = std::ranges::find(sources, sourceID);
 
-			if (it == sources.end())
-			{
+			if (const auto it = std::ranges::find(sources, sourceID); it == sources.end())
 				AL_CORE_ERROR("Audio. EventRegistry. Attempted to remove source that's not associated to any Event in registry.");
-			}
 			else
-			{
 				sources.erase(it);
-			}
 
 			return sources.empty();
 			//? Should not remove EventInfo when last SourceID removed,
@@ -266,13 +263,14 @@ namespace Almond
 			std::shared_lock lock{ m_Mutex };
 
 			return static_cast<uint32_t>(std::accumulate(m_Objects.begin(), m_Objects.end(), 0,
-			                                             [](uint32_t prior, const std::pair<UUID, std::vector<EventID>>& item) -> uint32_t
+			                                             [](uint32_t prior,
+			                                                const std::pair<Almond::UUID, std::vector<EventID>>& item) -> uint32_t
 			                                             {
 				                                             return prior + static_cast<uint32_t>(item.second.size());
 			                                             }));
 		}
 
-		bool ObjectEventRegistry::Add(UUID objectID, EventID eventID)
+		bool ObjectEventRegistry::Add(Almond::UUID objectID, EventID eventID)
 		{
 			std::scoped_lock lock{ m_Mutex };
 
@@ -291,27 +289,25 @@ namespace Almond
 				playbacks.push_back(eventID);
 				return true;
 			}
-			// Add new object with associated eventID
-			return m_Objects.emplace(objectID, std::vector<EventID>{eventID}).second;
+			else
+			{
+				// Add new object with associated eventID
+				return m_Objects.emplace(objectID, std::vector<EventID>{eventID}).second;
+			}
 		}
 
-		bool ObjectEventRegistry::Remove(UUID objectID, EventID eventID)
+		bool ObjectEventRegistry::Remove(const Almond::UUID& objectID, EventID eventID)
 		{
 			std::scoped_lock lock{ m_Mutex };
 
 			AL_CORE_ASSERT(m_Objects.contains(objectID));
 
 			auto& events = m_Objects.at(objectID);
-			const auto it = std::ranges::find(events, eventID);
 
-			if (it == events.end())
-			{
+			if (const auto it = std::ranges::find(events, eventID); it == events.end())
 				AL_CORE_ERROR("Audio. ObjectEventRegistry. Attempted to remove Event that's not associated to any Object in registry.");
-			}
 			else
-			{
 				events.erase(it);
-			}
 
 			if (events.empty())
 			{
@@ -322,7 +318,7 @@ namespace Almond
 			return false;
 		}
 
-		bool ObjectEventRegistry::RemoveObject(UUID objectID)
+		bool ObjectEventRegistry::RemoveObject(const Almond::UUID& objectID)
 		{
 			std::scoped_lock lock{ m_Mutex };
 
@@ -332,16 +328,17 @@ namespace Almond
 		}
 
 
-		uint32_t ObjectEventRegistry::GetNumberOfEvents(UUID objectID) const
+		uint32_t ObjectEventRegistry::GetNumberOfEvents(const Almond::UUID& objectID) const
 		{
 			std::shared_lock lock{ m_Mutex };
 
-			if (m_Objects.contains(objectID)) return static_cast<uint32_t>(m_Objects.at(objectID).size());
+			if (m_Objects.contains(objectID))
+				return static_cast<uint32_t>(m_Objects.at(objectID).size());
 
 			return 0;
 		}
 
-		std::vector<EventID> ObjectEventRegistry::GetEvents(UUID objectID) const
+		std::vector<EventID> ObjectEventRegistry::GetEvents(const Almond::UUID& objectID) const
 		{
 			std::shared_lock lock{ m_Mutex };
 
@@ -365,13 +362,14 @@ namespace Almond
 			std::shared_lock lock{ m_Mutex };
 
 			return static_cast<uint32_t>(std::accumulate(m_Objects.begin(), m_Objects.end(), 0,
-			                                             [](uint32_t prior, const std::pair<UUID, std::vector<SourceID>>& item) -> uint32_t
+			                                             [](uint32_t prior,
+			                                                const std::pair<Almond::UUID, std::vector<SourceID>>& item) -> uint32_t
 			                                             {
 				                                             return prior + static_cast<uint32_t>(item.second.size());
 			                                             }));
 		}
 
-		bool ObjectSourceRegistry::Add(const UUID& objectID, SourceID sourceID)
+		bool ObjectSourceRegistry::Add(Almond::UUID objectID, SourceID sourceID)
 		{
 			std::scoped_lock lock{ m_Mutex };
 
@@ -390,27 +388,25 @@ namespace Almond
 				sounds.push_back(sourceID);
 				return true;
 			}
-			// Add new object with associated sourceID
-			return m_Objects.emplace(objectID, std::vector{sourceID}).second;
+			else
+			{
+				// Add new object with associated sourceID
+				return m_Objects.emplace(objectID, std::vector<SourceID>{sourceID}).second;
+			}
 		}
 
-		bool ObjectSourceRegistry::Remove(UUID objectID, SourceID sourceID)
+		bool ObjectSourceRegistry::Remove(const Almond::UUID& objectID, SourceID sourceID)
 		{
 			std::scoped_lock lock{ m_Mutex };
 
-			AL_CORE_ASSERT(m_Objects.contains(objectID))
+			AL_CORE_ASSERT(m_Objects.contains(objectID));
 
 			auto& sounds = m_Objects.at(objectID);
-			const auto it = std::ranges::find(sounds, sourceID);
 
-			if (it == sounds.end())
-			{
+			if (const auto it = std::ranges::find(sounds, sourceID); it == sounds.end())
 				AL_CORE_ERROR("Audio. ObjectEventRegistry. Attempted to remove Source that's not associated to any Object in registry.");
-			}
 			else
-			{
 				sounds.erase(it);
-			}
 
 			if (sounds.empty())
 			{
@@ -421,31 +417,35 @@ namespace Almond
 			return false;
 		}
 
-		bool ObjectSourceRegistry::RemoveObject(UUID objectID)
+		bool ObjectSourceRegistry::RemoveObject(const Almond::UUID& objectID)
 		{
 			std::scoped_lock lock{ m_Mutex };
 
-			AL_CORE_ASSERT(m_Objects.contains(objectID))
+			AL_CORE_ASSERT(m_Objects.contains(objectID));
 
 			return m_Objects.erase(objectID);
 		}
 
-		uint32_t ObjectSourceRegistry::GetNumberOfActiveSounds(UUID objectID) const
+		uint32_t ObjectSourceRegistry::GetNumberOfActiveSounds(const Almond::UUID& objectID) const
 		{
 			std::shared_lock lock{ m_Mutex };
 
-			if (m_Objects.contains(objectID)) return static_cast<uint32_t>(m_Objects.at(objectID).size());
+			if (m_Objects.contains(objectID))
+				return static_cast<uint32_t>(m_Objects.at(objectID).size());
 
 			return 0;
 		}
 
-		std::optional<std::vector<SourceID>> ObjectSourceRegistry::GetActiveSounds(UUID objectID) const
+		std::optional<std::vector<SourceID>> ObjectSourceRegistry::GetActiveSounds(const Almond::UUID& objectID) const
 		{
 			std::shared_lock lock{ m_Mutex };
 
-			if (m_Objects.contains(objectID)) return m_Objects.at(objectID);
+			if (m_Objects.contains(objectID))
+				return m_Objects.at(objectID);
 
 			return {};
 		}
-	}
-}
+
+	} // namespace Audio
+
+} // namespace Almond

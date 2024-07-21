@@ -11,12 +11,15 @@ namespace Almond
     {
         m_BoneNames.reserve(size);
         m_ParentBoneIndices.reserve(size);
+        m_BoneTranslations.reserve(size);
+        m_BoneRotations.reserve(size);
+        m_BoneScales.reserve(size);
     }
 
 
     uint32_t Skeleton::AddBone(const std::string& name, uint32_t parentIndex, const glm::mat4& transform)
     {
-        const auto index = static_cast<uint32_t>(m_BoneNames.size());
+        uint32_t index = static_cast<uint32_t>(m_BoneNames.size());
         m_BoneNames.emplace_back(name);
         m_ParentBoneIndices.emplace_back(parentIndex);
         m_BoneTranslations.emplace_back();
@@ -32,47 +35,64 @@ namespace Almond
     {
         for (size_t i = 0; i < m_BoneNames.size(); ++i)
         {
-            if (m_BoneNames[i] == name) return static_cast<uint32_t>(i);
+            if (m_BoneNames[i] == name)
+            {
+                return static_cast<uint32_t>(i);
+            }
         }
         return NullIndex;
     }
 
-
-    bool Skeleton::operator==(const Skeleton& other) const
+    std::vector<uint32_t> Skeleton::GetChildBoneIndexes(const uint32_t boneIndex) const
     {
-        bool areSame = false;
-        if (GetNumBones() == other.GetNumBones())
+        std::vector<uint32_t> childBoneIndexes;
+        for (size_t i = 0; i < m_ParentBoneIndices.size(); ++i)
         {
-            areSame = true;
-            for (uint32_t i = 0; i < GetNumBones(); ++i)
+            if (m_ParentBoneIndices[i] == boneIndex)
             {
-                if (GetBoneName(i) != other.GetBoneName(i))
-                {
-                    areSame = false;
-                    break;
-                }
+                childBoneIndexes.emplace_back(static_cast<uint32_t>(i));
             }
         }
-        return areSame;
+        return childBoneIndexes;
     }
 
 
-    SkeletonAsset::SkeletonAsset(const UUID& meshSource) : m_MeshSource(AssetManager::GetAsset<MeshSource>(meshSource))
+    void Skeleton::SetBones(std::vector<std::string> boneNames, std::vector<uint32_t> parentBoneIndices,
+                            std::vector<glm::vec3> boneTranslations, std::vector<glm::quat> boneRotations,
+                            std::vector<glm::vec3> boneScales)
     {
+        AL_CORE_ASSERT(parentBoneIndices.size() == boneNames.size());
+        AL_CORE_ASSERT(boneTranslations.size() == boneNames.size());
+        AL_CORE_ASSERT(boneRotations.size() == boneNames.size());
+        AL_CORE_ASSERT(boneScales.size() == boneNames.size());
+        m_BoneNames = std::move(boneNames);
+        m_ParentBoneIndices = std::move(parentBoneIndices);
+        m_BoneTranslations = std::move(boneTranslations);
+        m_BoneRotations = std::move(boneRotations);
+        m_BoneScales = std::move(boneScales);
     }
 
-    SkeletonAsset::SkeletonAsset(const Ref<MeshSource>& meshSource) : m_MeshSource(meshSource)
+
+    SkeletonAsset::SkeletonAsset(const AssetHandle& meshSource) : m_MeshSource(meshSource)
     {
+        Library::GetAssetManager()->RegisterDependency(meshSource, Handle);
     }
 
-    Ref<MeshSource> SkeletonAsset::GetMeshSource() const
+
+    AssetHandle SkeletonAsset::GetMeshSource() const
     {
         return m_MeshSource;
     }
 
+    void SkeletonAsset::OnDependencyUpdated(AssetHandle)
+    {
+        Library::GetAssetManager()->ReloadDataAsync(Handle);
+    }
+
     const Skeleton& SkeletonAsset::GetSkeleton() const
     {
-        AL_CORE_ASSERT(m_MeshSource && m_MeshSource->HasSkeleton())
-        return m_MeshSource->GetSkeleton();
+        Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(m_MeshSource);
+        AL_CORE_ASSERT(meshSource && meshSource->HasSkeleton());
+        return *meshSource->GetSkeleton();
     }
 }

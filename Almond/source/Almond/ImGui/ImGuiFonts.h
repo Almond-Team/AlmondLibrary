@@ -21,5 +21,5 @@ namespace Almond::UI {
 		static void PopFont();
 		static ImFont* Get(const std::string& fontName);
 	};
-}
 
+}

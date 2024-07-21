@@ -2,8 +2,8 @@
 
 #include "Almond/Physics/MeshCookingFactory.h"
 
-namespace Almond
-{
+namespace Almond {
+
     class JoltCookingFactory : public MeshCookingFactory
     {
     public:
@@ -15,7 +15,9 @@ namespace Almond
     private:
         static ECookingResult CookConvexMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<MeshSource>& meshSource, const std::vector<uint32_t>& submeshIndices, MeshColliderData& outData);
         static ECookingResult CookTriangleMesh(const Ref<MeshColliderAsset>& colliderAsset, const Ref<MeshSource>& meshSource, const std::vector<uint32_t>& submeshIndices, MeshColliderData& outData);
-        static void GenerateDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const MeshColliderData& colliderData);
-
+#ifndef AL_DIST
+        static void GenerateDebugMesh(const Ref<MeshColliderAsset>& colliderAsset, const bool isStaticMesh, const std::vector<uint32_t>& submeshIndices, const MeshColliderData& colliderData);
+#endif
     };
+
 }

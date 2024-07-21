@@ -7,9 +7,7 @@ namespace Almond
     {
         buffer.Size = size;
         if (size == 0)
-        {
-            ReadData(reinterpret_cast<char*>(&buffer.Size), sizeof(uint32_t));
-        }
+            ReadData(reinterpret_cast<char*>(&buffer.Size), sizeof(uint64_t));
 
         buffer.Allocate(buffer.Size);
         ReadData(static_cast<char*>(buffer.Data), buffer.Size);
@@ -23,5 +21,4 @@ namespace Almond
         string.resize(size);
         ReadData(string.data(), sizeof(char) * size);
     }
-
-}
+} // namespace Hazel

@@ -15,7 +15,7 @@
 
 
 //------------------------------------------------------------------------------
-namespace ed   = ax::NodeEditor;
+namespace ed = ax::NodeEditor;
 namespace util = ax::NodeEditor::Utilities;
 
 util::BlueprintNodeBuilder::BlueprintNodeBuilder(ImTextureID texture, int textureWidth, int textureHeight):
@@ -28,14 +28,14 @@ util::BlueprintNodeBuilder::BlueprintNodeBuilder(ImTextureID texture, int textur
 {
 }
 
-void util::BlueprintNodeBuilder::Begin(ed::NodeId id)
+void util::BlueprintNodeBuilder::Begin(const NodeId id)
 {
-    HasHeader  = false;
+    HasHeader = false;
     HeaderMin = HeaderMax = ImVec2();
 
-    ed::PushStyleVar(StyleVar_NodePadding, ImVec4(8, 4, 8, 8));
+    PushStyleVar(StyleVar_NodePadding, ImVec4(8, 4, 8, 8));
 
-    ed::BeginNode(id);
+    BeginNode(id);
 
     ImGui::PushID(id.AsPointer());
     CurrentNodeId = id;
@@ -47,29 +47,29 @@ void util::BlueprintNodeBuilder::End()
 {
     SetStage(Stage::End);
 
-    ed::EndNode();
+    EndNode();
 
     if (ImGui::IsItemVisible())
     {
         auto alpha = static_cast<int>(255 * ImGui::GetStyle().Alpha);
 
-        auto drawList = ed::GetNodeBackgroundDrawList(CurrentNodeId);
+        auto drawList = GetNodeBackgroundDrawList(CurrentNodeId);
 
-        const auto halfBorderWidth = ed::GetStyle().NodeBorderWidth * 0.5f;
+        const auto halfBorderWidth = GetStyle().NodeBorderWidth * 0.5f;
 
         auto headerColor = IM_COL32(0, 0, 0, alpha) | (HeaderColor & IM_COL32(255, 255, 255, 0));
         if ((HeaderMax.x > HeaderMin.x) && (HeaderMax.y > HeaderMin.y) && HeaderTextureId)
         {
             const auto uv = ImVec2(
-                (HeaderMax.x - HeaderMin.x) / (float)(4.0f * HeaderTextureWidth),
-                (HeaderMax.y - HeaderMin.y) / (float)(4.0f * HeaderTextureHeight));
+                (HeaderMax.x - HeaderMin.x) / (4.0f * static_cast<float>(HeaderTextureWidth)),
+                (HeaderMax.y - HeaderMin.y) / (4.0f * static_cast<float>(HeaderTextureHeight)));
 
             drawList->AddImageRounded(HeaderTextureId,
-                HeaderMin - ImVec2(8 - halfBorderWidth, 4 - halfBorderWidth),
-                HeaderMax + ImVec2(8 - halfBorderWidth, 0),
-                ImVec2(0.0f, 0.0f), uv,
+                                      HeaderMin - ImVec2(8 - halfBorderWidth, 4 - halfBorderWidth),
+                                      HeaderMax + ImVec2(8 - halfBorderWidth, 0),
+                                      ImVec2(0.0f, 0.0f), uv,
 #if IMGUI_VERSION_NUM > 18101
-                headerColor, GetStyle().NodeRounding, ImDrawFlags_RoundCornersTop);
+                                      headerColor, GetStyle().NodeRounding, ImDrawFlags_RoundCornersTop);
 #else
                 headerColor, GetStyle().NodeRounding, 1 | 2);
 #endif
@@ -82,7 +82,7 @@ void util::BlueprintNodeBuilder::End()
             {
                 drawList->AddLine(
                     headerSeparatorMin + ImVec2(-(8 - halfBorderWidth), -0.5f),
-                    headerSeparatorMax + ImVec2( (8 - halfBorderWidth), -0.5f),
+                    headerSeparatorMax + ImVec2((8 - halfBorderWidth), -0.5f),
                     ImColor(255, 255, 255, 96 * alpha / (3 * 255)), 1.0f);
             }
         }
@@ -92,7 +92,7 @@ void util::BlueprintNodeBuilder::End()
 
     ImGui::PopID();
 
-    ed::PopStyleVar();
+    PopStyleVar();
 
     SetStage(Stage::Invalid);
 }
@@ -108,7 +108,7 @@ void util::BlueprintNodeBuilder::EndHeader()
     SetStage(Stage::Content);
 }
 
-void util::BlueprintNodeBuilder::Input(ed::PinId id)
+void util::BlueprintNodeBuilder::Input(PinId id)
 {
     if (CurrentStage == Stage::Begin)
         SetStage(Stage::Content);
@@ -140,7 +140,7 @@ void util::BlueprintNodeBuilder::Middle()
     SetStage(Stage::Middle);
 }
 
-void util::BlueprintNodeBuilder::Output(ed::PinId id)
+void util::BlueprintNodeBuilder::Output(PinId id)
 {
     if (CurrentStage == Stage::Begin)
         SetStage(Stage::Content);
@@ -183,7 +183,7 @@ bool util::BlueprintNodeBuilder::SetStage(Stage stage)
             HeaderMin = ImGui::GetItemRectMin();
             HeaderMax = ImGui::GetItemRectMax();
 
-            // spacing between header and content
+        // spacing between header and content
             ImGui::Spring(0, ImGui::GetStyle().ItemSpacing.y * 2.0f);
 
             break;
@@ -192,35 +192,35 @@ bool util::BlueprintNodeBuilder::SetStage(Stage stage)
             break;
 
         case Stage::Input:
-            ed::PopStyleVar(2);
+            PopStyleVar(2);
 
             ImGui::Spring(1, 0);
             ImGui::EndVertical();
 
-            // #debug
-            // ImGui::GetWindowDrawList()->AddRect(
-            //     ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(255, 0, 0, 255));
+        // #debug
+        // ImGui::GetWindowDrawList()->AddRect(
+        //     ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(255, 0, 0, 255));
 
             break;
 
         case Stage::Middle:
             ImGui::EndVertical();
 
-            // #debug
-            // ImGui::GetWindowDrawList()->AddRect(
-            //     ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(255, 0, 0, 255));
+        // #debug
+        // ImGui::GetWindowDrawList()->AddRect(
+        //     ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(255, 0, 0, 255));
 
             break;
 
         case Stage::Output:
-            ed::PopStyleVar(2);
+            PopStyleVar(2);
 
             ImGui::Spring(1, 0);
             ImGui::EndVertical();
 
-            // #debug
-            // ImGui::GetWindowDrawList()->AddRect(
-            //     ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(255, 0, 0, 255));
+        // #debug
+        // ImGui::GetWindowDrawList()->AddRect(
+        //     ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), IM_COL32(255, 0, 0, 255));
 
             break;
 
@@ -254,8 +254,8 @@ bool util::BlueprintNodeBuilder::SetStage(Stage stage)
         case Stage::Input:
             ImGui::BeginVertical("inputs", ImVec2(0, 0), 0.0f);
 
-            ed::PushStyleVar(ed::StyleVar_PivotAlignment, ImVec2(0, 0.5f));
-            ed::PushStyleVar(ed::StyleVar_PivotSize, ImVec2(0, 0));
+            PushStyleVar(StyleVar_PivotAlignment, ImVec2(0, 0.5f));
+            PushStyleVar(StyleVar_PivotSize, ImVec2(0, 0));
 
             if (!HasHeader)
                 ImGui::Spring(1, 0);
@@ -273,8 +273,8 @@ bool util::BlueprintNodeBuilder::SetStage(Stage stage)
                 ImGui::Spring(1, 0);
             ImGui::BeginVertical("outputs", ImVec2(0, 0), 1.0f);
 
-            ed::PushStyleVar(ed::StyleVar_PivotAlignment, ImVec2(1.0f, 0.5f));
-            ed::PushStyleVar(ed::StyleVar_PivotSize, ImVec2(0, 0));
+            PushStyleVar(StyleVar_PivotAlignment, ImVec2(1.0f, 0.5f));
+            PushStyleVar(StyleVar_PivotSize, ImVec2(0, 0));
 
             if (!HasHeader)
                 ImGui::Spring(1, 0);
@@ -288,7 +288,7 @@ bool util::BlueprintNodeBuilder::SetStage(Stage stage)
             ContentMin = ImGui::GetItemRectMin();
             ContentMax = ImGui::GetItemRectMax();
 
-            //ImGui::Spring(0);
+        //ImGui::Spring(0);
             ImGui::EndVertical();
             NodeMin = ImGui::GetItemRectMin();
             NodeMax = ImGui::GetItemRectMax();
@@ -301,9 +301,9 @@ bool util::BlueprintNodeBuilder::SetStage(Stage stage)
     return true;
 }
 
-void util::BlueprintNodeBuilder::Pin(ed::PinId id, ed::PinKind kind)
+void util::BlueprintNodeBuilder::Pin(PinId id, PinKind kind)
 {
-    ed::BeginPin(id, kind);
+    BeginPin(id, kind);
 }
 
 void util::BlueprintNodeBuilder::EndPin()

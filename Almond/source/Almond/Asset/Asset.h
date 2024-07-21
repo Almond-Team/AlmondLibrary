@@ -5,78 +5,106 @@
 
 namespace Almond
 {
-	using AssetHandle = UUID;
+    using AssetHandle = UUID;
 
-	class Asset : public RefCounted
-	{
-	public:
-		AssetHandle Handle = 0;
-		uint16_t Flags = static_cast<uint16_t>(AssetFlag::None);
+    class Asset : public RefCounted
+    {
+    public:
+        AssetHandle Handle = 0;
+        uint16_t Flags = static_cast<uint16_t>(AssetFlag::None);
 
-		virtual ~Asset() {}
+        ~Asset() override
+        {
+        }
 
-		static AssetType GetStaticType() { return AssetType::None; }
-		virtual AssetType GetAssetType() const { return AssetType::None; }
+        static AssetType GetStaticType() { return AssetType::None; }
+        virtual AssetType GetAssetType() const { return AssetType::None; }
 
-		bool IsValid() const { return ((Flags & static_cast<uint16_t>(AssetFlag::Missing)) | (Flags & static_cast<uint16_t>(AssetFlag::Invalid))) == 0; }
+        virtual void OnDependencyUpdated(AssetHandle handle)
+        {
+        }
 
-		virtual bool operator==(const Asset& other) const
-		{
-			return Handle == other.Handle;
-		}
-		
-		virtual bool operator!=(const Asset& other) const
-		{
-			return !(*this == other);
-		}
+        virtual bool operator==(const Asset& other) const
+        {
+            return Handle == other.Handle;
+        }
 
-		bool IsFlagSet(AssetFlag flag) const { return static_cast<uint16_t>(flag) & Flags; }
-		void SetFlag(AssetFlag flag, bool value = true)
-		{
-			if (value)
-			{
-				Flags |= static_cast<uint16_t>(flag);
-			}
-			else
-			{
-				Flags &= ~static_cast<uint16_t>(flag);
-			}
-		}
-	};
+        virtual bool operator!=(const Asset& other) const
+        {
+            return !(*this == other);
+        }
 
-	class PhysicsMaterial : public Asset
-	{
-	public:
-		float StaticFriction;
-		float DynamicFriction;
-		float Bounciness;
+    private:
+        // If you want to find out whether assets are valid or missing, use AssetManager::IsAssetValid(handle), IsAssetMissing(handle)
+        // This cleans up and removes inconsistencies from rest of the code.
+        // You simply go AssetManager::GetAsset<Whatever>(handle), and so long as you get a non-null pointer back, you're good to go.
+        // No IsValid(), IsFlagSet(AssetFlag::Missing) etc. etc. all throughout the code.
+        friend class EditorAssetManager;
+        friend class RuntimeAssetManager;
+        friend class AssimpMeshImporter;
+        friend class TextureSerializer;
 
-		PhysicsMaterial() = default;
-		PhysicsMaterial(float staticFriction, float dynamicFriction, float bounciness)
-			: StaticFriction(staticFriction), DynamicFriction(dynamicFriction), Bounciness(bounciness)
-		{
-		}
+        bool IsValid() const
+        {
+            return ((Flags & static_cast<uint16_t>(AssetFlag::Missing)) | (Flags & static_cast<uint16_t>(
+                AssetFlag::Invalid))) == 0;
+        }
 
-		static AssetType GetStaticType() { return AssetType::PhysicsMat; }
-		virtual AssetType GetAssetType() const override { return GetStaticType(); }
-	};
+        bool IsFlagSet(AssetFlag flag) const { return static_cast<uint16_t>(flag) & Flags; }
 
-	class AudioFile : public Asset
-	{
-	public:
-		double Duration;
-		uint32_t SamplingRate;
-		uint16_t BitDepth;
-		uint16_t NumChannels;
-		uint64_t FileSize;
+        void SetFlag(AssetFlag flag, bool value = true)
+        {
+            if (value)
+                Flags |= static_cast<uint16_t>(flag);
+            else
+                Flags &= ~static_cast<uint16_t>(flag);
+        }
+    };
 
-		AudioFile() = default;
-		AudioFile(double duration, uint32_t samplingRate, uint16_t bitDepth, uint16_t numChannels, uint64_t fileSize)
-			: Duration(duration), SamplingRate(samplingRate), BitDepth(bitDepth), NumChannels(numChannels), FileSize(fileSize)
-		{
-		}
 
-		static AssetType GetStaticType() { return AssetType::Audio; }
-		virtual AssetType GetAssetType() const override { return GetStaticType(); }
-	};
+    // Note (0x): this does not belong here.
+    class AudioFile : public Asset
+    {
+    public:
+        double Duration;
+        uint32_t SamplingRate;
+        uint16_t BitDepth;
+        uint16_t NumChannels;
+        uint64_t FileSize;
+
+        AudioFile() = default;
+
+        AudioFile(double duration, uint32_t samplingRate, uint16_t bitDepth, uint16_t numChannels, uint64_t fileSize)
+            : Duration(duration), SamplingRate(samplingRate), BitDepth(bitDepth), NumChannels(numChannels),
+              FileSize(fileSize)
+        {
+        }
+
+        static AssetType GetStaticType() { return AssetType::Audio; }
+        AssetType GetAssetType() const override { return GetStaticType(); }
+    };
+
+    template <typename T>
+    struct AsyncAssetResult
+    {
+        Ref<T> Asset;
+        bool IsReady = false;
+
+        AsyncAssetResult() = default;
+        AsyncAssetResult(const AsyncAssetResult<T>& other) = default;
+
+        AsyncAssetResult(Ref<T> asset, bool isReady = false)
+            : Asset(asset), IsReady(isReady)
+        {
+        }
+
+        template <typename T2>
+        AsyncAssetResult(const AsyncAssetResult<T2>& other)
+            : Asset(other.Asset.template As<T>()), IsReady(other.IsReady)
+        {
+        }
+
+        operator Ref<T>() const { return Asset; }
+        operator bool() const { return IsReady; }
+    };
 }

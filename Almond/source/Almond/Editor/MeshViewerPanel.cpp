@@ -1,320 +1,321 @@
 ﻿#include "alpch.h"
 #include "MeshViewerPanel.h"
 
+#include "Almond/Asset/AssetManager.h"
+#include "Almond/Asset/MeshSerializer.h"
+#include "Almond/ImGui/ImGui.h"
+#include "Almond/Math/Math.h"
+#include "Almond/Renderer/SceneRenderer.h"
+
+#include <assimp/scene.h>
+#include <glm/gtc/matrix_transform.hpp>
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 
-#include "Almond/Renderer/SceneRenderer.h"
-
-#include "Almond/ImGui/ImGui.h"
-#include "Almond/Asset/AssetManager.h"
-
-#include <stack>
-
-#include <assimp/scene.h>
 #include <filesystem>
+#include <format>
+#include <stack>
 
 namespace Almond
 {
-	namespace Utils
-	{
-		glm::mat4 Mat4FromAIMatrix4x4(const aiMatrix4x4& matrix);
-	}
+    namespace Utils
+    {
+        glm::mat4 Mat4FromAIMatrix4x4(const aiMatrix4x4& matrix);
+    }
 
-	MeshViewerPanel::MeshViewerPanel()
-		: AssetEditor("MeshViewerPanel")
-	{
-	
-	}
+    MeshViewerPanel::MeshViewerPanel()
+        : AssetEditor("MeshViewerPanel")
+    {
+    }
 
-	MeshViewerPanel::~MeshViewerPanel()
-	{
-	}
+    MeshViewerPanel::~MeshViewerPanel()
+    {
+    }
 
-	void MeshViewerPanel::OnUpdate(Timestep ts)
-	{
-		for (const auto& sceneData : m_OpenMeshes | std::views::values)
-		{
-			sceneData->m_Camera.SetActive(sceneData->m_ViewportPanelFocused);
-			sceneData->m_Camera.OnUpdate(ts);
-			// m_Scene->OnUpdate(ts);
-			if (sceneData->m_IsViewportVisible)
-			{
-				sceneData->m_Scene->OnRenderEditor(sceneData->m_SceneRenderer, ts, sceneData->m_Camera);
-			}
-		}
-	}
+    void MeshViewerPanel::OnUpdate(Timestep ts)
+    {
+        for (auto&& [name, sceneData] : m_OpenMeshes)
+        {
+            sceneData->m_Camera.SetActive(sceneData->m_ViewportPanelFocused);
+            sceneData->m_Camera.OnUpdate(ts);
+            // m_Scene->OnUpdate(ts);
+            if (sceneData->m_IsViewportVisible)
+                sceneData->m_Scene->OnRenderEditor(sceneData->m_SceneRenderer, ts, sceneData->m_Camera);
+        }
+    }
 
-	void MeshViewerPanel::OnEvent(Event& e)
-	{
-		for (const auto& sceneData : m_OpenMeshes | std::views::values)
-		{
-			if (sceneData->m_ViewportPanelMouseOver)
-			{
-				sceneData->m_Camera.OnEvent(e);
-			}
-		}
-	}
+    void MeshViewerPanel::OnEvent(Event& e)
+    {
+        for (auto&& [name, sceneData] : m_OpenMeshes)
+        {
+            if (sceneData->m_ViewportPanelMouseOver)
+                sceneData->m_Camera.OnEvent(e);
+        }
+    }
 
-	void MeshViewerPanel::RenderViewport()
-	{
-	}
+    void MeshViewerPanel::RenderViewport()
+    {
+    }
 
-	namespace Utils
-	{
-		static std::stack<float> s_MinXSizes, s_MinYSizes;
-		static std::stack<float> s_MaxXSizes, s_MaxYSizes;
+    namespace Utils
+    {
+        static std::stack<float> s_MinXSizes, s_MinYSizes;
+        static std::stack<float> s_MaxXSizes, s_MaxYSizes;
 
-		static void PushMinSizeX(float minSize)
-		{
-			ImGuiStyle& style = ImGui::GetStyle();
-			s_MinXSizes.push(style.WindowMinSize.x);
-			style.WindowMinSize.x = minSize;
-		}
+        static void PushMinSizeX(float minSize)
+        {
+            ImGuiStyle& style = ImGui::GetStyle();
+            s_MinXSizes.push(style.WindowMinSize.x);
+            style.WindowMinSize.x = minSize;
+        }
 
-		static void PopMinSizeX()
-		{
-			ImGuiStyle& style = ImGui::GetStyle();
-			style.WindowMinSize.x = s_MinXSizes.top();
-			s_MinXSizes.pop();
-		}
+        static void PopMinSizeX()
+        {
+            ImGuiStyle& style = ImGui::GetStyle();
+            style.WindowMinSize.x = s_MinXSizes.top();
+            s_MinXSizes.pop();
+        }
 
-		static void PushMinSizeY(float minSize)
-		{
-			ImGuiStyle& style = ImGui::GetStyle();
-			s_MinYSizes.push(style.WindowMinSize.y);
-			style.WindowMinSize.y = minSize;
-		}
+        static void PushMinSizeY(float minSize)
+        {
+            ImGuiStyle& style = ImGui::GetStyle();
+            s_MinYSizes.push(style.WindowMinSize.y);
+            style.WindowMinSize.y = minSize;
+        }
 
-		static void PopMinSizeY()
-		{
-			ImGuiStyle& style = ImGui::GetStyle();
-			style.WindowMinSize.y = s_MinYSizes.top();
-			s_MinYSizes.pop();
-		}
+        static void PopMinSizeY()
+        {
+            ImGuiStyle& style = ImGui::GetStyle();
+            style.WindowMinSize.y = s_MinYSizes.top();
+            s_MinYSizes.pop();
+        }
+    }
 
-	}
+    void MeshViewerPanel::OnImGuiRender()
+    {
+        if (m_OpenMeshes.empty() || !m_WindowOpen)
+            return;
 
-	void MeshViewerPanel::OnImGuiRender()
-	{
-		if (m_OpenMeshes.empty() || !m_WindowOpen) return;
+        const ImGuiIO& io = ImGui::GetIO();
+        ImGuiStyle& style = ImGui::GetStyle();
+        auto boldFont = io.Fonts->Fonts[0];
+        auto largeFont = io.Fonts->Fonts[1];
 
-		const ImGuiIO& io = ImGui::GetIO();
-		ImGuiStyle& style = ImGui::GetStyle();
-		auto boldFont = io.Fonts->Fonts[0];
-		auto largeFont = io.Fonts->Fonts[1];
+        // Dockspace
+        {
+            auto windowName = "Asset Viewer";
+            ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+            ImGui::Begin(windowName, &m_WindowOpen, window_flags);
+            ImGui::PopStyleVar();
 
-		const auto windowName = "Asset Viewer";
-		// Dockspace
-		{
-			constexpr ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-			ImGui::Begin(windowName, &m_WindowOpen, window_flags);
-			ImGui::PopStyleVar();
+            auto window = ImGui::GetCurrentWindow();
+            if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            {
+                if (window->TitleBarRect().Contains(ImGui::GetMousePos()))
+                {
+                    auto monitor = ImGui::GetPlatformIO().Monitors[window->Viewport->PlatformMonitor];
+                    ImGui::SetWindowPos(windowName, {monitor.WorkPos});
+                    ImGui::SetWindowSize(windowName, {monitor.WorkSize});
+                }
+            }
 
-			const auto window = ImGui::GetCurrentWindow();
-			if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-			{
-				if (window->TitleBarRect().Contains(ImGui::GetMousePos()))
-				{
-					auto monitor = ImGui::GetPlatformIO().Monitors[window->Viewport->PlatformMonitor];
-					ImGui::SetWindowPos(windowName, { monitor.WorkPos });
-					ImGui::SetWindowSize(windowName, { monitor.WorkSize });
-				}
-			}
+            if (m_ResetDockspace)
+            {
+                m_ResetDockspace = false;
+                {
+                    ImGuiID assetViewerDockspaceID = ImGui::GetID("AssetViewerDockspace");
+                    ImGui::DockBuilderRemoveNode(assetViewerDockspaceID);
+                    ImGuiID rootNode = ImGui::DockBuilderAddNode(assetViewerDockspaceID, ImGuiDockNodeFlags_DockSpace);
+                    ImGui::DockBuilderFinish(assetViewerDockspaceID);
+                }
+            }
 
-			if (m_ResetDockspace)
-			{
-				m_ResetDockspace = false;
-				{
-					const ImGuiID assetViewerDockspaceID = ImGui::GetID("AssetViewerDockspace");
-					ImGui::DockBuilderRemoveNode(assetViewerDockspaceID);
-					ImGuiID rootNode = ImGui::DockBuilderAddNode(assetViewerDockspaceID, ImGuiDockNodeFlags_DockSpace);
-					ImGui::DockBuilderFinish(assetViewerDockspaceID);
-				}
-			}
+            ImGuiID assetViewerDockspaceID = ImGui::GetID("AssetViewerDockspace");
+            ImGui::DockSpace(assetViewerDockspaceID, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
 
-			const ImGuiID assetViewerDockspaceID = ImGui::GetID("AssetViewerDockspace");
-			ImGui::DockSpace(assetViewerDockspaceID, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
+            for (auto&& [name, sceneData] : m_OpenMeshes)
+            {
+                RenderMeshTab(assetViewerDockspaceID, sceneData);
+            }
+            ImGui::End();
+        }
 
-			for (auto& sceneData : m_OpenMeshes | std::views::values)
-			{
-				RenderMeshTab(assetViewerDockspaceID, sceneData);
-			}
-			ImGui::End();
-		}
+        if (!m_TabToFocus.empty())
+        {
+            ImGui::SetWindowFocus(m_TabToFocus.c_str());
+            m_TabToFocus.clear();
+        }
 
-		if (!m_TabToFocus.empty())
-		{
-			ImGui::SetWindowFocus(m_TabToFocus.c_str());
-			m_TabToFocus.clear();
-		}
+        // Window has been closed
+        if (!m_WindowOpen)
+        {
+            m_OpenMeshes.clear();
+        }
+    }
 
-		// Window has been closed
-		if (!m_WindowOpen)
-		{
-			m_OpenMeshes.clear();
-		}
+    void MeshViewerPanel::SetAsset(const Ref<Asset>& asset)
+    {
+        Ref<MeshSource> meshSource = asset.As<MeshSource>();
 
-	}
+        auto path = Library::GetEditorAssetManager()->GetFileSystemPath(asset->Handle).string();
+        size_t found = path.find_last_of("/\\");
+        std::string name = found != std::string::npos ? path.substr(found + 1) : path;
+        found = name.find_last_of(".");
+        name = found != std::string::npos ? name.substr(0, found) : name;
 
-	void MeshViewerPanel::SetAsset(const Ref<Asset>& asset)
-	{
-		Ref<MeshSource> meshAsset = asset;
+        if (m_OpenMeshes.contains(name))
+        {
+            ImGui::SetWindowFocus(name.c_str());
+            m_WindowOpen = true;
+            return;
+        }
 
-		const std::string& path = meshAsset->GetFilePath();
-		size_t found = path.find_last_of("/\\");
-		std::string name = found != std::string::npos ? path.substr(found + 1) : path;
-		found = name.find_last_of(".");
-		name = found != std::string::npos ? name.substr(0, found) : name;
+        auto& sceneData = m_OpenMeshes[name] = std::make_shared<MeshScene>();
+        sceneData->m_MeshSource = meshSource;
+        sceneData->m_Name = name;
+        sceneData->m_Scene = Ref<Scene>::Create("MeshViewerPanel", true);
+        sceneData->m_MeshEntity = sceneData->m_Scene->CreateEntity("Mesh");
+        sceneData->m_Mesh = Ref<Mesh>::Create(sceneData->m_MeshSource->Handle, /*generateColliders=*/false);
+        sceneData->m_MeshEntity.AddComponent<SubmeshComponent>(sceneData->m_Mesh->Handle);
+        sceneData->m_MeshEntity.AddComponent<SkyLightComponent>().DynamicSky = true;
 
-		if (m_OpenMeshes.contains(name))
-		{
-			ImGui::SetWindowFocus(name.c_str());
-			m_WindowOpen = true;
-			return;
-		}
+        sceneData->m_DirectionaLight = sceneData->m_Scene->CreateEntity("DirectionalLight");
+        sceneData->m_DirectionaLight.AddComponent<DirectionalLightComponent>();
+        sceneData->m_DirectionaLight.GetComponent<TransformComponent>().SetRotationEuler(radians(glm::vec3{
+            80.0f, 10.0f, 0.0f
+        }));
+        sceneData->m_SceneRenderer = Ref<SceneRenderer>::Create(sceneData->m_Scene);
+        sceneData->m_SceneRenderer->SetShadowSettings(-15.0f, 15.0f, 0.95f);
 
-		const auto& sceneData = m_OpenMeshes[name] = std::make_shared<MeshScene>();
-		sceneData->m_MeshAsset = meshAsset;
-		sceneData->m_Name = name;
-		sceneData->m_Scene = Ref<Scene>::Create("MeshViewerPanel", true);
-		sceneData->m_MeshEntity = sceneData->m_Scene->CreateEntity("Mesh");
-		sceneData->m_Mesh = Ref<Mesh>::Create(sceneData->m_MeshAsset);
-		sceneData->m_MeshEntity.AddComponent<MeshComponent>(sceneData->m_Mesh->Handle);
-		sceneData->m_MeshEntity.AddComponent<SkyLightComponent>().DynamicSky = true;
+        ResetCamera(sceneData->m_Camera);
+        m_TabToFocus = name;
+        m_WindowOpen = true;
+    }
 
-		sceneData->m_DirectionaLight = sceneData->m_Scene->CreateEntity("DirectionalLight");
-		sceneData->m_DirectionaLight.AddComponent<DirectionalLightComponent>();
-		sceneData->m_DirectionaLight.GetComponent<TransformComponent>().SetRotationEuler(glm::radians(glm::vec3{80.0f, 10.0f, 0.0f}));
-		sceneData->m_SceneRenderer = Ref<SceneRenderer>::Create(sceneData->m_Scene);
-		sceneData->m_SceneRenderer->SetShadowSettings(-15.0f, 15.0f, 0.95f);
+    void MeshViewerPanel::ResetCamera(EditorCamera& camera)
+    {
+        camera = EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f);
+    }
 
-		ResetCamera(sceneData->m_Camera);
-		m_TabToFocus = name.c_str();
-		m_WindowOpen = true;
-	}
+    void MeshViewerPanel::RenderMeshTab(ImGuiID dockspaceID, const std::shared_ptr<MeshScene>& sceneData)
+    {
+        ImGui::PushID(sceneData->m_Name.c_str());
+        const char* meshTabName = sceneData->m_Name.c_str();
 
-	void MeshViewerPanel::ResetCamera(EditorCamera& camera)
-	{
-		camera = EditorCamera(45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f);
-	}
+        std::string toolBarName = std::format("##{}-{}", meshTabName, "toolbar");
+        std::string viewportPanelName = std::format("Viewport##{}", meshTabName);
+        std::string propertiesPanelName = std::format("Properties##{}", meshTabName);
 
-	void MeshViewerPanel::RenderMeshTab(ImGuiID dockspaceID, const std::shared_ptr<MeshScene>& sceneData)
-	{
-		ImGui::PushID(sceneData->m_Name.c_str());
-		const char* meshTabName = sceneData->m_Name.c_str();
+        {
+            ImGui::Begin(meshTabName, nullptr, ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoCollapse);
 
-		const std::string toolBarName = fmt::format("##{}-{}", meshTabName, "toolbar");
-		const std::string viewportPanelName = fmt::format("Viewport##{}", meshTabName);
-		const std::string propertiesPanelName = fmt::format("Properties##{}", meshTabName);
+            if (ImGui::BeginMenuBar())
+            {
+                if (ImGui::BeginMenu("Window"))
+                {
+                    if (ImGui::MenuItem("Reset Layout"))
+                        sceneData->m_ResetDockspace = true;
 
-		{
-			ImGui::Begin(meshTabName, nullptr, ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoCollapse);
-
-			if (ImGui::BeginMenuBar())
-			{
-				if (ImGui::BeginMenu("Window"))
-				{
-					if (ImGui::MenuItem("Reset Layout"))
-					{
-						sceneData->m_ResetDockspace = true;
-					}
-
-					ImGui::EndMenu();
-				}
-				ImGui::EndMenuBar();
-			}
+                    ImGui::EndMenu();
+                }
+                ImGui::EndMenuBar();
+            }
 
 
-			const ImGuiID tabDockspaceID = ImGui::GetID("MeshViewerDockspace");
-			if (sceneData->m_ResetDockspace)
-			{
-				sceneData->m_ResetDockspace = false;
+            ImGuiID tabDockspaceID = ImGui::GetID("MeshViewerDockspace");
+            if (sceneData->m_ResetDockspace)
+            {
+                sceneData->m_ResetDockspace = false;
 
-				ImGui::DockBuilderDockWindow(meshTabName, dockspaceID);
+                ImGui::DockBuilderDockWindow(meshTabName, dockspaceID);
 
-				// Setup dockspace
-				ImGui::DockBuilderRemoveNode(tabDockspaceID);
+                // Setup dockspace
+                ImGui::DockBuilderRemoveNode(tabDockspaceID);
 
-				const ImGuiID rootNode = ImGui::DockBuilderAddNode(tabDockspaceID, ImGuiDockNodeFlags_DockSpace);
-				ImGuiID dockDown;
-				const ImGuiID dockUp = ImGui::DockBuilderSplitNode(rootNode, ImGuiDir_Up, 0.05f, nullptr, &dockDown);
-				ImGuiID dockLeft;
-				const ImGuiID dockRight = ImGui::DockBuilderSplitNode(dockDown, ImGuiDir_Right, 0.5f, nullptr, &dockLeft);
+                ImGuiID rootNode = ImGui::DockBuilderAddNode(tabDockspaceID, ImGuiDockNodeFlags_DockSpace);
+                ImGuiID dockDown;
+                ImGuiID dockUp = ImGui::DockBuilderSplitNode(rootNode, ImGuiDir_Up, 0.05f, nullptr, &dockDown);
+                ImGuiID dockLeft;
+                ImGuiID dockRight = ImGui::DockBuilderSplitNode(dockDown, ImGuiDir_Right, 0.5f, nullptr, &dockLeft);
 
-				ImGui::DockBuilderDockWindow(toolBarName.c_str(), dockUp);
-				ImGui::DockBuilderDockWindow(viewportPanelName.c_str(), dockLeft);
-				ImGui::DockBuilderDockWindow(propertiesPanelName.c_str(), dockRight);
-				ImGui::DockBuilderFinish(tabDockspaceID);
-			}
+                ImGui::DockBuilderDockWindow(toolBarName.c_str(), dockUp);
+                ImGui::DockBuilderDockWindow(viewportPanelName.c_str(), dockLeft);
+                ImGui::DockBuilderDockWindow(propertiesPanelName.c_str(), dockRight);
+                ImGui::DockBuilderFinish(tabDockspaceID);
+            }
 
-			Utils::PushMinSizeX(370.0f);
-			ImGui::DockSpace(tabDockspaceID, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
+            Utils::PushMinSizeX(370.0f);
+            ImGui::DockSpace(tabDockspaceID, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
 
-			{
-				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+            {
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 
-				ImGuiWindowClass window_class;
-				window_class.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_AutoHideTabBar;
-				ImGui::SetNextWindowClass(&window_class);
+                ImGuiWindowClass window_class;
+                window_class.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_AutoHideTabBar;
+                ImGui::SetNextWindowClass(&window_class);
 
-				ImGui::Begin(toolBarName.c_str(), nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-				ImGui::Button("Tool A", ImVec2(64, 64));
-				ImGui::SameLine();
-				ImGui::Button("Tool B", ImVec2(64, 64));
-				ImGui::SameLine();
-				ImGui::Button("Tool C", ImVec2(64, 64));
-				ImGui::End();
+                ImGui::Begin(toolBarName.c_str(), nullptr,
+                             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoTitleBar |
+                             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                ImGui::Button("Tool A", ImVec2(64, 64));
+                ImGui::SameLine();
+                ImGui::Button("Tool B", ImVec2(64, 64));
+                ImGui::SameLine();
+                ImGui::Button("Tool C", ImVec2(64, 64));
+                ImGui::End();
 
-				ImGui::SetNextWindowClass(&window_class);
-				ImGui::Begin(viewportPanelName.c_str(), nullptr, ImGuiWindowFlags_NoCollapse);
+                ImGui::SetNextWindowClass(&window_class);
+                ImGui::Begin(viewportPanelName.c_str(), nullptr, ImGuiWindowFlags_NoCollapse);
 
-				sceneData->m_ViewportPanelMouseOver = ImGui::IsWindowHovered();
-				sceneData->m_ViewportPanelFocused = ImGui::IsWindowFocused();
-				const auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
-				const auto viewportSize = ImGui::GetContentRegionAvail();
+                sceneData->m_ViewportPanelMouseOver = ImGui::IsWindowHovered();
+                sceneData->m_ViewportPanelFocused = ImGui::IsWindowFocused();
+                auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
+                auto viewportSize = ImGui::GetContentRegionAvail();
 
-				if (viewportSize.y > 0)
-				{
-					sceneData->m_SceneRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
-					sceneData->m_Camera.SetPerspectiveProjectionMatrix(glm::radians(45.0f), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
-					sceneData->m_Camera.SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+                if (viewportSize.y > 0)
+                {
+                    sceneData->m_SceneRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x),
+                                                                static_cast<uint32_t>(viewportSize.y));
+                    sceneData->m_Camera.SetPerspectiveProjectionMatrix(glm::radians(45.0f), viewportSize.x,
+                                                                       viewportSize.y, 0.1f, 1000.0f);
+                    sceneData->m_Camera.SetViewportSize(static_cast<uint32_t>(viewportSize.x),
+                                                        static_cast<uint32_t>(viewportSize.y));
 
-					if (sceneData->m_SceneRenderer->GetFinalPassImage())
-					{
-						UI::ImageButton(sceneData->m_SceneRenderer->GetFinalPassImage(), viewportSize, { 0, 1 }, { 1, 0 });
-						sceneData->m_IsViewportVisible = ImGui::IsItemVisible();
-					}
+                    if (sceneData->m_SceneRenderer->GetFinalPassImage())
+                    {
+                        UI::ImageButton(sceneData->m_SceneRenderer->GetFinalPassImage(), viewportSize, {0, 1}, {1, 0});
+                        sceneData->m_IsViewportVisible = ImGui::IsItemVisible();
+                    }
 
-					static int counter = 0;
-					const auto windowSize = ImGui::GetWindowSize();
-					ImVec2 minBound = ImGui::GetWindowPos();
-					minBound.x += viewportOffset.x;
-					minBound.y += viewportOffset.y;
+                    static int counter = 0;
+                    auto windowSize = ImGui::GetWindowSize();
+                    ImVec2 minBound = ImGui::GetWindowPos();
+                    minBound.x += viewportOffset.x;
+                    minBound.y += viewportOffset.y;
 
-					ImVec2 maxBound = { minBound.x + windowSize.x, minBound.y + windowSize.y };
-					m_ViewportBounds[0] = { minBound.x, minBound.y };
-					m_ViewportBounds[1] = { maxBound.x, maxBound.y };
-				}
-				ImGui::End();
-				ImGui::PopStyleVar();
-			}
+                    ImVec2 maxBound = {minBound.x + windowSize.x, minBound.y + windowSize.y};
+                    m_ViewportBounds[0] = {minBound.x, minBound.y};
+                    m_ViewportBounds[1] = {maxBound.x, maxBound.y};
+                }
+                ImGui::End();
+                ImGui::PopStyleVar();
+            }
 
-			{
-				ImGui::Begin(propertiesPanelName.c_str(), nullptr, ImGuiWindowFlags_NoCollapse);
-				DrawMeshNode(sceneData->m_MeshAsset, sceneData->m_Mesh);
-				ImGui::End();
-			}
+            {
+                ImGui::Begin(propertiesPanelName.c_str(), nullptr, ImGuiWindowFlags_NoCollapse);
+                DrawMeshNode(sceneData->m_MeshSource, sceneData->m_Mesh);
+                ImGui::End();
+            }
 
-			ImGui::End();
-			Utils::PopMinSizeX();
-		}
-		ImGui::PopID();
-	}
+            ImGui::End();
+            Utils::PopMinSizeX();
+        }
+        ImGui::PopID();
+    }
 
-	void MeshViewerPanel::DrawMeshNode(const Ref<MeshSource>& meshAsset, const Ref<Mesh>& mesh)
-	{
+    void MeshViewerPanel::DrawMeshNode(const Ref<MeshSource>& meshAsset, const Ref<Mesh>& mesh)
+    {
 #if 0
 		// Mesh Hierarchy
 		auto rootNode = meshAsset->m_Scene->mRootNode;
@@ -324,19 +325,20 @@ namespace Almond
 		{
 			std::filesystem::path meshPath = meshAsset->GetFilePath();
 			std::filesystem::path directoryPath = meshPath.parent_path();
-			std::string filename = fmt::format("{0}.hmesh", meshPath.stem().string());
+			std::string filename = std::format("{0}.hmesh", meshPath.stem().string());
 			Ref<Mesh> serializedMesh = Project::GetEditorAssetManager()->CreateNewAsset<Mesh>(filename, directoryPath.string(), mesh);
 		}
 #endif
-	}
+    }
 
-	void MeshViewerPanel::MeshNodeHierarchy(const Ref<MeshSource>& meshAsset, Ref<Mesh> mesh, uint32_t nodeIndex, const glm::mat4& parentTransform, uint32_t level)
-	{
+    void MeshViewerPanel::MeshNodeHierarchy(const Ref<MeshSource>& meshAsset, Ref<Mesh> mesh, uint32_t nodeIndex,
+                                            const glm::mat4& parentTransform, uint32_t level)
+    {
 #if 0
 		glm::mat4 localTransform = Utils::Mat4FromAIMatrix4x4(node->mTransformation);
 		glm::mat4 transform = parentTransform * localTransform;
 
-		HZ_CORE_ASSERT(meshAsset->m_NodeMap.find(node) != meshAsset->m_NodeMap.end());
+		AL_CORE_ASSERT(meshAsset->m_NodeMap.find(node) != meshAsset->m_NodeMap.end());
 		auto& meshIndices = meshAsset->m_NodeMap.at(node);
 		if (!meshIndices.empty())
 		{
@@ -383,5 +385,5 @@ namespace Almond
 			ImGui::TreePop();
 		}
 #endif
-	}
+    }
 }

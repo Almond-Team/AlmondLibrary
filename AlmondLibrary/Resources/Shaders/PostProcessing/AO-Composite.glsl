@@ -19,7 +19,7 @@ void main()
 #define ENABLED_HBAO (__AL_AO_METHOD & AL_AO_METHOD_HBAO)
 
 #if ENABLED_GTAO
-layout(binding = 0) uniform usampler2D u_GTAOTex;
+layout(set = 1, binding = 0) uniform usampler2D u_GTAOTex;
 #endif
 
 #if ENABLED_HBAO

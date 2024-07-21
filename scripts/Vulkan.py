@@ -18,7 +18,6 @@ VULKAN_SDK = os.environ.get('VULKAN_SDK')
 ALMOND_VULKAN_VERSION = '1.3.216.0'
 VULKAN_SDK_INSTALLER_URL = f'https://sdk.lunarg.com/sdk/download/{ALMOND_VULKAN_VERSION}/windows/VulkanSDK-{ALMOND_VULKAN_VERSION}-Installer.exe'
 VULKAN_SDK_LOCAL_PATH = 'Almond/vendor/VulkanSDK'
-VULKAN_SDK_LOCAL_PATH = 'Almond/vendor/VulkanSDK'
 VULKAN_SDK_EXE_PATH = f'{VULKAN_SDK_LOCAL_PATH}/VulkanSDK.exe'
 
 colorama.init()

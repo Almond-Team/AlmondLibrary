@@ -54,7 +54,7 @@ struct VertexOutput
 };
 layout (location = 0) in VertexOutput Input;
 
-layout(binding = 0) uniform sampler2D u_Texture;
+layout(set = 2, binding = 0) uniform sampler2D u_Texture;
 
 float ScreenDistance(vec2 v)
 {

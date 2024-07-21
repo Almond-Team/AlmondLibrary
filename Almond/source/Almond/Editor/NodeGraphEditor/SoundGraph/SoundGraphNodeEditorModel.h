@@ -1,109 +1,77 @@
 ﻿#pragma once
 
 #include "SoundGraphNodes.h"
-
-#include "Almond/Editor/NodeGraphEditor/NodeEditorModel.h"
-#include "Almond/Editor/NodeGraphEditor/PropertySet.h"
+#include "SoundGraphAsset.h"
 
 #include "Almond/Audio/SoundGraph/SoundGraphSource.h"
 #include "Almond/Audio/SoundGraph/Utils/SoundGraphCache.h"
+#include "Almond/Editor/NodeGraphEditor/NodeEditorModel.h"
+#include "Almond/Editor/NodeGraphEditor/NodeGraphUtils.h"
+#include "Almond/Editor/NodeGraphEditor/PropertySet.h"
 
 namespace Almond
 {
-	class SoundGraphSource;
-	class SoundGraphCache;
+    //==================================================================================
+    /// SoundGraph Graph Editor Model
+    class SoundGraphNodeEditorModel : public IONodeEditorModel
+    {
+    public:
+        explicit SoundGraphNodeEditorModel(const Ref<SoundGraphAsset>& graphAsset);
+        ~SoundGraphNodeEditorModel() override;
 
-	//==================================================================================
-	/// SoundGraph Graph Editor Model
-	class SoundGraphNodeEditorModel : public NodeEditorModel
-	{
-	public:
-		explicit SoundGraphNodeEditorModel(const Ref<SoundGraphAsset>& graphAsset);
-		~SoundGraphNodeEditorModel();
+        std::vector<Node*>& GetNodes() override { return m_GraphAsset->Nodes; }
+        std::vector<Link>& GetLinks() override { return m_GraphAsset->Links; }
+        const std::vector<Node*>& GetNodes() const override { return m_GraphAsset->Nodes; }
+        const std::vector<Link>& GetLinks() const override { return m_GraphAsset->Links; }
 
-		std::vector<Node*>& GetNodes() override { return m_GraphAsset->Nodes; }
-		std::vector<Link>& GetLinks() override { return m_GraphAsset->Links; }
-		const std::vector<Node*>& GetNodes() const override { return m_GraphAsset->Nodes; }
-		const std::vector<Link>& GetLinks() const override { return m_GraphAsset->Links; }
+        const std::vector<std::string>& GetInputTypes() const override
+        {
+            static std::vector<std::string> types = {"Float", "Int", "Bool", "AudioAsset", "Trigger"};
+            return types;
+        }
 
-		Utils::PropertySet& GetInputs() { return m_GraphAsset->GraphInputs; }
-		Utils::PropertySet& GetOutputs() { return m_GraphAsset->GraphOutputs; }
-		Utils::PropertySet& GetLocalVariables() { return m_GraphAsset->LocalVariables; }
+        Utils::PropertySet& GetInputs() override { return m_GraphAsset->GraphInputs; }
+        Utils::PropertySet& GetOutputs() override { return m_GraphAsset->GraphOutputs; }
+        Utils::PropertySet& GetLocalVariables() override { return m_GraphAsset->LocalVariables; }
 
-		const Nodes::Registry& GetNodeTypes() const override;
-		
-		static std::string GetPropertyToken(ESoundGraphPropertyType type);
-		static ESoundGraphPropertyType GetPropertyType(std::string_view propertyToken);
-		static bool IsPropertyNode(ESoundGraphPropertyType type, const Node* node, std::string_view propertyName);
-		static bool IsLocalVariableNode(const Node* node);
-		static bool IsSameLocalVariableNodes(const Node* nodeA, const Node* nodeB);
-		Pin* FindLocalVariableSource(std::string_view localVariableName);
+        const Utils::PropertySet& GetInputs() const override { return m_GraphAsset->GraphInputs; }
+        const Utils::PropertySet& GetOutputs() const override { return m_GraphAsset->GraphOutputs; }
+        const Utils::PropertySet& GetLocalVariables() const override { return m_GraphAsset->LocalVariables; }
 
-		ESoundGraphPropertyType GetPropertyTypeOfNode(const Node* node);
-		/** @returns true if any of the property sets contain property with the name of the node or its out/in pin. */
-		bool IsPropertyNode(const Node* node) const;
-		
-		Utils::PropertySet& GetPropertySet(ESoundGraphPropertyType type);
-		const Utils::PropertySet& GetPropertySet(ESoundGraphPropertyType type) const;
+        const Nodes::Registry& GetNodeTypes() const override { return m_NodeFactory.Registry; }
 
-		void AddPropertyToGraph(ESoundGraphPropertyType type, const choc::value::ValueView& value);
-		void RemovePropertyFromGraph(ESoundGraphPropertyType type, const std::string& name);
-		void SetPropertyValue(ESoundGraphPropertyType type, const std::string& propertyName, const choc::value::ValueView& value);
-		void RenameProperty(ESoundGraphPropertyType type, const std::string& oldName, const std::string& newName);
-		void ChangePropertyType(ESoundGraphPropertyType type, const std::string& propertyName, const choc::value::ValueView& valueOfNewType);
+        void OnGraphPropertyValueChanged(EPropertyType type, const std::string& inputName) override;
 
-		void OnGraphPropertyNameChanged(ESoundGraphPropertyType type, const std::string& oldName, const std::string& newName);
-		void OnGraphPropertyTypeChanged(ESoundGraphPropertyType type, const std::string& inputName);
-		void OnGraphPropertyValueChanged(ESoundGraphPropertyType type, const std::string& inputName);
+        Node* SpawnGraphInputNode(const std::string& inputName) override;
+        Node* SpawnLocalVariableNode(const std::string& inputName, bool getter) override;
 
-		// TODO: SpawnGraphOutputNode
-		Node* SpawnGraphInputNode(const std::string& inputName);
-		Node* SpawnLocalVariableNode(const std::string& inputName, bool getter);
+        uint64_t GetCurrentPlaybackFrame() const;
+        // Should be called to update sound source
+        void OnUpdate(Timestep ts);
 
-		uint64_t GetCurrentPlaybackFrame() const;
-		bool IsPlayerDirty() const noexcept { return m_PlayerDirty; }
-		// Should be called to update sound source
-		void OnUpdate(Timestep ts);
+    private:
+        // Sort nodes in order that makes sense
+        bool Sort() override;
 
-		/** Flag player dirty. Dirty player needs to be recompiled
-			and parameters changes can't be applied live.
-		*/
-		void InvalidatePlayer();
+        void Serialize() override
+        {
+            Sort();
+            AssetImporter::Serialize(m_GraphAsset);
+        };
+        void Deserialize() override;
 
-		bool IsGraphPropertyNameValid(ESoundGraphPropertyType type, std::string_view newName) const noexcept;
+        bool SaveGraphState(const char* data, size_t size) override;
+        const std::string& LoadGraphState() override;
 
+        const Nodes::AbstractFactory* GetNodeFactory() const override { return &m_NodeFactory; }
 
-	private:
-		// Sort nodes in order that makes sense
-		bool Sort() override;
-		void Serialize() override { Sort(); AssetImporter::Serialize(m_GraphAsset); };
-		void Deserialize() override;
+        void AssignSomeDefaultValue(Pin* pin) final;
 
-		bool SaveGraphState(const char* data, size_t size) override;
-		const std::string& LoadGraphState() override;
+        void OnCompileGraph() override;
 
-		const Nodes::AbstractFactory* GetNodeFactory() const override { return &m_NodeFactory; }
-
-		LinkQueryResult CanCreateLink(Pin* startPin, Pin* endPin) override;
-
-		void OnCompileGraph() override;
-
-		void OnNodeCreated() final;
-		void OnNodeDeleted() final;
-		void OnLinkCreated(UUID linkID) final;
-		void OnLinkDeleted() final;
-
-		void AssignSomeDefaultValue(Pin* pin) final;
-
-	public:
-		std::function<void()> onCompiledSuccessfully = nullptr;
-
-	private:
-		Nodes::SoundGraphNodeFactory m_NodeFactory;
-		Ref<SoundGraphAsset> m_GraphAsset = nullptr;
-		Scope<SoundGraphSource> m_SoundGraphSource = nullptr;
-		bool m_PlayerDirty = true;
-
-		Scope<SoundGraphCache> m_Cache = nullptr;
-	};
-}
+        SoundGraph::SoundGraphNodeFactory m_NodeFactory;
+        Ref<SoundGraphAsset> m_GraphAsset = nullptr;
+        Scope<SoundGraphSource> m_SoundGraphSource = nullptr;
+        Scope<SoundGraphCache> m_Cache = nullptr;
+    };
+} // namespace Almond

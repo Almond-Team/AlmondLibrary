@@ -1,89 +1,127 @@
 ﻿#pragma once
 
+#include "Almond/Asset/Asset.h"
+#include "Almond/Asset/AssetTypes.h"
 #include "Almond/Library/Library.h"
 #include "Almond/Utils/FileSystem.h"
-#include "Almond/Core/Application.h"
 
+#include <functional>
 #include <unordered_map>
+#include <vector>
+
+// Asynchronous asset loading can be disabled by setting this to 0
+// If you do this, then assets will not be automatically reloaded if/when they are changed by some external tool,
+// and you will have to manually reload them via content browser panel.
+#define ASYNC_ASSETS 1
 
 namespace Almond
 {
-	class AssetManager
-	{
-	public:
-		using AssetsChangeEventFn = std::function<void(const std::vector<FileSystemChangedEvent>&)>;
-	public:
-		static bool IsAssetHandleValid(AssetHandle assetHandle) { return Library::GetAssetManager()->IsAssetHandleValid(assetHandle); }
+    class AssetManager
+    {
+    public:
+        // Returns true if assetHandle could potentially be valid.
+        static bool IsAssetHandleValid(const AssetHandle& assetHandle)
+        {
+            return Library::GetAssetManager()->IsAssetHandleValid(assetHandle);
+        }
 
-		static bool ReloadData(AssetHandle assetHandle) { return Library::GetAssetManager()->ReloadData(assetHandle); }
+        // Returns true if the asset referred to by assetHandle is valid.
+        // Note that this will attempt to load the asset if it is not already loaded.
+        // An asset is invalid if any of the following are true:
+        // - The asset handle is invalid
+        // - The file referred to by asset meta data is missing
+        // - The asset could not be loaded from file
+        static bool IsAssetValid(AssetHandle assetHandle)
+        {
+            return Library::GetAssetManager()->IsAssetValid(assetHandle);
+        }
 
-		static AssetType GetAssetType(AssetHandle assetHandle) { return Library::GetAssetManager()->GetAssetType(assetHandle); }
+        // Returns true if the asset referred to by assetHandle is missing.
+        // Note that this checks for existence of file, but makes no attempt to load the asset from file
+        // A memory-only asset cannot be missing.
+        static bool IsAssetMissing(AssetHandle assetHandle)
+        {
+            return Library::GetAssetManager()->IsAssetMissing(assetHandle);
+        }
 
-		template<typename T>
-		static Ref<T> GetAsset(AssetHandle assetHandle)
-		{
-			//static std::mutex mutex;
-			//std::scoped_lock<std::mutex> lock(mutex);
+        static bool ReloadData(const AssetHandle& assetHandle)
+        {
+            return Library::GetAssetManager()->ReloadData(assetHandle);
+        }
 
-			const Ref<Asset> asset = Library::GetAssetManager()->GetAsset(assetHandle);
-			return asset.As<T>();
-		}
+        static bool EnsureCurrent(AssetHandle assetHandle)
+        {
+            return Library::GetAssetManager()->EnsureCurrent(assetHandle);
+        }
 
-		template<typename T>
-		static std::unordered_set<AssetHandle> GetAllAssetsWithType()
-		{
-			return Library::GetAssetManager()->GetAllAssetsWithType(T::GetStaticType());
-		}
+        static bool EnsureAllLoadedCurrent() { return Library::GetAssetManager()->EnsureAllLoadedCurrent(); }
 
-		static const std::unordered_map<AssetHandle, Ref<Asset>>& GetLoadedAssets() { return Library::GetAssetManager()->GetLoadedAssets(); }
-		static const std::unordered_map<AssetHandle, Ref<Asset>>& GetMemoryOnlyAssets() { return Library::GetAssetManager()->GetMemoryOnlyAssets(); }
+        static AssetType GetAssetType(const AssetHandle& assetHandle)
+        {
+            return Library::GetAssetManager()->GetAssetType(assetHandle);
+        }
 
-		template<typename TAsset, typename... TArgs>
-		static AssetHandle CreateMemoryOnlyAsset(TArgs&&... args)
-		{
-			static_assert(std::is_base_of_v<Asset, TAsset>, "CreateMemoryOnlyAsset only works for types derived from Asset");
+        static void SyncWithAssetThread() { return Library::GetAssetManager()->SyncWithAssetThread(); }
 
-			Ref<TAsset> asset = Ref<TAsset>::Create(std::forward<TArgs>(args)...);
-			asset->Handle = AssetHandle(); // NOTE(Yan): should handle generation happen here?
+        static Ref<Asset> GetPlaceholderAsset(AssetType type);
 
-			Library::GetAssetManager()->AddMemoryOnlyAsset(asset);
-			return asset->Handle;
-		}
+        template <typename T>
+        static Ref<T> GetAsset(AssetHandle assetHandle)
+        {
+            //static std::mutex mutex;
+            //std::scoped_lock<std::mutex> lock(mutex);
 
-		template<typename TAsset, typename... TArgs>
-		static AssetHandle CreateMemoryOnlyRendererAsset(TArgs&&... args)
-		{
-			static_assert(std::is_base_of_v<Asset, TAsset>, "CreateMemoryOnlyAsset only works for types derived from Asset");
+            Ref<Asset> asset = Library::GetAssetManager()->GetAsset(assetHandle);
+            return asset.As<T>();
+        }
 
-			Ref<TAsset> asset = TAsset::Create(std::forward<TArgs>(args)...);
-			asset->Handle = AssetHandle();
+        template<typename T>
+        static AsyncAssetResult<T> GetAssetAsync(AssetHandle assetHandle)
+        {
+#if ASYNC_ASSETS
+            AsyncAssetResult<Asset> result = Library::GetAssetManager()->GetAssetAsync(assetHandle);
+            return AsyncAssetResult<T>(result);
+#else
+            return { GetAsset<T>(assetHandle), true };
+#endif
+        }
 
-			Library::GetAssetManager()->AddMemoryOnlyAsset(asset);
-			return asset->Handle;
-		}
+        template <typename T>
+        static std::unordered_set<AssetHandle> GetAllAssetsWithType()
+        {
+            return Library::GetAssetManager()->GetAllAssetsWithType(T::GetStaticType());
+        }
 
-		template<typename TAsset, typename... TArgs>
-		static AssetHandle CreateMemoryOnlyAssetWithHandle(AssetHandle handle, TArgs&&... args)
-		{
-			static_assert(std::is_base_of_v<Asset, TAsset>, "CreateMemoryOnlyAsset only works for types derived from Asset");
+        static const std::unordered_map<AssetHandle, Ref<Asset>>& GetLoadedAssets()
+        {
+            return Library::GetAssetManager()->GetLoadedAssets();
+        }
 
-			Ref<TAsset> asset = Ref<TAsset>::Create(std::forward<TArgs>(args)...);
-			asset->Handle = handle;
+        // Note (0x): The memory-only asset must be fully initialised before you AddMemoryOnlyAsset()
+        //            Assets are not themselves thread-safe, but can potentially be accessed from multiple
+        //            threads.  Thread safety therefore depends on the assets being immutable once they've been
+        //            added to the asset manager.
+        template <typename TAsset>
+        static AssetHandle AddMemoryOnlyAsset(Ref<TAsset> asset)
+        {
+            static_assert(std::is_base_of_v<Asset, TAsset>,
+                          "AddMemoryOnlyAsset only works for types derived from Asset");
+            asset->Handle = AssetHandle(); // NOTE(Yan): should handle generation happen here?
 
-			Library::GetAssetManager()->AddMemoryOnlyAsset(asset);
-			return asset->Handle;
-		}
+            Library::GetAssetManager()->AddMemoryOnlyAsset(asset);
+            return asset->Handle;
+        }
 
-		template<typename TAsset>
-		static AssetHandle AddMemoryOnlyAsset(Ref<TAsset> asset)
-		{
-			static_assert(std::is_base_of_v<Asset, TAsset>, "AddMemoryOnlyAsset only works for types derived from Asset");
-			asset->Handle = AssetHandle(); // NOTE(Yan): should handle generation happen here?
+        static Ref<Asset> GetMemoryAsset(const AssetHandle& handle) { return Library::GetAssetManager()->GetMemoryAsset(handle); }
 
-			Library::GetAssetManager()->AddMemoryOnlyAsset(asset);
-			return asset->Handle;
-		}
+        static void RegisterDependency(const AssetHandle& handle, const AssetHandle& dependency)
+        {
+            return Library::GetAssetManager()->RegisterDependency(handle, dependency);
+        }
 
-		static bool IsMemoryAsset(AssetHandle handle) { return Library::GetAssetManager()->IsMemoryAsset(handle); }
-	};
+        static void RemoveAsset(const AssetHandle& handle)
+        {
+            Library::GetAssetManager()->RemoveAsset(handle);
+        }
+    };
 }

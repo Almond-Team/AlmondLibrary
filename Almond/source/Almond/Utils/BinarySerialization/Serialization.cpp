@@ -1,7 +1,7 @@
 #include "alpch.h"
 #include "Serialization.h"
 
-#include "Almond/Core/Logger/Assert.h"
+#include "Almond/Core/Assert.h"
 
 #include <bitset>
 #include <fstream>

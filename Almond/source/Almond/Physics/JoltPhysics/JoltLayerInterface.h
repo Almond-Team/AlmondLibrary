@@ -3,11 +3,10 @@
 #include "Almond/Core/Base.h"
 #include "Almond/Physics/PhysicsLayer.h"
 
-#include <Jolt/Jolt.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
 
-namespace Almond
-{
+namespace Almond {
+
     class JoltLayerInterface : public JPH::BroadPhaseLayerInterface
     {
     public:
@@ -21,7 +20,7 @@ namespace Almond
         /// Get the user readable name of a broadphase layer (debugging purposes)
         virtual const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer inLayer) const override
         {
-            const auto& layer = PhysicsLayerManager::GetLayer(static_cast<uint32_t>(static_cast<uint8_t>(inLayer)));
+            const auto& layer = PhysicsLayerManager::GetLayer(static_cast<uint8_t>(inLayer));
             return layer.Name.c_str();
         }
 #endif
@@ -29,4 +28,5 @@ namespace Almond
     private:
         std::vector<JPH::BroadPhaseLayer> m_BroadPhaseLayers;
     };
+
 }

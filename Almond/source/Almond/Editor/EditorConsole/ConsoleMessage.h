@@ -5,8 +5,8 @@
 #include <string>
 #include <ctime>
 
-namespace Almond
-{
+namespace Almond {
+
 	enum class ConsoleMessageFlags : int16_t
 	{
 		None = -1,
@@ -25,4 +25,5 @@ namespace Almond
 
 		time_t Time;
 	};
+	
 }

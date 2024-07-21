@@ -1,19 +1,25 @@
 ﻿#pragma once
 
-namespace Almond {
+namespace Almond
+{
+    class Timestep
+    {
+    public:
+        Timestep()
+        {
+        }
 
-	class Timestep
-	{
-	public:
-		Timestep() = default;
-		Timestep(const float time) : m_Time(time) {}
+        Timestep(float time)
+            : m_Time(time)
+        {
+        }
 
-		[[nodiscard]] float GetSeconds() const { return m_Time; }
-		[[nodiscard]] float GetMilliseconds() const { return m_Time * 1000.0f; }
+        float GetSeconds() const { return m_Time; }
+        float GetMilliseconds() const { return m_Time * 1000.0f; }
 
-		operator float() const { return m_Time; }
-	private:
-		float m_Time = 0.0f;
-	};
+        operator float() const { return m_Time; }
 
+    private:
+        float m_Time = 0.0f;
+    };
 }

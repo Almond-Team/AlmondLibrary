@@ -1,14 +1,18 @@
 #pragma once
 
-#include <stdint.h>
-#include <atomic>
 #include "Memory.h"
 
-namespace Almond
-{
+#include <atomic>
+#include <cstddef>
+#include <type_traits>
+
+namespace Almond {
+
 	class RefCounted
 	{
 	public:
+		virtual ~RefCounted() = default;
+
 		void IncRefCount() const
 		{
 			++m_RefCount;
@@ -19,13 +23,11 @@ namespace Almond
 		}
 
 		uint32_t GetRefCount() const { return m_RefCount.load(); }
-		
 	private:
 		mutable std::atomic<uint32_t> m_RefCount = 0;
 	};
 
-	namespace RefUtils
-	{
+	namespace RefUtils {
 		void AddToLiveReferences(void* instance);
 		void RemoveFromLiveReferences(void* instance);
 		bool IsLive(void* instance);
@@ -94,6 +96,9 @@ namespace Almond
 
 		Ref& operator=(const Ref<T>& other)
 		{
+			if (this == &other)
+				return *this;
+
 			other.IncRef();
 			DecRef();
 
@@ -167,7 +172,8 @@ namespace Almond
 
 		bool EqualsObject(const Ref<T>& other)
 		{
-			if (!m_Instance || !other.m_Instance) return false;
+			if (!m_Instance || !other.m_Instance)
+				return false;
 			
 			return *m_Instance == *other.m_Instance;
 		}
@@ -186,6 +192,7 @@ namespace Almond
 			if (m_Instance)
 			{
 				m_Instance->DecRefCount();
+				
 				if (m_Instance->GetRefCount() == 0)
 				{
 					delete m_Instance;
@@ -233,4 +240,5 @@ namespace Almond
 	private:
 		T* m_Instance = nullptr;
 	};
+
 }

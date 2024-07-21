@@ -6,179 +6,161 @@
 
 namespace Almond::SoundGraph
 {
-	//==========================================================================
-	struct ADEnvelope : NodeProcessor
-	{
-		struct IDs
-		{
-			DECLARE_ID(Trigger);
-		private:
-			IDs() = delete;
-		};
+    //==========================================================================
+    struct ADEnvelope : NodeProcessor
+    {
+        struct IDs
+        {
+            DECLARE_ID(Trigger);
 
-		explicit ADEnvelope(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
-		{
-			AddInEvent(IDs::Trigger, [this](float v) { fTrigger.SetDirty(); });
+        private:
+            IDs() = delete;
+        };
 
-			RegisterEndpoints();
-		}
+        explicit ADEnvelope(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        {
+            AddInEvent(IDs::Trigger, [this](float v) { fTrigger.SetDirty(); });
 
-		void Init() final
-		{
-			InitializeInputs();
+            RegisterEndpoints();
+        }
 
-			attackCurve = glm::max(0.0f, *in_AttackCurve);
-			decayCurve = glm::max(0.0f, *in_DecayCurve);
+        void Init() final
+        {
+            InitializeInputs();
 
-			if (*in_AttackTime <= 0.0f)
-			{
-				attackRate = 1.0f; // clamping rate to 1 sample
-			}
-			else
-			{
-				attackRate = 1.0f / (*in_AttackTime * 48000.0f); // TODO: get sample rate from the graph
-			}
+            attackCurve = glm::max(0.0f, *in_AttackCurve);
+            decayCurve = glm::max(0.0f, *in_DecayCurve);
 
-			if (*in_DecayTime <= 0.0f)
-			{
-				decayRate = 1.0f;
-			}
-			else
-			{
-				decayRate = 1.0f / (*in_DecayTime * 48000.0f);
-			}
+            if (*in_AttackTime <= 0.0f)
+                attackRate = 1.0f; // clamping rate to 1 sample
+            else
+                attackRate = 1.0f / (*in_AttackTime * 48000.0f); // TODO: get sample rate from the graph
 
-			value = 0.0f;
-			target = 0.0f;
+            if (*in_DecayTime <= 0.0f)
+                decayRate = 1.0f;
+            else
+                decayRate = 1.0f / (*in_DecayTime * 48000.0f);
 
-			state = Idle;
-		}
+            value = 0.0f;
+            target = 0.0f;
 
-		//==========================================================================
-		/// NodeProcessor setup
-		float* in_AttackTime = nullptr;
-		float* in_DecayTime = nullptr;
-		float* in_AttackCurve = nullptr;
-		float* in_DecayCurve = nullptr;
-		bool* in_Looping = nullptr;
+            state = Idle;
+        }
 
-		float out_OutEnvelope{ 0.0f };
+        //==========================================================================
+        /// NodeProcessor setup
+        float* in_AttackTime = nullptr;
+        float* in_DecayTime = nullptr;
+        float* in_AttackCurve = nullptr;
+        float* in_DecayCurve = nullptr;
+        bool* in_Looping = nullptr;
 
-		OutputEvent out_OnTrigger{ *this };
-		OutputEvent out_OnComplete{ *this };
+        float out_OutEnvelope{0.0f};
 
-	private:
-		//==========================================================================
-		/// Envelope
-		enum
-		{
-			Idle = 0,	// Before attack / after decay
-			Attack = 1,
-			Decay = 2,
-		};
-		int state{ Idle };
+        OutputEvent out_OnTrigger{*this};
+        OutputEvent out_OnComplete{*this};
 
-		float value = 0.0f;
-		float target = 0.0f;
-		float attackRate = 0.001f;
-		float decayRate = 0.001f;
+    private:
+        //==========================================================================
+        /// Envelope
+        enum
+        {
+            Idle = 0, // Before attack / after decay
+            Attack = 1,
+            Decay = 2,
+        };
 
-		float attackCurve = 1.0f;
-		float decayCurve = 1.0f;
+        int state{Idle};
 
-		Flag fTrigger;
+        float value = 0.0f;
+        float target = 0.0f;
+        float attackRate = 0.001f;
+        float decayRate = 0.001f;
 
-	private:
-		void RegisterEndpoints();
-		void InitializeInputs();
+        float attackCurve = 1.0f;
+        float decayCurve = 1.0f;
 
-	public:
-		void Trigger(float)
-		{
-			attackCurve = glm::max(0.0f, *in_AttackCurve);
-			decayCurve = glm::max(0.0f, *in_DecayCurve);
+        Flag fTrigger;
 
-			if (*in_AttackTime <= 0.0f)
-			{
-				attackRate = 1.0f; // clamping rate to 1 sample
-			}
-			else
-			{
-				attackRate = 1.0f / (*in_AttackTime * 48000.0f); // TODO: get sample rate from the graph
-			}
+        void RegisterEndpoints();
+        void InitializeInputs();
 
-			if (*in_DecayTime <= 0.0f)
-			{
-				decayRate = 1.0f;
-			}
-			else
-			{
-				decayRate = 1.0f / (*in_DecayTime * 48000.0f);
-			}
+    public:
+        void Trigger(float)
+        {
+            attackCurve = glm::max(0.0f, *in_AttackCurve);
+            decayCurve = glm::max(0.0f, *in_DecayCurve);
 
-			// we deliberately don't reset current value to 0 to allow to restart attack from the current state
-			// this makes retrigger smooth
-			target = 1.0f;
+            if (*in_AttackTime <= 0.0f)
+                attackRate = 1.0f; // clamping rate to 1 sample
+            else
+                attackRate = 1.0f / (*in_AttackTime * 48000.0f); // TODO: get sample rate from the graph
 
-			state = Attack;
+            if (*in_DecayTime <= 0.0f)
+                decayRate = 1.0f;
+            else
+                decayRate = 1.0f / (*in_DecayTime * 48000.0f);
 
-			out_OnTrigger(1.0f);
-		}
+            // we deliberately don't reset current value to 0 to allow to restart attack from the current state
+            // this makes retrigger smooth
+            target = 1.0f;
 
-		void Process() final
-		{
-			if (fTrigger.CheckAndResetIfDirty())
-			{
-				Trigger(1.0f);
-			}
+            state = Attack;
 
-			switch (state)
-			{
-				case Attack:
-				{
-					value += attackRate;
-					if (value >= target)
-					{
-						value = target;
-						target = 0.0f;
-						state = Decay;
-					}
+            out_OnTrigger(1.0f);
+        }
 
-					out_OutEnvelope = glm::pow(value, attackCurve);
-					break;
-				}
-				case Decay:
-				{
-					value -= decayRate;
-					if (value <= 0.0f)
-					{
-						value = 0.0f;
-						target = 1.0f;
-						state = Idle + static_cast<int>(*in_Looping);
-				
-						out_OnComplete(1.0f);
-					}
+        void Process() final
+        {
+            if (fTrigger.CheckAndResetIfDirty())
+                Trigger(1.0f);
 
-					out_OutEnvelope = 1.0f - glm::pow(1.0f - value, decayCurve);
-					break;
-				}
-				default: break;
-			}
-		}
-	};
+            switch (state)
+            {
+                case Attack:
+                    value += attackRate;
+                    if (value >= target)
+                    {
+                        value = target;
+                        target = 0.0f;
+                        state = Decay;
+                    }
 
-	//==========================================================================
-	// TODO
-	struct ADSREnvelope : NodeProcessor
-	{
-		explicit ADSREnvelope(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
-		{
-		}
+                    out_OutEnvelope = glm::pow(value, attackCurve);
+                    break;
 
-		void Init() final
-		{
-		}
-	};
-}
+                case Decay:
+                    value -= decayRate;
+                    if (value <= 0.0f)
+                    {
+                        value = 0.0f;
+                        target = 1.0f;
+                        state = Idle + static_cast<int>(*in_Looping);
+
+                        out_OnComplete(1.0f);
+                    }
+
+                    out_OutEnvelope = 1.0f - glm::pow(1.0f - value, decayCurve);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+    };
+
+    //==========================================================================
+    // TODO
+    struct ADSREnvelope : NodeProcessor
+    {
+        explicit ADSREnvelope(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        {
+        }
+
+        void Init() final
+        {
+        }
+    };
+} //Almond::SoundGraph
 
 #undef DECLARE_ID

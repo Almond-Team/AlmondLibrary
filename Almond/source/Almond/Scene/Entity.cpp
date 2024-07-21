@@ -17,20 +17,24 @@ namespace Almond
     {
         const auto& children = Children();
 
-        if (children.empty()) return false;
+        if (children.empty())
+            return false;
 
         for (UUID child : children)
         {
-            if (child == entity.GetUUID()) return true;
+            if (child == entity.GetUUID())
+                return true;
         }
 
-        for (const UUID child : children)
+        for (UUID child : children)
         {
-            if (m_Scene->GetEntityWithUUID(child).IsAncestorOf(entity)) return true;
+            if (m_Scene->GetEntityWithUUID(child).IsAncestorOf(entity))
+                return true;
         }
 
         return false;
     }
 
-    Entity::operator bool() const { return (m_EntityHandle != entt::null) && m_Scene && m_Scene->m_Registry.valid(m_EntityHandle); }
+    bool Entity::IsValid() const { return (m_EntityHandle != entt::null) && m_Scene && m_Scene->m_Registry.valid(m_EntityHandle); }
+    Entity::operator bool() const { return IsValid(); }
 }

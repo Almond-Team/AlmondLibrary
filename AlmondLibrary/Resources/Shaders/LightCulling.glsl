@@ -1,5 +1,5 @@
 // ---------------------------------------
-// -- Almond Engine light culling shader --
+// -- Hazel Engine light culling shader --
 // ---------------------------------------
 // 
 // References:
@@ -10,7 +10,7 @@
 #pragma stage : comp
 #include <Buffers.glslh>
 
-layout(set = 0, binding = 15) uniform sampler2D u_DepthMap;
+layout(set = 1, binding = 0) uniform sampler2D u_DepthMap;
 
 #define TILE_SIZE 16
 #define MAX_LIGHT_COUNT 1024

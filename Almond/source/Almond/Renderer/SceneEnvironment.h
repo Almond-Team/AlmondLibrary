@@ -11,10 +11,13 @@ namespace Almond
         Ref<TextureCube> IrradianceMap;
 
         Environment() = default;
+
         Environment(const Ref<TextureCube>& radianceMap, const Ref<TextureCube>& irradianceMap)
-            : RadianceMap(radianceMap), IrradianceMap(irradianceMap) {}
+            : RadianceMap(radianceMap), IrradianceMap(irradianceMap)
+        {
+        }
 
         static AssetType GetStaticType() { return AssetType::EnvMap; }
-        virtual AssetType GetAssetType() const override { return GetStaticType(); }
+        AssetType GetAssetType() const override { return GetStaticType(); }
     };
 }

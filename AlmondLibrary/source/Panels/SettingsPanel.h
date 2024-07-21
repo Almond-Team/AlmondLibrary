@@ -5,37 +5,34 @@
 
 namespace Almond
 {
-	struct SettingsPage
-	{
-		using PageRenderFunction = std::function<void()>;
+    struct SettingsPage
+    {
+        using PageRenderFunction = std::function<void()>;
 
-		const char* Name;
-		PageRenderFunction RenderFunction;
-	};
-	
-	class SettingsPanel : public EditorPanel
-	{
-	public:
-		SettingsPanel();
-		~SettingsPanel();
+        const char* Name;
+        PageRenderFunction RenderFunction;
+    };
 
-		void SetExternalPrograms(std::unordered_map<std::string, std::filesystem::path> programs);
-		void AddExternalProgram(std::string name, std::filesystem::path path);
-		void AddExternalPrograms(const std::unordered_map<std::string, std::filesystem::path>& programs);
-		
-		virtual void OnImGuiRender(bool& isOpen) override;
+    class SettingsPanel : public EditorPanel
+    {
+    public:
+        SettingsPanel();
+        ~SettingsPanel() override;
 
-	private:
-		void DrawPageList();
+        void SetExternalPrograms(const std::unordered_map<std::string, std::filesystem::path>& programs);
+        void AddExternalProgram(std::string name, std::filesystem::path path);
+        void AddExternalPrograms(const std::unordered_map<std::string, std::filesystem::path>& programs);
 
-		void DrawRendererPage();
-		void DrawExternalProgramsPage();
-		void DrawScriptingPage();
-		void DrawAlmondLibraryPage();
+        void OnImGuiRender(bool& isOpen) override;
 
-	private:
-		uint32_t m_CurrentPage = 0;
-		std::vector<SettingsPage> m_Pages;
-	};
+    private:
+        void DrawPageList();
+
+        void DrawRendererPage();
+        void DrawExternalProgramsPage();
+        void DrawAlmondLibraryPage();
+
+        uint32_t m_CurrentPage = 0;
+        std::vector<SettingsPage> m_Pages;
+    };
 }
-

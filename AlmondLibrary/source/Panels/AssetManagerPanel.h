@@ -8,8 +8,8 @@ namespace Almond
     {
     public:
         AssetManagerPanel() = default;
-        ~AssetManagerPanel() = default;
+        ~AssetManagerPanel() override = default;
 
-        virtual void OnImGuiRender(bool& isOpen) override;
+        void OnImGuiRender(bool& isOpen) override;
     };
 }
