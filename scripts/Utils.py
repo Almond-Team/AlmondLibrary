@@ -1,10 +1,10 @@
-import requests
+import ctypes
 import sys
 import time
-import ctypes, sys
-
-from fake_useragent import UserAgent
 from pathlib import Path
+
+import requests
+
 
 def DownloadFile(url, filepath):
     with open(filepath, 'wb') as f:
@@ -18,10 +18,10 @@ def DownloadFile(url, filepath):
             downloaded = 0
             total = int(total)
             startTime = time.time()
-            for data in response.iter_content(chunk_size=max(int(total/1000), 1024*1024)):
+            for data in response.iter_content(chunk_size=max(int(total / 1000), 1024 * 1024)):
                 downloaded += len(data)
                 f.write(data)
-                done = int(50*downloaded/total)
+                done = int(50 * downloaded / total)
                 percentage = (downloaded / total) * 100
                 elapsedTime = time.time() - startTime
                 avgKBPerSecond = (downloaded / 1024) / elapsedTime
@@ -29,9 +29,11 @@ def DownloadFile(url, filepath):
                 if (avgKBPerSecond > 1024):
                     avgMBPerSecond = avgKBPerSecond / 1024
                     avgSpeedString = '{:.2f} MB/s'.format(avgMBPerSecond)
-                sys.stdout.write('\r[{}{}] {:.2f}% ({})     '.format('█' * done, '.' * (50-done), percentage, avgSpeedString))
+                sys.stdout.write(
+                    '\r[{}{}] {:.2f}% ({})     '.format('█' * done, '.' * (50 - done), percentage, avgSpeedString))
                 sys.stdout.flush()
     sys.stdout.write('\n')
+
 
 def YesOrNo():
     while True:
@@ -41,16 +43,18 @@ def YesOrNo():
         if reply[:1] == 'n':
             return False
 
+
 def IsRunningAsAdmin():
     try:
         return ctypes.windll.shell32.IsUserAnAdmin()
     except:
         return False
 
+
 # NOTE: requires elevated privileges on Windows
 # NOTE: For directories, dest is relative to symlink path
 def CreateSymlink(path, dest):
     symlink = Path(path)
-    if (symlink.exists()):
+    if symlink.exists():
         return
     symlink.symlink_to(dest)

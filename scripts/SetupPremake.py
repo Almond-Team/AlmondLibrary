@@ -1,8 +1,8 @@
-import sys
 import os
 from pathlib import Path
 
 import Utils
+
 
 class PremakeConfiguration:
     premakeVersion = "5.0.0-beta1"
@@ -12,7 +12,7 @@ class PremakeConfiguration:
 
     @classmethod
     def Validate(cls):
-        if (not cls.CheckIfPremakeInstalled()):
+        if not cls.CheckIfPremakeInstalled():
             print("Premake is not installed.")
             return False
 
@@ -22,7 +22,7 @@ class PremakeConfiguration:
     @classmethod
     def CheckIfPremakeInstalled(cls):
         premakeExe = Path(f"{cls.premakeDirectory}/premake5.exe");
-        if (not premakeExe.exists()):
+        if not premakeExe.exists():
             return cls.InstallPremake()
 
         return True
@@ -31,7 +31,8 @@ class PremakeConfiguration:
     def InstallPremake(cls):
         permissionGranted = False
         while not permissionGranted:
-            reply = str(input("Premake not found. Would you like to download Premake {0:s}? [Y/N]: ".format(cls.premakeVersion))).lower().strip()[:1]
+            reply = str(input("Premake not found. Would you like to download Premake {0:s}? [Y/N]: ".format(
+                cls.premakeVersion))).lower().strip()[:1]
             if reply == 'n':
                 return False
             permissionGranted = (reply == 'y')
