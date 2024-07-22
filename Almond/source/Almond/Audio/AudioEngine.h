@@ -215,7 +215,7 @@ namespace Almond
 
 		//==================================================================================
 		/// Packaging
-		static bool BuildSoundBank();
+		static bool BuildSoundBank(const std::filesystem::path& path);
 		static bool UnloadCurrentSoundBank();
 
 		//==================================================================================

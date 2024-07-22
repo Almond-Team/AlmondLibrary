@@ -114,7 +114,7 @@ namespace Almond
     bool AssetPackSerializer::DeserializeIndex(const std::filesystem::path& path, AssetPackFile& file)
     {
         // Print Info
-        AL_CORE_TRACE("Deserializing AssetPack from {}", path.string());
+        AL_CORE_TRACE_TAG("Asset Pack", "Deserializing Asset Pack from {}", path.string());
 
         FileStreamReader stream(path);
         if (!stream.IsStreamGood())
@@ -153,7 +153,7 @@ namespace Almond
             stream.ReadMap(sceneInfo.Assets);
         }
 
-        AL_CORE_TRACE("Deserialized index with {} scenes from AssetPack", sceneCount);
+        AL_CORE_TRACE_TAG("Asset Pack", "Deserialized index with {} scenes from AssetPack", sceneCount);
         return true;
     }
 

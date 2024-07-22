@@ -190,19 +190,21 @@ namespace Almond
         progress = 0.0f;
 
         std::unordered_set<AssetHandle> fullAssetList;
-        const AssetRegistry& registry = Library::GetEditorAssetManager()->GetAssetRegistry();
 
-        uint32_t sceneCount = 0;
-        for (const auto& [handle, metadata] : registry)
+        // Note: user could create more scenes on main thread while asset pack thread is busy serializing these ones!
+        std::unordered_set<AssetHandle> sceneHandles = AssetManager::GetAllAssetsWithType<Scene>();
+        uint32_t sceneCount = static_cast<uint32_t>(sceneHandles.size());
+
+        if (sceneCount == 0)
         {
-            if (metadata.Type == AssetType::Scene)
-                sceneCount++;
+            AL_CONSOLE_LOG_ERROR("There are no scenes in the library.  Nothing to serialize to asset pack!");
+            return nullptr;
         }
 
         float progressIncrement = 0.5f / static_cast<float>(sceneCount);
 
         // Audio Command Registry
-        std::unordered_set<AssetHandle> audioAssets = AudioCommandRegistry::GetAllAssets();
+        std::unordered_set<AssetHandle> audioAssets = AudioCommandRegistry::GetAllAssets(); // Note: not thread-safe!
         fullAssetList.insert(audioAssets.begin(), audioAssets.end());
 
         // Sound Graphs
@@ -213,54 +215,37 @@ namespace Almond
         std::unordered_set<AssetHandle> audioFiles = AssetManager::GetAllAssetsWithType<AudioFile>();
         fullAssetList.insert(audioFiles.begin(), audioFiles.end());
 
-        for (const auto& [handle, metadata] : registry)
+        for (const auto sceneHandle : sceneHandles)
         {
-            if (metadata.Type == AssetType::Scene)
+            const auto metadata = Library::GetEditorAssetManager()->GetMetadata(sceneHandle);
+
+            Ref<Scene> scene = Ref<Scene>::Create("AssetPack", true, false);
+            SceneSerializer serializer(scene);
+            AL_CORE_TRACE("Deserializing Scene: {}", metadata.FilePath);
+            if (serializer.Deserialize(Library::GetAssetDirectory() / metadata.FilePath))
             {
-                Ref<Scene> scene = Ref<Scene>::Create("AssetPack", true, false);
-                SceneSerializer serializer(scene);
-                AL_CORE_TRACE("Deserializing Scene: {}", metadata.FilePath);
-                if (serializer.Deserialize(Library::GetAssetDirectory() / metadata.FilePath))
+                std::unordered_set<AssetHandle> sceneAssetList = scene->GetAssetList();
+                AL_CORE_TRACE("  Scene has {} used assets", sceneAssetList.size());
+                
+                sceneAssetList.insert(audioAssets.begin(), audioAssets.end());
+                sceneAssetList.insert(soundGraphs.begin(), soundGraphs.end());
+                sceneAssetList.insert(audioFiles.begin(), audioFiles.end());
+
+                AssetPackFile::SceneInfo& sceneInfo = assetPackFile.Index.Scenes[sceneHandle];
+                for (AssetHandle assetHandle : sceneAssetList)
                 {
-                    std::unordered_set<AssetHandle> sceneAssetList = scene->GetAssetList();
-                    AL_CORE_TRACE("  Scene has {} used assets", sceneAssetList.size());
-
-                    std::unordered_set<AssetHandle> sceneAssetListWithoutPrefabs = sceneAssetList;
-                    sceneAssetList.insert(audioAssets.begin(), audioAssets.end());
-                    sceneAssetList.insert(soundGraphs.begin(), soundGraphs.end());
-                    sceneAssetList.insert(audioFiles.begin(), audioFiles.end());
-
-                    AssetPackFile::SceneInfo& sceneInfo = assetPackFile.Index.Scenes[handle];
-                    for (AssetHandle assetHandle : sceneAssetList)
-                    {
-                        AssetPackFile::AssetInfo& assetInfo = sceneInfo.Assets[assetHandle];
-                        const auto& assetMetadata = Library::GetEditorAssetManager()->GetMetadata(assetHandle);
-                        assetInfo.Type = static_cast<uint16_t>(assetMetadata.Type);
-                    }
-
-                    fullAssetList.insert(sceneAssetList.begin(), sceneAssetList.end());
+                    AssetPackFile::AssetInfo& assetInfo = sceneInfo.Assets[assetHandle];
+                    assetInfo.Type = static_cast<uint16_t>(AssetManager::GetAssetType(assetHandle));
                 }
-                else
-                {
-                    AL_CONSOLE_LOG_ERROR("Failed to deserialize Scene: {} ({})", metadata.FilePath, handle);
-                }
-                progress = progress + progressIncrement;
+
+                fullAssetList.insert(sceneAssetList.begin(), sceneAssetList.end());
             }
+            else
+            {
+                AL_CONSOLE_LOG_ERROR("Failed to deserialize Scene: {} ({})", metadata.FilePath, sceneHandle);
+            }
+            progress = progress + progressIncrement;
         }
-
-#if 0
-		// Make sure all Prefab-referenced assets are included
-		for (AssetHandle handle : fullAssetList)
-		{
-			const auto& metadata = Project::GetEditorAssetManager()->GetMetadata(handle);
-			if (metadata.Type == AssetType::Prefab)
-			{
-				Ref<Prefab> prefab = AssetManager::GetAsset<Prefab>(handle);
-				std::unordered_set<AssetHandle> childPrefabAssetList = prefab->GetAssetList(true);
-				fullAssetList.insert(childPrefabAssetList.begin(), childPrefabAssetList.end());
-			}
-		}
-#endif
 
         AL_CONSOLE_LOG_INFO("Project contains {} used assets", fullAssetList.size());
 
@@ -269,8 +254,10 @@ namespace Almond
 
         for (AssetHandle handle : fullAssetList)
         {
-            const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(handle);
-            AL_CORE_TRACE("{}: {} ({})", Utils::AssetTypeToString(metadata.Type), metadata.FilePath, metadata.Handle);
+            const auto metadata = Library::GetEditorAssetManager()->GetMetadata(handle);
+            bool isMemory = AssetManager::IsMemoryAsset(handle);
+            AL_CORE_TRACE("{}: {} ({}{})", Utils::AssetTypeToString(AssetManager::GetAssetType(handle)), handle,
+                isMemory ? "Memory" : "Physical: ", isMemory ? "" : metadata.FilePath);
         }
 #endif
 
@@ -331,17 +318,17 @@ namespace Almond
         // Debug log
 #ifndef AL_DIST
         {
-            AL_CORE_INFO("-----------------------------------------------------");
-            AL_CORE_INFO("AssetPack Dump {}", assetPack->m_Path);
-            AL_CORE_INFO("-----------------------------------------------------");
+            AL_CORE_INFO_TAG("Asset Pack", "-----------------------------------------------------");
+            AL_CORE_INFO_TAG("Asset Pack", "AssetPack Dump {}", assetPack->m_Path);
+            AL_CORE_INFO_TAG("Asset Pack", "-----------------------------------------------------");
             std::unordered_map<AssetType, uint32_t> typeCounts;
             std::unordered_set<AssetHandle> duplicatePreventionSet;
             for (const auto& [sceneHandle, sceneInfo] : index.Scenes)
             {
-                AL_CORE_INFO("Scene {}:", sceneHandle);
+                AL_CORE_INFO_TAG("Asset Pack", "Scene {}:", sceneHandle);
                 for (const auto& [assetHandle, assetInfo] : sceneInfo.Assets)
                 {
-                    AL_CORE_INFO("  {} - {}", Utils::AssetTypeToString(static_cast<AssetType>(assetInfo.Type)),
+                    AL_CORE_INFO_TAG("Asset Pack", "  {} - {}", Utils::AssetTypeToString(static_cast<AssetType>(assetInfo.Type)),
                                  assetHandle);
 
                     if (!duplicatePreventionSet.contains(assetHandle))
@@ -351,17 +338,16 @@ namespace Almond
                     }
                 }
             }
-            AL_CORE_INFO("-----------------------------------------------------");
-            AL_CORE_INFO("Summary:");
+            AL_CORE_INFO_TAG("Asset Pack", "-----------------------------------------------------");
+            AL_CORE_INFO_TAG("Asset Pack", "Summary:");
             for (const auto& [type, count] : typeCounts)
             {
-                AL_CORE_INFO("  {} {}", count, Utils::AssetTypeToString(type));
+                AL_CORE_INFO_TAG("Asset Pack", "  {} {}", count, Utils::AssetTypeToString(type));
             }
-            AL_CORE_INFO("-----------------------------------------------------");
+            AL_CORE_INFO_TAG("Asset Pack", "-----------------------------------------------------");
         }
 #endif
 
-        //__debugbreak();
         return assetPack;
     }
 }

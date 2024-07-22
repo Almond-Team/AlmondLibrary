@@ -23,7 +23,7 @@ namespace Almond
     {
         AL_CORE_ASSERT(metadata.Handle == handle);
         AL_CORE_ASSERT(handle != 0);
-        AL_CORE_ASSERT(std::this_thread::get_id() == Application::GetMainThreadID(), "AssetRegistry::Set() has been called from other than the main thread!"); // Refer comments in EditorAssetManager
+        AL_CORE_ASSERT(Application::IsMainThread(), "AssetRegistry::Set() has been called from other than the main thread!"); // Refer comments in EditorAssetManager
         m_AssetRegistry[handle] = metadata;
     }
 

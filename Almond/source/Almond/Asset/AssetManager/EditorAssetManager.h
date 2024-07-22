@@ -34,6 +34,8 @@ namespace Almond {
 		virtual bool IsAssetLoaded(AssetHandle handle) override;
 		virtual bool IsAssetValid(AssetHandle handle) override;
 		virtual bool IsAssetMissing(AssetHandle handle) override;
+		virtual bool IsMemoryAsset(AssetHandle handle) override;
+		virtual bool IsPhysicalAsset(AssetHandle handle) override;
 		virtual void RemoveAsset(AssetHandle handle) override;
 
 		virtual void RegisterDependency(AssetHandle handle, AssetHandle dependency) override;
@@ -133,6 +135,11 @@ namespace Almond {
 			asset->Handle = metadata.Handle;
 			m_LoadedAssets[asset->Handle] = asset;
 			AssetImporter::Serialize(metadata, asset);
+
+			// Read serialized timestamp
+			auto absolutePath = GetFileSystemPath(metadata);
+			metadata.FileLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
+			SetMetadata(metadata.Handle, metadata);
 
 			return asset;
 		}

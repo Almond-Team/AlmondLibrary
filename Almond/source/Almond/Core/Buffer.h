@@ -6,18 +6,12 @@ namespace Almond {
 
 	struct Buffer
 	{
-		void* Data;
-		uint64_t Size;
+		void* Data = nullptr;
+		uint64_t Size = 0;
 
-		Buffer()
-			: Data(nullptr), Size(0)
-		{
-		}
+		Buffer() = default;
 
-		Buffer(const void* data, const uint64_t size = 0)
-			: Data(const_cast<void*>(data)), Size(size)
-		{
-		}
+		Buffer(const void* data, const uint64_t size = 0) : Data(const_cast<void*>(data)), Size(size) { }
 
 		static Buffer Copy(const Buffer& other)
 		{
@@ -39,12 +33,12 @@ namespace Almond {
 		{
 			delete[] static_cast<byte*>(Data);
 			Data = nullptr;
+			Size = size;
 
 			if (size == 0)
 				return;
 
 			Data = hnew byte[size];
-			Size = size;
 		}
 
 		void Release()

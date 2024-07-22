@@ -64,6 +64,9 @@ namespace Almond
         void CopyToHostBuffer(Buffer& buffer);
 
     private:
+        void SetData(Buffer buffer);
+
+    private:
         TextureSpecification m_Specification;
         std::filesystem::path m_Path;
 

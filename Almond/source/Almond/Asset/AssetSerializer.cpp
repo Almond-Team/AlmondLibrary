@@ -57,8 +57,6 @@ namespace Almond
     Ref<Asset> TextureSerializer::DeserializeFromAssetPack(FileStreamReader& stream,
                                                            const AssetPackFile::AssetInfo& assetInfo) const
     {
-        AL_CORE_WARN("TextureSerializer::DeserializeFromAssetPack");
-
         stream.SetStreamPosition(assetInfo.PackedOffset);
         return TextureRuntimeSerializer::DeserializeTexture2D(stream);
     }

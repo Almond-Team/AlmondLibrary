@@ -50,6 +50,7 @@ namespace Almond
 
         static bool HasTag(const std::string& tag) { return s_EnabledTags.contains(tag); }
         static std::map<std::string, TagDetails>& EnabledTags() { return s_EnabledTags; }
+        static void SetDefaultTagSettings();
 
 #if defined(AL_PLATFORM_WINDOWS)
         template<typename... Args>
@@ -100,6 +101,7 @@ namespace Almond
         static std::shared_ptr<spdlog::logger> s_EditorConsoleLogger;
 
         inline static std::map<std::string, TagDetails> s_EnabledTags;
+        static std::map<std::string, TagDetails> s_DefaultTagDetails;
     };
 }
 

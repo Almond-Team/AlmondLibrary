@@ -7,8 +7,8 @@
 
 #include <thread>
 
-namespace JPH
-{
+namespace JPH {
+
 #define AL_ENABLE_JOLT_PROFILING 0
 
 #if AL_ENABLE_PROFILING && defined(JPH_EXTERNAL_PROFILE) && AL_ENABLE_JOLT_PROFILING
@@ -23,7 +23,7 @@ namespace JPH
         if (Optick::IsActive(Optick::Mode::DEFAULT) || Optick::IsActive(Optick::Mode::TRACER))
         {
             std::thread::id threadID = std::this_thread::get_id();
-            std::string threadName = threadID == Almond::Application::GetMainThreadID() ? "MainThread" : std::format("JoltThread-{}", threadID);
+            std::string threadName = Almond::Application::IsMainThread() ? "MainThread" : std::format("JoltThread-{}", threadID);
             Optick::ThreadScope threadScope(threadName.c_str());
 
             s_Mutex.lock();
@@ -47,13 +47,9 @@ namespace JPH
 
 #elif !defined(JPH_PROFILE_ENABLED) && defined(JPH_EXTERNAL_PROFILE)
 
-    ExternalProfileMeasurement::ExternalProfileMeasurement(const char* inName, uint32 inColor /* = 0 */)
-    {
-    }
-
-    ExternalProfileMeasurement::~ExternalProfileMeasurement()
-    {
-    }
+    ExternalProfileMeasurement::ExternalProfileMeasurement(const char* inName, uint32 inColor /* = 0 */) {}
+    ExternalProfileMeasurement::~ExternalProfileMeasurement() {}
 
 #endif
+
 }

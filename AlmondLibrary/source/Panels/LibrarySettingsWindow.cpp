@@ -59,6 +59,9 @@ namespace Almond
             //		m_RuntimeScene->SetPhysics2DGravity(physics2DGravity);
             //	}
             //}
+
+            if (!isOpen)
+                OnClose();
         }
 
         ImGui::End();
@@ -75,6 +78,15 @@ namespace Almond
     {
         m_Library = library;
         m_DefaultScene = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(library->GetConfig().StartScene);
+    }
+
+    void LibrarySettingsWindow::OnClose()
+    {
+        // Serialize on close
+
+        LibrarySerializer serializer(m_Library);
+        serializer.Serialize(m_Library->m_Config.LibraryDirectory + "/" + m_Library->m_Config.LibraryFileName);
+        s_SerializeLibrary = false;
     }
 
     void LibrarySettingsWindow::RenderGeneralSettings()
@@ -502,6 +514,9 @@ namespace Almond
         ImGui::PushID("LogSettings");
         if (UI::PropertyGridHeader("Log", false))
         {
+            if (UI::Button("Reset to Default", ImVec2(0, 28)))
+                Log::SetDefaultTagSettings(); 
+            
             UI::BeginPropertyGrid(3);
             auto& tags = Log::EnabledTags();
             for (auto& [name, details] : tags)

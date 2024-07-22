@@ -79,7 +79,7 @@ namespace Almond {
 
 	Ref<Asset> RuntimeAssetSystem::TryLoadData(const RuntimeAssetLoadRequest& alr)
 	{
-		AL_CORE_WARN_TAG("AssetSystem", "Loading asset {}", alr.Handle);
+		AL_CORE_INFO_TAG("AssetSystem", "Loading asset {}", alr.Handle);
 		Ref<Asset> asset;
 		if (asset = m_AssetPack->LoadAsset(alr.SceneHandle, alr.Handle); asset)
 		{
@@ -96,8 +96,11 @@ namespace Almond {
 
 	void RuntimeAssetSystem::QueueAssetLoad(const RuntimeAssetLoadRequest& request)
 	{
-		std::scoped_lock<std::mutex> lock(m_AssetLoadingQueueMutex);
-		m_AssetLoadingQueue.push(request);
+		{
+			std::scoped_lock lock(m_AssetLoadingQueueMutex);
+			m_AssetLoadingQueue.push(request);
+		}
+		m_AssetLoadingQueueCV.notify_one();
 	}
 
 	Ref<Asset> RuntimeAssetSystem::GetAsset(const AssetHandle& sceneHandle, const AssetHandle& assetHandle)

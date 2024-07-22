@@ -129,7 +129,6 @@ namespace Almond
         spec.Width = metadata.Width;
         spec.Height = metadata.Height;
         spec.Format = static_cast<ImageFormat>(metadata.Format);
-        spec.Format = ImageFormat::SRGBA;
         spec.GenerateMips = true;
 
         Ref<Texture2D> texture = Texture2D::Create(spec, buffer);

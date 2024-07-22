@@ -21,7 +21,7 @@ namespace Almond::Audio
         void Initialize();
         void ReleaseResources();
 
-        Ref<SoundBank> BuildSoundBank();
+        Ref<SoundBank> BuildSoundBank(const std::filesystem::path& bankPath);
         Ref<SoundBank> GetSoundBank() { return m_SoundBank; };
 
         //? JP. Should we just pass Ref<AudioFile> to ensure the correct type and have all the data ready?

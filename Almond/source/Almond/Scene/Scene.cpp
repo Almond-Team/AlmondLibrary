@@ -116,18 +116,14 @@ namespace Almond
 
         // Destroy all entities one by one rather than calling m_Registry.clear()
         // This ensures component on_destroy signals are fired in the correct order.
-        // Make sure scene entity is done last (probably doesn't really matter, since we've
-        // already ensured that the physics worlds are destroyed by enforcing scene stop
-        // before destruction)
-        for (auto entity : m_Registry.view<entt::entity>())
+        // Note that the scene entity does not have an IDComponent, so it will not
+        // be destroyed here.
+        for (auto entity : GetAllEntitiesWith<IDComponent>())
         {
-            if (entity != m_SceneEntity)
-            {
-                DestroyEntity({ entity, this }, true, false);
-            }
+            DestroyEntity({ entity, this }, true, false);
         }
 
-        // Destroy anything that's left (should only be the scene entity)
+        // Destroy anything that's left (should be just the scene entity)
         m_Registry.clear();
 
         m_Registry.on_construct<MeshColliderComponent>().disconnect(this);
@@ -316,7 +312,10 @@ namespace Almond
         /////////////////////////////////////////////////////////////////////
         Entity cameraEntity = GetMainCameraEntity();
         if (!cameraEntity)
+        {
+            AL_CORE_WARN_TAG("Scene", "Scene {} has no active camera", m_Name);
             return;
+        }
 
         glm::mat4 cameraViewMatrix = inverse(GetWorldSpaceTransformMatrix(cameraEntity));
         AL_CORE_ASSERT(cameraEntity, "Scene does not contain any cameras!");
@@ -1615,6 +1614,7 @@ namespace Almond
     void Scene::OnRuntimeStart()
     {
         AL_PROFILE_FUNC();
+        AL_CORE_INFO_TAG("Scene", "Starting scene {}", m_Name);
 
         m_IsPlaying = true;
         m_ShouldSimulate = true;
@@ -1911,7 +1911,7 @@ namespace Almond
     void Scene::OnRigidBodyComponentDestroy(entt::registry& registry, entt::entity entity)
     {
         AL_PROFILE_FUNC();
-        AL_CORE_ASSERT(!m_IsEditorScene);
+        AL_CORE_ASSERT(!m_IsEditorScene);   
 
         if (!m_IsPlaying)
         {
@@ -2934,7 +2934,26 @@ namespace Almond
         {
             // Mesh materials
             const auto& materials = meshSourceAsset->GetMaterials();
-            assetList.insert(materials.begin(), materials.end());
+            assetList.insert(materials.begin(), materials.end())
+
+            for (AssetHandle handle : materials)
+            {
+                Ref<MaterialAsset> ma = AssetManager::GetAsset<MaterialAsset>(handle);
+                std::array textures = {
+                    ma->GetAlbedoMap(),
+                    ma->GetNormalMap(),
+                    ma->GetMetalnessMap(),
+                    ma->GetRoughnessMap()
+                };
+
+                // Textures
+                for (auto texture : textures)
+                {
+                    // ignore default 1x1 white texture (handle = 0)
+                    if (texture && AssetManager::IsAssetHandleValid(texture->Handle))
+                        assetList.insert(texture->Handle);
+                }
+            }
         }
     }
 
@@ -3001,7 +3020,7 @@ namespace Almond
                             // Textures
                             for (auto texture : textures)
                             {
-                                if (texture)
+                                if (texture && AssetManager::IsAssetHandleValid(texture->Handle))
                                     assetList.insert(texture->Handle);
                             }
                         }

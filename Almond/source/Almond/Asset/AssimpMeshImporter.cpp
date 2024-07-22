@@ -414,15 +414,16 @@ namespace Almond
                 if (aiMaterial->Get(AI_MATKEY_REFLECTIVITY, metalness) != aiReturn_SUCCESS)
                     metalness = 0.0f;
 
-            	ma->SetRoughness(roughness);
-            	ma->SetMetalness(metalness);
-
                 // Physically realistic materials are either metal (1.0) or not (0.0)
-                // Blender uses 0.5 as a default which seems wrong - materials are either metal or they are not.
+            	// Some models seem to come in with 0.5 which seems wrong - materials are either metal or they are not.
+            	// (maybe these are specular workflow, and what we're seeing is specular = 0.5 in AI_MATKEY_REFLECTIVITY (?))
                 if (metalness < 0.9f)
                     metalness = 0.0f;
                 else
                     metalness = 1.0f;
+
+            	ma->SetRoughness(roughness);
+            	ma->SetMetalness(metalness);
 
                 AL_MESH_LOG("    COLOR = {0}, {1}, {2}", aiColor.r, aiColor.g, aiColor.b);
                 AL_MESH_LOG("    ROUGHNESS = {0}", roughness);

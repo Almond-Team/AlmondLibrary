@@ -28,7 +28,7 @@ namespace Almond
         found = m_Name.find_last_of('.');
         m_Name = found != std::string::npos ? m_Name.substr(0, found) : m_Name;
 
-        Reload(forceCompile);
+        VulkanShader::Reload(forceCompile);
     }
 
     void VulkanShader::Release()
@@ -344,7 +344,7 @@ namespace Almond
             descriptorLayout.bindingCount = static_cast<uint32_t>(layoutBindings.size());
             descriptorLayout.pBindings = layoutBindings.data();
 
-            AL_CORE_INFO_TAG(
+            AL_CORE_TRACE_TAG(
                 "Renderer",
                 "Creating descriptor set {0} with {1} ubo's, {2} ssbo's, {3} samplers, {4} separate textures, {5} separate samplers and {6} storage images",
                 set,

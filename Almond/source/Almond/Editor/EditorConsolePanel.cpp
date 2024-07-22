@@ -49,7 +49,7 @@ namespace Almond
 
     void EditorConsolePanel::OnImGuiRender(bool& isOpen)
     {
-        if (ImGui::Begin("Log", &isOpen))
+        if (ImGui::Begin(m_PanelName, &isOpen))
         {
             ImVec2 consoleSize = ImGui::GetContentRegionAvail();
             consoleSize.y -= 32.0f;
@@ -66,13 +66,34 @@ namespace Almond
         m_MessageBuffer.clear();
     }
 
+    void EditorConsolePanel::Focus()
+    {
+        ImGui::SetWindowFocus(m_PanelName);
+    }
+
+    void EditorConsolePanel::SetProgress(const std::string& label, float progress)
+    {
+        m_ProgressLabel = label;
+        m_Progress = progress;
+
+        if (m_Progress >= 1.0f)
+            ClearProgress();
+    }
+
+    void EditorConsolePanel::ClearProgress()
+    {
+        m_ProgressLabel = std::string();
+        m_Progress = 0.0f;
+    }
+
     void EditorConsolePanel::RenderMenu(const ImVec2& size)
     {
         UI::ScopedStyleStack frame(ImGuiStyleVar_FrameBorderSize, 0.0f, ImGuiStyleVar_WindowPadding,
                                    ImVec2(0.0f, 0.0f));
         ImGui::BeginChild("Toolbar", size);
 
-        if (ImGui::Button("Clear", {75.0f, 28.0f}))
+        const float ToolbarHeight = 28.0f;
+        if (ImGui::Button("Clear", {75.0f, ToolbarHeight}))
         {
             std::scoped_lock<std::mutex> lock(m_MessageBufferMutex);
             m_MessageBuffer.clear();
@@ -85,11 +106,18 @@ namespace Almond
                                                         m_ClearOnPlay ? AL_ICON_CHECK : AL_ICON_TIMES);
         ImVec4 textColor = m_ClearOnPlay ? style.Colors[ImGuiCol_Text] : style.Colors[ImGuiCol_TextDisabled];
         if (UI::ColoredButton(clearOnPlayText.c_str(), GetToolbarButtonColor(m_ClearOnPlay), textColor,
-                              ImVec2(110.0f, 28.0f)))
+                              ImVec2(110.0f, ToolbarHeight)))
             m_ClearOnPlay = !m_ClearOnPlay;
 
+        if (!m_ProgressLabel.empty())
         {
-            constexpr ImVec2 buttonSize(28.0f, 28.0f);
+            ImGui::SameLine();
+            std::string progressBarText = std::format("{} ({}%)", m_ProgressLabel, (int)(m_Progress * 100 + 0.01f));
+            ImGui::ProgressBar(m_Progress, ImVec2(ImGui::GetContentRegionAvail().x / 2.0f, ToolbarHeight), progressBarText.c_str());
+        }
+
+        {
+            constexpr ImVec2 buttonSize(ToolbarHeight, ToolbarHeight);
 
             ImGui::SameLine(ImGui::GetContentRegionAvail().x - 100.0f, 0.0f);
             textColor = (m_MessageFilters & static_cast<int16_t>(ConsoleMessageFlags::Info))

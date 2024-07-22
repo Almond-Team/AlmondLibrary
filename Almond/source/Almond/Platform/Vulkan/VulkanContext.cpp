@@ -209,10 +209,10 @@ namespace Almond
             std::vector<VkLayerProperties> instanceLayerProperties(instanceLayerCount);
             vkEnumerateInstanceLayerProperties(&instanceLayerCount, instanceLayerProperties.data());
             bool validationLayerPresent = false;
-            AL_CORE_TRACE_TAG("Renderer", "Vulkan Instance Layers:");
+            AL_CORE_INFO_TAG("Renderer", "Vulkan Instance Layers:");
             for (const VkLayerProperties& layer : instanceLayerProperties)
             {
-                AL_CORE_TRACE_TAG("Renderer", "  {0}", layer.layerName);
+                AL_CORE_INFO_TAG("Renderer", "  {0}", layer.layerName);
                 if (strcmp(layer.layerName, validationLayerName) == 0)
                 {
                     validationLayerPresent = true;

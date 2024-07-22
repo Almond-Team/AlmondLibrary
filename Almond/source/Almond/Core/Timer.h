@@ -40,7 +40,7 @@ namespace Almond
         ~ScopedTimer()
         {
             float time = m_Timer.ElapsedMillis();
-            AL_CORE_TRACE_TAG("TIMER", "{0} - {1}ms", m_Name, time);
+            AL_CORE_TRACE_TAG("Timer", "{0} - {1}ms", m_Name, time);
         }
 
     private:

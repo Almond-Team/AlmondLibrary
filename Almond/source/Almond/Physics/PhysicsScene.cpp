@@ -16,15 +16,10 @@ namespace Almond
         m_FixedTimeStep = PhysicsSystem::GetSettings().FixedTimestep;
 
         m_OverlapHitBuffer.reserve(s_OverlapHitBufferSize);
-
-        if (PhysicsSystem::GetSettings().CaptureOnPlay)
-            PhysicsSystem::GetAPI()->GetCaptureManager()->BeginCapture();
     }
 
     PhysicsScene::~PhysicsScene()
     {
-        PhysicsSystem::GetAPI()->GetCaptureManager()->EndCapture();
-
         m_EntityScene = nullptr;
     }
 

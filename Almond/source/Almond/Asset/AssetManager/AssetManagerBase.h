@@ -39,6 +39,8 @@ namespace Almond
         virtual bool IsAssetValid(AssetHandle handle) = 0;
         // asset file was loaded, but is invalid for some reason (e.g. corrupt file)
         virtual bool IsAssetMissing(AssetHandle handle) = 0; // asset file is missing
+        virtual bool IsMemoryAsset(AssetHandle handle) = 0;
+        virtual bool IsPhysicalAsset(AssetHandle handle) = 0;
         virtual void RemoveAsset(AssetHandle handle) = 0;
 
         virtual void RegisterDependency(AssetHandle handle, AssetHandle dependency) = 0;

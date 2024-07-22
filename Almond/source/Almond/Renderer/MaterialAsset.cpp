@@ -121,7 +121,7 @@ namespace Almond
 
         if (handle)
         {
-            Ref<Texture2D> texture = AssetManager::GetAssetAsync<Texture2D>(handle);
+            Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(handle);
             m_Material->Set(s_AlbedoMapUniform, texture);
             AssetManager::RegisterDependency(handle, Handle);
         }
@@ -147,7 +147,7 @@ namespace Almond
 
         if (handle)
         {
-            Ref<Texture2D> texture = AssetManager::GetAssetAsync<Texture2D>(handle);
+            Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(handle);
             m_Material->Set(s_NormalMapUniform, texture);
             AssetManager::RegisterDependency(handle, Handle);
         }
@@ -183,7 +183,7 @@ namespace Almond
 
         if (handle)
         {
-            Ref<Texture2D> texture = AssetManager::GetAssetAsync<Texture2D>(handle);
+            Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(handle);
             m_Material->Set(s_MetalnessMapUniform, texture);
             AssetManager::RegisterDependency(handle, Handle);
         }
@@ -209,7 +209,7 @@ namespace Almond
 
         if (handle)
         {
-            Ref<Texture2D> texture = AssetManager::GetAssetAsync<Texture2D>(handle);
+            Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(handle);
             m_Material->Set(s_RoughnessMapUniform, texture);
             AssetManager::RegisterDependency(handle, Handle);
         }

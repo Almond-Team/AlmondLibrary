@@ -142,7 +142,8 @@ namespace Almond
                                                 "Application Settings", false);
         m_PanelManager->AddPanel<ECSDebugPanel>(PanelCategory::View, ECS_DEBUG_PANEL_ID, "ECS Debug", false,
                                                 m_EditorScene);
-        m_PanelManager->AddPanel<EditorConsolePanel>(PanelCategory::View, CONSOLE_PANEL_ID, "Log", true);
+        m_ConsolePanel = m_PanelManager->AddPanel<EditorConsolePanel>(PanelCategory::View, CONSOLE_PANEL_ID, "Log",
+                                                                      true);
         m_PanelManager->AddPanel<MaterialsPanel>(PanelCategory::View, MATERIALS_PANEL_ID, "Materials", true);
         m_PanelManager->AddPanel<
             PhysicsStatsPanel>(PanelCategory::View, PHYSICS_DEBUG_PANEL_ID, "Physics Stats", false);
@@ -287,14 +288,45 @@ namespace Almond
         m_PostSceneUpdateQueue.emplace_back([this, scene]() { OnSceneTransition(scene); });
     }
 
+    void LibraryLayer::BuildLibraryData()
+    {
+        if (!Library::GetActive())
+            AL_CORE_VERIFY(false); // TODO
+
+        AL_CONSOLE_LOG_INFO("Building Project Data...");
+
+        Ref<Project> library = Library::GetActive();
+        LibrarySerializer serializer(library);
+        std::filesystem::path path = Library::GetAssetDirectory() / "Library.adat";
+        if (serializer.SerializeRuntime(path))
+        {
+            AL_CONSOLE_LOG_INFO("Successfully built Library Data ({})", path.string());
+        }
+        else
+        {
+            AL_CONSOLE_LOG_ERROR("Failed to build Library Data.");
+        }
+    }
+
     void LibraryLayer::BuildShaderPack()
     {
-        ShaderPack::CreateFromLibrary(Renderer::GetShaderLibrary(), "Resources/ShaderPack.hsp");
-        UI::ShowSimpleMessageBox<AL_MESSAGE_BOX_OK_BUTTON>(
-            "Created ShaderPack!",
-            "Successfully created shader pack. File Path: {0}",
-            std::filesystem::absolute("Resources/ShaderPack.hsp").string()
-        );
+        AL_CONSOLE_LOG_INFO("Building Shader Pack...");
+        const char* ShaderPackPath = "Resources/ShaderPack.asp";
+        ShaderPack::CreateFromLibrary(Renderer::GetShaderLibrary(), ShaderPackPath);
+        AL_CONSOLE_LOG_INFO("Successfully built Shader Pack ({})", ShaderPackPath);
+    }
+
+    void LibraryLayer::BuildSoundBank()
+    {
+        const std::filesystem::path SoundBankPath = Library::GetAssetDirectory() / "SoundBank.asb";
+        if (MiniAudioEngine::BuildSoundBank(SoundBankPath))
+        {
+            AL_CONSOLE_LOG_INFO("Successfully built Sound Bank ({})", SoundBankPath);
+        }
+        else
+        {
+            AL_CONSOLE_LOG_ERROR("Failed to build Sound Bank.");
+        }
     }
 
     static Ref<AssetPack> CreateAssetPack(std::atomic<float>& progress)
@@ -304,9 +336,6 @@ namespace Almond
 
     void LibraryLayer::BuildAssetPack()
     {
-        if (m_AssetPackBuildInProgress)
-            return;
-
         AL_CONSOLE_LOG_INFO("Building Asset Pack...");
 
         m_AssetPackBuildProgress = 0.0f;
@@ -319,29 +348,28 @@ namespace Almond
         m_AssetPackFuture = task.get_future();
         m_AssetPackThread = std::thread(std::move(task));
 
-        m_OpenAssetPackDialog = true;
+        m_ConsolePanel->SetProgress("Building Asset Pack", 0.0f);
     }
 
-    void LibraryLayer::SerializeEnvironmentMap()
+    void LibraryLayer::BuildAll()
     {
-        auto skyLights = m_EditorScene->GetAllEntitiesWith<SkyLightComponent>();
-        for (auto e : skyLights)
+        AL_CONSOLE_LOG_INFO("Build All started...");
+        m_BuildAllInProgress = true;
+        BuildLibraryData();
+        BuildShaderPack();
+        BuildSoundBank();
+        BuildAssetPack();
+
+        if (!m_AssetPackThread.joinable())
         {
-            auto& skyLight = skyLights.get<SkyLightComponent>(e);
-            if (!skyLight.DynamicSky && skyLight.SceneEnvironment)
-            {
-                if (AssetManager::IsAssetHandleValid(skyLight.SceneEnvironment))
-                {
-                    Ref<Environment> environment = AssetManager::GetAsset<Environment>(skyLight.SceneEnvironment);
-                    if (environment->RadianceMap)
-                    {
-                        Ref<TextureCube> radianceMap = environment->RadianceMap;
-                        FileStreamWriter writer("RadianceMap.textureCube");
-                        TextureRuntimeSerializer::SerializeToFile(radianceMap, writer);
-                    }
-                }
-            }
+            AL_CONSOLE_LOG_INFO("Build All complete.");
+            m_BuildAllInProgress = false;
         }
+    }
+
+    void LibraryLayer::FocusLogPanel()
+    {
+        m_ConsolePanel->Focus();
     }
 
     void LibraryLayer::OnSceneTransition(const AssetHandle& scene)
@@ -376,11 +404,7 @@ namespace Almond
 
     void LibraryLayer::UpdateWindowTitle(const std::string& sceneName)
     {
-        AL_CORE_VERIFY(RendererAPI::Current() == RendererAPIType::Vulkan, "Only Vulkan is supported!");
-        const std::string rendererAPI = "Vulkan";
-        const std::string title = std::format("{0} ({1}) - Almond Library - {2} ({3}) Renderer: {4}", sceneName,
-                                              Library::GetActive()->GetConfig().Name, Application::GetPlatformName(),
-                                              Application::GetConfigurationName(), rendererAPI);
+        const std::string title = std::format("{0} ({1}) - Hazelnut {2}", sceneName, Library::GetActive()->GetConfig().Name, AL_VERSION);
         Application::Get().GetWindow().SetTitle(title);
     }
 
@@ -493,28 +517,38 @@ namespace Almond
                     }
 
                     ImGui::Separator();
-                    if (ImGui::MenuItem("Build Shader Pack"))
+                    if (ImGui::MenuItem("Build All"))
                     {
-                        BuildShaderPack();
+                        FocusLogPanel();
+                        BuildAll();
                     }
-                    if (ImGui::MenuItem("Build Sound Bank"))
+                    if (ImGui::BeginMenu("Build"))
                     {
-                        if (!MiniAudioEngine::BuildSoundBank())
+                        if (ImGui::MenuItem("Build Library Data"))
                         {
-                            UI::ShowSimpleMessageBox<AL_MESSAGE_BOX_OK_BUTTON>(":[", "Failed to build Sound Bank.");
+                            FocusLogPanel();
+                            BuildLibraryData();
                         }
-                    }
-                    if (ImGui::MenuItem("Unload Current Sound Bank"))
-                    {
-                        MiniAudioEngine::UnloadCurrentSoundBank();
-                    }
-                    if (ImGui::MenuItem("Build Asset Pack"))
-                    {
-                        BuildAssetPack();
-                    }
-                    if (ImGui::MenuItem("Serialize Environment Map"))
-                    {
-                        SerializeEnvironmentMap();
+
+                        if (ImGui::MenuItem("Build Shader Pack"))
+                        {
+                            FocusLogPanel();
+                            BuildShaderPack();
+                        }
+
+                        if (ImGui::MenuItem("Build Sound Bank"))
+                        {
+                            FocusLogPanel();
+                            BuildSoundBank();
+                        }
+
+                        if (ImGui::MenuItem("Build Asset Pack"))
+                        {
+                            FocusLogPanel();
+                            BuildAssetPack();
+                        }
+
+                        ImGui::EndMenu();
                     }
 
                     ImGui::Separator();
@@ -605,6 +639,11 @@ namespace Almond
                     ImGui::MenuItem("ImGui Metrics Tool", nullptr, &m_ShowMetricsTool);
                     ImGui::MenuItem("ImGui Stack Tool", nullptr, &m_ShowStackTool);
                     ImGui::MenuItem("ImGui Style Editor", nullptr, &m_ShowStyleEditor);
+
+                    ImGui::Separator();
+
+                    if (ImGui::MenuItem("Unload Current Sound Bank"))
+                        MiniAudioEngine::UnloadCurrentSoundBank();
 
                     ImGui::PopStyleColor();
                     ImGui::EndMenu();
@@ -1359,7 +1398,7 @@ namespace Almond
 
                     checkbox("Show Grid", viewportRenderOptions.ShowGrid);
                     checkbox("Show Selected Wireframe", viewportRenderOptions.ShowSelectedInWireframe);
-                    
+
                     checkbox("Show Animation Debug", viewportRenderOptions.ShowAnimationDebug);
 
                     static const char* physicsColliderViewOptions[] = {"Selected Entity", "All"};
@@ -1468,12 +1507,12 @@ namespace Almond
 
                 switch (m_GizmoType)
                 {
-                    case ImGuizmo::TRANSLATE:
+                case ImGuizmo::TRANSLATE:
                     {
                         entityTransform.Translation = translation;
                         break;
                     }
-                    case ImGuizmo::ROTATE:
+                case ImGuizmo::ROTATE:
                     {
                         // Do this in Euler in an attempt to preserve any full revolutions (> 360)
                         glm::vec3 originalRotationEuler = entityTransform.GetRotationEuler();
@@ -1496,7 +1535,7 @@ namespace Almond
                         entityTransform.SetRotationEuler(entityTransform.GetRotationEuler() += deltaRotationEuler);
                         break;
                     }
-                    case ImGuizmo::SCALE:
+                case ImGuizmo::SCALE:
                     {
                         entityTransform.Scale = scale;
                         break;
@@ -1544,7 +1583,7 @@ namespace Almond
             {
                 switch (m_MultiTransformTarget)
                 {
-                    case TransformationTarget::MedianPoint:
+                case TransformationTarget::MedianPoint:
                     {
                         for (auto entityID : selections)
                         {
@@ -1555,7 +1594,7 @@ namespace Almond
 
                         break;
                     }
-                    case TransformationTarget::IndividualOrigins:
+                case TransformationTarget::IndividualOrigins:
                     {
                         glm::vec3 deltaTranslation, deltaScale;
                         glm::quat deltaRotation;
@@ -1568,18 +1607,18 @@ namespace Almond
 
                             switch (m_GizmoType)
                             {
-                                case ImGuizmo::TRANSLATE:
+                            case ImGuizmo::TRANSLATE:
                                 {
                                     transform.Translation += deltaTranslation;
                                     break;
                                 }
-                                case ImGuizmo::ROTATE:
+                            case ImGuizmo::ROTATE:
                                 {
                                     transform.SetRotationEuler(
                                         transform.GetRotationEuler() + glm::eulerAngles(deltaRotation));
                                     break;
                                 }
-                                case ImGuizmo::SCALE:
+                            case ImGuizmo::SCALE:
                                 {
                                     if (deltaScale != glm::vec3(1.0f, 1.0f, 1.0f))
                                         transform.Scale *= deltaScale;
@@ -1730,9 +1769,9 @@ namespace Almond
 
         switch (m_GizmoType)
         {
-            case ImGuizmo::OPERATION::TRANSLATE: return editorSettings.TranslationSnapValue;
-            case ImGuizmo::OPERATION::ROTATE: return editorSettings.RotationSnapValue;
-            case ImGuizmo::OPERATION::SCALE: return editorSettings.ScaleSnapValue;
+        case ImGuizmo::OPERATION::TRANSLATE: return editorSettings.TranslationSnapValue;
+        case ImGuizmo::OPERATION::ROTATE: return editorSettings.RotationSnapValue;
+        case ImGuizmo::OPERATION::SCALE: return editorSettings.ScaleSnapValue;
         }
         return 0.0f;
     }
@@ -1767,7 +1806,7 @@ namespace Almond
 
         switch (m_SceneState)
         {
-            case SceneState::Edit:
+        case SceneState::Edit:
             {
                 m_EditorCamera.SetActive(m_AllowViewportCameraEvents);
                 m_EditorCamera.OnUpdate(ts);
@@ -1794,7 +1833,7 @@ namespace Almond
 
                 break;
             }
-            case SceneState::Play:
+        case SceneState::Play:
             {
                 m_RuntimeScene->OnUpdateRuntime(ts);
 
@@ -1816,7 +1855,7 @@ namespace Almond
                     fn();
                 break;
             }
-            case SceneState::Simulate:
+        case SceneState::Simulate:
             {
                 m_EditorCamera.SetActive(m_AllowViewportCameraEvents);
                 m_EditorCamera.OnUpdate(ts);
@@ -1824,7 +1863,7 @@ namespace Almond
                 m_SimulationScene->OnRenderSimulation(m_ViewportRenderer, ts, m_EditorCamera);
                 break;
             }
-            case SceneState::Pause:
+        case SceneState::Pause:
             {
                 m_EditorCamera.SetActive(m_ViewportPanelMouseOver);
                 m_EditorCamera.OnUpdate(ts);
@@ -2137,7 +2176,9 @@ namespace Almond
             preferencesSerializer.Serialize(m_UserPreferences->FilePath);
         }
 
+        Log::SetDefaultTagSettings();
         OpenLibrary(libraryPath.string() + "/" + std::string(s_LibraryNameBuffer) + ".allib");
+        SaveLibrary();
     }
 
     void LibraryLayer::EmptyLibrary()
@@ -2385,7 +2426,7 @@ namespace Almond
         if ((m_SceneFilePath.size() >= 5) && (m_SceneFilePath.substr(m_SceneFilePath.size() - 5) == ".auto"))
             m_SceneFilePath = m_SceneFilePath.substr(0, m_SceneFilePath.size() - 5);
 
-        UpdateWindowTitle(filepath.filename().string());
+        UpdateWindowTitle(newScene->GetName());
         m_PanelManager->SetSceneContext(m_EditorScene);
         Application::Get().SetCurrentScene(m_EditorScene);
         MiniAudioEngine::SetSceneContext(m_EditorScene);
@@ -2504,7 +2545,8 @@ namespace Almond
             UI::Fonts::PopFont();
 
             ImGui::Separator();
-            ImGui::TextWrapped("Almond is an interactive 3D development platform made by Studio Cherno and community volunteers.");
+            ImGui::TextWrapped(
+                "Almond is an interactive 3D development platform made by Studio Cherno and community volunteers.");
             ImGui::Separator();
 
             UI::Fonts::PushFont("Bold");
@@ -2544,21 +2586,34 @@ namespace Almond
                 {
                     // note: result is currently always nullptr, but the point is that if there was an exception during asset pack build, get() propagates that exception.
                     auto result = m_AssetPackFuture.get();
-                    m_AssetPackBuildMessage = "Asset Pack build done!";
+                    const std::filesystem::path assetPackPath = Library::GetAssetDirectory() / "AssetPack.aap";
+                    m_AssetPackBuildMessage = std::format("Successfully built Asset Pack ({})", assetPackPath.string());
                     AL_CONSOLE_LOG_INFO(m_AssetPackBuildMessage);
                 }
                 catch (...)
                 {
-                    m_AssetPackBuildMessage = "Asset pack build failed!";
+                    m_AssetPackBuildMessage = "Failed to build Asset Pack.";
                     AL_CONSOLE_LOG_ERROR(m_AssetPackBuildMessage);
                 }
                 if (m_AssetPackThread.joinable())
                     m_AssetPackThread.join();
 
+                m_ConsolePanel->SetProgress(m_AssetPackBuildMessage, m_AssetPackBuildProgress);
                 m_AssetPackFuture = {};
+
+                if (m_BuildAllInProgress)
+                {
+                    AL_CONSOLE_LOG_INFO("Build All complete.");
+                    m_BuildAllInProgress = false;
+                }
+            }
+            else
+            {
+                m_ConsolePanel->SetProgress("Building Asset Pack", m_AssetPackBuildProgress);
             }
         }
 
+#if 0
         if (m_OpenAssetPackDialog)
         {
             ImGui::OpenPopup("Building Asset Pack");
@@ -2580,6 +2635,7 @@ namespace Almond
             }
             ImGui::EndPopup();
         }
+#endif
     }
 
     void LibraryLayer::UI_ShowCreateAssetsFromMeshSourcePopup()
@@ -2652,42 +2708,42 @@ namespace Almond
                 std::string filename;
                 switch (itemID)
                 {
-                    case -1:
-                    case -2:
-                    case -3:
-                    case -4: filename = assetData.FilePath.stem().string();
-                        break;
-                    default:
-                        if (name.empty())
-                        {
-                            filename = std::format("{} - {}", assetData.FilePath.stem().string(), itemID);
-                        }
-                        else
-                        {
-                            filename = name;
-                        }
-                        filename = sanitiseFileName(name.empty()
-                                                        ? std::format("{} - {}", assetData.FilePath.stem().string(),
-                                                                      itemID)
-                                                        : name.data());
-                        if (includeAssetNameInAnimationNames)
-                        {
-                            filename = std::format("{} - {}", assetData.FilePath.stem().string(), filename);
-                        }
+                case -1:
+                case -2:
+                case -3:
+                case -4: filename = assetData.FilePath.stem().string();
+                    break;
+                default:
+                    if (name.empty())
+                    {
+                        filename = std::format("{} - {}", assetData.FilePath.stem().string(), itemID);
+                    }
+                    else
+                    {
+                        filename = name;
+                    }
+                    filename = sanitiseFileName(name.empty()
+                                                    ? std::format("{} - {}", assetData.FilePath.stem().string(),
+                                                                  itemID)
+                                                    : name.data());
+                    if (includeAssetNameInAnimationNames)
+                    {
+                        filename = std::format("{} - {}", assetData.FilePath.stem().string(), filename);
+                    }
                 }
 
                 AssetType assetType = AssetType::None;
                 switch (itemID)
                 {
-                    case -1: assetType = AssetType::StaticMesh;
-                        break;
-                    case -2: assetType = AssetType::Mesh;
-                        break;
-                    case -3: assetType = AssetType::Skeleton;
-                        break;
-                    case -4: assetType = AssetType::AnimationGraph;
-                        break;
-                    default: assetType = AssetType::Animation;
+                case -1: assetType = AssetType::StaticMesh;
+                    break;
+                case -2: assetType = AssetType::Mesh;
+                    break;
+                case -3: assetType = AssetType::Skeleton;
+                    break;
+                case -4: assetType = AssetType::AnimationGraph;
+                    break;
+                default: assetType = AssetType::Animation;
                 }
                 filename += Library::GetEditorAssetManager()->GetDefaultExtensionForAssetType(assetType);
 
@@ -2844,13 +2900,13 @@ namespace Almond
                 {
                     switch (itemID)
                     {
-                        case -1:
-                        case -2: assetTypePath = Library::GetActive()->GetMeshPath().lexically_relative(
-                                Library::GetActive()->GetAssetDirectory()).string();
-                            break;
-                        default: assetTypePath = Library::GetActive()->GetAnimationPath().lexically_relative(
-                                Library::GetActive()->GetAssetDirectory()).string();
-                            break;
+                    case -1:
+                    case -2: assetTypePath = Library::GetActive()->GetMeshPath().lexically_relative(
+                            Library::GetActive()->GetAssetDirectory()).string();
+                        break;
+                    default: assetTypePath = Library::GetActive()->GetAnimationPath().lexically_relative(
+                            Library::GetActive()->GetAssetDirectory()).string();
+                        break;
                     }
                 }
 
@@ -3050,25 +3106,25 @@ namespace Almond
                             bool isPathOK = true;
                             switch (itemID)
                             {
-                                case -1:
-                                    fileName = m_CreateNewMeshPopupData.CreateStaticMeshFilenameBuffer;
-                                    isPathOK = isStaticMeshPathOK;
-                                    break;
-                                case -2:
-                                    fileName = m_CreateNewMeshPopupData.CreateDynamicMeshFilenameBuffer;
-                                    isPathOK = isDynamicMeshPathOK;
-                                    break;
-                                case -3:
-                                    fileName = m_CreateNewMeshPopupData.CreateSkeletonFilenameBuffer;
-                                    isPathOK = isSkeletonPathOK;
-                                    break;
-                                case -4:
-                                    fileName = m_CreateNewMeshPopupData.CreateGraphFilenameBuffer;
-                                    isPathOK = isAnimationGraphPathOK;
-                                    break;
-                                default:
-                                    fileName = m_CreateNewMeshPopupData.CreateAnimationFilenameBuffer[itemID];
-                                    isPathOK = isAnimationPathOK[itemID];
+                            case -1:
+                                fileName = m_CreateNewMeshPopupData.CreateStaticMeshFilenameBuffer;
+                                isPathOK = isStaticMeshPathOK;
+                                break;
+                            case -2:
+                                fileName = m_CreateNewMeshPopupData.CreateDynamicMeshFilenameBuffer;
+                                isPathOK = isDynamicMeshPathOK;
+                                break;
+                            case -3:
+                                fileName = m_CreateNewMeshPopupData.CreateSkeletonFilenameBuffer;
+                                isPathOK = isSkeletonPathOK;
+                                break;
+                            case -4:
+                                fileName = m_CreateNewMeshPopupData.CreateGraphFilenameBuffer;
+                                isPathOK = isAnimationGraphPathOK;
+                                break;
+                            default:
+                                fileName = m_CreateNewMeshPopupData.CreateAnimationFilenameBuffer[itemID];
+                                isPathOK = isAnimationPathOK[itemID];
                             }
 
                             if (!isPathOK)
@@ -3083,25 +3139,25 @@ namespace Almond
                                 fileName = sanitiseFileName(fileName);
                                 switch (itemID)
                                 {
-                                    case -1:
-                                        m_CreateNewMeshPopupData.CreateStaticMeshFilenameBuffer = fileName;
-                                        checkPaths = true;
-                                        break;
-                                    case -2:
-                                        m_CreateNewMeshPopupData.CreateDynamicMeshFilenameBuffer = fileName;
-                                        checkPaths = true;
-                                        break;
-                                    case -3:
-                                        m_CreateNewMeshPopupData.CreateSkeletonFilenameBuffer = fileName;
-                                        checkPaths = true;
-                                        break;
-                                    case -4:
-                                        m_CreateNewMeshPopupData.CreateGraphFilenameBuffer = fileName;
-                                        checkPaths = true;
-                                        break;
-                                    default:
-                                        m_CreateNewMeshPopupData.CreateAnimationFilenameBuffer[itemID] = fileName;
-                                        checkPaths = true;
+                                case -1:
+                                    m_CreateNewMeshPopupData.CreateStaticMeshFilenameBuffer = fileName;
+                                    checkPaths = true;
+                                    break;
+                                case -2:
+                                    m_CreateNewMeshPopupData.CreateDynamicMeshFilenameBuffer = fileName;
+                                    checkPaths = true;
+                                    break;
+                                case -3:
+                                    m_CreateNewMeshPopupData.CreateSkeletonFilenameBuffer = fileName;
+                                    checkPaths = true;
+                                    break;
+                                case -4:
+                                    m_CreateNewMeshPopupData.CreateGraphFilenameBuffer = fileName;
+                                    checkPaths = true;
+                                    break;
+                                default:
+                                    m_CreateNewMeshPopupData.CreateAnimationFilenameBuffer[itemID] = fileName;
+                                    checkPaths = true;
                                 }
                             }
 
@@ -4551,19 +4607,19 @@ namespace Almond
             {
                 switch (e.GetKeyCode())
                 {
-                    case KeyCode::Q:
-                        m_GizmoType = -1;
-                        break;
-                    case KeyCode::W:
-                        m_GizmoType = ImGuizmo::OPERATION::TRANSLATE;
-                        break;
-                    case KeyCode::E:
-                        m_GizmoType = ImGuizmo::OPERATION::ROTATE;
-                        break;
-                    case KeyCode::R:
-                        m_GizmoType = ImGuizmo::OPERATION::SCALE;
-                        break;
-                    case KeyCode::F:
+                case KeyCode::Q:
+                    m_GizmoType = -1;
+                    break;
+                case KeyCode::W:
+                    m_GizmoType = ImGuizmo::OPERATION::TRANSLATE;
+                    break;
+                case KeyCode::E:
+                    m_GizmoType = ImGuizmo::OPERATION::ROTATE;
+                    break;
+                case KeyCode::R:
+                    m_GizmoType = ImGuizmo::OPERATION::SCALE;
+                    break;
+                case KeyCode::F:
                     {
                         if (SelectionManager::GetSelectionCount(SelectionContext::Scene) == 0)
                             break;
@@ -4579,10 +4635,10 @@ namespace Almond
 
             switch (e.GetKeyCode())
             {
-                case KeyCode::Escape:
-                    SelectionManager::DeselectAll();
-                    break;
-                case KeyCode::P:
+            case KeyCode::Escape:
+                SelectionManager::DeselectAll();
+                break;
+            case KeyCode::P:
                 {
                     if (Input::IsKeyDown(KeyCode::LeftAlt))
                     {
@@ -4593,7 +4649,7 @@ namespace Almond
                     }
                     break;
                 }
-                case KeyCode::Delete:
+            case KeyCode::Delete:
                 {
                     // NOTE(Peter): Intentional copy since DeleteEntity modifies the selection map
                     auto selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
@@ -4615,11 +4671,11 @@ namespace Almond
         {
             switch (e.GetKeyCode())
             {
-                case KeyCode::B:
-                    // Toggle bounding boxes 
-                    m_ShowBoundingBoxes = !m_ShowBoundingBoxes;
-                    break;
-                case KeyCode::D:
+            case KeyCode::B:
+                // Toggle bounding boxes 
+                m_ShowBoundingBoxes = !m_ShowBoundingBoxes;
+                break;
+            case KeyCode::D:
                 {
                     auto selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
                     for (const auto& entityID : selectedEntities)
@@ -4632,31 +4688,31 @@ namespace Almond
                     }
                     break;
                 }
-                case KeyCode::G:
-                    // Toggle grid
-                    m_ViewportRenderer->GetOptions().ShowGrid = !m_ViewportRenderer->GetOptions().ShowGrid;
-                    break;
-                case KeyCode::P:
+            case KeyCode::G:
+                // Toggle grid
+                m_ViewportRenderer->GetOptions().ShowGrid = !m_ViewportRenderer->GetOptions().ShowGrid;
+                break;
+            case KeyCode::P:
                 {
                     auto& viewportRendererOptions = m_ViewportRenderer->GetOptions();
                     viewportRendererOptions.ShowPhysicsColliders = !viewportRendererOptions.ShowPhysicsColliders;
                     break;
                 }
-                case KeyCode::O:
-                    OpenLibrary();
-                    break;
-                case KeyCode::S:
-                    SaveScene();
-                    break;
+            case KeyCode::O:
+                OpenLibrary();
+                break;
+            case KeyCode::S:
+                SaveScene();
+                break;
             }
 
             if (Input::IsKeyDown(AL_KEY_LEFT_SHIFT))
             {
                 switch (e.GetKeyCode())
                 {
-                    case KeyCode::S:
-                        SaveSceneAs();
-                        break;
+                case KeyCode::S:
+                    SaveSceneAs();
+                    break;
                 }
             }
         }
@@ -4670,9 +4726,9 @@ namespace Almond
             {
                 switch (e.GetKeyCode())
                 {
-                    case KeyCode::C:
-                        m_EditorCameraInRuntime = !m_EditorCameraInRuntime;
-                        break;
+                case KeyCode::C:
+                    m_EditorCameraInRuntime = !m_EditorCameraInRuntime;
+                    break;
                 }
             }
         }
@@ -4816,12 +4872,12 @@ namespace Almond
         auto viewportWidth = viewportBounds[1].x - viewportBounds[0].x;
         auto viewportHeight = viewportBounds[1].y - viewportBounds[0].y;
 
-        return { (mx / viewportWidth) * 2.0f - 1.0f, ((my / viewportHeight) * 2.0f - 1.0f) * -1.0f };
+        return {(mx / viewportWidth) * 2.0f - 1.0f, ((my / viewportHeight) * 2.0f - 1.0f) * -1.0f};
     }
 
     std::pair<glm::vec3, glm::vec3> LibraryLayer::CastRay(const EditorCamera& camera, const float mx, const float my)
     {
-        glm::vec4 mouseClipPos = { mx, my, -1.0f, 1.0f };
+        glm::vec4 mouseClipPos = {mx, my, -1.0f, 1.0f};
 
         auto inverseProj = glm::inverse(camera.GetProjectionMatrix());
         auto inverseView = glm::inverse(glm::mat3(camera.GetViewMatrix()));
@@ -4830,6 +4886,6 @@ namespace Almond
         glm::vec3 rayPos = camera.GetPosition();
         glm::vec3 rayDir = inverseView * glm::vec3(ray);
 
-        return { rayPos, rayDir };
+        return {rayPos, rayDir};
     }
 }

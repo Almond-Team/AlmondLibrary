@@ -1,7 +1,7 @@
 project "Almond"
 	kind "StaticLib"
 
-	debuggertype "NativeWithManagedCore"
+	debuggertype "Mixed"
 
 	targetdir ("%{wks.location}/bin/" .. outputdir .. "/%{prj.name}")
 	objdir ("%{wks.location}/intermediate/" .. outputdir .. "/%{prj.name}")

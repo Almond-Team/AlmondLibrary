@@ -7,7 +7,7 @@ Library:
   MeshSourcePath: Assets/Meshes/Source
   AnimationPath: Assets/Animation
   DefaultNamespace: NewLibrary
-  StartScene: scenes/PrefabSandbox.ascene
+  StartScene: scenes/AnimationTest.ascene
   AutomaticallyReloadAssembly: true
   AutoSave: false
   AutoSaveInterval: 300
@@ -25,6 +25,9 @@ Library:
     Animation:
       Enabled: true
       LevelFilter: Error
+    Asset Pack:
+      Enabled: true
+      LevelFilter: Trace
     AssetManager:
       Enabled: true
       LevelFilter: Fatal
@@ -43,6 +46,9 @@ Library:
     GLFW:
       Enabled: true
       LevelFilter: Trace
+    Library:
+      Enabled: true
+      LevelFilter: Warn
     Memory:
       Enabled: true
       LevelFilter: Error
@@ -58,13 +64,10 @@ Library:
     Scene:
       Enabled: true
       LevelFilter: Trace
-    ScriptEngine:
-      Enabled: true
-      LevelFilter: Error
     Sound Spatializer:
       Enabled: true
       LevelFilter: Trace
-    TIMER:
+    Timer:
       Enabled: true
       LevelFilter: Trace
     miniaudio:

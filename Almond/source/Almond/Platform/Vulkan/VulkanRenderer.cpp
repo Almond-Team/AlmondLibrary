@@ -1911,6 +1911,7 @@ namespace Almond
         constexpr uint32_t irradianceMapSize = 32;
 
         TextureSpecification cubemapSpec;
+        cubemapSpec.DebugName = "PreethamSky";
         cubemapSpec.Format = ImageFormat::RGBA32F;
         cubemapSpec.Width = cubemapSize;
         cubemapSpec.Height = cubemapSize;

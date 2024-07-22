@@ -65,11 +65,11 @@ namespace Almond
             if (vkEnumerateDeviceExtensionProperties(m_PhysicalDevice, nullptr, &extCount, &extensions.front()) ==
                 VK_SUCCESS)
             {
-                AL_CORE_TRACE_TAG("Renderer", "Selected physical device has {0} extensions", extensions.size());
+                AL_CORE_INFO_TAG("Renderer", "Selected physical device has {0} extensions", extensions.size());
                 for (const auto& ext : extensions)
                 {
                     m_SupportedExtensions.emplace(ext.extensionName);
-                    AL_CORE_TRACE_TAG("Renderer", "  {0}", ext.extensionName);
+                    AL_CORE_INFO_TAG("Renderer", "  {0}", ext.extensionName);
                 }
             }
         }

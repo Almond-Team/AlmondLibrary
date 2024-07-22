@@ -255,130 +255,7 @@ namespace Almond
 
         if (m_ImageData)
         {
-            VkDeviceSize size = m_ImageData.Size;
-
-            VkMemoryAllocateInfo memAllocInfo{};
-            memAllocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-
-            VulkanAllocator allocator("Texture2D");
-
-            // Create staging buffer
-            VkBufferCreateInfo bufferCreateInfo{};
-            bufferCreateInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-            bufferCreateInfo.size = size;
-            bufferCreateInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-            bufferCreateInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-            VkBuffer stagingBuffer;
-            VmaAllocation stagingBufferAllocation = allocator.AllocateBuffer(
-                bufferCreateInfo, VMA_MEMORY_USAGE_CPU_TO_GPU, stagingBuffer);
-
-            // Copy data to staging buffer
-            uint8_t* destData = allocator.MapMemory<uint8_t>(stagingBufferAllocation);
-            AL_CORE_ASSERT(m_ImageData.Data);
-            memcpy(destData, m_ImageData.Data, size);
-            VulkanAllocator::UnmapMemory(stagingBufferAllocation);
-
-            VkCommandBuffer copyCmd = device->GetCommandBuffer(true);
-
-            // Image memory barriers for the texture image
-
-            // The sub resource range describes the regions of the image that will be transitioned using the memory barriers below
-            VkImageSubresourceRange subresourceRange = {};
-            // Image only contains color data
-            subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            // Start at first mip level
-            subresourceRange.baseMipLevel = 0;
-            subresourceRange.levelCount = 1;
-            subresourceRange.layerCount = 1;
-
-            // Transition the texture image layout to transfer target, so we can safely copy our buffer data to it.
-            VkImageMemoryBarrier imageMemoryBarrier{};
-            imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-            imageMemoryBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            imageMemoryBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            imageMemoryBarrier.image = info.Image;
-            imageMemoryBarrier.subresourceRange = subresourceRange;
-            imageMemoryBarrier.srcAccessMask = 0;
-            imageMemoryBarrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-
-            // Insert a memory dependency at the proper pipeline stages that will execute the image layout transition 
-            // Source pipeline stage is host write/read execution (VK_PIPELINE_STAGE_HOST_BIT)
-            // Destination pipeline stage is copy command execution (VK_PIPELINE_STAGE_TRANSFER_BIT)
-            vkCmdPipelineBarrier(
-                copyCmd,
-                VK_PIPELINE_STAGE_HOST_BIT,
-                VK_PIPELINE_STAGE_TRANSFER_BIT,
-                0,
-                0, nullptr,
-                0, nullptr,
-                1, &imageMemoryBarrier);
-
-            VkBufferImageCopy bufferCopyRegion = {};
-            bufferCopyRegion.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            bufferCopyRegion.imageSubresource.mipLevel = 0;
-            bufferCopyRegion.imageSubresource.baseArrayLayer = 0;
-            bufferCopyRegion.imageSubresource.layerCount = 1;
-            bufferCopyRegion.imageExtent.width = m_Specification.Width;
-            bufferCopyRegion.imageExtent.height = m_Specification.Height;
-            bufferCopyRegion.imageExtent.depth = 1;
-            bufferCopyRegion.bufferOffset = 0;
-
-            // Copy mip levels from staging buffer
-            vkCmdCopyBufferToImage(
-                copyCmd,
-                stagingBuffer,
-                info.Image,
-                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                1,
-                &bufferCopyRegion);
-
-#if 0
-			// Once the data has been uploaded we transfer to the texture image to the shader read layout, so it can be sampled from
-			imageMemoryBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-			imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-			imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-			// Insert a memory dependency at the proper pipeline stages that will execute the image layout transition 
-			// Source pipeline stage stage is copy command exection (VK_PIPELINE_STAGE_TRANSFER_BIT)
-			// Destination pipeline stage fragment shader access (VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)
-			vkCmdPipelineBarrier(
-				copyCmd,
-				VK_PIPELINE_STAGE_TRANSFER_BIT,
-				VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-				0,
-				0, nullptr,
-				0, nullptr,
-				1, &imageMemoryBarrier);
-
-#endif
-
-            if (mipCount > 1) // Mips to generate
-            {
-                Utils::InsertImageMemoryBarrier(copyCmd, info.Image,
-                                                VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
-                                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                                                VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                                subresourceRange);
-            }
-            else
-            {
-                Utils::InsertImageMemoryBarrier(copyCmd, info.Image,
-                                                VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT,
-                                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                                image->GetDescriptorInfoVulkan().imageLayout,
-                                                VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                                                subresourceRange);
-            }
-
-
-            device->FlushCommandBuffer(copyCmd);
-
-            // Clean up staging resources
-            VulkanAllocator::DestroyBuffer(stagingBuffer, stagingBufferAllocation);
+        	SetData(m_ImageData);
         }
         else
         {
@@ -457,13 +334,145 @@ namespace Almond
             image->UpdateDescriptor();
         }
 
-        if (m_ImageData && m_Specification.GenerateMips && mipCount > 1)
-            GenerateMips();
+        // if (m_ImageData && m_Specification.GenerateMips && mipCount > 1)
+        //     GenerateMips();
 
         // TODO(Yan): option for local storage
         m_ImageData.Release();
         m_ImageData = Buffer();
     }
+
+	void VulkanTexture2D::SetData(Buffer buffer)
+	{
+		auto device = VulkanContext::GetCurrentDevice();
+		Ref<VulkanImage2D> image = m_Image.As<VulkanImage2D>();
+		auto& info = image->GetImageInfo();
+
+		VkDeviceSize size = m_ImageData.Size;
+
+		VkMemoryAllocateInfo memAllocInfo{};
+		memAllocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+
+		VulkanAllocator allocator("Texture2D");
+
+		// Create staging buffer
+		VkBufferCreateInfo bufferCreateInfo{};
+		bufferCreateInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+		bufferCreateInfo.size = size;
+		bufferCreateInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+		bufferCreateInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+		VkBuffer stagingBuffer;
+		VmaAllocation stagingBufferAllocation = allocator.AllocateBuffer(bufferCreateInfo, VMA_MEMORY_USAGE_CPU_TO_GPU, stagingBuffer);
+
+		// Copy data to staging buffer
+		uint8_t* destData = allocator.MapMemory<uint8_t>(stagingBufferAllocation);
+		AL_CORE_ASSERT(m_ImageData.Data);
+		memcpy(destData, m_ImageData.Data, size);
+		allocator.UnmapMemory(stagingBufferAllocation);
+
+		VkCommandBuffer copyCmd = device->GetCommandBuffer(true);
+
+		// Image memory barriers for the texture image
+
+		// The sub resource range describes the regions of the image that will be transitioned using the memory barriers below
+		VkImageSubresourceRange subresourceRange = {};
+		// Image only contains color data
+		subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		// Start at first mip level
+		subresourceRange.baseMipLevel = 0;
+		subresourceRange.levelCount = 1;
+		subresourceRange.layerCount = 1;
+
+		// Transition the texture image layout to transfer target, so we can safely copy our buffer data to it.
+		VkImageMemoryBarrier imageMemoryBarrier{};
+		imageMemoryBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+		imageMemoryBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		imageMemoryBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		imageMemoryBarrier.image = info.Image;
+		imageMemoryBarrier.subresourceRange = subresourceRange;
+		imageMemoryBarrier.srcAccessMask = 0;
+		imageMemoryBarrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+		imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+
+		// Insert a memory dependency at the proper pipeline stages that will execute the image layout transition 
+		// Source pipeline stage is host write/read execution (VK_PIPELINE_STAGE_HOST_BIT)
+		// Destination pipeline stage is copy command execution (VK_PIPELINE_STAGE_TRANSFER_BIT)
+		vkCmdPipelineBarrier(
+			copyCmd,
+			VK_PIPELINE_STAGE_HOST_BIT,
+			VK_PIPELINE_STAGE_TRANSFER_BIT,
+			0,
+			0, nullptr,
+			0, nullptr,
+			1, &imageMemoryBarrier);
+
+		VkBufferImageCopy bufferCopyRegion = {};
+		bufferCopyRegion.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		bufferCopyRegion.imageSubresource.mipLevel = 0;
+		bufferCopyRegion.imageSubresource.baseArrayLayer = 0;
+		bufferCopyRegion.imageSubresource.layerCount = 1;
+		bufferCopyRegion.imageExtent.width = m_Specification.Width;
+		bufferCopyRegion.imageExtent.height = m_Specification.Height;
+		bufferCopyRegion.imageExtent.depth = 1;
+		bufferCopyRegion.bufferOffset = 0;
+
+		// Copy mip levels from staging buffer
+		vkCmdCopyBufferToImage(
+			copyCmd,
+			stagingBuffer,
+			info.Image,
+			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			1,
+			&bufferCopyRegion);
+
+#if 0
+		// Once the data has been uploaded we transfer to the texture image to the shader read layout, so it can be sampled from
+		imageMemoryBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+		imageMemoryBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+		imageMemoryBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+		imageMemoryBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+		// Insert a memory dependency at the proper pipeline stages that will execute the image layout transition 
+		// Source pipeline stage stage is copy command exection (VK_PIPELINE_STAGE_TRANSFER_BIT)
+		// Destination pipeline stage fragment shader access (VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)
+		vkCmdPipelineBarrier(
+			copyCmd,
+			VK_PIPELINE_STAGE_TRANSFER_BIT,
+			VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+			0,
+			0, nullptr,
+			0, nullptr,
+			1, &imageMemoryBarrier);
+
+#endif
+		uint32_t mipCount = m_Specification.GenerateMips ? GetMipLevelCount() : 1;
+		if (mipCount > 1) // Mips to generate
+		{
+			Utils::InsertImageMemoryBarrier(copyCmd, info.Image,
+				VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+				VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+				subresourceRange);
+		}
+		else
+		{
+			Utils::InsertImageMemoryBarrier(copyCmd, info.Image,
+				VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT,
+				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, image->GetDescriptorInfoVulkan().imageLayout,
+				VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+				subresourceRange);
+		}
+
+
+		device->FlushCommandBuffer(copyCmd);
+
+		// Clean up staging resources
+		VulkanAllocator::DestroyBuffer(stagingBuffer, stagingBufferAllocation);
+
+		if (m_Specification.GenerateMips && mipCount > 1)
+			GenerateMips();
+	}
 
     void VulkanTexture2D::Bind(uint32_t slot) const
     {
@@ -471,10 +480,16 @@ namespace Almond
 
     void VulkanTexture2D::Lock()
     {
+    	if (!m_ImageData)
+    	{
+    		auto size = static_cast<uint32_t>(Utils::GetMemorySize(m_Specification.Format, m_Specification.Width, m_Specification.Height));
+    		m_ImageData.Allocate(size);
+    	}
     }
 
     void VulkanTexture2D::Unlock()
     {
+    	SetData(m_ImageData);
     }
 
     Buffer VulkanTexture2D::GetWriteableBuffer()
@@ -690,6 +705,8 @@ namespace Almond
     // TextureCube
     //////////////////////////////////////////////////////////////////////////////////
 
+	static std::map<VkImage, WeakRef<VulkanTextureCube>> s_TextureCubeReferences;
+	
     VulkanTextureCube::VulkanTextureCube(TextureSpecification specification, Buffer data)
         : m_Specification(std::move(specification))
     {
@@ -721,6 +738,7 @@ namespace Almond
 
             VulkanAllocator allocator("TextureCube");
             VulkanAllocator::DestroyImage(image, allocation);
+        	s_TextureCubeReferences.erase(image);
         });
         m_Image = nullptr;
         m_MemoryAlloc = nullptr;
@@ -764,6 +782,8 @@ namespace Almond
         imageCreateInfo.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
         m_MemoryAlloc = allocator.AllocateImage(imageCreateInfo, VMA_MEMORY_USAGE_GPU_ONLY, m_Image,
                                                 &m_GPUAllocationSize);
+    	VKUtils::SetDebugUtilsObjectName(vulkanDevice, VK_OBJECT_TYPE_IMAGE, m_Specification.DebugName, m_Image);
+    	s_TextureCubeReferences[m_Image] = this;
 
         m_DescriptorImageInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 

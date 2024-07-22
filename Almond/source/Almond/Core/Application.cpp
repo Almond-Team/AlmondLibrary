@@ -370,4 +370,9 @@ namespace Almond
     }
 
     std::thread::id Application::GetMainThreadID() { return s_MainThreadID; }
+
+    bool Application::IsMainThread()
+    {
+        return std::this_thread::get_id() == s_MainThreadID;
+    }
 }

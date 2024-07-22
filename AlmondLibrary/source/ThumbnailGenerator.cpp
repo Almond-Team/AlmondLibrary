@@ -472,10 +472,6 @@ namespace Almond
         result->Invalidate();
 
         m_RenderCommandBuffer->Begin();
-        AL_CORE_WARN("Submitting blit {} -> {}",
-                     reinterpret_cast<uint64_t>(m_SceneRenderer->GetFinalPassImage().As<VulkanImage2D>()->GetImageInfo()
-                         .Image)
-                     , reinterpret_cast<uint64_t>(result.As<VulkanImage2D>()->GetImageInfo().Image));
         Renderer::BlitImage(m_RenderCommandBuffer, m_SceneRenderer->GetFinalPassImage(), result);
         m_RenderCommandBuffer->End();
         m_RenderCommandBuffer->Submit();

@@ -2,6 +2,7 @@
 
 #include "Almond/Asset/Asset.h"
 #include "Almond/Asset/AssetTypes.h"
+#include "Almond/Core/Application.h"
 #include "Almond/Library/Library.h"
 #include "Almond/Utils/FileSystem.h"
 
@@ -43,6 +44,9 @@ namespace Almond
         {
             return Library::GetAssetManager()->IsAssetMissing(assetHandle);
         }
+
+        static bool IsMemoryAsset(AssetHandle handle) { return Library::GetAssetManager()->IsMemoryAsset(handle); }
+        static bool IsPhysicalAsset(AssetHandle handle) { return Library::GetAssetManager()->IsPhysicalAsset(handle); }
 
         static bool ReloadData(const AssetHandle& assetHandle)
         {

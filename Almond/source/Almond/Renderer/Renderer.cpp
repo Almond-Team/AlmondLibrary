@@ -726,7 +726,7 @@ namespace Almond
 
         if (!s_GlobalShaderInfo.ShaderGlobalMacrosMap.contains(name))
         {
-            AL_CORE_WARN("No shaders with {} macro found", name);
+            AL_CORE_WARN_TAG("Renderer", "No shaders with {} macro found", name);
             return;
         }
 

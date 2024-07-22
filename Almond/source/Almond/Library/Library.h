@@ -17,13 +17,13 @@ namespace Almond
     {
         std::string Name;
 
-        std::string AssetDirectory;
-        std::string AssetRegistryPath;
+        std::string AssetDirectory = "Assets";
+        std::string AssetRegistryPath = "Assets/AssetRegistry.alr";
 
         std::string AudioCommandsRegistryPath = "Assets/AudioCommandsRegistry.hzr";
 
-        std::string MeshPath;
-        std::string MeshSourcePath;
+        std::string MeshPath = "Assets/Meshes";
+        std::string MeshSourcePath = "Assets/Meshes/Source";
 
         std::string AnimationPath;
 
@@ -41,6 +41,9 @@ namespace Almond
         // Not serialized
         std::string LibraryFileName;
         std::string LibraryDirectory;
+
+        // Runtime only
+        AssetHandle StartSceneHandle;
     };
 
     class Library : public RefCounted

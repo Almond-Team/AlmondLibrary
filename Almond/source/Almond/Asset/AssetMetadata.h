@@ -33,7 +33,7 @@ namespace Almond
 
     struct RuntimeAssetLoadRequest
     {
-        AssetHandle SceneHandle;
-        AssetHandle Handle;
+        AssetHandle SceneHandle = 0;
+        AssetHandle Handle = 0;
     };
 }

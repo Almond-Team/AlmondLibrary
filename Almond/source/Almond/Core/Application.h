@@ -124,6 +124,7 @@ namespace Almond
         static float GetTime(); // TODO: This should be in "Platform"
 
         static std::thread::id GetMainThreadID();
+        static bool IsMainThread();
 
         static const char* GetConfigurationName();
         static const char* GetPlatformName();

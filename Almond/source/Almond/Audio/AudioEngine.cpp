@@ -161,10 +161,10 @@ namespace Almond
         switch (level)
         {
             case MA_LOG_LEVEL_INFO:
-                AL_CORE_TRACE_TAG("miniaudio", message);
+                AL_CORE_INFO_TAG("miniaudio", message);
                 break;
             case MA_LOG_LEVEL_WARNING:
-                AL_CORE_INFO_TAG("miniaudio", message);
+                AL_CORE_WARN_TAG("miniaudio", message);
                 break;
             case MA_LOG_LEVEL_ERROR:
                 AL_CORE_ERROR_TAG("miniaudio", message);
@@ -399,7 +399,7 @@ namespace Almond
 
         if (!m_ResourceManager->GetSoundBank())
         {
-            AL_CORE_ERROR("Could not load SoundBank OnLibraryLoaded!");
+            AL_CORE_WARN_TAG("Audio", "Could not load SoundBank (this is not an error if you have no audio)");
         }
 
         // TODO: maybe reinitialize the whole engine?
@@ -1792,7 +1792,7 @@ namespace Almond
     }
 
     //==================================================================================
-    bool MiniAudioEngine::BuildSoundBank()
+    bool MiniAudioEngine::BuildSoundBank(const std::filesystem::path& path)
     {
         if (Get().GetCurrentSceneContext()->IsPlaying())
         {
@@ -1806,7 +1806,7 @@ namespace Almond
 
         // This will add this request to the end of the queue,
         // and it should hopefuly be processed after the 'StopAll'
-        ExecuteOnAudioThread([] { Get().m_ResourceManager->BuildSoundBank(); }, "Build SoundBank");
+        ExecuteOnAudioThread([path] { Get().m_ResourceManager->BuildSoundBank(path); }, "Build SoundBank");
         return true;
     }
 

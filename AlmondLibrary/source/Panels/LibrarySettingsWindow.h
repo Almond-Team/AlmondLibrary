@@ -17,6 +17,8 @@ namespace Almond {
         virtual void OnLibraryChanged(const Ref<Library>& library) override;
 
     private:
+        void OnClose();
+        
         void RenderGeneralSettings();
         void RenderRendererSettings();
         void RenderAudioSettings();

@@ -32,6 +32,8 @@ namespace Almond {
 		virtual bool IsAssetLoaded(AssetHandle handle) override;
 		virtual bool IsAssetValid(AssetHandle handle) override;
 		virtual bool IsAssetMissing(AssetHandle handle) override;
+		virtual bool IsMemoryAsset(AssetHandle handle) override;
+		virtual bool IsPhysicalAsset(AssetHandle handle) override;
 		virtual void RemoveAsset(AssetHandle handle) override;
 
 		virtual void RegisterDependency(AssetHandle handle, AssetHandle dependency) override {}

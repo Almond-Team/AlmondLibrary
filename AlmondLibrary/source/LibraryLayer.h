@@ -19,6 +19,8 @@
 
 #include <future>
 
+#include "Almond/Editor/EditorConsolePanel.h"
+
 namespace Almond
 {
 	class LibraryLayer : public Layer
@@ -133,13 +135,19 @@ namespace Almond
 		void UpdateSceneRendererSettings();
 		void QueueSceneTransition(const AssetHandle& scene);
 
+		void BuildLibraryData();
 		void BuildShaderPack();
+		void BuildSoundBank();
 		void BuildAssetPack();
+		void BuildAll();
+
+		void FocusLogPanel();
 		
 	private:
 		Ref<UserPreferences> m_UserPreferences;
 		
 		Scope<PanelManager> m_PanelManager;
+		Ref<EditorConsolePanel> m_ConsolePanel;
 		bool m_ShowStatisticsPanel = false;
 
 		Ref<Scene> m_RuntimeScene, m_EditorScene, m_SimulationScene, m_CurrentScene;
@@ -250,11 +258,8 @@ namespace Almond
 
 		std::thread m_AssetPackThread;
 		std::future<Ref<AssetPack>> m_AssetPackFuture;
-		std::atomic<bool> m_AssetPackBuildInProgress = false;
 		std::atomic<float> m_AssetPackBuildProgress = 0.0f;
 		std::string m_AssetPackBuildMessage;
-		bool m_OpenAssetPackDialog = false;
-
-		void SerializeEnvironmentMap();
+		bool m_BuildAllInProgress = false;
 	};
 };

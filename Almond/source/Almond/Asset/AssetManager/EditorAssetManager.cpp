@@ -55,6 +55,9 @@ namespace Almond
         if (!IsAssetHandleValid(assetHandle))
             return AssetType::None;
 
+        if (IsMemoryAsset(assetHandle))
+            return GetAsset(assetHandle)->GetAssetType();
+
         const auto& metadata = GetMetadata(assetHandle);
         return metadata.Type;
     }
@@ -112,7 +115,6 @@ namespace Almond
 
     std::unordered_set<AssetHandle> EditorAssetManager::GetAllAssetsWithType(AssetType type)
     {
-        AL_CORE_ASSERT(std::this_thread::get_id() == Application::GetMainThreadID(), "GetAllAssetsWithType() can only be called from main thread");
         std::unordered_set<AssetHandle> result;
 
         // loop over memory only assets
@@ -126,9 +128,7 @@ namespace Almond
             }
         }
 
-        // This does not need a lock because writing to asset registry
-        // is done only on this thread.
-        
+        std::shared_lock lock(m_AssetRegistryMutex);
         for (const auto& [handle, metadata] : m_AssetRegistry)
         {
             if (metadata.Type == type)
@@ -381,6 +381,17 @@ namespace Almond
         return !FileSystem::Exists(Library::GetActive()->GetAssetDirectory() / metadata.FilePath);
     }
 
+    bool EditorAssetManager::IsMemoryAsset(AssetHandle handle)
+    {
+        std::scoped_lock lock(m_MemoryAssetsMutex);
+        return m_MemoryAssets.contains(handle);
+    }
+
+    bool EditorAssetManager::IsPhysicalAsset(AssetHandle handle)
+    {
+        return !IsMemoryAsset(handle);
+    }
+
     void EditorAssetManager::RemoveAsset(AssetHandle handle)
     {
         {
@@ -467,6 +478,9 @@ namespace Almond
         metadata.Handle = AssetHandle();
         metadata.FilePath = path;
         metadata.Type = type;
+
+        auto absolutePath = GetFileSystemPath(metadata);
+        metadata.FileLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
         SetMetadata(metadata.Handle, metadata);
 
         return metadata.Handle;
@@ -487,7 +501,7 @@ namespace Almond
             }
             else
             {
-                if (std::this_thread::get_id() == Application::GetMainThreadID())
+                if (Application::IsMainThread())
                 {
                     // If we're main thread, we can just try loading the asset as normal
                     AL_CORE_INFO_TAG("AssetManager", "LOADING ASSET - {}", metadata.FilePath.string());

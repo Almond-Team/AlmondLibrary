@@ -269,12 +269,12 @@ namespace Almond
         }
 
         AL_CORE_ASSERT(glyphsLoaded >= 0);
-        AL_CORE_TRACE_TAG("Renderer", "Loaded geometry of {0} out of {1} glyphs", glyphsLoaded,
+        AL_CORE_TRACE_TAG("Renderer", "Loaded geometry of {} out of {} glyphs", glyphsLoaded,
                           static_cast<int>(charset.size()));
         // List missing glyphs
         if (glyphsLoaded < static_cast<int>(charset.size()))
         {
-            AL_CORE_WARN_TAG("Renderer", "Missing {0} {1}", static_cast<int>(charset.size()) - glyphsLoaded,
+            AL_CORE_WARN_TAG("Renderer", "Font {} is missing {} {}", m_Name, static_cast<int>(charset.size()) - glyphsLoaded,
                              fontInput.glyphIdentifierType == GlyphIdentifierType::UNICODE_CODEPOINT
                              ? "codepoints"
                              : "glyphs");

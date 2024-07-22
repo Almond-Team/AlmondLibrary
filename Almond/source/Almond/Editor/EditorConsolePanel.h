@@ -18,7 +18,12 @@ namespace Almond
 
         void OnEvent(Event& e) override;
         void OnImGuiRender(bool& isOpen) override;
-        void OnLibraryChanged(const Ref<Library>& project) override;
+        void OnLibraryChanged(const Ref<Library>& library) override;
+
+        void Focus();
+
+        void SetProgress(const std::string& label, float progress);
+        void ClearProgress();
 
     private:
         void RenderMenu(const ImVec2& size);
@@ -29,6 +34,8 @@ namespace Almond
 
         static void PushMessage(const ConsoleMessage& message);
 
+    private:
+        const char* m_PanelName = "Log";
         bool m_ClearOnPlay = true;
 
         std::mutex m_MessageBufferMutex;
@@ -41,6 +48,10 @@ namespace Almond
         int16_t m_MessageFilters = static_cast<int16_t>(ConsoleMessageFlags::All);
 
         bool m_DetailedPanelOpen = false;
+
+        std::string m_ProgressLabel;
+        float m_Progress = 0.0f;
+        
         friend class EditorConsoleSink;
     };
 }

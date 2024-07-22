@@ -64,6 +64,9 @@ namespace Almond
         AL_CORE_VERIFY(s_CurrentInstance == nullptr, "Shouldn't have multiple instances of a physics scene!");
         s_CurrentInstance = this;
 
+        if (PhysicsSystem::GetSettings().CaptureOnPlay)
+            PhysicsSystem::GetAPI()->GetCaptureManager()->BeginCapture();
+        
         const auto& settings = PhysicsSystem::GetSettings();
 
         m_JoltSystem = std::make_unique<JPH::PhysicsSystem>();
@@ -104,6 +107,8 @@ namespace Almond
     {
         if (m_BulkAddBuffer == nullptr)
             return;
+
+        PhysicsSystem::GetAPI()->GetCaptureManager()->EndCapture();
 
         // NOTE(Peter): We don't technically have to this, but explicitly cleaning things up is more consistent, and means we explicitly control
         //				the order that things are destroyed in

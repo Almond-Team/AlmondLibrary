@@ -100,7 +100,7 @@ namespace Almond::Audio
         return waveAssets;
     }
 
-    Ref<SoundBank> ResourceManager::BuildSoundBank()
+    Ref<SoundBank> ResourceManager::BuildSoundBank(const std::filesystem::path& bankPath)
     {
         auto Library = Library::GetActive();
         if (!Library)
@@ -140,8 +140,6 @@ namespace Almond::Audio
         }
 
         // 3. Package data into a Sound Bank
-        const std::filesystem::path bankPath(Library::GetAssetDirectory() / "SoundBank.hsb");
-
         m_SoundBank = SoundBank::Create(waveAssets, bankPath);
 
         if (m_SoundBank)

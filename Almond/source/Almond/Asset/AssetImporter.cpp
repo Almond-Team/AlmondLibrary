@@ -68,14 +68,15 @@ namespace Almond
         if (!AssetManager::IsAssetHandleValid(handle))
             return false;
 
-        const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(handle);
-        if (!s_Serializers.contains(metadata.Type))
+        AssetType type = AssetManager::GetAssetType(handle);
+        if (!s_Serializers.contains(type))
         {
+            const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(handle);
             AL_CORE_WARN("There's currently no serializer for assets of type {0}", metadata.FilePath.stem().string());
             return false;
         }
 
-        return s_Serializers[metadata.Type]->SerializeToAssetPack(handle, stream, outInfo);
+        return s_Serializers[type]->SerializeToAssetPack(handle, stream, outInfo);
     }
 
     Ref<Asset> AssetImporter::DeserializeFromAssetPack(FileStreamReader& stream,

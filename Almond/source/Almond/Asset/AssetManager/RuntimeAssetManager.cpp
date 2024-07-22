@@ -46,7 +46,7 @@ namespace Almond {
 		}
 		else
 		{
-			if (std::this_thread::get_id() == Application::GetMainThreadID())
+			if (Application::IsMainThread())
 			{
 				// If we're main thread, we can just loading the asset as normal
 				asset = m_AssetPack->LoadAsset(m_ActiveScene, assetHandle);
@@ -166,6 +166,17 @@ namespace Almond {
 	bool RuntimeAssetManager::IsAssetMissing(AssetHandle handle)
 	{
 		return !IsAssetValid(handle);
+	}
+
+	bool RuntimeAssetManager::IsMemoryAsset(AssetHandle handle)
+	{
+		std::scoped_lock lock(m_MemoryAssetsMutex);
+		return m_MemoryAssets.contains(handle);
+	}
+
+	bool RuntimeAssetManager::IsPhysicalAsset(AssetHandle handle)
+	{
+		return !IsMemoryAsset(handle);
 	}
 
 	void RuntimeAssetManager::RemoveAsset(AssetHandle handle)

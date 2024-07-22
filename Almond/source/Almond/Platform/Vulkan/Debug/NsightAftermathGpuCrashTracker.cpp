@@ -71,7 +71,7 @@ void GpuCrashTracker::Initialize()
         CrashDumpDescriptionCallback, // Register callback for GPU crash dump description.
         this)); // Set the GpuCrashTracker object as user data for the above callbacks.
 
-    AL_CORE_TRACE_TAG("Renderer", "GpuCrashTracker::Initialize");
+    AL_CORE_INFO_TAG("Renderer", "GpuCrashTracker::Initialize");
 
     m_initialized = true;
 }

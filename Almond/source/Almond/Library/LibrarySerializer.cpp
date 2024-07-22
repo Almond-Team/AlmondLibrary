@@ -1,5 +1,6 @@
 ﻿#include "alpch.h"
 #include "LibrarySerializer.h"
+#include "LibraryRuntimeFormat.h"
 #include "Almond/Physics/PhysicsSystem.h"
 #include "Almond/Physics/PhysicsLayer.h"
 #include "Almond/Audio/AudioEngine.h"
@@ -129,6 +130,108 @@ namespace Almond
         m_Library->OnSerialized();
     }
 
+    bool LibrarySerializer::SerializeRuntime(const std::filesystem::path& filepath)
+	{
+		LibraryInfo libraryInfo;
+
+		// Start Scene
+		{
+			auto& config = m_Library->m_Config;
+			AssetHandle startSceneID = 0;
+			if (!config.StartScene.empty())
+			{
+				startSceneID = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(config.StartScene);
+			}
+
+			if (startSceneID == 0)
+			{
+				AL_CORE_ERROR("Error building runtime library - no start scene could be found! (StartScene: {})", config.StartScene);
+				return false;
+			}
+			libraryInfo.StartScene = startSceneID;
+		}
+
+		// Audio
+		{
+			auto userConfig = MiniAudioEngine::Get().GetUserConfiguration();
+			libraryInfo.AudioInfo.FileStreamingDurationThreshold = userConfig.FileStreamingDurationThreshold;
+		}
+
+
+		FileStreamWriter serializer(filepath);
+		serializer.WriteRaw<LibraryInfo>(libraryInfo);
+
+		// Physics
+		const auto& physicsSettings = PhysicsSystem::GetSettings();
+
+		serializer.WriteRaw<float>(physicsSettings.FixedTimestep);
+		serializer.WriteRaw<glm::vec3>(physicsSettings.Gravity);
+		serializer.WriteRaw<uint32_t>(physicsSettings.PositionSolverIterations);
+		serializer.WriteRaw<uint32_t>(physicsSettings.VelocitySolverIterations);
+		serializer.WriteRaw<uint32_t>(physicsSettings.MaxBodies);
+
+		uint32_t physicsLayerCount = PhysicsLayerManager::GetLayerCount();
+		serializer.WriteRaw<uint32_t>(physicsLayerCount - 1); // NOTE(Yan): don't include default layer
+		if (physicsLayerCount > 1)
+		{
+			const auto& layers = PhysicsLayerManager::GetLayers();
+
+			// Write only names first
+			for (const auto& layer : layers)
+			{
+				if (layer.LayerID == 0)
+					continue;
+
+				serializer.WriteString(layer.Name);
+			}
+
+			// Write remaining data
+			for (const auto& layer : layers)
+			{
+				if (layer.LayerID == 0)
+					continue;
+
+				serializer.WriteRaw<bool>(layer.CollidesWithSelf);
+
+				const auto& layerCollisions = PhysicsLayerManager::GetLayerCollisions(layer.LayerID);
+				std::vector<std::string> collisionLayerNames(layerCollisions.size());
+				for (size_t i = 0; i < layerCollisions.size(); i++)
+				{
+					collisionLayerNames[i] = layerCollisions[i].Name;
+				}
+				serializer.WriteArray(collisionLayerNames);
+			}
+
+		}
+
+		// Logging
+		// NOTE: these can be overidden in runtime with an external text file, the library file
+		//       defines default levels for each tag
+		{
+			auto& tags = Log::EnabledTags();
+
+			uint32_t count = 0;
+			for (auto& [name, details] : tags)
+			{
+				if (!name.empty()) // Don't serialize untagged log
+					count++;
+			}
+			serializer.WriteRaw<uint32_t>(count);
+			for (auto& [name, details] : tags)
+			{
+				if (!name.empty()) // Don't serialize untagged log
+				{
+					serializer.WriteString(name);
+					serializer.WriteRaw<bool>(details.Enabled);
+					serializer.WriteRaw<uint8_t>((uint8_t)details.LevelFilter);
+				}
+			}
+		}
+
+
+		return true;
+	}
+
     bool LibrarySerializer::Deserialize(const std::filesystem::path& filepath)
     {
         PhysicsLayerManager::ClearLayers();
@@ -243,4 +346,142 @@ namespace Almond
         m_Library->OnDeserialized();
         return true;
     }
+
+	bool LibrarySerializer::DeserializeRuntime(const std::filesystem::path& filepath)
+	{
+		PhysicsLayerManager::ClearLayers();
+		PhysicsLayerManager::AddLayer("Default");
+
+		AL_CORE_TRACE_TAG("Library", "Deserializing Library from {}", filepath.string());
+
+		FileStreamReader stream(filepath);
+		if (!stream.IsStreamGood())
+			return false;
+
+		LibraryInfo libraryInfo;
+		stream.ReadRaw<LibraryInfo>(libraryInfo);
+		bool validHeader = memcmp(libraryInfo.Header.HEADER, "ADAT", 4) == 0;
+		if (!validHeader)
+		{
+			char invalidHeader[4];
+			memcpy(invalidHeader, libraryInfo.Header.HEADER, 4);
+			AL_CORE_ERROR_TAG("Library", "Library file has invalid header ({})", invalidHeader);
+			return false;
+		}
+		AL_CORE_VERIFY(validHeader);
+
+		LibraryInfo current;
+		if (libraryInfo.Header.Version != current.Header.Version)
+		{
+			AL_CORE_ERROR_TAG("Library", "Library version {} is not compatible with current version {}", libraryInfo.Header.Version, current.Header.Version);
+			return false;
+		}
+
+		// Set library config
+		auto& config = m_Library->m_Config;
+		config.LibraryDirectory = filepath.parent_path().string();
+		config.StartSceneHandle = libraryInfo.StartScene;
+
+		// Audio
+		{
+			auto userConfig = MiniAudioEngine::Get().GetUserConfiguration();
+			userConfig.FileStreamingDurationThreshold = libraryInfo.AudioInfo.FileStreamingDurationThreshold;
+			MiniAudioEngine::Get().SetUserConfiguration(userConfig);
+		}
+
+		// Physics
+		{
+			auto& physicsSettings = PhysicsSystem::GetSettings();
+
+			stream.ReadRaw<float>(physicsSettings.FixedTimestep);
+			stream.ReadRaw<glm::vec3>(physicsSettings.Gravity);
+			stream.ReadRaw<uint32_t>(physicsSettings.PositionSolverIterations);
+			stream.ReadRaw<uint32_t>(physicsSettings.VelocitySolverIterations);
+			stream.ReadRaw<uint32_t>(physicsSettings.MaxBodies);
+
+			uint32_t physicsLayerCount = PhysicsLayerManager::GetLayerCount();
+			stream.ReadRaw<uint32_t>(physicsLayerCount);
+			if (physicsLayerCount > 1)
+			{
+				std::vector<std::string> layerNameStrings(physicsLayerCount);
+				for (uint32_t i = 0; i < physicsLayerCount; i++)
+				{
+					stream.ReadString(layerNameStrings[i]);
+					PhysicsLayerManager::AddLayer(layerNameStrings[i], false);
+				}
+
+				for (uint32_t i = 0; i < physicsLayerCount; i++)
+				{
+					PhysicsLayer& layerInfo = PhysicsLayerManager::GetLayer(layerNameStrings[i]);
+					stream.ReadRaw<bool>(layerInfo.CollidesWithSelf);
+
+					std::vector<std::string> collisionLayerNames;
+					stream.ReadArray(collisionLayerNames);
+					for (auto& collisionLayer : collisionLayerNames)
+					{
+						const auto& otherLayer = PhysicsLayerManager::GetLayer(collisionLayer);
+						PhysicsLayerManager::SetLayerCollision(layerInfo.LayerID, otherLayer.LayerID, true);
+					}
+
+				}
+			}
+		}
+
+		// Logging
+		// NOTE: these can be overidden in runtime with an external text file, the project file
+		//       defines default levels for each tag
+		{
+			auto& tags = Log::EnabledTags();
+
+			uint32_t count;
+			stream.ReadRaw<uint32_t>(count);
+
+			for (uint32_t i = 0; i < count; i++)
+			{
+				std::string name;
+				stream.ReadString(name);
+
+				auto& details = tags[name];
+				stream.ReadRaw(details.Enabled);
+				stream.ReadRaw(details.LevelFilter);
+			}
+		}
+
+		//
+		// OVERRIDES
+		// 
+		// Hazel allows certain settings to be overridden via a YAML file called Library.yaml,
+		// such as logging levels.
+		const std::filesystem::path overridesFile = filepath.parent_path() / "Library.yaml";
+		if (FileSystem::Exists(overridesFile))
+		{
+			std::ifstream stream(overridesFile);
+			AL_CORE_VERIFY(stream);
+			std::stringstream strStream;
+			strStream << stream.rdbuf();
+
+			YAML::Node data = YAML::Load(strStream.str());
+			if (!data["Library"])
+				return false;
+
+			YAML::Node rootNode = data["Library"];
+
+			// Log
+			auto logNode = rootNode["Log"];
+			if (logNode)
+			{
+				auto& tags = Log::EnabledTags();
+				for (auto node : logNode)
+				{
+					std::string name = node.first.as<std::string>();
+					auto& details = tags[name];
+					details.Enabled = node.second["Enabled"].as<bool>();
+					details.LevelFilter = Log::LevelFromString(node.second["LevelFilter"].as<std::string>());
+				}
+			}
+
+		}
+
+		return true;
+	}
 }
