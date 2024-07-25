@@ -297,7 +297,7 @@ namespace Almond
 
         Ref<Project> library = Library::GetActive();
         LibrarySerializer serializer(library);
-        std::filesystem::path path = Library::GetAssetDirectory() / "Library.adat";
+        std::filesystem::path path = Library::GetActiveAssetDirectory() / "Library.adat";
         if (serializer.SerializeRuntime(path))
         {
             AL_CONSOLE_LOG_INFO("Successfully built Library Data ({})", path.string());
@@ -318,7 +318,7 @@ namespace Almond
 
     void LibraryLayer::BuildSoundBank()
     {
-        const std::filesystem::path SoundBankPath = Library::GetAssetDirectory() / "SoundBank.asb";
+        const std::filesystem::path SoundBankPath = Library::GetActiveAssetDirectory() / "SoundBank.asb";
         if (MiniAudioEngine::BuildSoundBank(SoundBankPath))
         {
             AL_CONSOLE_LOG_INFO("Successfully built Sound Bank ({})", SoundBankPath);
@@ -379,7 +379,7 @@ namespace Almond
 
         std::filesystem::path scenePath = Library::GetEditorAssetManager()->GetMetadata(scene).FilePath;
 
-        if (serializer.Deserialize((Library::GetAssetDirectory() / scenePath).string()))
+        if (serializer.Deserialize((Library::GetActiveAssetDirectory() / scenePath).string()))
         {
             newScene->SetViewportSize(m_ViewportRenderer->GetViewportWidth(), m_ViewportRenderer->GetViewportHeight());
 
@@ -2178,6 +2178,13 @@ namespace Almond
 
         Log::SetDefaultTagSettings();
         OpenLibrary(libraryPath.string() + "/" + std::string(s_LibraryNameBuffer) + ".allib");
+
+        // Create and open start scene
+        Library::GetEditorAssetManager()->CreateNewAsset<Scene>("Main.ascene", "Scenes");
+        OpenScene((Library::GetActiveAssetDirectory() / Library::GetActive()->GetConfig().StartScene).string(), true);
+
+        // Force refresh
+        m_PanelManager->OnLibraryChanged(Library::GetActive());
         SaveLibrary();
     }
 
@@ -2282,7 +2289,7 @@ namespace Almond
         bool hasScene = !library->GetConfig().StartScene.empty();
         if (hasScene)
         {
-            hasScene = OpenScene((Library::GetAssetDirectory() / library->GetConfig().StartScene).string(), true);
+            hasScene = OpenScene((Library::GetActiveAssetDirectory() / library->GetConfig().StartScene).string(), true);
         }
 
         if (!hasScene)
@@ -2446,7 +2453,7 @@ namespace Almond
 
     bool LibraryLayer::OpenScene(const AssetMetadata& assetMetadata)
     {
-        const std::filesystem::path workingDirPath = Library::GetAssetDirectory() / assetMetadata.FilePath;
+        const std::filesystem::path workingDirPath = Library::GetActiveAssetDirectory() / assetMetadata.FilePath;
         return OpenScene(workingDirPath, true);
     }
 
@@ -2586,7 +2593,7 @@ namespace Almond
                 {
                     // note: result is currently always nullptr, but the point is that if there was an exception during asset pack build, get() propagates that exception.
                     auto result = m_AssetPackFuture.get();
-                    const std::filesystem::path assetPackPath = Library::GetAssetDirectory() / "AssetPack.aap";
+                    const std::filesystem::path assetPackPath = Library::GetActiveAssetDirectory() / "AssetPack.aap";
                     m_AssetPackBuildMessage = std::format("Successfully built Asset Pack ({})", assetPackPath.string());
                     AL_CONSOLE_LOG_INFO(m_AssetPackBuildMessage);
                 }

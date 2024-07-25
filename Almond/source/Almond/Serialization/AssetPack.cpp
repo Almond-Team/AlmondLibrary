@@ -222,7 +222,7 @@ namespace Almond
             Ref<Scene> scene = Ref<Scene>::Create("AssetPack", true, false);
             SceneSerializer serializer(scene);
             AL_CORE_TRACE("Deserializing Scene: {}", metadata.FilePath);
-            if (serializer.Deserialize(Library::GetAssetDirectory() / metadata.FilePath))
+            if (serializer.Deserialize(Library::GetActiveAssetDirectory() / metadata.FilePath))
             {
                 std::unordered_set<AssetHandle> sceneAssetList = scene->GetAssetList();
                 AL_CORE_TRACE("  Scene has {} used assets", sceneAssetList.size());
@@ -263,7 +263,7 @@ namespace Almond
 
         Buffer appBinary;
 
-        AssetPackSerializer::Serialize(Library::GetAssetDirectory() / "AssetPack.hap", assetPackFile, appBinary,
+        AssetPackSerializer::Serialize(Library::GetActiveAssetDirectory() / "AssetPack.hap", assetPackFile, appBinary,
                                        progress);
         progress = 1.0f;
 
@@ -292,7 +292,7 @@ namespace Almond
 
     Ref<AssetPack> AssetPack::LoadActiveLibrary()
     {
-        return Load(Library::GetAssetDirectory() / "AssetPack.hap");
+        return Load(Library::GetActiveAssetDirectory() / "AssetPack.hap");
     }
 
     Ref<AssetPack> AssetPack::Load(const std::filesystem::path& path)

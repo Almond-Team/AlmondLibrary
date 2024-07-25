@@ -74,11 +74,15 @@ namespace Almond
             return s_ActiveLibrary->GetConfig().LibraryDirectory;
         }
 
-        static std::filesystem::path GetAssetDirectory()
+        std::filesystem::path GetAssetDirectory() const
+        {
+            return std::filesystem::path(GetConfig().LibraryDirectory) / GetConfig().AssetDirectory;
+        }
+
+        static std::filesystem::path GetActiveAssetDirectory()
         {
             AL_CORE_ASSERT(s_ActiveLibrary);
-            return std::filesystem::path(s_ActiveLibrary->GetConfig().LibraryDirectory) / s_ActiveLibrary->GetConfig().
-                AssetDirectory;
+            return s_ActiveLibrary->GetAssetDirectory();
         }
 
         static std::filesystem::path GetAssetRegistryPath()

@@ -323,21 +323,21 @@ namespace Almond
                 }
                 else
                 {
-                    if (exists(Library::GetAssetDirectory() / sourcePath / sourceAssetName))
+                    if (exists(Library::GetActiveAssetDirectory() / sourcePath / sourceAssetName))
                     {
                         AssetHandle assetHandle = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(
                             sourcePath / sourceAssetName);
                         if (AssetManager::GetAsset<Asset>(assetHandle))
                         {
                             Ref<StaticMesh> mesh = Library::GetEditorAssetManager()->CreateNewAsset<StaticMesh>(
-                                targetAssetName, (Library::GetAssetDirectory() / targetPath).string(), assetHandle,
+                                targetAssetName, (Library::GetActiveAssetDirectory() / targetPath).string(), assetHandle,
                                 /*generateColliders=*/false);
                             entity.AddComponent<StaticMeshComponent>(mesh->Handle);
                         }
                     }
                     else
                         AL_CONSOLE_LOG_WARN("Please import the default mesh source files to the following path: {0}",
-                                        Library::GetAssetDirectory() / sourcePath);
+                                        Library::GetActiveAssetDirectory() / sourcePath);
                 }
                 return entity;
             };

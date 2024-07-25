@@ -237,7 +237,7 @@ namespace Almond
         Ref<T> CreateAssetInDirectory(const std::string& filename, Ref<DirectoryInfo>& directory, Args&&... args)
         {
             auto filepath =
-                FileSystem::GetUniqueFileName(Library::GetAssetDirectory() / directory->FilePath / filename);
+                FileSystem::GetUniqueFileName(Library::GetActiveAssetDirectory() / directory->FilePath / filename);
 
             Ref<T> asset = Library::GetEditorAssetManager()->CreateNewAsset<T>(
                 filepath.filename().string(), directory->FilePath.string(), std::forward<Args>(args)...);

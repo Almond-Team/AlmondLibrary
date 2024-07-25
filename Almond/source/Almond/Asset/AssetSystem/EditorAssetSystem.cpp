@@ -139,7 +139,7 @@ namespace Almond {
 	std::filesystem::path EditorAssetSystem::GetFileSystemPath(const AssetMetadata& metadata)
 	{
 		// TODO (0x): This is not safe.  Project asset directory can be modified by other threads
-		return Library::GetAssetDirectory() / metadata.FilePath;
+		return Library::GetActiveAssetDirectory() / metadata.FilePath;
 	}
 
 	void EditorAssetSystem::EnsureAllLoadedCurrent()

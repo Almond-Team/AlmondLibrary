@@ -135,7 +135,7 @@ namespace Almond::Audio
 				//? JP. I believe this is here because the filepath 'key' is different in runtime,
 				//?		and the following ..data_source_init call accesses preloaded data by said key
 
-				auto path = std::filesystem::relative(filepath, Project::GetAssetDirectory());
+				auto path = std::filesystem::relative(filepath, Library::GetActiveAssetDirectory());
 				if (MiniAudioEngine::Get().GetResourceManager()->GetSoundBank()->Contains(path.string()))
 					filepath = path.string();
 			}

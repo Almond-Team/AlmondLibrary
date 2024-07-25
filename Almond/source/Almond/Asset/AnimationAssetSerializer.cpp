@@ -82,7 +82,7 @@ namespace Almond
 
     bool SkeletonAssetSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
     {
-        auto filepath = Library::GetAssetDirectory() / metadata.FilePath;
+        auto filepath = Library::GetActiveAssetDirectory() / metadata.FilePath;
         std::ifstream stream(filepath);
         AL_CORE_ASSERT(stream);
         std::stringstream strStream;
@@ -220,7 +220,7 @@ namespace Almond
 
     bool AnimationAssetSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
     {
-        auto filepath = Library::GetAssetDirectory() / metadata.FilePath;
+        auto filepath = Library::GetActiveAssetDirectory() / metadata.FilePath;
         std::ifstream stream(filepath);
         AL_CORE_ASSERT(stream);
         std::stringstream strStream;

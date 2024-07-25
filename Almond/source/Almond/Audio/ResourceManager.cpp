@@ -33,7 +33,7 @@ namespace Almond::Audio
             ReleaseResources();
 
         // Try to load previously built Sound Bank
-        const std::filesystem::path bankPath(Library::GetAssetDirectory() / "SoundBank.hsb");
+        const std::filesystem::path bankPath(Library::GetActiveAssetDirectory() / "SoundBank.hsb");
         if (exists(bankPath) && is_regular_file(bankPath))
         {
             m_SoundBank = Ref<SoundBank>::Create(bankPath);

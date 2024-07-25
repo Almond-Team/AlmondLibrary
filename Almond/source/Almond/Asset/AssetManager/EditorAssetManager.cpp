@@ -203,7 +203,7 @@ namespace Almond
 
     std::filesystem::path EditorAssetManager::GetFileSystemPath(const AssetMetadata& metadata)
     {
-        return Library::GetAssetDirectory() / metadata.FilePath;
+        return Library::GetActiveAssetDirectory() / metadata.FilePath;
     }
 
     std::filesystem::path EditorAssetManager::GetFileSystemPath(const AssetHandle& handle)
@@ -218,11 +218,11 @@ namespace Almond
 
     std::filesystem::path EditorAssetManager::GetRelativePath(const std::filesystem::path& filepath)
     {
-        std::filesystem::path relativePath = filepath.lexically_normal();
+        auto relativePath = filepath.lexically_normal();
         std::string temp = filepath.string();
-        if (temp.find(Library::GetAssetDirectory().string()) != std::string::npos)
+        if (temp.find(Library::GetActiveAssetDirectory().string()) != std::string::npos)
         {
-            relativePath = relative(filepath, Library::GetAssetDirectory());
+            relativePath = relative(filepath, Library::GetActiveAssetDirectory());
             if (relativePath.empty())
             {
                 relativePath = filepath.lexically_normal();
@@ -582,7 +582,7 @@ namespace Almond
                 std::string mostLikelyCandidate;
                 uint32_t bestScore = 0;
 
-                for (auto& pathEntry : std::filesystem::recursive_directory_iterator(Library::GetAssetDirectory()))
+                for (auto& pathEntry : std::filesystem::recursive_directory_iterator(Library::GetActiveAssetDirectory()))
                 {
                     const std::filesystem::path& path = pathEntry.path();
 
@@ -652,7 +652,7 @@ namespace Almond
 
     void EditorAssetManager::ReloadAssets()
     {
-        ProcessDirectory(Library::GetAssetDirectory().string());
+        ProcessDirectory(Library::GetActiveAssetDirectory().string());
         WriteRegistryToFile();
     }
 

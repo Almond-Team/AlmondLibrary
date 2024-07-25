@@ -378,7 +378,7 @@ namespace Almond
 
 		Ref<AudioFile> audioFile = AssetManager::GetAsset<AudioFile>(handle);
 		auto path = Library::GetEditorAssetManager()->GetFileSystemPath(handle);
-		auto relativePath = std::filesystem::relative(path, Library::GetAssetDirectory());
+		auto relativePath = std::filesystem::relative(path, Library::GetActiveAssetDirectory());
 		if (relativePath.empty())
 			audioFile->FilePath = path.string();
 		else
@@ -632,7 +632,7 @@ namespace Almond
         Ref<Scene> scene = Ref<Scene>::Create("AssetPackTemp", true, false);
         const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(handle);
         SceneSerializer serializer(scene);
-        if (serializer.Deserialize(Library::GetAssetDirectory() / metadata.FilePath))
+        if (serializer.Deserialize(Library::GetActiveAssetDirectory() / metadata.FilePath))
         {
             return serializer.SerializeToAssetPack(stream, outInfo);
         }
@@ -770,70 +770,5 @@ namespace Almond
         targetMeshCollider->PreviewScale = data["PreviewScale"].as<glm::vec3>(glm::vec3(1.0f));
 
         return true;
-    }
-
-    //////////////////////////////////////////////////////////////////////////////////
-    // ScriptFileSerializer
-    //////////////////////////////////////////////////////////////////////////////////
-
-    void ScriptFileSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
-    {
-        std::ofstream stream(Library::GetEditorAssetManager()->GetFileSystemPath(metadata));
-        AL_CORE_VERIFY(stream.is_open());
-
-        std::ifstream templateStream("Resources/Templates/NewClassTemplate.cs");
-        AL_CORE_VERIFY(templateStream.is_open());
-
-        std::stringstream templateStrStream;
-        templateStrStream << templateStream.rdbuf();
-        std::string templateString = templateStrStream.str();
-
-        templateStream.close();
-
-        auto replaceTemplateToken = [&templateString](const char* token, const std::string& value)
-        {
-            size_t pos = 0;
-            while ((pos = templateString.find(token, pos)) != std::string::npos)
-            {
-                templateString.replace(pos, strlen(token), value);
-                pos += strlen(token);
-            }
-        };
-
-        //auto scriptFileAsset = asset.As<ScriptFileAsset>();
-        //replaceTemplateToken("$NAMESPACE_NAME$", scriptFileAsset->GetClassNamespace());
-        //replaceTemplateToken("$CLASS_NAME$", scriptFileAsset->GetClassName());
-
-        stream << templateString;
-        stream.close();
-    }
-
-    bool ScriptFileSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
-    {
-        //asset = Ref<ScriptFileAsset>::Create();
-        //asset->Handle = metadata.Handle;
-        return true;
-    }
-
-    bool ScriptFileSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream,
-                                                    AssetSerializationInfo& outInfo) const
-    {
-        AL_CORE_VERIFY(false); // Not implemented
-
-        outInfo.Offset = stream.GetStreamPosition();
-
-        // Write 64 FFs (dummy data)
-        for (uint32_t i = 0; i < 16; i++)
-            stream.WriteRaw<uint32_t>(0xffffffff);
-
-        outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
-        return true;
-    }
-
-    Ref<Asset> ScriptFileSerializer::DeserializeFromAssetPack(FileStreamReader& stream,
-                                                              const AssetPackFile::AssetInfo& assetInfo) const
-    {
-        AL_CORE_VERIFY(false); // Not implemented
-        return nullptr;
     }
 }

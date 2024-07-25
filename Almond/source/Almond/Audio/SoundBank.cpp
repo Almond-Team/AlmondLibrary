@@ -192,7 +192,7 @@ namespace Almond
                 info.Info = *optInfo;
 
                 // Print filepath relative to Assets dir path
-                auto serializedPath = relative(fileSystemPath, Library::GetAssetDirectory());
+                auto serializedPath = relative(fileSystemPath, Library::GetActiveAssetDirectory());
                 const std::string serializedPathString = serializedPath.string();
                 AL_CORE_WARN("SoundBank - {}", serializedPathString);
 

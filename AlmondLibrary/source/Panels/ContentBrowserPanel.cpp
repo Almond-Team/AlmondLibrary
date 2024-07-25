@@ -279,7 +279,7 @@ namespace Almond
                                 if (ImGui::MenuItem("Folder"))
                                 {
                                     std::filesystem::path filepath = FileSystem::GetUniqueFileName(
-                                        Library::GetAssetDirectory() / m_CurrentDirectory->FilePath / "New Folder");
+                                        Library::GetActiveAssetDirectory() / m_CurrentDirectory->FilePath / "New Folder");
 
                                     // NOTE(Peter): For some reason creating new directories through code doesn't trigger a file system change?
 
@@ -347,7 +347,7 @@ namespace Almond
                                 if (!filepath.empty())
                                 {
                                     FileSystem::CopyFile(
-                                        filepath, Library::GetAssetDirectory() / m_CurrentDirectory->FilePath);
+                                        filepath, Library::GetActiveAssetDirectory() / m_CurrentDirectory->FilePath);
                                     Refresh();
                                 }
                             }
@@ -377,7 +377,7 @@ namespace Almond
 
                             if (ImGui::MenuItem("Show in Explorer"))
                                 FileSystem::OpenDirectoryInExplorer(
-                                    Library::GetAssetDirectory() / m_CurrentDirectory->FilePath);
+                                    Library::GetActiveAssetDirectory() / m_CurrentDirectory->FilePath);
 
                             ImGui::EndPopup();
                         }
@@ -525,7 +525,7 @@ namespace Almond
                     case KeyCode::N:
                     {
                         std::filesystem::path filepath = FileSystem::GetUniqueFileName(
-                            Library::GetAssetDirectory() / m_CurrentDirectory->FilePath / "New Folder");
+                            Library::GetActiveAssetDirectory() / m_CurrentDirectory->FilePath / "New Folder");
 
                         // NOTE(Peter): For some reason creating new directories through code doesn't trigger a file system change?
 
@@ -641,7 +641,7 @@ namespace Almond
                 continue;
 
             const auto& item = m_CurrentItems[assetIndex];
-            auto originalFilePath = Library::GetAssetDirectory();
+            auto originalFilePath = Library::GetActiveAssetDirectory();
 
             if (item->GetType() == ContentBrowserItem::ItemType::Asset)
             {
@@ -791,7 +791,7 @@ namespace Almond
                 if (ImGui::MenuItem("Folder"))
                 {
                     if (FileSystem::CreateDirectory(
-                        Library::GetAssetDirectory() / directory->FilePath / "New Folder"))
+                        Library::GetActiveAssetDirectory() / directory->FilePath / "New Folder"))
                         Refresh();
                 }
 
@@ -810,7 +810,7 @@ namespace Almond
             ImGui::Separator();
 
             if (ImGui::MenuItem("Show in Explorer"))
-                FileSystem::OpenDirectoryInExplorer(Library::GetAssetDirectory() / directory->FilePath);
+                FileSystem::OpenDirectoryInExplorer(Library::GetActiveAssetDirectory() / directory->FilePath);
 
             ImGui::EndPopup();
         }
@@ -1333,7 +1333,7 @@ namespace Almond
             ImGui::Separator();
 
             const bool fileAlreadyExists = FileSystem::Exists(
-                Library::GetAssetDirectory() / m_CurrentDirectory->FilePath / (std::string(
+                Library::GetActiveAssetDirectory() / m_CurrentDirectory->FilePath / (std::string(
                     s_ScriptNameBuffer) + ".cs"));
             ImGui::BeginDisabled(fileAlreadyExists);
             if (ImGui::Button("Create"))

@@ -116,7 +116,7 @@ namespace Almond {
 						nextFilePath += " (" + std::to_string(current) + ")";
 					nextFilePath += metadata.FilePath.extension().string();
 
-					if (!FileSystem::Exists(Project::GetAssetDirectory() / GetRelativePath(nextFilePath)))
+					if (!FileSystem::Exists(Project::GetActiveAssetDirectory() / GetRelativePath(nextFilePath)))
 					{
 						foundAvailableFileName = true;
 						metadata.FilePath = GetRelativePath(nextFilePath);
