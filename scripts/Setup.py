@@ -16,6 +16,12 @@ colorama.init()
 # Change from Scripts directory to root
 os.chdir('../')
 
+# Set ALMOND_DIR environment variable to current Almond root directory
+# TODO: Set to installed dir path
+print(f"{Style.BRIGHT}{Back.GREEN}Setting ALMOND_DIR to {os.getcwd()}{Style.RESET_ALL}")
+subprocess.call(["setx", "ALMOND_DIR", os.getcwd()])
+os.environ['ALMOND_DIR'] = os.getcwd()
+
 if not Vulkan.CheckVulkanSDK():
     print("Vulkan SDK not installed.")
     exit()

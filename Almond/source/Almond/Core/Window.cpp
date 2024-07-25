@@ -98,14 +98,25 @@ namespace Almond
         {
             GLFWimage icon;
             int channels;
-            if (!m_Specification.IconPath.empty())
+            bool useEmbedded = m_Specification.IconPath.empty();
+
+            if (!useEmbedded)
             {
                 std::string iconPathStr = m_Specification.IconPath.string();
                 icon.pixels = stbi_load(iconPathStr.c_str(), &icon.width, &icon.height, &channels, 4);
-                glfwSetWindowIcon(m_Window, 1, &icon);
-                stbi_image_free(icon.pixels);
+
+                if (icon.pixels)
+                {
+                    glfwSetWindowIcon(m_Window, 1, &icon);
+                    stbi_image_free(icon.pixels);
+                }
+                else
+                {
+                    useEmbedded = true;
+                }
             }
-            else
+
+            if (useEmbedded)
             {
                 // Use embedded Hazel icon
                 icon.pixels = stbi_load_from_memory(g_AlmondIconPNGBuffer, sizeof(g_AlmondIconPNGBuffer), &icon.width, &icon.height,
