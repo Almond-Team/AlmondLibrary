@@ -2,6 +2,12 @@
 
 namespace Almond::Math
 {
+    template<typename T>
+    T RoundDown(T x, T fac) { return x / fac * fac; }
+
+    template<typename T>
+    T RoundUp(T x, T fac) { return RoundDown(x + fac - 1, fac); }
+    
     bool DecomposeTransform(const glm::mat4& transform, glm::vec3& translation, glm::quat& rotation, glm::vec3& scale);
 
     //TODO: Replace with a C++20 concept?

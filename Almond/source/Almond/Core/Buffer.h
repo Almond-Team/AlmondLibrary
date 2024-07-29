@@ -25,7 +25,7 @@ namespace Almond {
 		{
 			Buffer buffer;
 			buffer.Allocate(size);
-			memcpy(buffer.Data, data, size);
+			if (size) memcpy(buffer.Data, data, size);
 			return buffer;
 		}
 

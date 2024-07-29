@@ -2,6 +2,7 @@
 #include "RenderCommandQueue.h"
 
 #include "Almond/Core/RenderThread.h"
+#include "Almond/Math/Math.h"
 
 #define AL_RENDER_TRACE(...) AL_CORE_TRACE(__VA_ARGS__)
 
@@ -24,15 +25,14 @@ namespace Almond
         // NOTE(Yan): for debugging
         // AL_CORE_VERIFY(!RenderThread::IsCurrentThreadRT());
 
-        // TODO: alignment
         *reinterpret_cast<RenderCommandFn*>(m_CommandBufferPtr) = fn;
-        m_CommandBufferPtr += sizeof(RenderCommandFn);
+        m_CommandBufferPtr += alignof(RenderCommandFn);
 
         *reinterpret_cast<uint32_t*>(m_CommandBufferPtr) = size;
-        m_CommandBufferPtr += sizeof(uint32_t);
+        m_CommandBufferPtr += Math::RoundUp(sizeof(uint32_t), alignof(RenderCommandFn));
 
         void* memory = m_CommandBufferPtr;
-        m_CommandBufferPtr += size;
+        m_CommandBufferPtr += Math::RoundUp<size_t>(size, alignof(RenderCommandFn));
 
         m_CommandCount++;
         return memory;
@@ -50,9 +50,9 @@ namespace Almond
             buffer += sizeof(RenderCommandFn);
 
             uint32_t size = *reinterpret_cast<uint32_t*>(buffer);
-            buffer += sizeof(uint32_t);
+            buffer += Math::RoundUp(sizeof(uint32_t), alignof(RenderCommandFn));
             function(buffer);
-            buffer += size;
+            buffer += Math::RoundUp<size_t>(size, alignof(RenderCommandFn));
         }
 
         m_CommandBufferPtr = m_CommandBuffer;

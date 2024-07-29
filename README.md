@@ -3,6 +3,9 @@ Almond Library private development repository.
 
 # TODO
 
+## Almond
+- [] Completely rewrite the launcher
+
 ## Physics System
 - [] This feature is probably optional and can be moved to a separate branch.
 

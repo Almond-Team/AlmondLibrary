@@ -17,20 +17,28 @@ namespace Almond
         Buffer imageBuffer;
         std::string pathString = path.string();
         bool isSRGB = (outFormat == ImageFormat::SRGB) || (outFormat == ImageFormat::SRGBA);
+        
         int width, height, channels;
+        void* tmp;
+        size_t size;
         if (stbi_is_hdr(pathString.c_str()))
         {
-            imageBuffer.Data = reinterpret_cast<byte*>(stbi_loadf(pathString.c_str(), &width, &height, &channels, 4));
-            imageBuffer.Size = width * height * 4 * sizeof(float);
+            tmp = stbi_loadf(pathString.c_str(), &width, &height, &channels, 4);
+            size = width * height * 4 * sizeof(float);
             outFormat = ImageFormat::RGBA32F;
         }
         else
         {
             //stbi_set_flip_vertically_on_load(1);
-            imageBuffer.Data = stbi_load(pathString.c_str(), &width, &height, &channels, 4);
-            imageBuffer.Size = width * height * 4;
+            tmp = stbi_load(pathString.c_str(), &width, &height, &channels, 4);
+            size = width * height * 4;
             outFormat = isSRGB ? ImageFormat::SRGBA : ImageFormat::RGBA;
         }
+
+        imageBuffer.Data = new byte[size]; // avoid `malloc+delete[]` mismatch.
+        imageBuffer.Size = size;
+        memcpy(imageBuffer.Data, tmp, size);
+        stbi_image_free(tmp);
 
         if (!imageBuffer.Data)
             return {};
@@ -45,26 +53,29 @@ namespace Almond
     {
         Buffer imageBuffer;
 
-        int width, height, channels;
         bool isSRGB = (outFormat == ImageFormat::SRGB) || (outFormat == ImageFormat::SRGBA);
+
+        int width, height, channels;
+        void* tmp;
+        size_t size;
         if (stbi_is_hdr_from_memory(static_cast<const stbi_uc*>(buffer.Data), static_cast<int>(buffer.Size)))
         {
-            imageBuffer.Data = reinterpret_cast<byte*>(stbi_loadf_from_memory(static_cast<const stbi_uc*>(buffer.Data),
-                                                                              static_cast<int>(buffer.Size), &width,
-                                                                              &height, &channels,
-                                                                              STBI_rgb_alpha));
-            imageBuffer.Size = width * height * 4 * sizeof(float);
+            tmp = stbi_loadf_from_memory(static_cast<const stbi_uc*>(buffer.Data), static_cast<int>(buffer.Size), &width, &height, &channels, STBI_rgb_alpha);
+            size = width * height * 4 * sizeof(float);
             outFormat = ImageFormat::RGBA32F;
         }
         else
         {
             // stbi_set_flip_vertically_on_load(1);
-            imageBuffer.Data = stbi_load_from_memory(static_cast<const stbi_uc*>(buffer.Data),
-                                                     static_cast<int>(buffer.Size), &width, &height, &channels,
-                                                     STBI_rgb_alpha);
-            imageBuffer.Size = width * height * 4;
+            tmp = stbi_load_from_memory(static_cast<const stbi_uc*>(buffer.Data), static_cast<int>(buffer.Size), &width, &height, &channels, STBI_rgb_alpha);
+            size = width * height * 4;
             outFormat = isSRGB ? ImageFormat::SRGBA : ImageFormat::RGBA;
         }
+
+        imageBuffer.Data = new byte[size]; // avoid `malloc+delete[]` mismatch.
+        imageBuffer.Size = size;
+        memcpy(imageBuffer.Data, tmp, size);
+        stbi_image_free(tmp);
 
         if (!imageBuffer.Data)
             return {};

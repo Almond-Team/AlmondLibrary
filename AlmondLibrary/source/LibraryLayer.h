@@ -168,7 +168,7 @@ namespace Almond
 		uint32_t m_TitleBarTargetColor;
 		uint32_t m_TitleBarActiveColor;
 		uint32_t m_TitleBarPreviousColor;
-		bool m_AnimateTitleBarColor;
+		bool m_AnimateTitleBarColor = true;
 
 		glm::vec2 m_ViewportBounds[2]{};
 		glm::vec2 m_SecondViewportBounds[2]{};

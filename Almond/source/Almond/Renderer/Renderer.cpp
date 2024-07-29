@@ -256,7 +256,7 @@ namespace Almond
         constexpr uint32_t blackCubeTextureData[6] = {
             0xff000000, 0xff000000, 0xff000000, 0xff000000, 0xff000000, 0xff000000
         };
-        s_Data->BlackCubeTexture = TextureCube::Create(spec, Buffer(&blackTextureData, sizeof(blackCubeTextureData)));
+        s_Data->BlackCubeTexture = TextureCube::Create(spec, Buffer(blackCubeTextureData, sizeof(blackCubeTextureData)));
 
         s_Data->EmptyEnvironment = Ref<Environment>::Create(s_Data->BlackCubeTexture, s_Data->BlackCubeTexture);
 

@@ -7,7 +7,6 @@
 #include "SceneEnvironment.h"
 #include "UniformBuffer.h"
 
-#include "Almond/Math/Noise.h"
 #include "Almond/Debug/Profiler.h"
 #include "Almond/ImGui/ImGui.h"
 #include "Almond/Math/Math.h"
@@ -15,7 +14,6 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/compatibility.hpp>
-#include <imgui.h>
 #include <imgui/imgui_internal.h>
 
 #include <format>
@@ -1739,8 +1737,7 @@ namespace Almond
         const auto lightEnvironment = m_SceneData.SceneLightEnvironment;
         const std::vector<PointLight>& pointLightsVec = lightEnvironment.PointLights;
         pointLightData.Count = static_cast<int>(pointLightsVec.size());
-        std::memcpy(pointLightData.PointLights, pointLightsVec.data(), lightEnvironment.GetPointLightsSize());
-        //(Karim) Do we really have to copy that?
+        if(pointLightsVec.data()) std::memcpy(pointLightData.PointLights, pointLightsVec.data(), lightEnvironment.GetPointLightsSize()); //(Karim) Do we really have to copy that?
         Renderer::Submit([instance, &pointLightData]() mutable
         {
             Ref<UniformBuffer> uniformBuffer = instance->m_UBSPointLights->RT_Get();
@@ -1749,8 +1746,7 @@ namespace Almond
 
         const std::vector<SpotLight>& spotLightsVec = lightEnvironment.SpotLights;
         spotLightData.Count = static_cast<int>(spotLightsVec.size());
-        std::memcpy(spotLightData.SpotLights, spotLightsVec.data(), lightEnvironment.GetSpotLightsSize());
-        //(Karim) Do we really have to copy that?
+        if(spotLightsVec.data()) std::memcpy(spotLightData.SpotLights, spotLightsVec.data(), lightEnvironment.GetSpotLightsSize()); //(Karim) Do we really have to copy that?
         Renderer::Submit([instance, &spotLightData]() mutable
         {
             Ref<UniformBuffer> uniformBuffer = instance->m_UBSSpotLights->RT_Get();

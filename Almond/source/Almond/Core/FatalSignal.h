@@ -29,7 +29,7 @@ namespace Almond {
         // Kill the program immediately. Do not run any handlers or fallbacks.
         static void Die();
 
-        static void Install(long timeout = 100);
+        static void Install(long timeout = 2000);
 
         static void Add(ProcFn& fn);
 
@@ -40,10 +40,9 @@ namespace Almond {
         long m_Timeout; // Timeout in milliseconds.
         bool m_Active = false;
 
-        void Handler();
+        void Handler(const char* what);
 
         static void Timeout();
         static void Terminate();
-        static void Signal(int sig);
     };
 }
