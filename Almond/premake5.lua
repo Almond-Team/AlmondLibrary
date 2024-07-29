@@ -42,12 +42,7 @@ project "Almond"
 
 	IncludeDependencies()
 
-	links
-	{
-		--"%{Dependencies.llvm.LibDir}/**.lib",
-	}
-
-	defines { "GLM_FORCE_DEPTH_ZERO_TO_ONE", }
+	defines { "GLM_FORCE_DEPTH_ZERO_TO_ONE" }
 
 	filter "files:vendor/FastNoise/**.cpp or files:vendor/yaml-cpp/src/**.cpp or files:vendor/imgui/misc/cpp/imgui_stdlib.cpp or files:src/Almond/Tiering/TieringSerializer.cpp or files:src/Almond/Core/ApplicationSettings.cpp"
 		flags { "NoPCH" }
@@ -57,7 +52,8 @@ project "Almond"
 		defines { "AL_PLATFORM_WINDOWS", }
 	
 	filter "system:linux"
-		defines { "AL_PLATFORM_LINUX", "__EMULATE_UUID" }
+		defines { "AL_PLATFORM_LINUX", "__EMULATE_UUID", "BACKWARD_HAS_DW", "BACKWARD_HAS_LIBUNWIND" }
+		links { "dw", "dl", "unwind", "pthread" }
 
 	filter "configurations:Debug or configurations:Debug-AS"
 		symbols "On"

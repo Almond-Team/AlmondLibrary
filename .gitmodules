@@ -25,3 +25,6 @@
 [submodule "Almond/vendor/tracy/tracy"]
 	path = Almond/vendor/tracy/tracy
 	url = https://github.com/wolfpld/tracy
+[submodule "Almond/vendor/backward-cpp"]
+	path = Almond/vendor/backward-cpp
+	url = https://github.com/bombela/backward-cpp.git

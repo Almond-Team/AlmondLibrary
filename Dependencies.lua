@@ -175,7 +175,10 @@ Dependencies = {
     },
     ACL = {
         IncludeDir = "%{wks.location}/Almond/vendor/acl/include"
-    }
+    },
+    BackwardCPP = {
+        IncludeDir = "%{wks.location}/Almond/vendor/backward-cpp"
+    },
 }
 
 -- NOTE(Peter): Probably don't touch these functions unless you know what you're doing (or just ask me if you need help extending them)

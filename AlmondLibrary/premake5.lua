@@ -56,15 +56,11 @@ project "AlmondLibrary"
 		}
 	
 	filter "system:linux"
-		defines { "AL_PLATFORM_LINUX", "__EMULATE_UUID" }
-		links { "pthread" }
+		defines { "AL_PLATFORM_LINUX", "__EMULATE_UUID", "BACKWARD_HAS_DW", "BACKWARD_HAS_LIBUNWIND" }
+		links { "dw", "dl", "unwind", "pthread" }
 		
 		result, err = os.outputof("pkg-config --libs gtk+-3.0")
-		linkoptions {
-			result,
-			"-pthread",
-			"-ldl"
-		}
+		linkoptions { result }
 	
 	filter "configurations:Debug or configurations:Debug-AS"
 		symbols "On"

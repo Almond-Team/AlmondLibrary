@@ -14,6 +14,7 @@
 #include "Almond/Audio/AudioEvents/AudioCommandRegistry.h"
 
 #include "Input.h"
+#include "FatalSignal.h"
 
 #include "Almond/Physics/PhysicsSystem.h"
 
@@ -47,6 +48,8 @@ namespace Almond
         : m_Specification(specification), m_RenderThread(specification.CoreThreadingPolicy),
           m_AppSettings("App.hsettings")
     {
+        FatalSignal::Install();
+        
         s_Instance = this;
         s_MainThreadID = std::this_thread::get_id();
 

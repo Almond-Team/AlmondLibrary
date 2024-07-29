@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstdarg>
+#include <csignal>
 #include <filesystem>
 #include <fstream>
 #include <functional>
