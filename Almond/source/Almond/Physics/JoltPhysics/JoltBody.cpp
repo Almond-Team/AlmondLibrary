@@ -319,7 +319,7 @@ namespace Almond
         JPH::MassProperties massProperties = body.GetShape()->GetMassProperties();
         massProperties.ScaleToMass(mass);
         massProperties.mInertia(3, 3) = 1.0f;
-        body.GetMotionProperties()->SetMassProperties(massProperties);
+        body.GetMotionProperties()->SetMassProperties(JPH::EAllowedDOFs::All, massProperties);
     }
 
     void JoltBody::SetLinearDrag(float inLinearDrag)

@@ -158,7 +158,6 @@ Dependencies = {
     YAML_CPP = {
         IncludeDir = "%{wks.location}/Almond/vendor/yaml-cpp/include"
     },
-
     WS2 = {
         LibName = "ws2_32"
     },

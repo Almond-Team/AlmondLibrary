@@ -33,30 +33,38 @@ namespace Almond
 {
     static JoltScene* s_CurrentInstance = nullptr;
 
-    bool ShouldCollide1(JPH::ObjectLayer inObject1, JPH::ObjectLayer inObject2)
+    class ObjectVsBroadPhaseLayerFilterImpl : public JPH::ObjectVsBroadPhaseLayerFilter
     {
-        const auto& layerData1 = PhysicsLayerManager::GetLayer(inObject1);
-        const auto& layerData2 = PhysicsLayerManager::GetLayer(inObject2);
+    public:
+        bool ShouldCollide(JPH::ObjectLayer inLayer1, JPH::BroadPhaseLayer inLayer2) const override
+        {
+            const auto& layerData1 = PhysicsLayerManager::GetLayer(inLayer1);
+            const auto& layerData2 = PhysicsLayerManager::GetLayer((uint8_t)inLayer2);
 
-        if (layerData1.LayerID == layerData2.LayerID)
-            return layerData1.CollidesWithSelf;
+            if (layerData1.LayerID == layerData2.LayerID)
+                return layerData1.CollidesWithSelf;
 
-        return layerData1.CollidesWith & layerData2.BitValue;
-    }
+            return layerData1.CollidesWith & layerData2.BitValue;
+        }
+    };
 
-    bool ShouldCollide2(JPH::ObjectLayer inLayer1, JPH::BroadPhaseLayer inLayer2)
+    class ObjectLayerPairFilterImpl : public JPH::ObjectLayerPairFilter
     {
-        const auto& layerData1 = PhysicsLayerManager::GetLayer(inLayer1);
-        const auto& layerData2 = PhysicsLayerManager::GetLayer(static_cast<uint8_t>(inLayer2));
+    public:
+        bool ShouldCollide(JPH::ObjectLayer inObject1, JPH::ObjectLayer inObject2) const override
+        {
+            const auto& layerData1 = PhysicsLayerManager::GetLayer(inObject1);
+            const auto& layerData2 = PhysicsLayerManager::GetLayer(inObject2);
 
-        if (layerData1.LayerID == layerData2.LayerID)
-            return layerData1.CollidesWithSelf;
+            if (layerData1.LayerID == layerData2.LayerID)
+                return layerData1.CollidesWithSelf;
 
-        return layerData1.CollidesWith & layerData2.BitValue;
-    }
+            return layerData1.CollidesWith & layerData2.BitValue;
+        }
+    };
 
-    static JPH::ObjectLayerPairFilter s_ObjectVsObjectLayerFilter = ShouldCollide1;
-    static JPH::ObjectVsBroadPhaseLayerFilter s_ObjectVsBroadPhaseLayerFilter = ShouldCollide2;
+    static ObjectLayerPairFilterImpl s_ObjectVsObjectLayerFilter;
+    static ObjectVsBroadPhaseLayerFilterImpl s_ObjectVsBroadPhaseLayerFilter;
 
     JoltScene::JoltScene(const Ref<Scene>& scene)
         : PhysicsScene(scene)
@@ -72,8 +80,7 @@ namespace Almond
         m_JoltSystem = std::make_unique<JPH::PhysicsSystem>();
         m_JoltLayerInterface = std::make_unique<JoltLayerInterface>();
 
-        m_JoltSystem->Init(20240, 0, 65536, 20240, *m_JoltLayerInterface, s_ObjectVsBroadPhaseLayerFilter,
-                           s_ObjectVsObjectLayerFilter);
+        m_JoltSystem->Init(20240, 0, 65536, 20240, *m_JoltLayerInterface, s_ObjectVsBroadPhaseLayerFilter, s_ObjectVsObjectLayerFilter);
         m_JoltSystem->SetGravity(JoltUtils::ToJoltVector(settings.Gravity));
 
         JPH::PhysicsSettings joltSettings;
@@ -136,8 +143,7 @@ namespace Almond
         {
             AL_PROFILE_SCOPE_DYNAMIC("JoltSystem::Update");
             auto api = static_cast<JoltAPI*>(PhysicsSystem::GetAPI());
-            m_JoltSystem->Update(m_FixedTimeStep, m_CollisionSteps, 0, api->GetTempAllocator(),
-                                 api->GetJobThreadPool());
+            m_JoltSystem->Update(m_FixedTimeStep, m_CollisionSteps, api->GetTempAllocator(), api->GetJobThreadPool());
         }
 
         {
@@ -145,7 +151,7 @@ namespace Almond
 
             const auto& bodyLockInterface = m_JoltSystem->GetBodyLockInterface();
             JPH::BodyIDVector activeBodies;
-            m_JoltSystem->GetActiveBodies(activeBodies);
+            m_JoltSystem->GetActiveBodies(JPH::EBodyType::RigidBody, activeBodies);
             JPH::BodyLockMultiWrite activeBodiesLock(bodyLockInterface, activeBodies.data(),
                                                      static_cast<int32_t>(activeBodies.size()));
             for (int32_t i = 0; i < activeBodies.size(); i++)
@@ -280,7 +286,7 @@ namespace Almond
 
         JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> hitCollector;
         JPH::RayCastSettings rayCastSettings;
-        m_JoltSystem->GetNarrowPhaseQuery().CastRay(JPH::RayCast(ray), rayCastSettings, hitCollector, {}, {},
+        m_JoltSystem->GetNarrowPhaseQuery().CastRay(JPH::RRayCast(ray), rayCastSettings, hitCollector, {}, {},
                                                     JoltRayCastBodyFilter(this, rayCastInfo->ExcludedEntities));
 
         if (!hitCollector.HadHit())
@@ -345,7 +351,7 @@ namespace Almond
 
         JPH::ShapeCastSettings shapeCastSettings;
         JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> shapeCastCollector;
-        m_JoltSystem->GetNarrowPhaseQuery().CastShape(JPH::ShapeCast(shapeCast), shapeCastSettings, shapeCastCollector,
+        m_JoltSystem->GetNarrowPhaseQuery().CastShape(JPH::RShapeCast(shapeCast), shapeCastSettings, JPH::RVec3::sZero(), shapeCastCollector,
                                                       {}, {},
                                                       JoltRayCastBodyFilter(this, shapeCastInfo->ExcludedEntities));
 
@@ -411,10 +417,7 @@ namespace Almond
 
         JPH::CollideShapeSettings settings;
         JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector;
-        m_JoltSystem->GetNarrowPhaseQuery().CollideShape(shape, shapeScale, worldTransform, settings,
-                                                         collector, {}, {},
-                                                         JoltRayCastBodyFilter(
-                                                             this, shapeOverlapInfo->ExcludedEntities));
+        m_JoltSystem->GetNarrowPhaseQuery().CollideShape(shape, shapeScale, worldTransform, settings, JPH::RVec3::sZero(), collector, {}, {}, JoltRayCastBodyFilter(this, shapeOverlapInfo->ExcludedEntities));
 
         int numBodies = static_cast<int>(collector.mHits.size());
 

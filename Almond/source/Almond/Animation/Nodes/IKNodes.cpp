@@ -8,6 +8,7 @@
 #include <glm/ext/quaternion_common.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/norm.hpp>
+#include <glm/gtx/quaternion.hpp>
 
 namespace Almond::AnimationGraph
 {

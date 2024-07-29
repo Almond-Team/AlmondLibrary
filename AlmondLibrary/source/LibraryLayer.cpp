@@ -19,7 +19,10 @@
 #include <filesystem>
 #include <ranges>
 
+#define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/matrix_decompose.hpp>
+#undef GLM_ENABLE_EXPERIMENTAL
+
 #include <glm/gtc/type_ptr.hpp>
 
 #include "Almond/Asset/AnimationAssetSerializer.h"

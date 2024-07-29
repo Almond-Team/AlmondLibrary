@@ -2934,7 +2934,7 @@ namespace Almond
         {
             // Mesh materials
             const auto& materials = meshSourceAsset->GetMaterials();
-            assetList.insert(materials.begin(), materials.end())
+            assetList.insert(materials.begin(), materials.end());
 
             for (AssetHandle handle : materials)
             {
