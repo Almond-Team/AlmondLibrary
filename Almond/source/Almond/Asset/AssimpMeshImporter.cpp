@@ -267,6 +267,7 @@ namespace Almond
                         {
                             AL_CORE_ERROR_TAG("Animation", "Could not find mesh bone '{}' in skeleton!",
                                               bone->mName.C_Str());
+                        	continue;
                         }
 
                         uint32_t boneInfoIndex = ~0;
@@ -523,7 +524,7 @@ namespace Almond
                         spec.Width = aiTexEmbedded->mWidth;
                         spec.Height = aiTexEmbedded->mHeight;
                         aiTexel* texels = aiTexEmbedded->pcData;
-                        if (invertRoughness)
+                        if (invertRoughness && texels)
                         {
                             if (spec.Height == 0)
                             {
@@ -556,7 +557,7 @@ namespace Almond
                         auto buffer = TextureImporter::ToBufferFromFile(texturePath, spec.Format, spec.Width,
                                                                         spec.Height);
                         auto texels = static_cast<aiTexel*>(buffer.Data);
-                        if (invertRoughness)
+                    	if (invertRoughness && texels)
                         {
                             for (uint32_t i = 0; i < spec.Width * spec.Height; i += 4)
                             {

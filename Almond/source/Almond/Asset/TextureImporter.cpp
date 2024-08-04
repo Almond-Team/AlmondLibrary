@@ -20,28 +20,37 @@ namespace Almond
         
         int width, height, channels;
         void* tmp;
-        size_t size;
+        size_t size = 0;
         if (stbi_is_hdr(pathString.c_str()))
         {
             tmp = stbi_loadf(pathString.c_str(), &width, &height, &channels, 4);
-            size = width * height * 4 * sizeof(float);
-            outFormat = ImageFormat::RGBA32F;
+            if (tmp)
+            {
+                size = width * height * 4 * sizeof(float);
+                outFormat = ImageFormat::RGBA32F;
+            }
         }
         else
         {
             //stbi_set_flip_vertically_on_load(1);
             tmp = stbi_load(pathString.c_str(), &width, &height, &channels, 4);
-            size = width * height * 4;
-            outFormat = isSRGB ? ImageFormat::SRGBA : ImageFormat::RGBA;
+            if (tmp)
+            {
+                size = width * height * 4;
+                outFormat = isSRGB ? ImageFormat::SRGBA : ImageFormat::RGBA;
+            }
         }
 
+        if (!tmp)
+        {
+            return {};
+        }
+
+        AL_CORE_ASSERT(size > 0);
         imageBuffer.Data = new byte[size]; // avoid `malloc+delete[]` mismatch.
         imageBuffer.Size = size;
         memcpy(imageBuffer.Data, tmp, size);
         stbi_image_free(tmp);
-
-        if (!imageBuffer.Data)
-            return {};
 
         outWidth = width;
         outHeight = height;

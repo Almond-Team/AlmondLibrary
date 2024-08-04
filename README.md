@@ -5,6 +5,7 @@ Almond Library private development repository.
 
 ## Almond
 - [] Completely rewrite the launcher
+- [] Update scripts
 
 ## Physics System
 - [] This feature is probably optional and can be moved to a separate branch.
