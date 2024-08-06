@@ -29,6 +29,8 @@ namespace Almond
         const auto& GetTransform() const { return m_Transform; }
         void SetTransform(const glm::mat4& transform) { m_Transform = transform; }
 
+        bool IsEmpty() const { return m_BoneNames.empty(); }
+
         uint32_t AddBone(const std::string& name, uint32_t parentIndex, const glm::mat4& transform);
         uint32_t GetBoneIndex(std::string_view name) const;
 

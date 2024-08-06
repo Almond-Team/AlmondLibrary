@@ -319,7 +319,7 @@ namespace Almond::AnimationGraph
             {
                 auto pose = static_cast<Pose*>(outputPose.getRawData());
 
-                for (size_t i = 0, N = m_Skeleton->GetBoneNames().size(); i < N; ++i)
+                for (size_t i = 0, N = m_Skeleton->GetNumBones(); i < N; ++i)
                 {
                     // BoneTransforms[0] is for artificial root bone
                     pose->BoneTransforms[i + 1].Translation = m_Skeleton->GetBoneTranslations().at(i);
@@ -328,7 +328,7 @@ namespace Almond::AnimationGraph
                 }
                 pose->AnimationDuration = 0.0f;
                 pose->AnimationTimePos = 0.0f;
-                pose->NumBones = static_cast<uint32_t>(m_Skeleton->GetBoneNames().size());
+                pose->NumBones = m_Skeleton->GetNumBones();
             }
         }
 

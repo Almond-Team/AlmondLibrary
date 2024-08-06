@@ -2382,9 +2382,10 @@ namespace Almond
 		std::function<void(Entity, const MeshNode&)> recurse = [&](Entity parent, const MeshNode& node)
 		{
 		    // Skip empty root node
-		    // We should still apply its transform though, as there will sometimes be a 90 degree rotation here
+		    // We should still apply its transform though, as there will sometimes be a 90-degree rotation here
 		    // particularly for GLTF assets (where DCC tool may have tried to convert Z-up to Y-up)
-			if (node.IsRoot() && node.Submeshes.size() == 0)
+		    // Cannot ignore this node if it the root bone of a rigged asset.
+		    if (node.IsRoot() && (node.Submeshes.size() == 0) && (!meshSource->GetSkeleton() || meshSource->GetSkeleton()->IsEmpty() || meshSource->GetSkeleton()->GetBoneName(0) != node.Name))
 			{
 				for (uint32_t child : node.Children)
 				{

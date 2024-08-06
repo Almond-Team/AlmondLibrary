@@ -63,7 +63,8 @@ namespace Almond
             BoneHierarchy(const aiScene* scene);
 
             void ExtractBones();
-            void TraverseNode(aiNode* node, Skeleton* skeleton,
+            bool NodeContainsBone(const aiNode* node) const;
+            void TraverseNode(const aiNode* node, Skeleton* skeleton,
                               const glm::mat4& transform = glm::identity<glm::mat4>());
             void TraverseBone(const aiNode* node, Skeleton* skeleton, uint32_t parentIndex);
             Scope<Skeleton> CreateSkeleton();
@@ -336,6 +337,7 @@ namespace Almond
 
             AL_CORE_ASSERT(!rootBoneIndices.empty()); // Can't see how this would ever be false!
             AL_CORE_ASSERT(rootBoneIndices.contains(1)); // First bone must be a root!
+            AL_CORE_ASSERT(rootBoneIndices.size() == 1); // Almond now enforces only one root bone!
 
             Channel& root = channels[0];
             root.Index = 0;
@@ -627,17 +629,23 @@ namespace Almond
 
         void BoneHierarchy::ExtractBones()
         {
-            // Note: ASSIMP does not appear to support import of digital content files that contain _only_ an armature/skeleton and no mesh.
             for (uint32_t meshIndex = 0; meshIndex < m_Scene->mNumMeshes; ++meshIndex)
             {
                 const aiMesh* mesh = m_Scene->mMeshes[meshIndex];
+                auto numBones = mesh->mNumBones;
                 for (uint32_t boneIndex = 0; boneIndex < mesh->mNumBones; ++boneIndex)
                 {
-                    m_Bones.emplace(mesh->mBones[boneIndex]->mName.C_Str());
+                    auto boneName = mesh->mBones[boneIndex]->mName.C_Str();
+                    m_Bones.emplace(boneName);
                 }
             }
 
-            // Extract also any nodes that are animated (but don't have any skin bound to them)
+            // We also extract any node that is animated, and call it a "bone"
+            // This allows models with the following setups to animate correctly.
+            // It may also be useful later on when we might want to animate other non-bone things (e.g. IK targets).
+            // 1. An asset that is animated without bones (e.g. mesh node(s) are animated directly as opposed to being skinned over a rig).
+            // 2. Node hierarchies where there are nodes that are bones interspersed with other (animated nodes) that are not bones.
+            // 3. Assets that contain _only_ animation (and not the skinned model). Such assets have no mesh nodes and thus no bones as far as Assimp is concerned.
             for (uint32_t animationIndex = 0; animationIndex < m_Scene->mNumAnimations; ++animationIndex)
             {
                 const aiAnimation* animation = m_Scene->mAnimations[animationIndex];
@@ -650,46 +658,83 @@ namespace Almond
         }
 
 
-        void BoneHierarchy::TraverseNode(aiNode* node, Skeleton* skeleton, const glm::mat4& parentTransform)
-        {
-            if (m_Bones.contains(node->mName.C_Str()))
-            {
-                skeleton->SetTransform(parentTransform);
-                aiNode* parent = node->mParent;
-                while (parent)
-                {
-                    parent->mTransformation = aiMatrix4x4();
-                    parent = parent->mParent;
-                }
-                TraverseBone(node, skeleton, Skeleton::NullIndex);
-            }
-            else
-            {
-                auto transform = parentTransform * Utils::Mat4FromAIMatrix4x4(node->mTransformation);
-                for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
-                {
-                    TraverseNode(node->mChildren[nodeIndex], skeleton, transform);
-                }
-            }
-        }
+		bool BoneHierarchy::NodeContainsBone(const aiNode* node) const
+		{
+			if (!node)
+			{
+				return false;
+			}
+
+			if (m_Bones.contains(node->mName.C_Str()))
+			{
+				return true;
+			}
+
+			for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
+			{
+				if (NodeContainsBone(node->mChildren[nodeIndex]))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
 
 
-        void BoneHierarchy::TraverseBone(const aiNode* node, Skeleton* skeleton, uint32_t parentIndex)
-        {
-            uint32_t boneIndex = skeleton->AddBone(node->mName.C_Str(), parentIndex,
-                                                   Utils::Mat4FromAIMatrix4x4(node->mTransformation));
-            for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
-            {
-                if (m_Bones.contains(node->mChildren[nodeIndex]->mName.C_Str()))
-                {
-                    TraverseBone(node->mChildren[nodeIndex], skeleton, boneIndex);
-                }
-                else
-                {
-                    // do not traverse any further.
-                    // It is not supported to have a non-bone and then more bones below it.
-                }
-            }
-        }
-    }
+		void BoneHierarchy::TraverseNode(const aiNode* node, Skeleton* skeleton, const glm::mat4& parentTransform)
+		{
+			// If this node contains more than one child that contains bones
+			// Then it is the common ancestor of a multiple-root-bone situation.
+			// Make this node the root bone.
+			uint32_t numBoneChildren = 0;
+			for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
+			{
+				if (NodeContainsBone(node->mChildren[nodeIndex]))
+				{
+					++numBoneChildren;
+				}
+			}
+
+			if ((numBoneChildren > 1) || (m_Bones.contains(node->mName.C_Str())))
+			{
+				AL_CORE_ASSERT(skeleton->IsEmpty());
+				skeleton->SetTransform(parentTransform);
+				aiNode* parent = node->mParent;
+				while (parent)
+				{
+					parent->mTransformation = aiMatrix4x4();
+					parent = parent->mParent;
+				}
+				TraverseBone(node, skeleton, Skeleton::NullIndex);
+			}
+			else
+			{
+				auto transform = parentTransform * Utils::Mat4FromAIMatrix4x4(node->mTransformation);
+				for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
+				{
+					TraverseNode(node->mChildren[nodeIndex], skeleton, transform);
+				}
+			}
+		}
+
+
+		void BoneHierarchy::TraverseBone(const aiNode* node, Skeleton* skeleton, uint32_t parentIndex)
+		{
+			uint32_t boneIndex = skeleton->AddBone(node->mName.C_Str(), parentIndex, Utils::Mat4FromAIMatrix4x4(node->mTransformation));
+			for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
+			{
+				aiNode* childNode = node->mChildren[nodeIndex];
+				if (NodeContainsBone(node->mChildren[nodeIndex]))
+				{
+					TraverseBone(node->mChildren[nodeIndex], skeleton, boneIndex);
+				}
+				else
+				{
+					// no need to traverse any deeper.
+				}
+			}
+		}
+
+	}
 }

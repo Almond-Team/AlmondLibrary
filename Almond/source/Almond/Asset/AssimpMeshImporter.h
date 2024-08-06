@@ -29,7 +29,6 @@ namespace Almond
         AssimpMeshImporter(const std::filesystem::path& path);
 
         Ref<MeshSource> ImportToMeshSource();
-        bool ImportSkeleton(Scope<Skeleton>& skeleton) const;
         bool ImportAnimation(std::string_view animationName, const Skeleton& skeleton, bool isMaskedRootMotion,
                              const glm::vec3& rootTranslationMask, float rootRotationMask,
                              Scope<Animation>& animation) const;

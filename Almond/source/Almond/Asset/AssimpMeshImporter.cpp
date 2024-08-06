@@ -114,8 +114,17 @@ namespace Almond
         }
 
         meshSource->m_Skeleton = AssimpAnimationImporter::ImportSkeleton(scene);
-        AL_CORE_INFO_TAG("Animation", "Skeleton {0} found in mesh file '{1}'", meshSource->HasSkeleton() ? "" : "not",
-                         m_Path.string());
+        AL_CORE_INFO_TAG("Animation", "Skeleton {0} found in mesh file '{1}'", meshSource->HasSkeleton() ? "" : "not", m_Path.string());
+
+    	if(meshSource->HasSkeleton())
+    	{
+    		if(meshSource->m_Skeleton->GetNumBones() > Animation::MAXBONES - 1)
+    		{
+    			AL_CORE_ERROR_TAG("Mesh", "Skeleton has too many bones ({0}) for animation system (max = {1})", meshSource->m_Skeleton->GetNumBones(), Animation::MAXBONES - 1);
+    			meshSource->SetFlag(AssetFlag::Invalid);
+    			return nullptr;
+    		}
+    	}
 
         // Actual load of the animations is deferred until later.
         // Because:
@@ -400,7 +409,15 @@ namespace Almond
                 float emission = 0.0f;
                 aiColor3D aiColor, aiEmission;
                 if (aiMaterial->Get(AI_MATKEY_COLOR_DIFFUSE, aiColor) == AI_SUCCESS)
-                    albedoColor = {aiColor.r, aiColor.g, aiColor.b};
+                {
+                	auto sRGBFromLinear = [](float theLinearValue)
+                	{
+                		return theLinearValue <= 0.0031308f
+							? theLinearValue * 12.92f
+							: powf(theLinearValue, 1.0f / 2.2f) * 1.055f - 0.055f;
+                	};
+                	albedoColor = { sRGBFromLinear(aiColor.r), sRGBFromLinear(aiColor.g), sRGBFromLinear(aiColor.b) };
+                }
 
                 if (aiMaterial->Get(AI_MATKEY_COLOR_EMISSIVE, aiEmission) == AI_SUCCESS)
                     emission = aiEmission.r;
@@ -798,22 +815,6 @@ namespace Almond
                                                                 Index)));
 
         return meshSource;
-    }
-
-    bool AssimpMeshImporter::ImportSkeleton(Scope<Skeleton>& skeleton) const
-    {
-        Assimp::Importer importer;
-        importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
-
-        const aiScene* scene = importer.ReadFile(m_Path.string(), s_MeshImportFlags);
-        if (!scene)
-        {
-            AL_CORE_ERROR_TAG("Animation", "Failed to load mesh source file: {0}", m_Path.string());
-            return false;
-        }
-
-        skeleton = AssimpAnimationImporter::ImportSkeleton(scene);
-        return true;
     }
 
     bool AssimpMeshImporter::ImportAnimation(const std::string_view animationName, const Skeleton& skeleton,

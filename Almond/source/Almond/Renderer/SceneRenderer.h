@@ -648,7 +648,7 @@ namespace Almond
         };
 
         std::vector<TransformBuffer> m_SubmeshTransformBuffers;
-        using BoneTransforms = std::array<glm::mat4, 100>; // Note: 100 == MAX_BONES from the shaders
+        using BoneTransforms = std::array<glm::mat4, Animation::MAXBONES - 1>;
         Ref<StorageBufferSet> m_SBSBoneTransforms;
         BoneTransforms* m_BoneTransformsData = nullptr;
 
