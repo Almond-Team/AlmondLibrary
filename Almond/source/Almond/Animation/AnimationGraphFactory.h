@@ -17,7 +17,7 @@ namespace Almond::AnimationGraph
         Factory() = delete;
 
     public:
-        [[nodiscard]] static NodeProcessor* Create(const Identifier& nodeTypeID, const UUID& nodeID);
+        [[nodiscard]] static NodeProcessor* Create(const Identifier& nodeTypeID, const UUID& nodeID, uint32_t poseSize);
         static bool Contains(const Identifier& nodeTypeID);
     };
 

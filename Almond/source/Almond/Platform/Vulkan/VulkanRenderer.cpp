@@ -320,19 +320,16 @@ namespace Almond
             });
     }
 
-    void VulkanRenderer::RenderSubmeshInstanced(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline,
-                                                Ref<Mesh> mesh, Ref<MeshSource> meshSource, uint32_t submeshIndex,
-                                                Ref<MaterialTable> materialTable, Ref<VertexBuffer> transformBuffer,
-                                                uint32_t transformOffset, uint32_t boneTransformsOffset,
-                                                uint32_t instanceCount)
+    void VulkanRenderer::RenderSubmeshInstanced(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<Mesh> mesh,
+                                                Ref<MeshSource> meshSource, uint32_t submeshIndex, Ref<MaterialTable> materialTable,
+                                                Ref<VertexBuffer> transformBuffer, uint32_t transformOffset, uint32_t boneTransformsOffset,
+                                                uint32_t boneTransformsStride, uint32_t instanceCount)
     {
         AL_CORE_VERIFY(mesh);
         AL_CORE_VERIFY(meshSource);
         AL_CORE_VERIFY(materialTable);
 
-        Renderer::Submit(
-            [renderCommandBuffer, pipeline, mesh, meshSource, submeshIndex, materialTable, transformBuffer,
-                transformOffset, boneTransformsOffset, instanceCount]() mutable
+        Renderer::Submit([renderCommandBuffer, pipeline, mesh, meshSource, submeshIndex, materialTable, transformBuffer, transformOffset, boneTransformsOffset, boneTransformsStride, instanceCount]() mutable
             {
                 AL_PROFILE_FUNC("VulkanRenderer::RenderMesh");
                 AL_SCOPE_PERF("VulkanRenderer::RenderMesh");
@@ -387,10 +384,9 @@ namespace Almond
                 uint32_t pushConstantOffset = 0;
                 if (submesh.IsRigged)
                 {
-                    vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, pushConstantOffset,
-                                       sizeof(uint32_t), &boneTransformsOffset);
-                    pushConstantOffset += 16;
-                    // TODO: it's 16 because that happens to be what's declared in the layouts in the shaders.  Need a better way of doing this.  Cannot just use the size of the pushConstantBuffer, because you dont know what alignment the next push constant range might have
+                    uint32_t boneTransformsOffsetStride[2] = { boneTransformsOffset, boneTransformsStride };
+                    vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, pushConstantOffset, sizeof(uint32_t) * 2, boneTransformsOffsetStride);
+                    pushConstantOffset += 16; // TODO: it's 16 because that happens to be the offset that is declared for the material push constants in the shaders.  Need a better way of doing this.  Cannot just use the size of the pushConstantBuffer, because you dont know what alignment the next push constant range
                 }
 
                 if (vulkanMaterial)
@@ -413,11 +409,10 @@ namespace Almond
             });
     }
 
-    void VulkanRenderer::RenderMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline,
-                                                Ref<Mesh> mesh, Ref<MeshSource> meshSource, uint32_t submeshIndex,
-                                                Ref<Material> material, Ref<VertexBuffer> transformBuffer,
-                                                uint32_t transformOffset, uint32_t boneTransformsOffset,
-                                                uint32_t instanceCount, Buffer additionalUniforms)
+    void VulkanRenderer::RenderMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<Mesh> mesh,
+                                                Ref<MeshSource> meshSource, uint32_t submeshIndex, Ref<Material> material, Ref<VertexBuffer> transformBuffer,
+                                                uint32_t transformOffset, uint32_t boneTransformsOffset, uint32_t boneTransformsStride, uint32_t instanceCount,
+                                                Buffer additionalUniforms)
     {
         AL_CORE_VERIFY(mesh);
         AL_CORE_VERIFY(meshSource);
@@ -430,10 +425,10 @@ namespace Almond
         {
             pushConstantBuffer.Allocate(additionalUniforms.Size + (isRigged ? sizeof(uint32_t) : 0));
             if (additionalUniforms.Size)
-                pushConstantBuffer.Write(additionalUniforms.Data, additionalUniforms.Size);
-
-            if (isRigged)
-                pushConstantBuffer.Write(&boneTransformsOffset, sizeof(uint32_t), additionalUniforms.Size);
+            {
+                uint32_t boneTransformsOffsetStride[2] = { boneTransformsOffset, boneTransformsStride };
+                pushConstantBuffer.Write(boneTransformsOffsetStride, sizeof(uint32_t) * 2, additionalUniforms.Size);
+            }
         }
 
         Ref<VulkanMaterial> vulkanMaterial = material.As<VulkanMaterial>();
@@ -481,8 +476,7 @@ namespace Almond
                 {
                     vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, pushConstantOffset,
                                        static_cast<uint32_t>(pushConstantBuffer.Size), pushConstantBuffer.Data);
-                    pushConstantOffset += 16;
-                    // TODO: it's 16 because that happens to be what's declared in the layouts in the shaders.  Need a better way of doing this.  Cannot just use the size of the pushConstantBuffer, because you dont know what alignment the next push constant range might have
+                    pushConstantOffset += 16;  // TODO: it's 16 because that happens to be the offset that is declared for the material push constants in the shaders.  Need a better way of doing this.  Cannot just use the size of the pushConstantBuffer, because you dont know what alignment the next push constant range might have
                 }
 
                 // Bind descriptor sets describing shader binding points
@@ -568,9 +562,8 @@ namespace Almond
                 {
                     vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT, pushConstantOffset,
                                        static_cast<uint32_t>(pushConstantBuffer.Size), pushConstantBuffer.Data);
-                    pushConstantOffset += 16;
-                    // TODO: it's 16 because that happens to be what's declared in the layouts in the shaders.  Need a better way of doing this.  Cannot just use the size of the pushConstantBuffer, because you dont know what alignment the next push constant range might have
-                }
+                    pushConstantOffset += 16; // TODO: it's 16 because that happens to be the offset that is declared for the material push constants in the shaders.  Need a better way of doing this.  Cannot just use the size of the pushConstantBuffer, because you dont know what alignment the next push constant range might have
+            }
 
                 if (uniformStorageBuffer)
                 {

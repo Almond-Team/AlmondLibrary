@@ -22,7 +22,7 @@ namespace Almond::AnimationGraph
         inline static choc::value::Type Vec3Type = choc::value::Type::createArray<float>(3);
         inline static choc::value::Type QuatType = choc::value::Type::createArray<float>(4);
 
-        inline static choc::value::Type TransformType = []
+        inline static auto TransformType = []
         {
             choc::value::Type type = choc::value::Type::createArray(Vec3Type, 1);
             type.addArrayElements(QuatType, 1);
@@ -30,23 +30,35 @@ namespace Almond::AnimationGraph
             return type;
         }();
 
-        inline static choc::value::Value IdentityTransform = []
-        {
-            choc::value::Value transform(TransformType);
-            *static_cast<glm::vec3*>(transform[0].getRawData()) = glm::vec3{0.0f, 0.0f, 0.0f};
-            *static_cast<glm::quat*>(transform[1].getRawData()) = glm::quat{1.0f, 0.0f, 0.0f, 0.0f};
-            *static_cast<glm::vec3*>(transform[2].getRawData()) = glm::vec3{1.0f, 1.0f, 1.0f};
-            return transform;
-        }();
-
-        inline static choc::value::Type PoseType = []
-        {
-            choc::value::Type type = choc::value::Type::createArray(TransformType, Animation::MAXBONES + 1);
-            // RootMotion, BoneTransforms
-            type.addArrayElements(choc::value::Type::createFloat32(), 2); // AnimationDuration, AnimationTime
-            type.addArrayElements(choc::value::Type::createInt32(), 1); // NumBones
+        inline static auto PoseType = [] {
+            choc::value::Type type = choc::value::Type::createObject("Pose");
+            type.addObjectMember("RootMotion", TransformType);
+            type.addObjectMember("AnimationDuration", choc::value::Type::createFloat32());
+            type.addObjectMember("AnimationTime", choc::value::Type::createFloat32());
+            type.addObjectMember("NumBones", choc::value::Type::createInt32());
             return type;
         }();
+
+        inline static auto GetPoseTypeWithTransforms = [](uint32_t numBones) {
+            choc::value::Type type = PoseType;
+            type.addObjectMember("BoneTransforms", choc::value::Type::createArray(TransformType, numBones));
+            return type;
+        };
+
+        inline static auto GetPoseValue = [](uint32_t numBones) {
+            ++numBones; // +1 for extracted root motion
+            choc::value::Value value(GetPoseTypeWithTransforms(numBones));
+            Pose* pose = static_cast<Pose*>(value.getRawData());
+            pose->AnimationDuration = 0.0f;
+            pose->AnimationTimePos = 0.0f;
+            pose->NumBones = numBones;
+            auto* poseBoneTransforms = pose->GetBoneTransforms();
+            for (uint32_t i = 0; i < numBones; i++)
+            {
+                poseBoneTransforms[i] = LocalTransform::Identity;
+            }
+            return value;
+        };
 
         explicit NodeProcessor(std::string_view dbgName, UUID id) noexcept
             : dbgName(dbgName), ID(id)

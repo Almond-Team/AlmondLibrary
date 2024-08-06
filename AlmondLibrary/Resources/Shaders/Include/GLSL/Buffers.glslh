@@ -136,10 +136,10 @@ layout(std140, set = 2, binding = 3) uniform HBAOData
 } u_HBAO;
 
 
-const int MAX_BONES = 100;
+const int AVG_NUM_BONES = 50;
 const int MAX_ANIMATED_MESHES = 1024;
 
 layout (std140, set = 2, binding = 4) readonly buffer BoneTransforms
 {
-	mat4 BoneTransforms[MAX_BONES * MAX_ANIMATED_MESHES];
+	mat4 BoneTransforms[MAX_ANIMATED_MESHES * AVG_NUM_BONES];
 } r_BoneTransforms;

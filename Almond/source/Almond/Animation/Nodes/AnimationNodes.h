@@ -23,7 +23,7 @@ namespace Almond::AnimationGraph
             IDs() = delete;
         };
 
-        AnimationPlayer(const char* dbgName, UUID id);
+        AnimationPlayer(const char* dbgName, const UUID& id, uint32_t poseSize);
 
         void Init(const Skeleton*) override;
         float Process(float timestep) override;
@@ -44,7 +44,7 @@ namespace Almond::AnimationGraph
 
         OutputEvent out_OnFinish;
         OutputEvent out_OnLoop;
-        choc::value::Value out_Pose = choc::value::Value(PoseType);
+        choc::value::Value out_Pose;
 
     private:
         PoseTrackWriter m_TrackWriter;
@@ -70,7 +70,7 @@ namespace Almond::AnimationGraph
     // 0.0 is beginning of animation, and 1.0 is the end of the animation.
     struct SampleAnimation : public NodeProcessor
     {
-        SampleAnimation(const char* dbgName, UUID id);
+        SampleAnimation(const char* dbgName, const UUID& id, uint32_t poseSize);
 
         void Init(const Skeleton*) override;
         float Process(float timestep) override;
@@ -84,7 +84,7 @@ namespace Almond::AnimationGraph
         inline static int64_t DefaultAnimation = 0;
         inline static float DefaultRatio = 0.0f;
 
-        choc::value::Value out_Pose = choc::value::Value(PoseType);
+        choc::value::Value out_Pose;
 
     private:
         PoseTrackWriter m_TrackWriter;

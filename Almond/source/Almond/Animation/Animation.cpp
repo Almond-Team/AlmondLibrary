@@ -51,7 +51,8 @@ namespace Almond
         };
     }
 
-
+    const LocalTransform LocalTransform::Identity = {};
+    
     Animation::Animation(const float duration, const uint32_t numTracks, void* data)
         : m_Data(data)
           , m_RootTranslationStart(0.0f, 0.0f, 0.0f)

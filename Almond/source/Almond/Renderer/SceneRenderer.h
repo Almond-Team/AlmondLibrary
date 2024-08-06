@@ -648,9 +648,8 @@ namespace Almond
         };
 
         std::vector<TransformBuffer> m_SubmeshTransformBuffers;
-        using BoneTransforms = std::array<glm::mat4, Animation::MAXBONES - 1>;
         Ref<StorageBufferSet> m_SBSBoneTransforms;
-        BoneTransforms* m_BoneTransformsData = nullptr;
+        glm::mat4* m_BoneTransformsData = nullptr;
 
         std::vector<Ref<Framebuffer>> m_TempFramebuffers;
 
@@ -662,8 +661,9 @@ namespace Almond
 
         struct BoneTransformsMapData
         {
-            std::vector<BoneTransforms> BoneTransformsData;
+            std::vector<glm::mat4> BoneTransformsData;
             uint32_t BoneTransformsBaseIndex = 0;
+            uint32_t BoneTransformsStride = 0;
         };
 
         std::map<MeshKey, TransformMapData> m_MeshTransformMap;

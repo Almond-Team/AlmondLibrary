@@ -3,7 +3,7 @@
 
 namespace Almond::AnimationGraph
 {
-    BoolTrigger::BoolTrigger(const char* dbgName, const UUID& id)
+    BoolTrigger::BoolTrigger(const char* dbgName, const UUID& id, uint32_t)
         : NodeProcessor(dbgName, id)
     {
         EndpointUtilities::RegisterEndpoints(this);

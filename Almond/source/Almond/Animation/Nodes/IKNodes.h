@@ -9,7 +9,7 @@ namespace Almond::AnimationGraph
 {
     struct AimIK final : NodeProcessor
     {
-        AimIK(const char* dbgName, UUID id);
+        AimIK(const char* dbgName, const UUID& id, uint32_t poseSize);
 
         void Init(const Skeleton* skeleton) override;
         float Process(float timestemp) override;
@@ -41,7 +41,7 @@ namespace Almond::AnimationGraph
         inline static int DefaultChainLength = 1;
         inline static float DefaultChainFactor = 0.5f;
 
-        choc::value::Value out_Pose = choc::value::Value(PoseType);
+        choc::value::Value out_Pose;
 
     private:
         const Skeleton* m_Skeleton = nullptr;

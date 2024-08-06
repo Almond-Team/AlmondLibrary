@@ -314,21 +314,19 @@ namespace Almond::AnimationGraph
         // Initialize pose to be the skeleton bind pose (or leave as identity transforms if there is no skeleton)
         if (outputPose.isInt64())
         {
-            outputPose = choc::value::Value(PoseType);
             if (m_Skeleton)
             {
-                auto pose = static_cast<Pose*>(outputPose.getRawData());
+                outputPose = GetPoseValue(m_Skeleton->GetNumBones());
 
+                Pose* pose = static_cast<Pose*>(outputPose.getRawData());
+                auto* poseBoneTransforms = pose->GetBoneTransforms();
                 for (size_t i = 0, N = m_Skeleton->GetNumBones(); i < N; ++i)
                 {
                     // BoneTransforms[0] is for artificial root bone
-                    pose->BoneTransforms[i + 1].Translation = m_Skeleton->GetBoneTranslations().at(i);
-                    pose->BoneTransforms[i + 1].Rotation = m_Skeleton->GetBoneRotations().at(i);
-                    pose->BoneTransforms[i + 1].Scale = m_Skeleton->GetBoneScales().at(i);
+                    poseBoneTransforms[i + 1].Translation = m_Skeleton->GetBoneTranslations().at(i);
+                    poseBoneTransforms[i + 1].Rotation = m_Skeleton->GetBoneRotations().at(i);
+                    poseBoneTransforms[i + 1].Scale = m_Skeleton->GetBoneScales().at(i);
                 }
-                pose->AnimationDuration = 0.0f;
-                pose->AnimationTimePos = 0.0f;
-                pose->NumBones = m_Skeleton->GetNumBones();
             }
         }
 

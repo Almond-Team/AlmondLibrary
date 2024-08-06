@@ -16,7 +16,7 @@ namespace Almond::AnimationGraph
 
     struct BlendSpaceVertex : NodeProcessor
     {
-        BlendSpaceVertex(const char* dbgName, const UUID& id);
+        BlendSpaceVertex(const char* dbgName, const UUID& id, uint32_t poseSize);
 
         void Init(const Skeleton*) override;
         void EnsureAnimation();
@@ -35,7 +35,7 @@ namespace Almond::AnimationGraph
         inline static int64_t DefaultAnimation = 0;
         inline static bool DefaultSynchronize = true;
 
-        choc::value::Value out_Pose = choc::value::Value(PoseType);
+        choc::value::Value out_Pose;
 
         float X = 0.0f;
         float Y = 0.0f;
@@ -60,7 +60,7 @@ namespace Almond::AnimationGraph
     // Blend multiple animations together according to input coordinates in a 2D plane
     struct BlendSpace : public NodeProcessor
     {
-        BlendSpace(const char* dbgName, const UUID& id);
+        BlendSpace(const char* dbgName, const UUID& id, uint32_t poseSize);
 
         void Init(const Skeleton* skeleton) override;
         float Process(float timestep) override;
@@ -77,7 +77,7 @@ namespace Almond::AnimationGraph
         inline static float DefaultX = 0.0f;
         inline static float DefaultY = 0.0f;
 
-        choc::value::Value out_Pose = choc::value::Value(PoseType);
+        choc::value::Value out_Pose;
 
     private:
         void LerpPosition(float timestep);
@@ -110,7 +110,7 @@ namespace Almond::AnimationGraph
 
         const Skeleton* m_Skeleton;
 
-        friend bool InitBlendSpace(BlendSpace*, const float, const float, const Prototype&);
+        friend bool InitBlendSpace(BlendSpace*, const float, const float, const Prototype&, uint32_t);
     };
 
 
@@ -120,13 +120,13 @@ namespace Almond::AnimationGraph
     // (such as BlendSpace or RangedBlend)
     struct ConditionalBlend : public NodeProcessor
     {
-        ConditionalBlend(const char* dbgName, UUID id);
+        ConditionalBlend(const char* dbgName, const UUID& id, uint32_t poseSize);
 
         void Init(const Skeleton*) override;
         float Process(float timestep) override;
 
         // WARNING: changing the names of these variables will break saved graphs
-        Pose* in_BasePose = &DefaultPose;
+        Pose* in_BasePose = nullptr;
         bool* in_Condition = &DefaultCondition;
         float* in_Weight = &DefaultWeight;
         bool* in_Additive = &DefaultAdditive;
@@ -136,7 +136,6 @@ namespace Almond::AnimationGraph
 
         // Runtime defaults for the above inputs.  Editor defaults are set to the same values (see AnimationGraphNodes.cpp)
         // Individual graphs can override these defaults, in which case the values are saved in this->DefaultValuePlugs
-        inline static Pose DefaultPose = {};
         inline static bool DefaultCondition = false;
         inline static float DefaultWeight = 1.0f;
         inline static bool DefaultAdditive = false;
@@ -144,7 +143,7 @@ namespace Almond::AnimationGraph
         inline static float DefaultBlendInDuration = 0.1f;
         inline static float DefaultBlendOutDuration = 0.1f;
 
-        choc::value::Value out_Pose = choc::value::Value(PoseType);
+        choc::value::Value out_Pose;
 
     private:
         Ref<AnimationGraph> m_AnimationGraph = nullptr;
@@ -172,13 +171,13 @@ namespace Almond::AnimationGraph
             IDs() = delete;
         };
 
-        OneShot(const char* dbgName, const UUID& id);
+        OneShot(const char* dbgName, const UUID& id, uint32_t poseSize);
 
         void Init(const Skeleton*) override;
         float Process(float timestep) override;
 
         // WARNING: changing the names of these variables will break saved graphs
-        Pose* in_BasePose = &DefaultPose;
+        Pose* in_BasePose = nullptr;
         float* in_Weight = &DefaultWeight;
         bool* in_Additive = &DefaultAdditive;
         int* in_BlendRootBone = &DefaultBone;
@@ -194,14 +193,13 @@ namespace Almond::AnimationGraph
 
         // Runtime defaults for the above inputs.  Editor defaults are set to the same values (see AnimationGraphNodes.cpp)
         // Individual graphs can override these defaults, in which case the values are saved in this->DefaultValuePlugs
-        inline static Pose DefaultPose = {};
         inline static float DefaultWeight = 1.0f;
         inline static bool DefaultAdditive = false;
         inline static int DefaultBone = 0;
         inline static float DefaultBlendInDuration = 0.1f;
         inline static float DefaultBlendOutDuration = 0.1f;
 
-        choc::value::Value out_Pose = choc::value::Value(PoseType);
+        choc::value::Value out_Pose;
 
     private:
         Ref<AnimationGraph> m_AnimationGraph = nullptr;
@@ -227,26 +225,25 @@ namespace Almond::AnimationGraph
     // (Bones earlier in the hierarchy are just set to same as PoseA)
     struct PoseBlend : public NodeProcessor
     {
-        PoseBlend(const char* dbgName, UUID id);
+        PoseBlend(const char* dbgName, const UUID& id, uint32_t poseSize);
 
         void Init(const Skeleton*) override;
         float Process(float timestep) override;
 
         // WARNING: changing the names of these variables will break saved graphs
-        Pose* in_PoseA = &DefaultPose;
-        Pose* in_PoseB = &DefaultPose;
+        Pose* in_PoseA = nullptr;
+        Pose* in_PoseB = nullptr;
         float* in_Alpha = &DefaultAlpha;
         bool* in_Additive = &DefaultAdditive;
         int* in_Bone = &DefaultBone;
 
         // Runtime defaults for the above inputs.  Editor defaults are set to the same values (see AnimationGraphNodes.cpp)
         // Individual graphs can override these defaults, in which case the values are saved in this->DefaultValuePlugs
-        inline static Pose DefaultPose;
         inline static float DefaultAlpha = 0.0f;
         inline static bool DefaultAdditive = false;
         inline static int DefaultBone = 0;
 
-        choc::value::Value out_Pose = choc::value::Value(PoseType);
+        choc::value::Value out_Pose;
 
     private:
         const Skeleton* m_Skeleton = nullptr;
@@ -269,7 +266,7 @@ namespace Almond::AnimationGraph
             IDs() = delete;
         };
 
-        RangedBlend(const char* dbgName, UUID id);
+        RangedBlend(const char* dbgName, const UUID& id, uint32_t poseSize);
 
         void Init(const Skeleton*) override;
         float Process(float timestep) override;
@@ -304,11 +301,15 @@ namespace Almond::AnimationGraph
         OutputEvent out_OnLoopA;
         OutputEvent out_OnFinishB;
         OutputEvent out_OnLoopB;
-        choc::value::Value out_Pose = choc::value::Value(PoseType);
+        choc::value::Value out_Pose;
 
     private:
-        Pose m_PoseA;
-        Pose m_PoseB;
+        choc::value::Value m_PoseValueA;
+        choc::value::Value m_PoseValueB;
+        Pose* m_PoseA;
+        Pose* m_PoseB;
+        LocalTransform* m_BoneTransformsA = nullptr;
+        LocalTransform* m_BoneTransformsB = nullptr;
 
         PoseTrackWriter m_TrackWriterA;
         acl::decompression_context<acl::default_transform_decompression_settings> contextA;

@@ -148,13 +148,13 @@ namespace Almond
                                            const Ref<MaterialTable>& materialTable,
                                            const Ref<VertexBuffer>& transformBuffer,
                                            uint32_t transformOffset, uint32_t boneTransformsOffset,
-                                           uint32_t instanceCount);
+                                           uint32_t boneTransformStride, uint32_t instanceCount);
         static void RenderMeshWithMaterial(const Ref<RenderCommandBuffer>& renderCommandBuffer,
                                            const Ref<Pipeline>& pipeline,
                                            const Ref<Mesh>& mesh, const Ref<MeshSource>& meshSource,
                                            uint32_t submeshIndex,
                                            const Ref<VertexBuffer>& transformBuffer, uint32_t transformOffset,
-                                           uint32_t boneTransformsOffset, uint32_t instanceCount,
+                                           uint32_t boneTransformsOffset, uint32_t boneTransformStride, uint32_t instanceCount,
                                            const Ref<Material>& material, Buffer additionalUniforms = Buffer());
         static void RenderStaticMeshWithMaterial(const Ref<RenderCommandBuffer>& renderCommandBuffer,
                                                  const Ref<Pipeline>& pipeline,

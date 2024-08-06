@@ -1849,15 +1849,17 @@ namespace Almond
                 // index 0 is root motion
                 // index 1 is fake root bone
                 const Pose* pose = anim.AnimationGraph->GetPose();
+                const auto* poseBoneTransforms = pose->GetBoneTransforms();
+                AL_CORE_ASSERT(pose->NumBones >= anim.BoneEntityIds.size() + 1, "Pose has fewer bones than expected! (expected at least: {0}, actual: {1})", anim.BoneEntityIds.size() + 1, pose->NumBones);
                 for (size_t i = 0; i < anim.BoneEntityIds.size(); ++i)
                 {
                     if (auto boneTransformEntity = TryGetEntityWithUUID(anim.BoneEntityIds[i]))
                     {
                         // Note: we're assuming there is always a transform component
                         auto& transform = boneTransformEntity.GetComponent<TransformComponent>();
-                        transform.Translation = pose->BoneTransforms[i + 1].Translation;
-                        transform.SetRotation(pose->BoneTransforms[i + 1].Rotation);
-                        transform.Scale = pose->BoneTransforms[i + 1].Scale;
+                        transform.Translation = poseBoneTransforms[i + 1].Translation;
+                        transform.SetRotation(poseBoneTransforms[i + 1].Rotation);
+                        transform.Scale = poseBoneTransforms[i + 1].Scale;
                     }
                 }
 

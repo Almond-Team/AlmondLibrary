@@ -12,7 +12,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct Add : NodeProcessor
     {
-        explicit Add(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Add(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -37,7 +37,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct Subtract : NodeProcessor
     {
-        Subtract(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        Subtract(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -62,7 +62,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct Multiply : NodeProcessor
     {
-        explicit Multiply(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Multiply(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -87,7 +87,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct Divide : NodeProcessor
     {
-        explicit Divide(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Divide(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -114,7 +114,7 @@ namespace Almond::AnimationGraph
 
     struct Modulo : NodeProcessor
     {
-        explicit Modulo(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Modulo(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -138,7 +138,7 @@ namespace Almond::AnimationGraph
 
     struct Power : NodeProcessor
     {
-        explicit Power(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Power(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -162,7 +162,7 @@ namespace Almond::AnimationGraph
 
     struct Log : NodeProcessor
     {
-        explicit Log(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Log(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -187,7 +187,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct Min : NodeProcessor
     {
-        explicit Min(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Min(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -212,7 +212,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct Max : NodeProcessor
     {
-        explicit Max(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Max(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -237,7 +237,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct Clamp : NodeProcessor
     {
-        explicit Clamp(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Clamp(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -263,7 +263,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct MapRange : NodeProcessor
     {
-        explicit MapRange(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit MapRange(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }

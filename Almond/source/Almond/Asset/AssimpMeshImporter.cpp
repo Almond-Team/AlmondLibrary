@@ -116,16 +116,6 @@ namespace Almond
         meshSource->m_Skeleton = AssimpAnimationImporter::ImportSkeleton(scene);
         AL_CORE_INFO_TAG("Animation", "Skeleton {0} found in mesh file '{1}'", meshSource->HasSkeleton() ? "" : "not", m_Path.string());
 
-    	if(meshSource->HasSkeleton())
-    	{
-    		if(meshSource->m_Skeleton->GetNumBones() > Animation::MAXBONES - 1)
-    		{
-    			AL_CORE_ERROR_TAG("Mesh", "Skeleton has too many bones ({0}) for animation system (max = {1})", meshSource->m_Skeleton->GetNumBones(), Animation::MAXBONES - 1);
-    			meshSource->SetFlag(AssetFlag::Invalid);
-    			return nullptr;
-    		}
-    	}
-
         // Actual load of the animations is deferred until later.
         // Because:
         // 1. If there is no skin (mesh), then assimp will not have loaded the skeleton, and we cannot

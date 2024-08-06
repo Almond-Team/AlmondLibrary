@@ -61,16 +61,13 @@ namespace Almond
                                       Ref<StaticMesh> mesh, Ref<MeshSource> meshSource, uint32_t submeshIndex,
                                       Ref<MaterialTable> materialTable, Ref<VertexBuffer> transformBuffer,
                                       uint32_t transformOffset, uint32_t instanceCount) override;
-        virtual void RenderSubmeshInstanced(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline,
-                                            Ref<Mesh> mesh, Ref<MeshSource> meshSource, uint32_t index,
-                                            Ref<MaterialTable> materialTable, Ref<VertexBuffer> transformBuffer,
-                                            uint32_t transformOffset, uint32_t boneTransformsOffset,
-                                            uint32_t instanceCount) override;
-        virtual void RenderMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline,
-                                            Ref<Mesh> mesh, Ref<MeshSource> meshSource, uint32_t submeshIndex,
-                                            Ref<Material> material, Ref<VertexBuffer> transformBuffer,
-                                            uint32_t transformOffset, uint32_t boneTransformsOffset,
-                                            uint32_t instanceCount, Buffer additionalUniforms = Buffer()) override;
+        virtual void RenderSubmeshInstanced(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<Mesh> mesh,
+                                            Ref<MeshSource> meshSource, uint32_t index, Ref<MaterialTable> materialTable, Ref<VertexBuffer> transformBuffer,
+                                            uint32_t transformOffset, uint32_t boneTransformsOffset, uint32_t boneTransformsStride, uint32_t instanceCount) override;
+        virtual void RenderMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline, Ref<Mesh> mesh,
+                                            Ref<MeshSource> meshSource, uint32_t submeshIndex, Ref<Material> material, Ref<VertexBuffer> transformBuffer,
+                                            uint32_t transformOffset, uint32_t boneTransformsOffset, uint32_t boneTransformsStride, uint32_t instanceCount,
+                                            Buffer additionalUniforms = Buffer()) override;
         virtual void RenderStaticMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline,
                                                   Ref<StaticMesh> mesh, Ref<MeshSource> meshSource,
                                                   uint32_t submeshIndex, Ref<Material> material,

@@ -500,18 +500,13 @@ namespace Almond
 	}
 #endif
 
-    void Renderer::RenderSubmeshInstanced(const Ref<RenderCommandBuffer>& renderCommandBuffer,
-                                          const Ref<Pipeline>& pipeline,
-                                          const Ref<Mesh>& mesh, const Ref<MeshSource>& meshSource,
-                                          uint32_t submeshIndex,
-                                          const Ref<MaterialTable>& materialTable,
-                                          const Ref<VertexBuffer>& transformBuffer,
-                                          uint32_t transformOffset, uint32_t boneTransformsOffset,
-                                          uint32_t instanceCount)
+    void Renderer::RenderSubmeshInstanced(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<Mesh>& mesh, const Ref<MeshSource>& meshSource,
+                                          uint32_t submeshIndex, const Ref<MaterialTable>& materialTable, const Ref<VertexBuffer>& transformBuffer, uint32_t transformOffset,
+                                          uint32_t boneTransformsOffset, uint32_t boneTransformsStride, uint32_t instanceCount)
     {
         s_RendererAPI->RenderSubmeshInstanced(renderCommandBuffer, pipeline, mesh, meshSource, submeshIndex,
                                               materialTable, transformBuffer, transformOffset, boneTransformsOffset,
-                                              instanceCount);
+                                              boneTransformsStride, instanceCount);
     }
 
     void Renderer::RenderMeshWithMaterial(const Ref<RenderCommandBuffer>& renderCommandBuffer,
@@ -519,13 +514,12 @@ namespace Almond
                                           const Ref<Mesh>& mesh, const Ref<MeshSource>& meshSource,
                                           uint32_t submeshIndex,
                                           const Ref<VertexBuffer>& transformBuffer, uint32_t transformOffset,
-                                          uint32_t boneTransformsOffset, uint32_t instanceCount,
-                                          const Ref<Material>& material,
-                                          Buffer additionalUniforms)
+                                          uint32_t boneTransformsOffset, uint32_t boneTransformsStride,
+                                          uint32_t instanceCount, const Ref<Material>& material, Buffer additionalUniforms)
     {
         s_RendererAPI->RenderMeshWithMaterial(renderCommandBuffer, pipeline, mesh, meshSource, submeshIndex, material,
-                                              transformBuffer, transformOffset, boneTransformsOffset, instanceCount,
-                                              additionalUniforms);
+                                              transformBuffer, transformOffset, boneTransformsOffset, boneTransformsStride,
+                                              instanceCount, additionalUniforms);
     }
 
     void Renderer::RenderStaticMeshWithMaterial(const Ref<RenderCommandBuffer>& renderCommandBuffer,

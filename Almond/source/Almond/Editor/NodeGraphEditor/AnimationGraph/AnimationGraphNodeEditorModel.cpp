@@ -1567,7 +1567,7 @@ namespace Almond
                     return std::format("{} asset is not valid", input->Name);
             }
 
-            if ((input->Name == "Pose") && !GetNodeConnectedToPin(input->ID))
+            if (input->IsType(AG::Types::Pose) && !GetNodeConnectedToPin(input->ID))
                 return std::format("{} input is not connected", input->Name);
 
             if (input->GetType() == AG::Types::EPinType::Bone)

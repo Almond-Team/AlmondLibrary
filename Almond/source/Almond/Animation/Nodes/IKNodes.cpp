@@ -94,7 +94,9 @@ namespace Almond::AnimationGraph
     }
 
 
-    AimIK::AimIK(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
+    AimIK::AimIK(const char* dbgName, const UUID& id, uint32_t poseSize)
+    : NodeProcessor(dbgName, id)
+      , out_Pose(GetPoseValue(poseSize))
     {
         EndpointUtilities::RegisterEndpoints(this);
     }
@@ -105,9 +107,6 @@ namespace Almond::AnimationGraph
         EndpointUtilities::InitializeInputs(this);
 
         m_Skeleton = skeleton;
-        Pose defaultPose;
-        AL_CORE_ASSERT(sizeof(Pose) == out_Pose.getRawDataSize());
-        memcpy(out_Pose.getRawData(), &defaultPose, sizeof(Pose));
     }
 
 
@@ -115,11 +114,11 @@ namespace Almond::AnimationGraph
     {
         AL_PROFILE_FUNC();
 
-        auto pose = static_cast<Pose*>(out_Pose.getRawData());
+        auto result = static_cast<Pose*>(out_Pose.getRawData());
 
         if (in_Pose)
         {
-            memcpy(pose, in_Pose, sizeof(Pose));
+            memcpy(result, in_Pose, sizeof(Pose) + sizeof(LocalTransform) * std::min(in_Pose->NumBones, result->NumBones));
         }
 
         // Early out if weight is zero
@@ -130,11 +129,12 @@ namespace Almond::AnimationGraph
 
         // Convert pose to model-space matrices
         // Remember: boneTransform 0 is the root, which is not part of the skeleton.  Skeleton bones are 1..num bones.
-        AL_CORE_ASSERT(pose->NumBones == m_Skeleton->GetNumBones() + 1);
-        std::vector<glm::mat4> boneTransforms(pose->NumBones);
-        for (uint32_t i = 0; i < pose->NumBones; ++i)
+        uint32_t N = result->NumBones;
+        std::vector<glm::mat4> boneTransforms(N);
+        LocalTransform* resultBoneTransforms = result->GetBoneTransforms();
+        for (uint32_t i = 0; i < N; ++i)
         {
-            LocalTransform& transform = pose->BoneTransforms[i];
+            LocalTransform& transform = resultBoneTransforms[i];
             glm::mat4 boneTransform = translate(glm::mat4(1.0f), transform.Translation)
                 * toMat4(transform.Rotation)
                 * scale(glm::mat4(1.0f), transform.Scale);
@@ -263,7 +263,7 @@ namespace Almond::AnimationGraph
             }
 
             // apply correction to pose.
-            pose->BoneTransforms[bone].Rotation = correction * pose->BoneTransforms[bone].Rotation;
+            resultBoneTransforms[bone].Rotation = correction * resultBoneTransforms[bone].Rotation;
 
             prevBone = bone;
             bone = m_Skeleton->GetParentBoneIndex(bone - 1) + 1;

@@ -11,7 +11,7 @@
 
 namespace Almond::AnimationGraph
 {
-    TransitionNode::TransitionNode(std::string_view dbgName, const UUID& id) : StateMachineNodeProcessor(dbgName, id)
+    TransitionNode::TransitionNode(std::string_view dbgName, const UUID& id, uint32_t poseSize) : StateMachineNodeProcessor(dbgName, id, poseSize)
     {
         EndpointUtilities::RegisterEndpoints(this);
     }
@@ -86,7 +86,6 @@ namespace Almond::AnimationGraph
     {
         auto poseA = static_cast<const Pose*>(source.getRawData());
         auto poseB = static_cast<const Pose*>(destination.getRawData());
-        AL_CORE_ASSERT(poseA->NumBones == poseB->NumBones, "Poses have different number of bones");
 
         auto result = static_cast<Pose*>(out_Pose.getRawData());
         
@@ -95,7 +94,6 @@ namespace Almond::AnimationGraph
         
         result->AnimationDuration = glm::mix(poseA->AnimationDuration, poseB->AnimationDuration, w);
         result->AnimationTimePos = glm::mix(poseA->AnimationTimePos, poseB->AnimationTimePos, w);
-        result->NumBones = poseA->NumBones;
     }
 
 
@@ -134,7 +132,7 @@ namespace Almond::AnimationGraph
     }
 
 
-    StateMachine::StateMachine(std::string_view dbgName, const UUID& id) : StateBase(dbgName, id)
+    StateMachine::StateMachine(std::string_view dbgName, const UUID& id, uint32_t poseSize) : StateBase(dbgName, id, poseSize)
     {
         EndpointUtilities::RegisterEndpoints(this);
     }
@@ -217,7 +215,7 @@ namespace Almond::AnimationGraph
     }
 
 
-    State::State(std::string_view dbgName, const UUID& id) : StateBase(dbgName, id)
+    State::State(std::string_view dbgName, const UUID& id, uint32_t poseSize) : StateBase(dbgName, id, poseSize)
     {
         EndpointUtilities::RegisterEndpoints(this);
     }
@@ -284,8 +282,8 @@ namespace Almond::AnimationGraph
     }
 
 
-    QuickState::QuickState(std::string_view dbgName, const UUID& id)
-        : StateBase(dbgName, id)
+    QuickState::QuickState(std::string_view dbgName, const UUID& id, uint32_t poseSize)
+        : StateBase(dbgName, id, poseSize)
           , m_TrackWriter(static_cast<Pose*>(out_Pose.getRawData()))
     {
         EndpointUtilities::RegisterEndpoints(this);
@@ -316,7 +314,8 @@ namespace Almond::AnimationGraph
         AL_PROFILE_FUNC();
 
         auto pose = static_cast<Pose*>(out_Pose.getRawData());
-
+        auto* poseBoneTransforms = pose->GetBoneTransforms();
+        
         if (m_PreviousAnimation != *in_Animation)
         {
             if (auto animationAsset = AssetManager::GetAsset<AnimationAsset>(*in_Animation); animationAsset)
@@ -330,10 +329,9 @@ namespace Almond::AnimationGraph
                 m_RootRotationStart = m_Animation->GetRootRotationStart();
                 m_RootTranslationEnd = m_Animation->GetRootTranslationEnd();
                 m_RootRotationEnd = m_Animation->GetRootRotationEnd();
-                pose->BoneTransforms[0].Translation = m_RootTranslationStart;
-                pose->BoneTransforms[0].Rotation = m_RootRotationStart;
                 pose->AnimationDuration = m_Animation->GetDuration();
-                pose->NumBones = m_Animation->GetNumTracks();
+                poseBoneTransforms[0].Translation = m_RootTranslationStart;
+                poseBoneTransforms[0].Rotation = m_RootRotationStart;
             }
             m_AnimationTimePos = 0.0f;
             m_PreviousAnimationTimePos = m_AnimationTimePos;
@@ -342,8 +340,8 @@ namespace Almond::AnimationGraph
 
         if (m_Animation)
         {
-            glm::vec3 previousRootTranslation = pose->BoneTransforms[0].Translation;
-            glm::quat previousRootRotation = pose->BoneTransforms[0].Rotation;
+            glm::vec3 previousRootTranslation = poseBoneTransforms[0].Translation;
+            glm::quat previousRootRotation = poseBoneTransforms[0].Rotation;
 
             // m_UpdateValue is in seconds, and needs to be normalized to the animation duration
             m_AnimationTimePos += timestep / m_Animation->GetDuration();
@@ -357,8 +355,8 @@ namespace Almond::AnimationGraph
             // 1) The animation might have looped back around to the beginning.
             // 2) We might be playing the animation backwards.
             // 3) We might have paused the animation, and be "debugging" it, stepping backwards (or forwards) deliberately.
-            glm::vec3 newRootTranslation = pose->BoneTransforms[0].Translation;
-            glm::quat newRootRotation = pose->BoneTransforms[0].Rotation;
+            glm::vec3 newRootTranslation = poseBoneTransforms[0].Translation;
+            glm::quat newRootRotation = poseBoneTransforms[0].Rotation;
             if (m_AnimationTimePos >= m_PreviousAnimationTimePos)
             {
                 // Animation playing forwards, and has not looped
@@ -406,10 +404,6 @@ namespace Almond::AnimationGraph
         m_PreviousAnimation = 0;
         m_AnimationTimePos = 0.0f;
         m_PreviousAnimationTimePos = m_AnimationTimePos;
-
-        Pose defaultPose;
-        AL_CORE_ASSERT(sizeof(Pose) == out_Pose.getRawDataSize());
-        memcpy(out_Pose.getRawData(), &defaultPose, sizeof(Pose));
 
         for (auto& transition : m_Transitions)
         {

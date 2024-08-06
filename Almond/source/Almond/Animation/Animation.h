@@ -40,9 +40,6 @@ namespace Almond
         const glm::quat& GetRootRotationStart() const { return m_RootRotationStart; }
         const glm::quat& GetRootRotationEnd() const { return m_RootRotationEnd; }
 
-        static constexpr uint32_t MAXBONES = 101;
-        // 100 is max dimension of bone transform array in shaders +1 for artificial root bone at index 0
-
     private:
         void* m_Data; // compressed track data. type erased so we do not leak acl headers into the engine
         glm::vec3 m_RootTranslationStart;
@@ -100,15 +97,25 @@ namespace Almond
         glm::vec3 Translation = glm::zero<glm::vec3>();
         glm::quat Rotation = glm::identity<glm::quat>();
         glm::vec3 Scale = glm::one<glm::vec3>();
+
+        static const LocalTransform Identity;
     };
 
 
     struct Pose
     {
         LocalTransform RootMotion;
-        std::array<LocalTransform, Animation::MAXBONES> BoneTransforms;
         float AnimationDuration = 0.0f;
         float AnimationTimePos = 0.0f;
         uint32_t NumBones = 0;
+
+        // HACK: Animation graph will allocate memory for the bone transforms immediately after the Pose object.
+        //       This gives us access to those transforms
+        //
+        // Why don't we use something like a std::vector<LocalTransform> instead?
+        // Because we need Pose to be compatible with choc::value::Value, which does not support dynamically
+        // sized types like std::vector
+        [[nodiscard]] const LocalTransform* GetBoneTransforms() const { return reinterpret_cast<const LocalTransform*>(this + 1); }
+        LocalTransform* GetBoneTransforms() { return reinterpret_cast<LocalTransform*>(this + 1); }
     };
 }

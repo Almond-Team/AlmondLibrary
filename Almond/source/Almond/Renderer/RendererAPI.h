@@ -77,11 +77,11 @@ namespace Almond
                                             Ref<Mesh> mesh, Ref<MeshSource> meshSource, uint32_t index,
                                             Ref<MaterialTable> materialTable, Ref<VertexBuffer> transformBuffer,
                                             uint32_t transformOffset, uint32_t boneTransformsOffset,
-                                            uint32_t instanceCount) = 0;
+                                            uint32_t boneTransformStride, uint32_t instanceCount) = 0;
         virtual void RenderMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline,
                                             Ref<Mesh> mesh, Ref<MeshSource> meshSource, uint32_t submeshIndex,
                                             Ref<Material> material, Ref<VertexBuffer> transformBuffer,
-                                            uint32_t transformOffset, uint32_t boneTransformsOffset,
+                                            uint32_t transformOffset, uint32_t boneTransformsOffset, uint32_t boneTransformStride,
                                             uint32_t instanceCount, Buffer additionalUniforms = Buffer()) = 0;
         virtual void RenderStaticMeshWithMaterial(Ref<RenderCommandBuffer> renderCommandBuffer, Ref<Pipeline> pipeline,
                                                   Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource,

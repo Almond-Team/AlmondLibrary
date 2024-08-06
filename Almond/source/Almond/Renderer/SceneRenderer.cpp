@@ -109,10 +109,9 @@ namespace Almond
             StorageBufferSpecification spec;
             spec.DebugName = "BoneTransforms";
             spec.GPUOnly = false;
-            constexpr size_t BoneTransformBufferCount = 1 * 1024;
-            // basically means limited to 1024 animated meshes   TODO(0x): resizeable/flushable
-            m_SBSBoneTransforms = StorageBufferSet::Create(spec, sizeof(BoneTransforms) * BoneTransformBufferCount);
-            m_BoneTransformsData = hnew BoneTransforms[BoneTransformBufferCount];
+            constexpr size_t BoneTransformBufferCount = 1024 * 50; // This provides enough for 1024 animated entities at an average of 50 bones each
+            m_SBSBoneTransforms = StorageBufferSet::Create(spec, sizeof(glm::mat4) * BoneTransformBufferCount);
+            m_BoneTransformsData = hnew glm::mat4[BoneTransformBufferCount];
         }
         // Create passes and specify "flow" -> this can (and should) include outputs and chain together,
         // for eg. shadow pass output goes into geo pass input
@@ -2239,7 +2238,7 @@ namespace Almond
                 if (!dc.IsRigged)
                     Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_ShadowPassPipelines[i], dc.Mesh, dc.MeshSource,
                                                      dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer,
-                                                     transformData.TransformOffset, 0, dc.InstanceCount,
+                                                     transformData.TransformOffset, 0, 0, dc.InstanceCount,
                                                      m_ShadowPassMaterial, cascade);
             }
 
@@ -2263,7 +2262,7 @@ namespace Almond
                                                      dc.MeshSource, dc.SubmeshIndex,
                                                      m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                      transformData.TransformOffset,
-                                                     boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount,
+                                                     boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount,
                                                      m_ShadowPassMaterial, cascade);
                 }
             }
@@ -2307,14 +2306,14 @@ namespace Almond
                                                      dc.MeshSource, dc.SubmeshIndex,
                                                      m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                      transformData.TransformOffset,
-                                                     boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount,
+                                                     boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount,
                                                      m_SpotShadowPassMaterial, lightIndex);
                 }
                 else
                 {
                     Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_SpotShadowPassPipeline, dc.Mesh, dc.MeshSource,
                                                      dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer,
-                                                     transformData.TransformOffset, 0, dc.InstanceCount,
+                                                     transformData.TransformOffset, 0, 0, dc.InstanceCount,
                                                      m_SpotShadowPassMaterial, lightIndex);
                 }
             }
@@ -2344,7 +2343,7 @@ namespace Almond
             if (!dc.IsRigged)
                 Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthPipeline, dc.Mesh, dc.MeshSource,
                                                  dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer,
-                                                 transformData.TransformOffset, 0, dc.InstanceCount,
+                                                 transformData.TransformOffset, 0, 0, dc.InstanceCount,
                                                  m_PreDepthMaterial);
         }
 
@@ -2360,7 +2359,7 @@ namespace Almond
                 Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthPipelineAnim, dc.Mesh, dc.MeshSource,
                                                  dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                  transformData.TransformOffset,
-                                                 boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount,
+                                                 boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount,
                                                  m_PreDepthMaterial);
             }
         }
@@ -2372,7 +2371,7 @@ namespace Almond
 		for (auto& [mk, dc] : m_TransparentStaticMeshDrawList)
 		{
 			const auto& transformData = m_MeshTransformMap.at(mk);
-			Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthTransparentPipeline, m_UniformBufferSet, nullptr, dc.StaticMesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, {}, 0, dc.InstanceCount, m_PreDepthMaterial);
+			Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthTransparentPipeline, m_UniformBufferSet, nullptr, dc.StaticMesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, 0, 0, dc.InstanceCount, m_PreDepthMaterial);
 		}
 		for (auto& [mk, dc] : m_TransparentDrawList)
 		{
@@ -2382,11 +2381,11 @@ namespace Almond
 				const auto& boneTransformsData = m_MeshBoneTransformsMap.at(mk);
 				
 				// TODO(0x): This needs to be pre-depth transparent-anim pipeline
-				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthPipelineAnim, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, m_BoneTransformStorageBuffers, boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount, m_PreDepthMaterial);
+				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthPipelineAnim, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, m_BoneTransformStorageBuffers, boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount, m_PreDepthMaterial);
 			}
 			else
 			{
-				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthTransparentPipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, {}, 0, dc.InstanceCount, m_PreDepthMaterial);
+				Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthTransparentPipeline, m_UniformBufferSet, nullptr, dc.Mesh, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, 0, 0, dc.InstanceCount, m_PreDepthMaterial);
 			}
 		}
 
@@ -2612,7 +2611,7 @@ namespace Almond
                                                  dc.MeshSource, dc.SubmeshIndex,
                                                  m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                  transformData.TransformOffset + dc.InstanceOffset * sizeof(
-                                                     TransformVertexData), 0, dc.InstanceCount,
+                                                     TransformVertexData), 0, 0, dc.InstanceCount,
                                                  m_SelectedGeometryMaterial);
         }
         Renderer::EndRenderPass(m_CommandBuffer);
@@ -2630,7 +2629,7 @@ namespace Almond
                                                  transformData.TransformOffset + dc.InstanceOffset * sizeof(
                                                      TransformVertexData),
                                                  boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset,
-                                                 dc.InstanceCount, m_SelectedGeometryMaterial);
+                                                 boneTransformsData.BoneTransformsStride, dc.InstanceCount, m_SelectedGeometryMaterial);
             }
         }
         Renderer::EndRenderPass(m_CommandBuffer);
@@ -2659,7 +2658,7 @@ namespace Almond
                                                  dc.SubmeshIndex,
                                                  dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(),
                                                  m_SubmeshTransformBuffers[frameIndex].Buffer,
-                                                 transformData.TransformOffset, 0, dc.InstanceCount);
+                                                 transformData.TransformOffset, 0, 0, dc.InstanceCount);
         }
         EndGPUPerfMarker(m_CommandBuffer);
 
@@ -2680,7 +2679,7 @@ namespace Almond
 			{
 				const auto& transformData = m_MeshTransformMap.at(mk);
 				//Renderer::RenderSubmesh(m_CommandBuffer, m_GeometryPipeline, m_UniformBufferSet, m_StorageBufferSet, dc.Mesh, dc.SubmeshIndex, dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(), dc.Transform);
-				Renderer::RenderSubmeshInstanced(m_CommandBuffer, m_TransparentGeometryPipeline, dc.Mesh, dc.SubmeshIndex, dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(), m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, 0, dc.InstanceCount);
+				Renderer::RenderSubmeshInstanced(m_CommandBuffer, m_TransparentGeometryPipeline, dc.Mesh, dc.SubmeshIndex, dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(), m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, 0, 0, dc.InstanceCount);
 			}
 			SceneRenderer::EndGPUPerfMarker(m_CommandBuffer);
 		}
@@ -2699,7 +2698,7 @@ namespace Almond
                                                  dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(),
                                                  m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                  transformData.TransformOffset,
-                                                 boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount);
+                                                 boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount);
             }
         }
         Renderer::EndRenderPass(m_CommandBuffer);
@@ -3146,7 +3145,7 @@ namespace Almond
                                                      dc.MeshSource, dc.SubmeshIndex,
                                                      m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                      transformData.TransformOffset + dc.InstanceOffset * sizeof(
-                                                         TransformVertexData), 0, dc.InstanceCount,
+                                                         TransformVertexData), 0, 0, dc.InstanceCount,
                                                      m_WireframeMaterial);
                 }
             }
@@ -3168,7 +3167,7 @@ namespace Almond
                                                      transformData.TransformOffset + dc.InstanceOffset * sizeof(
                                                          TransformVertexData),
                                                      boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset,
-                                                     dc.InstanceCount, m_WireframeMaterial);
+                                                     boneTransformsData.BoneTransformsStride, dc.InstanceCount, m_WireframeMaterial);
                 }
             }
             EndGPUPerfMarker(m_CommandBuffer);
@@ -3207,7 +3206,7 @@ namespace Almond
                 if (!dc.IsRigged)
                     Renderer::RenderMeshWithMaterial(m_CommandBuffer, staticPass->GetPipeline(), dc.Mesh, dc.MeshSource,
                                                      dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer,
-                                                     transformData.TransformOffset, 0, dc.InstanceCount,
+                                                     transformData.TransformOffset, 0, 0, dc.InstanceCount,
                                                      dc.OverrideMaterial
                                                          ? dc.OverrideMaterial
                                                          : m_SimpleColliderMaterial);
@@ -3228,14 +3227,14 @@ namespace Almond
                     Renderer::RenderMeshWithMaterial(m_CommandBuffer, animPass->GetPipeline(), dc.Mesh, dc.MeshSource,
                                                      dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                      transformData.TransformOffset,
-                                                     boneTransformsData.BoneTransformsBaseIndex, dc.InstanceCount,
+                                                     boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount,
                                                      m_SimpleColliderMaterial);
                 }
                 else
                 {
                     Renderer::RenderMeshWithMaterial(m_CommandBuffer, animPass->GetPipeline(), dc.Mesh, dc.MeshSource,
                                                      dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer,
-                                                     transformData.TransformOffset, {}, dc.InstanceCount,
+                                                     transformData.TransformOffset, 0, 0, dc.InstanceCount,
                                                      m_SimpleColliderMaterial);
                 }
             }
@@ -3365,13 +3364,12 @@ namespace Almond
                                                               offset * sizeof(TransformVertexData));
 
         uint32_t index = 0;
+        uint32_t baseIndex = 0;
         for (auto& [key, boneTransformsData] : m_MeshBoneTransformsMap)
         {
-            boneTransformsData.BoneTransformsBaseIndex = index;
-            for (const auto& boneTransforms : boneTransformsData.BoneTransformsData)
-            {
-                m_BoneTransformsData[index++] = boneTransforms;
-            }
+            boneTransformsData.BoneTransformsBaseIndex = baseIndex++;
+            memcpy(&m_BoneTransformsData[index], boneTransformsData.BoneTransformsData.data(), boneTransformsData.BoneTransformsData.size() * sizeof(glm::mat4));
+            index += static_cast<uint32_t>(boneTransformsData.BoneTransformsData.size());
         }
 
         if (index > 0)
@@ -3379,9 +3377,7 @@ namespace Almond
             Ref<SceneRenderer> instance = this;
             Renderer::Submit([instance, index]() mutable
             {
-                instance->m_SBSBoneTransforms->RT_Get()->RT_SetData(instance->m_BoneTransformsData,
-                                                                    static_cast<uint32_t>(index * sizeof(
-                                                                        BoneTransforms)));
+                instance->m_SBSBoneTransforms->RT_Get()->RT_SetData(instance->m_BoneTransformsData, static_cast<uint32_t>(index * sizeof(glm::mat4)));
             });
         }
     }
@@ -3389,17 +3385,22 @@ namespace Almond
     void SceneRenderer::CopyToBoneTransformStorage(const MeshKey& meshKey, const Ref<MeshSource>& meshSource,
                                                    const std::vector<glm::mat4>& boneTransforms)
     {
-        auto& boneTransformStorage = m_MeshBoneTransformsMap[meshKey].BoneTransformsData.emplace_back();
+        auto& boneTransformsMap = m_MeshBoneTransformsMap[meshKey];
+        size_t boneCount = boneTransformsMap.BoneTransformsData.size();
+        size_t stride = meshSource->m_BoneInfo.size();
+
+        boneTransformsMap.BoneTransformsStride = static_cast<uint32_t>(stride);
+        boneTransformsMap.BoneTransformsData.reserve(boneCount + stride);
+        
         if (boneTransforms.empty())
         {
-            boneTransformStorage.fill(glm::identity<glm::mat4>());
+            std::fill_n(std::back_inserter(boneTransformsMap.BoneTransformsData), boneTransformsMap.BoneTransformsStride, glm::identity<glm::mat4>());
         }
         else
         {
-            for (size_t i = 0; i < meshSource->m_BoneInfo.size(); ++i)
+            for (size_t i = 0, N = meshSource->m_BoneInfo.size(); i < N; ++i)
             {
-                boneTransformStorage[i] = meshSource->GetSkeleton()->GetTransform() * boneTransforms[meshSource->
-                    m_BoneInfo[i].BoneIndex] * meshSource->m_BoneInfo[i].InverseBindPose;
+                boneTransformsMap.BoneTransformsData.push_back(meshSource->GetSkeleton()->GetTransform() * boneTransforms[meshSource->m_BoneInfo[i].BoneIndex] * meshSource->m_BoneInfo[i].InverseBindPose);
             }
         }
     }

@@ -32,7 +32,7 @@ namespace Almond::AnimationGraph
             IDs() = delete;
         };
 
-        explicit Get(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Get(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -77,7 +77,7 @@ namespace Almond::AnimationGraph
             IDs() = delete;
         };
 
-        explicit GetRandom(const char* dbgName, UUID id) : NodeProcessor(dbgName, id)
+        explicit GetRandom(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             AddInEvent(IDs::Next, [this](Identifier eventID) { fNext.SetDirty(); });
             AddInEvent(IDs::Reset, [this](Identifier eventID) { fReset.SetDirty(); });

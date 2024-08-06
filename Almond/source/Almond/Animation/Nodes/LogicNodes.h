@@ -8,7 +8,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct CheckEqual : NodeProcessor
     {
-        explicit CheckEqual(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit CheckEqual(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -33,7 +33,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct CheckNotEqual : NodeProcessor
     {
-        explicit CheckNotEqual(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit CheckNotEqual(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -58,7 +58,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct CheckLess : NodeProcessor
     {
-        explicit CheckLess(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit CheckLess(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -83,7 +83,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct CheckLessEqual : NodeProcessor
     {
-        explicit CheckLessEqual(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit CheckLessEqual(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -108,7 +108,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct CheckGreater : NodeProcessor
     {
-        explicit CheckGreater(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit CheckGreater(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -133,7 +133,7 @@ namespace Almond::AnimationGraph
     template <typename T>
     struct CheckGreaterEqual : NodeProcessor
     {
-        explicit CheckGreaterEqual(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit CheckGreaterEqual(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -157,7 +157,7 @@ namespace Almond::AnimationGraph
 
     struct And : NodeProcessor
     {
-        explicit And(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit And(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -181,7 +181,7 @@ namespace Almond::AnimationGraph
 
     struct Or : NodeProcessor
     {
-        explicit Or(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Or(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }
@@ -205,7 +205,7 @@ namespace Almond::AnimationGraph
 
     struct Not : NodeProcessor
     {
-        explicit Not(const char* dbgName, const UUID& id) : NodeProcessor(dbgName, id)
+        explicit Not(const char* dbgName, const UUID& id, uint32_t) : NodeProcessor(dbgName, id)
         {
             EndpointUtilities::RegisterEndpoints(this);
         }

@@ -35,9 +35,9 @@ namespace Almond::AnimationGraph
     // This is common functionality that is shared between StateMachine, State, and Transition nodes.
     struct StateMachineNodeProcessor : NodeProcessor
     {
-        using NodeProcessor::NodeProcessor;
+        StateMachineNodeProcessor(std::string_view dbgName, const UUID& id, uint32_t poseSize) : NodeProcessor(dbgName, id), out_Pose(GetPoseValue(poseSize)) {}
 
-        choc::value::Value out_Pose = choc::value::Value(PoseType);
+        choc::value::Value out_Pose;
 
         choc::value::ValueView GetPose() const { return out_Pose; }
 
@@ -74,7 +74,7 @@ namespace Almond::AnimationGraph
             IDs() = delete;
         };
 
-        TransitionNode(std::string_view dbgName, const UUID& id);
+        TransitionNode(std::string_view dbgName, const UUID& id, uint32_t);
 
         void Init(const Skeleton*) override;
         float Process(float timestep) override;
@@ -113,13 +113,13 @@ namespace Almond::AnimationGraph
         std::vector<Scope<TransitionNode>> m_Transitions;
 
         friend bool InitStateMachine(const Ref<AnimationGraph>&, StateMachine*, const Prototype&);
-        friend bool InitInstance(Ref<Graph>, Ref<AnimationGraph>, const Prototype&);
+        friend bool InitInstance(Ref<Graph>, Ref<AnimationGraph>, const Prototype&, uint32_t);
     };
 
 
     struct StateMachine : StateBase
     {
-        StateMachine(std::string_view dbgName, const UUID& id);
+        StateMachine(std::string_view dbgName, const UUID& id, uint32_t);
 
         void Init(const Skeleton*) override;
         float Process(float timestep) override;
@@ -144,7 +144,7 @@ namespace Almond::AnimationGraph
 
     struct State : StateBase
     {
-        State(std::string_view dbgName, const UUID& id);
+        State(std::string_view dbgName, const UUID& id, uint32_t);
 
         void Init(const Skeleton*) override;
         float Process(float timestep) override;
@@ -159,13 +159,13 @@ namespace Almond::AnimationGraph
         Ref<AnimationGraph> m_AnimationGraph = nullptr;
 
         friend Scope<State> CreateStateInstance(Ref<AnimationGraph>, UUID id, const Prototype&);
-        friend bool InitInstance(Ref<Graph>, Ref<AnimationGraph>, const Prototype&);
+        friend bool InitInstance(Ref<Graph>, Ref<AnimationGraph>, const Prototype&, uint32_t);
     };
 
 
     struct QuickState : StateBase
     {
-        QuickState(std::string_view dbgName, const UUID& id);
+        QuickState(std::string_view dbgName, const UUID& id, uint32_t);
 
         void Init(const Skeleton*) override;
         float Process(float timestep) override;

@@ -12,12 +12,12 @@
 // Using the same string transformation here as in the editor nodes factory
 // to translate NodeProcessor type to friendly name ensures that they are going to match.
 // This allows us to minimize name coupling.
-#define NODE(name) { Identifier(Almond::Utils::CreateUserFriendlyTypeName(#name)), [](UUID nodeID) { return new name(#name, nodeID); } }
-#define NODE_ALIAS(aliasName, processor) { Identifier(aliasName), [](UUID nodeID) { return new processor(aliasName, nodeID); } }
+#define NODE(name) { Identifier(Almond::Utils::CreateUserFriendlyTypeName(#name)), [](UUID nodeID, uint32_t poseSize) { return new name(#name, nodeID, poseSize); } }
+#define NODE_ALIAS(aliasName, processor) { Identifier(aliasName), [](UUID nodeID, uint32_t poseSize) { return new processor(aliasName, nodeID, poseSize); } }
 
 namespace Almond::AnimationGraph
 {
-    using Registry = std::unordered_map<Identifier, std::function<NodeProcessor*(UUID nodeID)>>;
+    using Registry = std::unordered_map<Identifier, std::function<NodeProcessor*(UUID nodeID, uint32_t poseSize)>>;
 
     // This is the runtime node registry
     static const Registry NodeProcessors
@@ -93,7 +93,7 @@ namespace Almond::AnimationGraph
 
 
     //==============================================================================
-    NodeProcessor* Factory::Create(const Identifier& nodeTypeID, const UUID& nodeID)
+    NodeProcessor* Factory::Create(const Identifier& nodeTypeID, const UUID& nodeID, uint32_t poseSize)
     {
         if (!NodeProcessors.contains(nodeTypeID))
         {
@@ -107,7 +107,7 @@ namespace Almond::AnimationGraph
             return nullptr;
         }
 
-        return NodeProcessors.at(nodeTypeID)(nodeID);
+        return NodeProcessors.at(nodeTypeID)(nodeID, poseSize);
     }
 
 
@@ -189,13 +189,14 @@ namespace Almond::AnimationGraph
 
     Scope<StateMachine> CreateStateMachineInstance(const Ref<AnimationGraph>& root, const UUID& id, const Prototype& prototype);
     Scope<State> CreateStateInstance(Ref<AnimationGraph> root, UUID id, const Prototype& prototype);
-    Scope<QuickState> CreateQuickStateInstance(const Prototype::Node& subNode);
+    Scope<QuickState> CreateQuickStateInstance(const Prototype::Node& subNode, uint32_t poseSize);
     Scope<TransitionNode> CreateTransitionInstance(const Ref<AnimationGraph>& root, UUID id, const Prototype& prototype,
                                                    StateBase* sourceState, StateBase* destState);
 
     bool InitStateMachine(const Ref<AnimationGraph>& root, StateMachine* stateMachine, const Prototype& prototype)
     {
         // Construct an instance for each state, and add it to state machine's list of states
+        uint32_t poseSize = root->GetSkeleton()? root->GetSkeleton()->GetNumBones() : 0;
         size_t numStates = 0;
         for (auto& node : prototype.Nodes)
         {
@@ -232,7 +233,7 @@ namespace Almond::AnimationGraph
             }
             else if (subnode.TypeID == IDs::QuickState)
             {
-                if (!stateMachine->m_States.emplace_back(CreateQuickStateInstance(subnode)))
+                if (!stateMachine->m_States.emplace_back(CreateQuickStateInstance(subnode, poseSize)))
                 {
                     return false;
                 }
@@ -289,10 +290,10 @@ namespace Almond::AnimationGraph
     }
 
 
-    Scope<BlendSpaceVertex> CreateBlendSpaceVertexInstance(const Prototype::Node& subnode);
+    Scope<BlendSpaceVertex> CreateBlendSpaceVertexInstance(const Prototype::Node& subnode, uint32_t poseSize);
 
     bool InitBlendSpace(BlendSpace* blendSpace, const float lerpSecondsPerUnitX, const float lerpSecondsPerUnitY,
-                        const Prototype& prototype)
+                        const Prototype& prototype, uint32_t poseSize)
     {
         blendSpace->m_LerpSecondsPerUnitX = lerpSecondsPerUnitX;
         blendSpace->m_LerpSecondsPerUnitY = lerpSecondsPerUnitY;
@@ -310,7 +311,7 @@ namespace Almond::AnimationGraph
         blendSpace->m_Vertices.reserve(numVertices);
         for (auto& subnode : prototype.Nodes)
         {
-            if (!blendSpace->m_Vertices.emplace_back(CreateBlendSpaceVertexInstance(subnode)))
+            if (!blendSpace->m_Vertices.emplace_back(CreateBlendSpaceVertexInstance(subnode, poseSize)))
             {
                 return false;
             }
@@ -320,7 +321,7 @@ namespace Almond::AnimationGraph
     }
 
 
-    bool InitInstance(Ref<Graph> instance, const Ref<AnimationGraph>& root, const Prototype& prototype)
+    bool InitInstance(Ref<Graph> instance, const Ref<AnimationGraph>& root, const Prototype& prototype, uint32_t poseSize)
     {
         // Construct IO
         for (auto& input : prototype.Inputs)
@@ -329,6 +330,8 @@ namespace Almond::AnimationGraph
         }
         for (auto& output : prototype.Outputs)
         {
+            // TODO: poseSize is relevant here...
+            
             instance->AddGraphOutputStream(output.ID, output.DefaultValue);
         }
 
@@ -342,7 +345,7 @@ namespace Almond::AnimationGraph
         instance->Nodes.reserve(prototype.Nodes.size());
         for (auto& pnode : prototype.Nodes)
         {
-            instance->AddNode(Factory::Create(pnode.TypeID, pnode.ID));
+            instance->AddNode(Factory::Create(pnode.TypeID, pnode.ID, poseSize));
             auto& node = instance->Nodes.back();
 
             float lerpSecondsPerUnitX = 0.0f;
@@ -377,7 +380,7 @@ namespace Almond::AnimationGraph
             else if (pnode.TypeID == IDs::BlendSpace)
             {
                 auto blendSpace = static_cast<BlendSpace*>(node.get());
-                if (!InitBlendSpace(blendSpace, lerpSecondsPerUnitX, lerpSecondsPerUnitY, *pnode.Subroutine))
+                if(!InitBlendSpace(blendSpace, lerpSecondsPerUnitX, lerpSecondsPerUnitY, *pnode.Subroutine, poseSize))
                 {
                     return false;
                 }
@@ -466,7 +469,8 @@ namespace Almond::AnimationGraph
     Scope<StateMachine> CreateStateMachineInstance(const Ref<AnimationGraph>& root, const UUID& id,
                                                    const Prototype& prototype)
     {
-        auto instance = CreateScope<StateMachine>("StateMachine", id);
+        uint32_t poseSize = root->GetSkeleton()? root->GetSkeleton()->GetNumBones() : 0;
+        auto instance = CreateScope<StateMachine>("StateMachine", id, poseSize);
 
         if (!InitStateMachine(root, instance.get(), prototype))
         {
@@ -479,11 +483,12 @@ namespace Almond::AnimationGraph
 
     Scope<State> CreateStateInstance(Ref<AnimationGraph> root, UUID id, const Prototype& prototype)
     {
-        auto instance = CreateScope<State>("State", id);
+        uint32_t poseSize = root->GetSkeleton() ? root->GetSkeleton()->GetNumBones() : 0;
+        auto instance = CreateScope<State>("State", id, poseSize);
         instance->m_AnimationGraph = Ref<
             AnimationGraph>::Create(prototype.DebugName, prototype.ID, root->GetSkeleton());
 
-        if (!InitInstance(instance->m_AnimationGraph, root, prototype))
+        if (!InitInstance(instance->m_AnimationGraph, root, prototype, poseSize))
         {
             return nullptr;
         }
@@ -491,9 +496,9 @@ namespace Almond::AnimationGraph
     }
 
 
-    Scope<QuickState> CreateQuickStateInstance(const Prototype::Node& subnode)
+    Scope<QuickState> CreateQuickStateInstance(const Prototype::Node& subnode, uint32_t poseSize)
     {
-        auto instance = CreateScope<QuickState>("QuickState", subnode.ID);
+        auto instance = CreateScope<QuickState>("QuickState", subnode.ID, poseSize);
 
         for (const Prototype::Endpoint& defaultValuePlug : subnode.DefaultValuePlugs)
         {
@@ -509,13 +514,14 @@ namespace Almond::AnimationGraph
     Scope<TransitionNode> CreateTransitionInstance(const Ref<AnimationGraph>& root, UUID id, const Prototype& prototype,
                                                    StateBase* sourceState, StateBase* destState)
     {
-        auto instance = CreateScope<TransitionNode>("Transition", id);
+        uint32_t poseSize = root->GetSkeleton()? root->GetSkeleton()->GetNumBones() : 0;
+        auto instance = CreateScope<TransitionNode>("Transition", id, poseSize);
         instance->m_SourceState = sourceState;
         instance->m_DestinationState = destState;
 
         instance->m_ConditionGraph = Ref<Graph>::Create(prototype.DebugName, prototype.ID);
 
-        if (!InitInstance(instance->m_ConditionGraph, root, prototype))
+        if (!InitInstance(instance->m_ConditionGraph, root, prototype, poseSize))
         {
             return nullptr;
         }
@@ -523,9 +529,9 @@ namespace Almond::AnimationGraph
     }
 
 
-    Scope<BlendSpaceVertex> CreateBlendSpaceVertexInstance(const Prototype::Node& subnode)
+    Scope<BlendSpaceVertex> CreateBlendSpaceVertexInstance(const Prototype::Node& subnode, uint32_t poseSize)
     {
-        auto instance = CreateScope<BlendSpaceVertex>("BlendSpaceVertex", subnode.ID);
+        auto instance = CreateScope<BlendSpaceVertex>("BlendSpaceVertex", subnode.ID, poseSize);
 
         for (const Prototype::Endpoint& defaultValuePlug : subnode.DefaultValuePlugs)
         {
@@ -553,21 +559,24 @@ namespace Almond::AnimationGraph
     {
         conditionalBlend->m_AnimationGraph = Ref<AnimationGraph>::Create(
             prototype.DebugName, prototype.ID, root->GetSkeleton());
-        return InitInstance(conditionalBlend->m_AnimationGraph, root, prototype);
+        uint32_t poseSize = root->GetSkeleton()? root->GetSkeleton()->GetNumBones() : 0;
+        return InitInstance(conditionalBlend->m_AnimationGraph, root, prototype, poseSize);
     }
 
 
     bool InitOneShot(Ref<AnimationGraph> root, OneShot* oneShot, const Prototype& prototype)
     {
         oneShot->m_AnimationGraph = Ref<AnimationGraph>::Create(prototype.DebugName, prototype.ID, root->GetSkeleton());
-        return InitInstance(oneShot->m_AnimationGraph, root, prototype);
+        uint32_t poseSize = root->GetSkeleton()? root->GetSkeleton()->GetNumBones() : 0;
+        return InitInstance(oneShot->m_AnimationGraph, root, prototype, poseSize);
     }
 
 
     Ref<AnimationGraph> CreateInstance(const Prototype& prototype)
     {
         auto instance = Ref<AnimationGraph>::Create(prototype.DebugName, prototype.ID, prototype.Skeleton);
-        if (!InitInstance(instance, instance, prototype))
+        uint32_t poseSize = instance->GetSkeleton()? instance->GetSkeleton()->GetNumBones() : 0;
+        if (!InitInstance(instance, instance, prototype, poseSize))
         {
             return nullptr;
         }

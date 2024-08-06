@@ -16,7 +16,7 @@ namespace Almond::AnimationGraph
             IDs() = delete;
         };
 
-        explicit BoolTrigger(const char* dbgName, const UUID& id);
+        explicit BoolTrigger(const char* dbgName, const UUID& id, uint32_t);
 
         bool* in_Value = &DefaultValue;
         bool* in_TriggerIfTrue = &DefaultTriggerIfTrue;

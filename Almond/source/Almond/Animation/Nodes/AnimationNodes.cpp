@@ -7,8 +7,9 @@
 
 namespace Almond::AnimationGraph
 {
-    AnimationPlayer::AnimationPlayer(const char* dbgName, UUID id)
+    AnimationPlayer::AnimationPlayer(const char* dbgName, const UUID& id, uint32_t poseSize)
         : NodeProcessor(dbgName, id)
+          , out_Pose(GetPoseValue(poseSize))
           , m_TrackWriter(static_cast<Pose*>(out_Pose.getRawData()))
     {
         EndpointUtilities::RegisterEndpoints(this);
@@ -23,10 +24,6 @@ namespace Almond::AnimationGraph
         m_PreviousAnimationTimePos = m_AnimationTimePos;
         m_PreviousOffset = *in_Offset;
 
-        Pose defaultPose;
-        AL_CORE_ASSERT(sizeof(Pose) == out_Pose.getRawDataSize());
-        memcpy(out_Pose.getRawData(), &defaultPose, sizeof(Pose));
-
         Process(0.0f);
     }
 
@@ -36,6 +33,7 @@ namespace Almond::AnimationGraph
         AL_PROFILE_FUNC();
 
         Pose* pose = static_cast<Pose*>(out_Pose.getRawData());
+        auto* poseBoneTransforms = pose->GetBoneTransforms();
         float animationDuration = 0.0f;
 
         if (m_PreviousAnimation != *in_Animation)
@@ -51,9 +49,8 @@ namespace Almond::AnimationGraph
                 m_RootRotationStart = m_Animation->GetRootRotationStart();
                 m_RootTranslationEnd = m_Animation->GetRootTranslationEnd();
                 m_RootRotationEnd = m_Animation->GetRootRotationEnd();
-                pose->BoneTransforms[0].Translation = m_RootTranslationStart;
-                pose->BoneTransforms[0].Rotation = m_RootRotationStart;
-                pose->NumBones = m_Animation->GetNumTracks();
+                poseBoneTransforms[0].Translation = m_RootTranslationStart;
+                poseBoneTransforms[0].Rotation = m_RootRotationStart;
             }
             m_AnimationTimePos = *in_Offset;
             m_PreviousAnimationTimePos = m_AnimationTimePos;
@@ -63,8 +60,8 @@ namespace Almond::AnimationGraph
 
         if (m_Animation)
         {
-            glm::vec3 previousRootTranslation = pose->BoneTransforms[0].Translation;
-            glm::quat previousRootRotation = pose->BoneTransforms[0].Rotation;
+            glm::vec3 previousRootTranslation = poseBoneTransforms[0].Translation;
+            glm::quat previousRootRotation = poseBoneTransforms[0].Rotation;
             animationDuration = m_Animation->GetDuration();
 
             if (!m_IsFinished)
@@ -122,8 +119,8 @@ namespace Almond::AnimationGraph
             // 1) The animation might have looped back around to the beginning.
             // 2) We might be playing the animation backwards.
             // 3) We might have paused the animation, and be "debugging" it, stepping backwards (or forwards) deliberately.
-            glm::vec3 newRootTranslation = pose->BoneTransforms[0].Translation;
-            glm::quat newRootRotation = pose->BoneTransforms[0].Rotation;
+            glm::vec3 newRootTranslation = poseBoneTransforms[0].Translation;
+            glm::quat newRootRotation = poseBoneTransforms[0].Rotation;
             if (*in_PlaybackSpeed >= 0.0f)
             {
                 if (m_AnimationTimePos >= m_PreviousAnimationTimePos)
@@ -186,8 +183,9 @@ namespace Almond::AnimationGraph
     }
 
 
-    SampleAnimation::SampleAnimation(const char* dbgName, UUID id)
+    SampleAnimation::SampleAnimation(const char* dbgName, const UUID& id, uint32_t poseSize)
         : NodeProcessor(dbgName, id)
+          , out_Pose(GetPoseValue(poseSize))
           , m_TrackWriter(static_cast<Pose*>(out_Pose.getRawData()))
     {
         EndpointUtilities::RegisterEndpoints(this);
@@ -197,10 +195,6 @@ namespace Almond::AnimationGraph
     void SampleAnimation::Init(const Skeleton*)
     {
         EndpointUtilities::InitializeInputs(this);
-
-        Pose defaultPose;
-        AL_CORE_ASSERT(sizeof(Pose) == out_Pose.getRawDataSize());
-        memcpy(out_Pose.getRawData(), &defaultPose, sizeof(Pose));
 
         Process(0.0f);
     }
@@ -222,13 +216,12 @@ namespace Almond::AnimationGraph
             {
                 context.initialize(*static_cast<const acl::compressed_tracks*>(m_Animation->GetData()));
                 pose->AnimationDuration = m_Animation->GetDuration();
-                pose->NumBones = m_Animation->GetNumTracks();
             }
             m_PreviousAnimation = *in_Animation;
         }
 
         float timePos = glm::clamp(*in_Ratio, 0.0f, 1.0f);
-        if (m_Animation)
+        if (m_Animation && m_Animation->GetNumTracks() <= pose->NumBones)
         {
             context.seek(timePos * pose->AnimationDuration, acl::sample_rounding_policy::none);
             context.decompress_tracks(m_TrackWriter);
