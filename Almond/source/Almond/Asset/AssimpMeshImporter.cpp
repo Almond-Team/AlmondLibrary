@@ -113,6 +113,53 @@ namespace Almond
             return nullptr;
         }
 
+#if MESH_DEBUG_LOG
+    	AL_MESH_LOG("---- Metadata - {0} ----", m_Path);
+
+    	if (scene->mMetaData)
+    	{
+    		for (unsigned int i = 0; i < scene->mMetaData->mNumProperties; ++i)
+    		{
+    			aiString key = scene->mMetaData->mKeys[i];
+    			aiMetadataEntry entry = scene->mMetaData->mValues[i];
+
+    			AL_MESH_LOG("Key: {0}", key.C_Str());
+
+    			switch (entry.mType)
+    			{
+    				case AI_BOOL:
+    					AL_MESH_LOG("Value: {0}", (*static_cast<bool*>(entry.mData) ? "true" : "false"));
+    				break;
+    				case AI_INT32:
+    					AL_MESH_LOG("Value: {0}", *static_cast<int32_t*>(entry.mData));
+    				break;
+    				case AI_UINT64:
+    					AL_MESH_LOG("Value: {0}", *static_cast<uint64_t*>(entry.mData));
+    				break;
+    				case AI_FLOAT:
+    					AL_MESH_LOG("Value: {0}", *static_cast<float*>(entry.mData));
+    				break;
+    				case AI_DOUBLE:
+    					AL_MESH_LOG("Value: {0}", *static_cast<double*>(entry.mData));
+    				break;
+    				case AI_AISTRING:
+    					AL_MESH_LOG("Value: {0}", static_cast<aiString*>(entry.mData)->C_Str());
+    				break;
+    				case AI_AIVECTOR3D:
+    				{
+    					aiVector3D* vec = static_cast<aiVector3D*>(entry.mData);
+    					AL_MESH_LOG("Value: ({0}, {1}, {2})", vec->x, vec->y, vec->z);
+    					break;
+    				}
+    				default:
+    					AL_MESH_LOG("Unknown metadata type");
+    				break;
+    			}
+    		}
+    	}
+
+#endif
+
         meshSource->m_Skeleton = AssimpAnimationImporter::ImportSkeleton(scene);
         AL_CORE_INFO_TAG("Animation", "Skeleton {0} found in mesh file '{1}'", meshSource->HasSkeleton() ? "" : "not", m_Path.string());
 

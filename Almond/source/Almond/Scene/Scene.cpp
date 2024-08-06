@@ -2383,10 +2383,13 @@ namespace Almond
 		// capture meshSource and nodes so we don't have to keep getting them as we recurse
 		std::function<void(Entity, const MeshNode&)> recurse = [&](Entity parent, const MeshNode& node)
 		{
+		    // Note (0x): Do not skip empty root node
+		    // It's not yet clear why, but doing so screws up the transforms of models that have a non-identity scale factor on the "armature"
+#if 0
 		    // Skip empty root node
 		    // We should still apply its transform though, as there will sometimes be a 90-degree rotation here
 		    // particularly for GLTF assets (where DCC tool may have tried to convert Z-up to Y-up)
-		    // Cannot ignore this node if it the root bone of a rigged asset.
+		    // Cannot ignore this node if it is the root bone of a rigged asset.
 		    if (node.IsRoot() && (node.Submeshes.size() == 0) && (!meshSource->GetSkeleton() || meshSource->GetSkeleton()->IsEmpty() || meshSource->GetSkeleton()->GetBoneName(0) != node.Name))
 			{
 				for (uint32_t child : node.Children)
@@ -2397,6 +2400,7 @@ namespace Almond
 				}
 				return;
 			}
+#endif
 
 			Entity nodeEntity = CreateChildEntity(parent, node.Name);
 			nodeEntity.Transform().SetTransform(node.LocalTransform);
