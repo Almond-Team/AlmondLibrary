@@ -408,7 +408,7 @@ namespace Almond
         if (!m_SceneRenderer->IsReady())
             return nullptr;
 
-        if (!AssetManager::IsAssetHandleValid(handle))
+        if (!AssetManager::IsAssetHandleValid(handle) || !AssetManager::IsAssetValid(handle))
             return nullptr;
 
         AssetManager::EnsureCurrent(handle);
