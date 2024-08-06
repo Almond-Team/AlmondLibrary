@@ -1851,6 +1851,7 @@ namespace Almond
                 const Pose* pose = anim.AnimationGraph->GetPose();
                 const auto* poseBoneTransforms = pose->GetBoneTransforms();
                 AL_CORE_ASSERT(pose->NumBones >= anim.BoneEntityIds.size() + 1, "Pose has fewer bones than expected! (expected at least: {0}, actual: {1})", anim.BoneEntityIds.size() + 1, pose->NumBones);
+                
                 for (size_t i = 0; i < anim.BoneEntityIds.size(); ++i)
                 {
                     if (auto boneTransformEntity = TryGetEntityWithUUID(anim.BoneEntityIds[i]))
@@ -1865,10 +1866,22 @@ namespace Almond
 
                 if (isRuntime)
                 {
-                    auto parentEntity = entity.GetParent();
-                    // Figure out how to apply the root motion, depending on what components the target entity has
-                    auto& transform = entity.Transform();
-                    glm::mat3 rs = transform.GetTransform();
+                    // work out transform of animated root bone relative to entity
+                    glm::mat4 transform = glm::identity<glm::mat4>();
+                    if (auto rootBoneEntity = TryGetEntityWithUUID(anim.BoneEntityIds[0]))
+                    {
+                        auto parentEntity = rootBoneEntity.GetParent();
+                        while (parentEntity && parentEntity != entity)
+                        {
+                            transform = parentEntity.Transform().GetTransform() * transform;
+                            parentEntity = parentEntity.GetParent();
+                        }
+                    }
+                    transform = entity.Transform().GetTransform() * transform;
+
+                    // we only need the rotation and scale
+                    glm::mat3 rs = transform;
+                    
                     if (m_ShouldSimulate && entity.HasComponent<RigidBodyComponent>())
                     {
                         // 2. target entity is a physics rigid body.
@@ -1881,15 +1894,15 @@ namespace Almond
                     }
                     else
                     {
+                        auto& tc = entity.Transform();
                         // 3. either we aren't simulating physics, or the target entity is not a physics body
                         //    => apply root motion directly to the target entity's transform
-                        transform.Translation += rs * pose->RootMotion.Translation;
+                        tc.Translation += rs * pose->RootMotion.Translation;
 
                         // Setting rotation involves some expensive (and not necessarily robust) trignometry.
                         // Avoid it if the quaternion is identity.
-                        if (!all(equal(pose->RootMotion.Rotation, glm::identity<glm::quat>(),
-                                       glm::epsilon<float>())))
-                            transform.SetRotation(transform.GetRotation() * pose->RootMotion.Rotation);
+                        if (!all(equal(pose->RootMotion.Rotation, glm::identity<glm::quat>(), glm::epsilon<float>())))
+                            tc.SetRotation(tc.GetRotation() * pose->RootMotion.Rotation);
                     }
                 }
                 anim.AnimationGraph->HandleOutgoingEvents(nullptr, animationEventHandler);
