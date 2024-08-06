@@ -36,10 +36,10 @@ void main()
 		vec4(a_MRow0.w, a_MRow1.w, a_MRow2.w, 1.0)
 	);
 
-	mat4 boneTransform = r_BoneTransforms.BoneTransforms[(u_Constants.BoneTransformBaseIndex + gl_InstanceIndex) * u_Constants.BoneTransformStride + a_BoneIndices[0]] * a_BoneWeights[0];
-	boneTransform     += r_BoneTransforms.BoneTransforms[(u_Constants.BoneTransformBaseIndex + gl_InstanceIndex) * u_Constants.BoneTransformStride + a_BoneIndices[1]] * a_BoneWeights[1];
-	boneTransform     += r_BoneTransforms.BoneTransforms[(u_Constants.BoneTransformBaseIndex + gl_InstanceIndex) * u_Constants.BoneTransformStride + a_BoneIndices[2]] * a_BoneWeights[2];
-	boneTransform     += r_BoneTransforms.BoneTransforms[(u_Constants.BoneTransformBaseIndex + gl_InstanceIndex) * u_Constants.BoneTransformStride + a_BoneIndices[3]] * a_BoneWeights[3];
+	mat4 boneTransform = r_BoneTransforms.BoneTransforms[u_Constants.BoneTransformBaseIndex + (gl_InstanceIndex * u_Constants.BoneTransformStride) + a_BoneIndices[0]] * a_BoneWeights[0];
+	boneTransform     += r_BoneTransforms.BoneTransforms[u_Constants.BoneTransformBaseIndex + (gl_InstanceIndex * u_Constants.BoneTransformStride) + a_BoneIndices[1]] * a_BoneWeights[1];
+	boneTransform     += r_BoneTransforms.BoneTransforms[u_Constants.BoneTransformBaseIndex + (gl_InstanceIndex * u_Constants.BoneTransformStride) + a_BoneIndices[2]] * a_BoneWeights[2];
+	boneTransform     += r_BoneTransforms.BoneTransforms[u_Constants.BoneTransformBaseIndex + (gl_InstanceIndex * u_Constants.BoneTransformStride) + a_BoneIndices[3]] * a_BoneWeights[3];
 
 	gl_Position = u_DirShadow.DirLightMatrices[u_Constants.Cascade] * transform * boneTransform * vec4(a_Position, 1.0);
 }

@@ -2628,7 +2628,7 @@ namespace Almond
                                                  m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                  transformData.TransformOffset + dc.InstanceOffset * sizeof(
                                                      TransformVertexData),
-                                                 boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset,
+                                                 boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset * boneTransformsData.BoneTransformsStride,
                                                  boneTransformsData.BoneTransformsStride, dc.InstanceCount, m_SelectedGeometryMaterial);
             }
         }
@@ -3166,7 +3166,7 @@ namespace Almond
                                                      m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                      transformData.TransformOffset + dc.InstanceOffset * sizeof(
                                                          TransformVertexData),
-                                                     boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset,
+                                                     boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset * boneTransformsData.BoneTransformsStride,
                                                      boneTransformsData.BoneTransformsStride, dc.InstanceCount, m_WireframeMaterial);
                 }
             }
@@ -3364,10 +3364,9 @@ namespace Almond
                                                               offset * sizeof(TransformVertexData));
 
         uint32_t index = 0;
-        uint32_t baseIndex = 0;
         for (auto& [key, boneTransformsData] : m_MeshBoneTransformsMap)
         {
-            boneTransformsData.BoneTransformsBaseIndex = baseIndex++;
+            boneTransformsData.BoneTransformsBaseIndex = index;
             memcpy(&m_BoneTransformsData[index], boneTransformsData.BoneTransformsData.data(), boneTransformsData.BoneTransformsData.size() * sizeof(glm::mat4));
             index += static_cast<uint32_t>(boneTransformsData.BoneTransformsData.size());
         }
@@ -3394,11 +3393,11 @@ namespace Almond
         
         if (boneTransforms.empty())
         {
-            std::fill_n(std::back_inserter(boneTransformsMap.BoneTransformsData), boneTransformsMap.BoneTransformsStride, glm::identity<glm::mat4>());
+            std::fill_n(std::back_inserter(boneTransformsMap.BoneTransformsData), stride, glm::identity<glm::mat4>());
         }
         else
         {
-            for (size_t i = 0, N = meshSource->m_BoneInfo.size(); i < N; ++i)
+            for (size_t i = 0; i < stride; ++i)
             {
                 boneTransformsMap.BoneTransformsData.push_back(meshSource->GetSkeleton()->GetTransform() * boneTransforms[meshSource->m_BoneInfo[i].BoneIndex] * meshSource->m_BoneInfo[i].InverseBindPose);
             }

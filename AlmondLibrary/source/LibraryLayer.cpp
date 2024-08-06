@@ -3243,19 +3243,6 @@ namespace Almond
                             ImGui::FocusWindow(ImGui::GetCurrentWindow());
                         }
 
-                        // TODO
-                        //if (isStaticMesh)
-                        //{
-                        //	ImGui::SameLine();
-                        //	UI::HelpMarker("Import the entire asset as a single static mesh.  This is good for things like scene background entities where you do not need be able to manipulate parts of the source asset independently.");
-                        //}
-
-                        //if (isDynamicMesh)
-                        //{
-                        //	ImGui::SameLine();
-                        //	UI::HelpMarker("The structure of the source asset will be preserved.  Adding a dynamic mesh to a scene will result in multiple entities with hierarchy mirroring the structure of the source asset.  Dynamic is needed for rigged or animated entities, or where you need to be able to manipulate individual parts of the source asset independently.");
-                        //}
-
                         return checkPaths;
                     };
 
