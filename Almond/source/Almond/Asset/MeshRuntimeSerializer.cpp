@@ -70,7 +70,6 @@ namespace Almond
 
     static void Serialize(StreamWriter* serializer, const Skeleton& skeleton)
     {
-        serializer->WriteRaw(skeleton.GetTransform());
         serializer->WriteArray(skeleton.GetBoneNames());
         serializer->WriteArray(skeleton.GetParentBoneIndices());
         serializer->WriteArray(skeleton.GetBoneTranslations());
@@ -85,15 +84,12 @@ namespace Almond
         std::vector<glm::vec3> boneTranslations;
         std::vector<glm::quat> boneRotations;
         std::vector<glm::vec3> boneScales;
-        glm::mat4 transform;
-        deserializer->ReadRaw(transform);
         deserializer->ReadArray(boneNames);
         deserializer->ReadArray(parentBoneIndices);
         deserializer->ReadArray(boneTranslations);
         deserializer->ReadArray(boneRotations);
         deserializer->ReadArray(boneScales);
 
-        skeleton.SetTransform(transform);
         skeleton.SetBones(std::move(boneNames), std::move(parentBoneIndices), std::move(boneTranslations),
                           std::move(boneRotations), std::move(boneScales));
     }

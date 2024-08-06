@@ -26,9 +26,6 @@ namespace Almond
         Skeleton() = default;
         Skeleton(uint32_t size);
 
-        const auto& GetTransform() const { return m_Transform; }
-        void SetTransform(const glm::mat4& transform) { m_Transform = transform; }
-
         bool IsEmpty() const { return m_BoneNames.empty(); }
 
         uint32_t AddBone(const std::string& name, uint32_t parentIndex, const glm::mat4& transform);
@@ -71,10 +68,6 @@ namespace Almond
         std::vector<glm::vec3> m_BoneTranslations;
         std::vector<glm::quat> m_BoneRotations;
         std::vector<glm::vec3> m_BoneScales;
-
-        // The skeleton itself can have a transform
-        // Notably this happens if the whole "armature" is rotated or scaled in DCC tool
-        glm::mat4 m_Transform;
     };
 
     // Wraps a Skeleton as an "asset"

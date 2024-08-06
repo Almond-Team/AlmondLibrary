@@ -3399,7 +3399,7 @@ namespace Almond
         {
             for (size_t i = 0; i < stride; ++i)
             {
-                boneTransformsMap.BoneTransformsData.push_back(meshSource->GetSkeleton()->GetTransform() * boneTransforms[meshSource->m_BoneInfo[i].BoneIndex] * meshSource->m_BoneInfo[i].InverseBindPose);
+                boneTransformsMap.BoneTransformsData.push_back(boneTransforms[meshSource->m_BoneInfo[i].BoneIndex] * meshSource->m_BoneInfo[i].InverseBindPose);
             }
         }
     }

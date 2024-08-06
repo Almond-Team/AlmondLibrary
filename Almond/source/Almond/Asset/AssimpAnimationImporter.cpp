@@ -699,13 +699,6 @@ namespace Almond
 			if ((numBoneChildren > 1) || (m_Bones.contains(node->mName.C_Str())))
 			{
 				AL_CORE_ASSERT(skeleton->IsEmpty());
-				skeleton->SetTransform(parentTransform);
-				aiNode* parent = node->mParent;
-				while (parent)
-				{
-					parent->mTransformation = aiMatrix4x4();
-					parent = parent->mParent;
-				}
 				TraverseBone(node, skeleton, Skeleton::NullIndex);
 			}
 			else
