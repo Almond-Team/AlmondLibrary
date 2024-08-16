@@ -22,7 +22,7 @@ namespace Almond
         : c_MaxVertices(specification.MaxQuads * 4),
           c_MaxIndices(specification.MaxQuads * 6),
           c_MaxLineVertices(specification.MaxLines * 2),
-          c_MaxLineIndices(specification.MaxLines * 6),
+          c_MaxLineIndices(specification.MaxLines * 2),
           m_Specification(specification)
     {
         Init();
@@ -586,7 +586,7 @@ namespace Almond
             uint64_t allocationSize = c_MaxLineVertices * sizeof(LineVertex);
             newVertexBuffer[i] = VertexBuffer::Create(allocationSize);
             m_MemoryStats.TotalAllocated += allocationSize;
-            newVertexBufferBase[i] = hnew LineVertex[c_MaxVertices];
+            newVertexBufferBase[i] = hnew LineVertex[c_MaxLineVertices];
         }
     }
 
@@ -648,7 +648,7 @@ namespace Almond
 
         if (onTop)
         {
-            m_LineOnTopBufferWriteIndex = m_LineOnTopIndexCount / c_MaxIndices;
+            m_LineOnTopBufferWriteIndex = m_LineOnTopIndexCount / c_MaxLineIndices;
             if (m_LineOnTopBufferWriteIndex >= m_LineOnTopVertexBufferBases.size())
             {
                 AddLineBuffer(onTop);
@@ -659,7 +659,7 @@ namespace Almond
             return m_LineOnTopVertexBufferPtr[m_LineOnTopBufferWriteIndex];
         }
 
-        m_LineBufferWriteIndex = m_LineIndexCount / c_MaxIndices;
+        m_LineBufferWriteIndex = m_LineIndexCount / c_MaxLineIndices;
         if (m_LineBufferWriteIndex >= m_LineVertexBufferBases.size())
         {
             AddLineBuffer(onTop);
