@@ -11,6 +11,14 @@ namespace Almond
         });
     }
 
+    void DebugRenderer::DrawCircle(const glm::vec3& centre, const glm::vec3& rotation, float radius, const glm::vec4& color)
+    {
+        m_RenderQueue.emplace_back([centre, rotation, radius, color](Ref<Renderer2D> renderer)
+        {
+            renderer->DrawCircle(centre, rotation, radius, color);
+        });
+    }
+
     void DebugRenderer::DrawTransform(const glm::mat4& transform, float scale)
     {
         m_RenderQueue.emplace_back([transform, scale](Ref<Renderer2D> renderer)
