@@ -265,7 +265,7 @@ namespace Almond
         void OnRigidBodyComponentConstruct(entt::registry& registry, entt::entity entity);
         void OnRigidBodyComponentDestroy(entt::registry& registry, entt::entity entity);
 
-        void BuildMeshEntityHierarchy(Entity parent, Ref<Mesh> mesh, const MeshNode& node);
+        void BuildMeshEntityHierarchy(const Entity& parent, Ref<Mesh> mesh, const MeshNode& node);
         void BuildBoneEntityIds(const Entity& entity);
         void BuildMeshBoneEntityIds(Entity entity, Entity rootEntity);
         void BuildAnimationBoneEntityIds(Entity entity, Entity rootEntity);

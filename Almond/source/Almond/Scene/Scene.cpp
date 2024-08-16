@@ -2388,22 +2388,97 @@ namespace Almond
         return newEntity;
     }
 
-    void Scene::BuildMeshEntityHierarchy(Entity parent, Ref<Mesh> mesh, const MeshNode& node)
+    void Scene::BuildMeshEntityHierarchy(const Entity& parent, Ref<Mesh> mesh, const MeshNode& node)
     {
         Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource());
-		const auto& nodes = meshSource->GetNodes();
 
-		// capture meshSource and nodes so we don't have to keep getting them as we recurse
+		// capture meshSource and nodes, so we don't have to keep getting them as we recurse
 		std::function<void(Entity, const MeshNode&)> recurse = [&](Entity parent, const MeshNode& node)
 		{
-		    // Note (0x): Do not skip empty root node
-		    // It's not yet clear why, but doing so screws up the transforms of models that have a non-identity scale factor on the "armature"
-#if 0
-		    // Skip empty root node
-		    // We should still apply its transform though, as there will sometimes be a 90-degree rotation here
-		    // particularly for GLTF assets (where DCC tool may have tried to convert Z-up to Y-up)
-		    // Cannot ignore this node if it is the root bone of a rigged asset.
-		    if (node.IsRoot() && (node.Submeshes.size() == 0) && (!meshSource->GetSkeleton() || meshSource->GetSkeleton()->IsEmpty() || meshSource->GetSkeleton()->GetBoneName(0) != node.Name))
+			// Note (0x): Skip "empty" root node where possible.  We do this because:
+			// 1) Assimp forces a single root node and will insert one if the asset has multiple nodes at top level.
+			//    We don't need or want this so remove it.
+			// 2) It simplifies the entity hierarchy in Hazel
+			// 3) It's one less matrix multiplication that has to be done every time you
+			//    need to calculate the world transform of an entity.
+			//
+			// "empty" means the node is not itself a mesh.
+			//
+			// Skipping an empty root node can only be done if:
+			// - The root node's transform is identity
+			// - OR neither the root node nor any of its immediate children are part of an animated mesh's skeleton
+			//   (see comment below)
+			//
+			// When we skip the root node, we must still apply its transform to its children so that everything ends up
+			// in the right place and the right size.
+			// However, later on animation will apply its own transforms to the nodes.  The animation system has no way of knowing
+			// that we've secretly fiddled with transforms here.  So animation will undo the application of skipped root node's
+			// transform and will mess everything up.
+			auto canSkipRoot = [meshSource](const MeshNode& node)
+			{
+				if (node.Submeshes.size() > 0)
+				{
+					return false;
+				}
+
+				if (node.LocalTransform == glm::identity<glm::mat4>())
+				{
+					return true;
+				}
+
+				if (auto* skeleton = meshSource->GetSkeleton(); skeleton && !skeleton->IsEmpty())
+				{
+					if (node.Name == skeleton->GetBoneName(0))
+					{
+						return false;
+					}
+					for (uint32_t child : node.Children)
+					{
+						if (meshSource->GetNodes()[child].Name == skeleton->GetBoneName(0))
+						{
+							return false;
+						}
+					}
+				}
+
+				return true;
+			};
+
+			// Non-root nodes in the asset can be skipped if:
+			// - They have no meshes attached
+			// - AND they are not animated (i.e. are not part of the skeleton)
+			// - AND they have no children with meshes or bones
+			//
+			// This is mainly useful for removing default "Camera" and "Light" nodes that Blender
+			// may have added to the scene (and the user may have forgotten to exclude during export from Blender)
+			std::function<bool(const MeshNode&)> canSkipNode = [&](const MeshNode& node)
+			{
+				if (node.Submeshes.size() > 0)
+				{
+					return false;
+				}
+
+				if (auto* skeleton = meshSource->GetSkeleton(); skeleton && !skeleton->IsEmpty())
+				{
+					if (std::ranges::find(skeleton->GetBoneNames(), node.Name) != skeleton->GetBoneNames().end())
+					{
+						return false;
+					}
+				}
+
+				for (uint32_t child : node.Children)
+				{
+					if (!canSkipNode(meshSource->GetNodes()[child]))
+					{
+						return false;
+					}
+				}
+
+				return true;
+			};
+
+			const auto& nodes = meshSource->GetNodes();
+			if (node.IsRoot() && canSkipRoot(node))
 			{
 				for (uint32_t child : node.Children)
 				{
@@ -2413,57 +2488,61 @@ namespace Almond
 				}
 				return;
 			}
-#endif
 
-			Entity nodeEntity = CreateChildEntity(parent, node.Name);
-			nodeEntity.Transform().SetTransform(node.LocalTransform);
-			nodeEntity.AddComponent<MeshTagComponent>(); // TODO: (0x) Add correct root entity id
-
-			if (node.Submeshes.size() == 1)
+			if (!canSkipNode(node))
 			{
-				// Node == Mesh in this case
-				uint32_t submeshIndex = node.Submeshes[0];
-				auto& mc = nodeEntity.AddComponent<SubmeshComponent>(mesh->Handle, submeshIndex);
+				Entity nodeEntity = CreateChildEntity(parent, node.Name);
+				nodeEntity.Transform().SetTransform(node.LocalTransform);
+				nodeEntity.AddComponent<MeshTagComponent>(); // TODO: (0x) Add correct root entity id
 
-				if (mesh->ShouldGenerateColliders())
+				if (node.Submeshes.size() == 1)
 				{
-					auto& colliderComponent = nodeEntity.AddComponent<MeshColliderComponent>();
-					Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(nodeEntity, colliderComponent);
-					colliderComponent.ColliderAsset = colliderAsset->Handle;
-					colliderComponent.SubmeshIndex = submeshIndex;
-					colliderComponent.UseSharedShape = colliderAsset->AlwaysShareShape;
-					nodeEntity.AddComponent<RigidBodyComponent>();
-				}
-			}
-			else if (node.Submeshes.size() > 1)
-			{
-				// Create one entity per child mesh, parented under node
-				for (uint32_t i = 0; i < node.Submeshes.size(); i++)
-				{
-					uint32_t submeshIndex = node.Submeshes[i];
-
-					// NOTE(Yan): original implemenation use to use "mesh name" from assimp;
-					//            we don't store that so use node name instead. Maybe we
-					//            should store it?
-					Entity childEntity = CreateChildEntity(nodeEntity, node.Name);
-
-					childEntity.AddComponent<MeshTagComponent>(); // TODO: (0x) Add correct root entity id
-					childEntity.AddComponent<SubmeshComponent>(mesh->Handle, submeshIndex);
+					// Node == Mesh in this case
+					uint32_t submeshIndex = node.Submeshes[0];
+					auto& mc = nodeEntity.AddComponent<SubmeshComponent>(mesh->Handle, submeshIndex);
 
 					if (mesh->ShouldGenerateColliders())
 					{
-						auto& colliderComponent = childEntity.AddComponent<MeshColliderComponent>();
-						Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(childEntity, colliderComponent);
+						auto& colliderComponent = nodeEntity.AddComponent<MeshColliderComponent>();
+						Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(nodeEntity, colliderComponent);
 						colliderComponent.ColliderAsset = colliderAsset->Handle;
 						colliderComponent.SubmeshIndex = submeshIndex;
 						colliderComponent.UseSharedShape = colliderAsset->AlwaysShareShape;
-						childEntity.AddComponent<RigidBodyComponent>();
+						nodeEntity.AddComponent<RigidBodyComponent>();
 					}
 				}
-			}
+				else if (node.Submeshes.size() > 1)
+				{
+					// Create one entity per child mesh, parented under node
+					for (uint32_t i = 0; i < node.Submeshes.size(); i++)
+					{
+						uint32_t submeshIndex = node.Submeshes[i];
 
-			for (uint32_t child : node.Children)
-				recurse(nodeEntity, nodes[child]);
+						// NOTE(Yan): original implemenation use to use "mesh name" from assimp;
+						//            we don't store that so use node name instead. Maybe we
+						//            should store it?
+						Entity childEntity = CreateChildEntity(nodeEntity, node.Name);
+
+						childEntity.AddComponent<MeshTagComponent>(); // TODO: (0x) Add correct root entity id
+						childEntity.AddComponent<SubmeshComponent>(mesh->Handle, submeshIndex);
+
+						if (mesh->ShouldGenerateColliders())
+						{
+							auto& colliderComponent = childEntity.AddComponent<MeshColliderComponent>();
+							Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(childEntity, colliderComponent);
+							colliderComponent.ColliderAsset = colliderAsset->Handle;
+							colliderComponent.SubmeshIndex = submeshIndex;
+							colliderComponent.UseSharedShape = colliderAsset->AlwaysShareShape;
+							childEntity.AddComponent<RigidBodyComponent>();
+						}
+					}
+				}
+
+				for (uint32_t child : node.Children)
+				{
+					recurse(nodeEntity, nodes[child]);
+				}
+			}
 		};
 
 		recurse(parent, node);
