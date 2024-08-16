@@ -2834,6 +2834,16 @@ namespace Almond
         return transform * entity.Transform().GetTransform();
     }
 
+    void Scene::SetWorldSpaceTransformMatrix(Entity entity, const glm::mat4& transform)
+    {
+        AL_PROFILE_FUNC();
+
+        Entity parent = TryGetEntityWithUUID(entity.GetParentUUID());
+        glm::mat4 parentTransform = parent ? GetWorldSpaceTransformMatrix(parent) : glm::mat4(1.0f);
+        glm::mat4 localTransform = glm::inverse(parentTransform) * transform;
+        entity.Transform().SetTransform(localTransform);
+    }
+    
     // TODO: Definitely cache this at some point
     TransformComponent Scene::GetWorldSpaceTransform(const Entity& entity)
     {
@@ -2843,6 +2853,16 @@ namespace Almond
         TransformComponent transformComponent;
         transformComponent.SetTransform(transform);
         return transformComponent;
+    }
+
+    void Scene::SetWorldSpaceTransform(Entity entity, const TransformComponent& transform)
+    {
+        AL_PROFILE_FUNC();
+
+        Entity parent = TryGetEntityWithUUID(entity.GetParentUUID());
+        glm::mat4 parentTransform = parent ? GetWorldSpaceTransformMatrix(parent) : glm::mat4(1.0f);
+        glm::mat4 localTransform = glm::inverse(parentTransform) * transform.GetTransform();
+        entity.Transform().SetTransform(localTransform);
     }
 
     void Scene::ParentEntity(Entity entity, Entity parent)

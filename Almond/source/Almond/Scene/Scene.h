@@ -191,7 +191,9 @@ namespace Almond
         void ConvertToLocalSpace(Entity entity);
         void ConvertToWorldSpace(Entity entity);
         glm::mat4 GetWorldSpaceTransformMatrix(Entity entity);
+        void SetWorldSpaceTransformMatrix(Entity entity, const glm::mat4& transform);
         TransformComponent GetWorldSpaceTransform(const Entity& entity);
+        void SetWorldSpaceTransform(Entity entity, const TransformComponent& transform);
 
         void ParentEntity(Entity entity, Entity parent);
         void UnparentEntity(Entity entity, bool convertToWorldSpace = true);
