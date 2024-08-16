@@ -1451,8 +1451,10 @@ namespace Almond
 
         for (auto& thumbnail : thumbnails)
         {
-            if (Ref<Image2D> thumbnailImage = m_ThumbnailGenerator->GenerateThumbnail(thumbnail.Handle))
-                m_ThumbnailCache->SetThumbnailImage(thumbnail.Handle, thumbnailImage);
+            uint64_t timestamp = m_ThumbnailCache->GetAssetTimestamp(thumbnail.Handle);
+            Ref<Image2D> thumbnailImage = m_ThumbnailGenerator->GenerateThumbnail(thumbnail.Handle)
+            if (thumbnailImage)
+                m_ThumbnailCache->SetThumbnailImage(thumbnail.Handle, thumbnailImage, timestamp);
         }
     }
 

@@ -7,147 +7,172 @@
 
 #include "Almond/Renderer/Renderer.h"
 
-namespace Almond
-{
-    namespace Utils
-    {
-        static std::filesystem::path GetCacheDirectory()
-        {
-            return "Resources/Cache/Thumbnails";
-        }
+namespace Almond {
 
-        static void CreateCacheDirectoryIfNeeded()
-        {
-            std::filesystem::path cacheDirectory = GetCacheDirectory();
-            if (!exists(cacheDirectory))
-                create_directories(cacheDirectory);
-        }
+	namespace Utils {
 
-        static std::filesystem::path GetThumbnailFilepath(AssetHandle assetHandle)
-        {
-            return GetCacheDirectory() / std::format("{}.thumbnail", assetHandle);
-        }
-    }
+		static std::filesystem::path GetCacheDirectory()
+		{
+			return "Resources/Cache/Thumbnails";
+		}
 
-    ThumbnailCache::ThumbnailCache()
-    {
-    }
+		static void CreateCacheDirectoryIfNeeded()
+		{
+			std::filesystem::path cacheDirectory = GetCacheDirectory();
+			if (!std::filesystem::exists(cacheDirectory))
+				std::filesystem::create_directories(cacheDirectory);
+		}
 
-    ThumbnailCache::~ThumbnailCache()
-    {
-    }
+		static std::filesystem::path GetThumbnailFilepath(AssetHandle assetHandle)
+		{
+			return Utils::GetCacheDirectory() / std::format("{}.thumbnail", assetHandle);
+		}
+	}
+
+	ThumbnailCache::ThumbnailCache()
+	{
+	}
+
+	ThumbnailCache::~ThumbnailCache()
+	{
+	}
 
 
-    bool ThumbnailCache::HasThumbnail(const AssetHandle& assetHandle)
-    {
-        if (m_ThumbnailImages.contains(assetHandle))
-            return true;
+	bool ThumbnailCache::HasThumbnail(const AssetHandle& assetHandle)
+	{
+		bool isInMemoryCache = m_ThumbnailImages.contains(assetHandle);
+		if (isInMemoryCache)
+			return true;
 
-        std::filesystem::path filepath = Utils::GetThumbnailFilepath(assetHandle);
-        return FileSystem::Exists(filepath);
-    }
+		std::filesystem::path filepath = Utils::GetThumbnailFilepath(assetHandle);
+		return FileSystem::Exists(filepath);
+	}
 
-    bool ThumbnailCache::IsThumbnailCurrent(const AssetHandle& assetHandle)
-    {
-        if (!HasThumbnail(assetHandle))
-            return false;
+	uint64_t ThumbnailCache::GetThumbnailTimestamp(const AssetHandle& assetHandle)
+	{
+		if (!HasThumbnail(assetHandle))
+			return 0;
 
-        uint64_t thumbnailTimestamp = 0;
-        if (m_ThumbnailImages.contains(assetHandle))
-            thumbnailTimestamp = m_ThumbnailImages.at(assetHandle).LastWriteTime;
-        else
-            thumbnailTimestamp = ReadTimestampFromDisk(assetHandle);
+		if (m_ThumbnailImages.contains(assetHandle))
+			return m_ThumbnailImages.at(assetHandle).LastWriteTime;
+		else
+			return ReadTimestampFromDisk(assetHandle);
+	}
 
-        // TODO(Yan): possibly move this to asset system - it should be aware of unloaded assets on disk too
-        uint64_t lastWriteTime = FileSystem::GetLastWriteTime(
-            Library::GetEditorAssetManager()->GetFileSystemPath(assetHandle));
-        return thumbnailTimestamp == lastWriteTime;
-    }
+	uint64_t ThumbnailCache::GetAssetTimestamp(const AssetHandle& assetHandle)
+	{
+		// TODO(Yan): possibly move this to asset system - it should be aware of unloaded assets on disk too
+		uint64_t lastWriteTime = FileSystem::GetLastWriteTime(Library::GetEditorAssetManager()->GetFileSystemPath(assetHandle));
 
-    Ref<Image2D> ThumbnailCache::GetThumbnailImage(const AssetHandle& assetHandle)
-    {
-        if (!HasThumbnail(assetHandle))
-            return nullptr;
+		// if asset is a mesh or static mesh, then get the lastwrite time of the meshsource file
+		AssetHandle meshSourceHandle = 0;
+		if (Library::GetEditorAssetManager()->GetAssetType(assetHandle) == AssetType::Mesh)
+		{
+			auto mesh = Library::GetEditorAssetManager()->GetAsset(assetHandle).As<Mesh>();
+			meshSourceHandle = mesh->GetMeshSource();
+		}
+		else if (Library::GetEditorAssetManager()->GetAssetType(assetHandle) == AssetType::StaticMesh)
+		{
+			auto staticMesh = Library::GetEditorAssetManager()->GetAsset(assetHandle).As<StaticMesh>();
+			meshSourceHandle = staticMesh->GetMeshSource();
+		}
+		if (meshSourceHandle)
+		{
+			lastWriteTime = std::max(lastWriteTime, FileSystem::GetLastWriteTime(Library::GetEditorAssetManager()->GetFileSystemPath(meshSourceHandle)));
+		}
 
-        if (!m_ThumbnailImages.contains(assetHandle))
-            LoadFromDiskToMemoryCache(assetHandle);
+		return lastWriteTime;
+	}
 
-        return m_ThumbnailImages.at(assetHandle).Image;
-    }
+	bool ThumbnailCache::IsThumbnailCurrent(const AssetHandle& assetHandle)
+	{
+		return GetThumbnailTimestamp(assetHandle) >= GetAssetTimestamp(assetHandle);
+	}
 
-    void ThumbnailCache::SetThumbnailImage(const AssetHandle& assetHandle, const Ref<Image2D>& image)
-    {
-        uint64_t LastWriteTime = Library::GetEditorAssetManager()->GetMetadata(assetHandle).FileLastWriteTime;
-        m_ThumbnailImages[assetHandle] = {image, LastWriteTime};
-        WriteThumbnailFile(assetHandle, image, LastWriteTime);
-    }
+	Ref<Image2D> ThumbnailCache::GetThumbnailImage(const AssetHandle& assetHandle)
+	{
+		if (!HasThumbnail(assetHandle))
+			return nullptr;
 
-    void ThumbnailCache::Clear()
-    {
-        m_ThumbnailImages.clear();
-    }
+		if (!m_ThumbnailImages.contains(assetHandle))
+			LoadFromDiskToMemoryCache(assetHandle);
+			
+		return m_ThumbnailImages.at(assetHandle).Image;
+	}
 
-    bool ThumbnailCache::LoadFromDiskToMemoryCache(const AssetHandle& assetHandle)
-    {
-        std::filesystem::path filepath = Utils::GetThumbnailFilepath(assetHandle);
-        if (!FileSystem::Exists(filepath))
-            return false;
+	void ThumbnailCache::SetThumbnailImage(const AssetHandle& assetHandle, const Ref<Image2D>& image, uint64_t timestamp)
+	{
+		m_ThumbnailImages[assetHandle] = { image, timestamp };
+		WriteThumbnailFile(assetHandle, image, timestamp);
+	}
 
-        FileStreamReader stream(filepath);
+	void ThumbnailCache::Clear()
+	{
+		m_ThumbnailImages.clear();
+	}
 
-        ThumbnailFileHeader header;
-        stream.ReadRaw(header);
+	bool ThumbnailCache::LoadFromDiskToMemoryCache(const AssetHandle& assetHandle)
+	{
+		std::filesystem::path filepath = Utils::GetThumbnailFilepath(assetHandle);
+		if (!FileSystem::Exists(filepath))
+			return false;
 
-        Buffer imageDataBuffer;
-        stream.ReadBuffer(imageDataBuffer);
+		FileStreamReader stream(filepath);
 
-        // NOTE(Yan): What if thumbnail size preference differs from cached image?
-        ImageSpecification spec;
-        spec.DebugName = "ThumbnailCache-Image";
-        spec.Width = header.Width;
-        spec.Height = header.Height;
-        spec.Transfer = true;
-        Ref<Image2D> image = Image2D::Create(spec);
-        image->Invalidate();
-        image->SetData(imageDataBuffer);
-        imageDataBuffer.Release();
-        m_ThumbnailImages[assetHandle] = {image, header.LastWriteTime};
-        return true;
-    }
+		ThumbnailFileHeader header;
+		stream.ReadRaw(header);
 
-    uint64_t ThumbnailCache::ReadTimestampFromDisk(const AssetHandle& assetHandle)
-    {
-        std::filesystem::path filepath = Utils::GetThumbnailFilepath(assetHandle);
-        if (!FileSystem::Exists(filepath))
-            return 0;
+		Buffer imageDataBuffer;
+		stream.ReadBuffer(imageDataBuffer);
 
-        FileStreamReader stream(filepath);
-        ThumbnailFileHeader header;
-        stream.ReadRaw(header);
-        return header.LastWriteTime;
-    }
+		// NOTE(Yan): What if thumbnail size preference differs from cached image?
+		ImageSpecification spec;
+		spec.DebugName = "ThumbnailCache-Image";
+		spec.Width = header.Width;
+		spec.Height = header.Height;
+		spec.Transfer = true;
+		Ref<Image2D> image = Image2D::Create(spec);
+		image->Invalidate();
+		image->SetData(imageDataBuffer);
+		imageDataBuffer.Release();
+		m_ThumbnailImages[assetHandle] = { image, header.LastWriteTime };
+		return true;
+	}
 
-    void ThumbnailCache::WriteThumbnailFile(AssetHandle assetHandle, Ref<Image2D> image, uint64_t lastWriteTime)
-    {
-        Renderer::Submit([assetHandle, image, lastWriteTime]()
-        {
-            Utils::CreateCacheDirectoryIfNeeded();
-            std::filesystem::path filepath = Utils::GetThumbnailFilepath(assetHandle);
+	uint64_t ThumbnailCache::ReadTimestampFromDisk(const AssetHandle& assetHandle)
+	{
+		std::filesystem::path filepath = Utils::GetThumbnailFilepath(assetHandle);
+		if (!FileSystem::Exists(filepath))
+			return 0;
+		
+		FileStreamReader stream(filepath);
+		ThumbnailFileHeader header;
+		stream.ReadRaw(header);
+		return header.LastWriteTime;
+	}
 
-            // Get image data from GPU
-            Buffer imageDataBuffer;
-            image->CopyToHostBuffer(imageDataBuffer);
+	void ThumbnailCache::WriteThumbnailFile(const AssetHandle& assetHandle, const Ref<Image2D> image&, uint64_t lastWriteTime)
+	{
+		Renderer::Submit([assetHandle, image, lastWriteTime]()
+		{
+			Utils::CreateCacheDirectoryIfNeeded();
+			std::filesystem::path filepath = Utils::GetThumbnailFilepath(assetHandle);
 
-            ThumbnailFileHeader header;
-            header.LastWriteTime = lastWriteTime;
-            header.Width = image->GetWidth();
-            header.Height = image->GetHeight();
+			// Get image data from GPU
+			Buffer imageDataBuffer;
+			image->CopyToHostBuffer(imageDataBuffer);
 
-            FileStreamWriter stream(filepath);
-            stream.WriteRaw(header);
-            stream.WriteBuffer(imageDataBuffer);
+			ThumbnailFileHeader header;
+			header.LastWriteTime = lastWriteTime;
+			header.Width = static_cast<uint16_t>(image->GetWidth());
+			header.Height = static_cast<uint16_t>(image->GetHeight());
 
-            imageDataBuffer.Release();
-        });
-    }
+			FileStreamWriter stream(filepath);
+			stream.WriteRaw(header);
+			stream.WriteBuffer(imageDataBuffer);
+
+			imageDataBuffer.Release();
+		});
+	}
+
 }

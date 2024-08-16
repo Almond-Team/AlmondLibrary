@@ -14,16 +14,18 @@ namespace Almond
         ~ThumbnailCache() override;
 
         bool HasThumbnail(const AssetHandle& assetHandle);
+        uint64_t GetThumbnailTimestamp(const AssetHandle& assetHandle);
+        uint64_t GetAssetTimestamp(const AssetHandle& assetHandle);
         bool IsThumbnailCurrent(const AssetHandle& assetHandle);
         Ref<Image2D> GetThumbnailImage(const AssetHandle& assetHandle);
-        void SetThumbnailImage(const AssetHandle& assetHandle, const Ref<Image2D>& image);
+        void SetThumbnailImage(const AssetHandle& assetHandle, const Ref<Image2D>& image, uint64_t timestamp);
 
         void Clear();
 
     private:
         bool LoadFromDiskToMemoryCache(const AssetHandle& assetHandle);
         uint64_t ReadTimestampFromDisk(const AssetHandle& assetHandle);
-        void WriteThumbnailFile(AssetHandle assetHandle, Ref<Image2D> image, uint64_t lastWriteTime);
+        void WriteThumbnailFile(const AssetHandle& assetHandle, const Ref<Image2D>& image, uint64_t lastWriteTime);
         std::map<AssetHandle, ThumbnailImage> m_ThumbnailImages;
 
         struct ThumbnailFileHeader
