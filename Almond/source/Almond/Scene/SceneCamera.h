@@ -2,6 +2,8 @@
 
 #include "Almond/Renderer/Camera.h"
 
+#include <utility>
+
 namespace Almond
 {
     class SceneCamera : public Camera
@@ -11,7 +13,8 @@ namespace Almond
 
         void SetPerspective(float verticalFOV, float nearClip = 0.1f, float farClip = 1000.0f);
         void SetOrthographic(float size, float nearClip = -1.0f, float farClip = 1.0f);
-        void SetViewportSize(uint32_t width, uint32_t height);
+        void SetViewportBounds(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom);
+        std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> GetViewportBounds() const { return m_ViewportBounds; }
 
         void SetDegPerspectiveVerticalFOV(const float degVerticalFov) { m_DegPerspectiveFOV = degVerticalFov; }
 
@@ -39,6 +42,8 @@ namespace Almond
 
     private:
         ProjectionType m_ProjectionType = ProjectionType::Perspective;
+        
+        std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> m_ViewportBounds = { 0, 0, 0, 0 };
 
         float m_DegPerspectiveFOV = 45.0f;
         float m_PerspectiveNear = 0.1f, m_PerspectiveFar = 1000.0f;

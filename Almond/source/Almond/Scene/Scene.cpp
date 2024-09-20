@@ -320,7 +320,7 @@ namespace Almond
         glm::mat4 cameraViewMatrix = inverse(GetWorldSpaceTransformMatrix(cameraEntity));
         AL_CORE_ASSERT(cameraEntity, "Scene does not contain any cameras!");
         SceneCamera& camera = cameraEntity.GetComponent<CameraComponent>();
-        camera.SetViewportSize(m_ViewportWidth, m_ViewportHeight);
+        camera.SetViewportBounds(m_ViewportLeft, m_ViewportTop, m_ViewportRight, m_ViewportBottom);
 
         // Process lights
         {
@@ -2097,10 +2097,12 @@ namespace Almond
     }
 
 
-    void Scene::SetViewportSize(uint32_t width, uint32_t height)
+    void Scene::SetViewportBounds(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom)
     {
-        m_ViewportWidth = width;
-        m_ViewportHeight = height;
+        m_ViewportLeft = left;
+        m_ViewportTop = top;
+        m_ViewportRight = right;
+        m_ViewportBottom = bottom;
     }
 
     Entity Scene::GetMainCameraEntity()
@@ -2963,8 +2965,10 @@ namespace Almond
         CopyComponent<AudioComponent>(target->m_Registry, m_Registry, enttMap);
         CopyComponent<AudioListenerComponent>(target->m_Registry, m_Registry, enttMap);
         
-        target->m_ViewportWidth = m_ViewportWidth;
-        target->m_ViewportHeight = m_ViewportHeight;
+        target->m_ViewportLeft = m_ViewportLeft;
+        target->m_ViewportTop = m_ViewportTop;
+        target->m_ViewportRight = m_ViewportRight;
+        target->m_ViewportBottom = m_ViewportBottom;
 
         // Each entity with an animation component needs to be given its own
         // independent instance of the animation graph.

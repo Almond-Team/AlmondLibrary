@@ -34,14 +34,25 @@ namespace Almond
 
         const glm::vec3& GetFocalPoint() const { return m_FocalPoint; }
 
-        void SetViewportSize(uint32_t width, uint32_t height)
+        void SetViewportBounds(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom)
         {
-            if (m_ViewportWidth == width && m_ViewportHeight == height)
+            if (m_ViewportLeft == left && m_ViewportTop == top && m_ViewportRight == right && m_ViewportBottom == bottom)
                 return;
-            SetPerspectiveProjectionMatrix(m_VerticalFOV, static_cast<float>(width), static_cast<float>(height),
-                                           m_NearClip, m_FarClip);
-            m_ViewportWidth = width;
-            m_ViewportHeight = height;
+            
+            if ((right - left) != (m_ViewportRight - m_ViewportLeft) || (bottom - top) != (m_ViewportBottom - m_ViewportTop))
+            {
+                float width = static_cast<float>(right - left);
+                float height = static_cast<float>(bottom - top);
+                if (width > 0.0f && height > 0.0f)
+                {
+                    SetPerspectiveProjectionMatrix(m_VerticalFOV, width, height, m_NearClip, m_FarClip);
+                }
+            }
+
+            m_ViewportLeft = left;
+            m_ViewportTop = top;
+            m_ViewportRight = right;
+            m_ViewportBottom = bottom;
         }
 
         const glm::mat4& GetViewMatrix() const { return m_ViewMatrix; }
@@ -101,7 +112,10 @@ namespace Almond
 
         float m_MinFocusDistance{100.0f};
 
-        uint32_t m_ViewportWidth{1280}, m_ViewportHeight{720};
+        uint32_t m_ViewportLeft = 0;
+        uint32_t m_ViewportTop = 0;
+        uint32_t m_ViewportRight = 1280;
+        uint32_t m_ViewportBottom = 720;
 
         constexpr static float MIN_SPEED{0.0005f}, MAX_SPEED{2.0f};
         friend class LibraryLayer;

@@ -369,7 +369,7 @@ namespace Almond {
 		// TODO: Texture?
 
 		m_Scene = Ref<Scene>::Create("ThumbnailGenerator");
-		m_Scene->SetViewportSize(m_Width, m_Height);
+		m_Scene->SetViewportBounds(0, 0, m_Width, m_Height);
 	
 		// SkyLight
 		{
@@ -395,7 +395,7 @@ namespace Almond {
 		m_Scene->OnRenderRuntime(m_SceneRenderer, 0.0f);
 
 		m_EnvironmentScene = Ref<Scene>::Create("ThumbnailGenerator-EnvironmentScene");
-		m_EnvironmentScene->SetViewportSize(m_Width, m_Height);
+		m_EnvironmentScene->SetViewportBounds(0, 0, m_Width, m_Height);
 		m_EnvironmentScene->OnRenderRuntime(m_SceneRenderer, 0.0f);
 
 		m_RenderCommandBuffer = RenderCommandBuffer::Create(1);

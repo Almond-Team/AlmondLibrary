@@ -331,14 +331,21 @@ namespace Almond
         tabData->ViewportHovered = ImGui::IsWindowHovered();
         tabData->ViewportFocused = ImGui::IsWindowFocused();
 
-        auto viewportOffset = ImGui::GetCursorPos();
-        auto viewportSize = ImGui::GetContentRegionAvail();
+        auto minBound = ImGui::GetWindowPos();
+        auto windowSize = ImGui::GetWindowSize();
+        ImVec2 maxBound = { minBound.x + windowSize.x, minBound.y + windowSize.y };
+
+        auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
+        minBound.x += viewportOffset.x;
+        minBound.y += viewportOffset.y;
+
+        ImVec2 viewportSize = { maxBound.x - minBound.x, maxBound.y - minBound.y };
 
         if (viewportSize.x > 0 && viewportSize.y > 0)
         {
-            tabData->ViewportScene->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+            tabData->ViewportScene->SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
             tabData->ViewportRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
-            tabData->ViewportCamera.SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+            tabData->ViewportCamera.SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
             tabData->ViewportCamera.SetPerspectiveProjectionMatrix(glm::radians(45.0f), viewportSize.x, viewportSize.y,
                                                                    0.1f, 1000.0f);
 

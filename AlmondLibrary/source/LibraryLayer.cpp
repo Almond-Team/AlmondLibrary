@@ -384,7 +384,7 @@ namespace Almond
 
         if (serializer.Deserialize((Library::GetActiveAssetDirectory() / scenePath).string()))
         {
-            newScene->SetViewportSize(m_ViewportRenderer->GetViewportWidth(), m_ViewportRenderer->GetViewportHeight());
+            newScene->SetViewportBounds(static_cast<uint32_t>(m_ViewportBounds[0].x), static_cast<uint32_t>(m_ViewportBounds[0].y), static_cast<uint32_t>(m_ViewportBounds[1].x), static_cast<uint32_t>(m_ViewportBounds[1].y));
 
             m_RuntimeScene->OnRuntimeStop();
 
@@ -4399,43 +4399,42 @@ namespace Almond
             Application::Get().GetImGuiLayer()->AllowInputEvents(
                 !(m_ViewportPanelMouseOver && Input::IsMouseButtonDown(MouseButton::Right)));
 
-            auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
-            auto viewportSize = ImGui::GetContentRegionAvail();
-            m_ViewportRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x),
-                                                static_cast<uint32_t>(viewportSize.y));
-            m_EditorScene->SetViewportSize(static_cast<uint32_t>(viewportSize.x),
-                                           static_cast<uint32_t>(viewportSize.y));
-            if (m_RuntimeScene)
-                m_RuntimeScene->SetViewportSize(static_cast<uint32_t>(viewportSize.x),
-                                                static_cast<uint32_t>(viewportSize.y));
-            m_EditorCamera.SetViewportSize(static_cast<uint32_t>(viewportSize.x),
-                                           static_cast<uint32_t>(viewportSize.y));
-
-            // Render viewport image
-            UI::Image(m_ViewportRenderer->GetFinalPassImage(), viewportSize, {0, 1}, {1, 0});
-
+            auto minBound = ImGui::GetWindowPos();
             auto windowSize = ImGui::GetWindowSize();
-            ImVec2 minBound = ImGui::GetWindowPos();
+            ImVec2 maxBound = { minBound.x + windowSize.x, minBound.y + windowSize.y };
 
-            // NOTE(Peter): This currently just subtracts 0 because I removed the toolbar window, but I'll keep it in just in case
-            minBound.x -= viewportOffset.x;
-            minBound.y -= viewportOffset.y;
-
-            ImVec2 maxBound = {minBound.x + windowSize.x, minBound.y + windowSize.y};
+            auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
+            minBound.x += viewportOffset.x;
+            minBound.y += viewportOffset.y;
+            
             m_ViewportBounds[0] = {minBound.x, minBound.y};
             m_ViewportBounds[1] = {maxBound.x, maxBound.y};
 
-            m_AllowViewportCameraEvents = (ImGui::IsMouseHoveringRect(minBound, maxBound) && m_ViewportPanelFocused) ||
-                m_StartedCameraClickInViewport;
+            ImVec2 viewportSize = { maxBound.x - minBound.x, maxBound.y - minBound.y };
+            if ((viewportSize.x > 0.0f) && (viewportSize.y > 0.0f))
+            {
+                m_ViewportRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+                m_EditorScene->SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
+                if (m_RuntimeScene)
+                {
+                    m_RuntimeScene->SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
+                }
+                m_EditorCamera.SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
 
-            UI_GizmosToolbar();
-            UI_CentralToolbar();
-            UI_ViewportSettings();
+                // Render viewport image
+                UI::Image(m_ViewportRenderer->GetFinalPassImage(), viewportSize, { 0, 1 }, { 1, 0 });
 
-            if (m_ShowGizmos && (m_ShowGizmosInPlayMode || m_CurrentScene != m_RuntimeScene))
-                UI_DrawGizmos();
+                m_AllowViewportCameraEvents = (ImGui::IsMouseHoveringRect(minBound, maxBound) && m_ViewportPanelFocused) || m_StartedCameraClickInViewport;
 
-            UI_HandleAssetDrop();
+                UI_GizmosToolbar();
+                UI_CentralToolbar();
+                UI_ViewportSettings();
+
+                if (m_ShowGizmos && (m_ShowGizmosInPlayMode || m_CurrentScene != m_RuntimeScene))
+                    UI_DrawGizmos();
+
+                UI_HandleAssetDrop();
+            }
         }
         ImGui::End();
         ImGui::PopStyleVar();
@@ -4468,22 +4467,25 @@ namespace Almond
             m_ViewportPanel2MouseOver = ImGui::IsWindowHovered();
             m_ViewportPanel2Focused = ImGui::IsWindowFocused();
 
+            auto windowSize = ImGui::GetWindowSize();
+            ImVec2 minBound = ImGui::GetWindowPos();
+            ImVec2 maxBound = { minBound.x + windowSize.x, minBound.y + windowSize.y };
+            
             auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
-            auto viewportSize = ImGui::GetContentRegionAvail();
+            
+            minBound.x += viewportOffset.x;
+            minBound.y += viewportOffset.y;
+
+            ImVec2 viewportSize = { maxBound.x - minBound.x, maxBound.y - minBound.y };
+            
             if (viewportSize.x > 1 && viewportSize.y > 1)
             {
-                m_SecondViewportRenderer->SetViewportSize((uint32_t)viewportSize.x, (uint32_t)viewportSize.y);
-                m_SecondEditorCamera.SetViewportSize((uint32_t)viewportSize.x, (uint32_t)viewportSize.y);
+                m_SecondViewportRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+                m_SecondEditorCamera.SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
 
                 // Render viewport image
                 UI::Image(m_SecondViewportRenderer->GetFinalPassImage(), viewportSize, {0, 1}, {1, 0});
-
-                auto windowSize = ImGui::GetWindowSize();
-                ImVec2 minBound = ImGui::GetWindowPos();
-                minBound.x += viewportOffset.x;
-                minBound.y += viewportOffset.y;
-
-                ImVec2 maxBound = {minBound.x + windowSize.x, minBound.y + windowSize.y};
+                
                 m_SecondViewportBounds[0] = {minBound.x, minBound.y};
                 m_SecondViewportBounds[1] = {maxBound.x, maxBound.y};
 

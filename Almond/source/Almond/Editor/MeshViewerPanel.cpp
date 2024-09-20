@@ -270,8 +270,16 @@ namespace Almond
 
                 sceneData->m_ViewportPanelMouseOver = ImGui::IsWindowHovered();
                 sceneData->m_ViewportPanelFocused = ImGui::IsWindowFocused();
+
+                auto minBound = ImGui::GetWindowPos();
+                auto windowSize = ImGui::GetWindowSize();
+                ImVec2 maxBound = { minBound.x + windowSize.x, minBound.y + windowSize.y };
+                
                 auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
-                auto viewportSize = ImGui::GetContentRegionAvail();
+                minBound.x += viewportOffset.x;
+                minBound.y += viewportOffset.y;
+
+                ImVec2 viewportSize = { maxBound.x - minBound.x, maxBound.y - minBound.y };
 
                 if (viewportSize.y > 0)
                 {
@@ -279,22 +287,14 @@ namespace Almond
                                                                 static_cast<uint32_t>(viewportSize.y));
                     sceneData->m_Camera.SetPerspectiveProjectionMatrix(glm::radians(45.0f), viewportSize.x,
                                                                        viewportSize.y, 0.1f, 1000.0f);
-                    sceneData->m_Camera.SetViewportSize(static_cast<uint32_t>(viewportSize.x),
-                                                        static_cast<uint32_t>(viewportSize.y));
-
+                    sceneData->m_Camera.SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
+                    
                     if (sceneData->m_SceneRenderer->GetFinalPassImage())
                     {
                         UI::ImageButton(sceneData->m_SceneRenderer->GetFinalPassImage(), viewportSize, {0, 1}, {1, 0});
                         sceneData->m_IsViewportVisible = ImGui::IsItemVisible();
                     }
-
-                    static int counter = 0;
-                    auto windowSize = ImGui::GetWindowSize();
-                    ImVec2 minBound = ImGui::GetWindowPos();
-                    minBound.x += viewportOffset.x;
-                    minBound.y += viewportOffset.y;
-
-                    ImVec2 maxBound = {minBound.x + windowSize.x, minBound.y + windowSize.y};
+                    
                     m_ViewportBounds[0] = {minBound.x, minBound.y};
                     m_ViewportBounds[1] = {maxBound.x, maxBound.y};
                 }

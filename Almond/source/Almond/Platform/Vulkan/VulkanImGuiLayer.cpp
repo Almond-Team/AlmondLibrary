@@ -2,8 +2,10 @@
 #include "VulkanImGuiLayer.h"
 
 #include "imgui.h"
+#include "Almond/Core/Input.h"
 #include "Almond/ImGui/ImGuizmo.h"
 #include "Almond/ImGui/ImGuiFonts.h"
+
 #ifndef IMGUI_IMPL_API
 #define IMGUI_IMPL_API
 #endif
@@ -202,6 +204,8 @@ namespace Almond
 
     void VulkanImGuiLayer::Begin()
     {
+        ImGui::SetMouseCursor(Input::GetCursorMode() == CursorMode::Normal ? ImGuiMouseCursor_Arrow : ImGuiMouseCursor_None);
+        
         ImGui_ImplVulkan_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();

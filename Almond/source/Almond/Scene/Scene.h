@@ -138,7 +138,7 @@ namespace Almond
         void OnSimulationStart();
         void OnSimulationStop();
 
-        void SetViewportSize(uint32_t width, uint32_t height);
+        void SetViewportBounds(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom);
 
         const Ref<Environment>& GetEnvironment() const { return m_Environment; }
 
@@ -230,9 +230,9 @@ namespace Almond
             m_OnEntityDestroyedCallback = callback;
         }
 
-        uint32_t GetViewportWidth() const { return m_ViewportWidth; }
-        uint32_t GetViewportHeight() const { return m_ViewportHeight; }
-
+        uint32_t GetViewportWidth() const { return m_ViewportRight - m_ViewportLeft; }
+        uint32_t GetViewportHeight() const { return m_ViewportBottom - m_ViewportTop; }
+        
         const EntityMap& GetEntityMap() const { return m_EntityIDMap; }
         std::unordered_set<AssetHandle> GetAssetList();
 
@@ -297,7 +297,10 @@ namespace Almond
 
         std::string m_Name;
         bool m_IsEditorScene = false;
-        uint32_t m_ViewportWidth = 0, m_ViewportHeight = 0;
+        uint32_t m_ViewportTop = 0;
+        uint32_t m_ViewportLeft = 0;
+        uint32_t m_ViewportRight = 0;
+        uint32_t m_ViewportBottom = 0;
 
         EntityMap m_EntityIDMap;
 

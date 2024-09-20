@@ -178,10 +178,10 @@ namespace Almond
 
     std::pair<float, float> EditorCamera::PanSpeed() const
     {
-        const float x = glm::min(static_cast<float>(m_ViewportWidth) / 1000.0f, 2.4f); // max = 2.4f
+        const float x = glm::min(static_cast<float>(m_ViewportRight - m_ViewportLeft) / 1000.0f, 2.4f); // max = 2.4f
         const float xFactor = 0.0366f * (x * x) - 0.1778f * x + 0.3021f;
 
-        const float y = glm::min(static_cast<float>(m_ViewportHeight) / 1000.0f, 2.4f); // max = 2.4f
+        const float y = glm::min(static_cast<float>(m_ViewportBottom - m_ViewportTop) / 1000.0f, 2.4f); // max = 2.4f
         const float yFactor = 0.0366f * (y * y) - 0.1778f * y + 0.3021f;
 
         return {xFactor, yFactor};
