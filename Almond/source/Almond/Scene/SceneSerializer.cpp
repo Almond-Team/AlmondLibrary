@@ -1126,6 +1126,7 @@ namespace Almond
         try
         {
             DeserializeFromYAML(strStream.str());
+            m_Scene->m_LastSerializeHash = std::hash<std::string>{}(strStream.str());
         }
         catch (const YAML::Exception& e)
         {
