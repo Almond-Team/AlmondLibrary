@@ -145,7 +145,7 @@ namespace Almond
                 out << YAML::Key << "AnimationName" << YAML::Value << animationAsset->GetAnimationName();
                 out << YAML::Key << "FilterRootMotion" << YAML::Value << animationAsset->IsMaskedRootMotion();
                 out << YAML::Key << "RootTranslationMask" << YAML::Value << animationAsset->GetRootTranslationMask();
-                out << YAML::Key << "RootRotationMask" << YAML::Value << animationAsset->GetRootTranslationMask();
+                out << YAML::Key << "RootRotationMask" << YAML::Value << animationAsset->GetRootRotationMask();
             }
             out << YAML::EndMap;
         }

@@ -2,6 +2,7 @@
 #include "AssimpAnimationImporter.h"
 
 #include "Almond/Core/Logger/Log.h"
+#include "Almond/Math/Math.h"
 #include "Almond/Utils/AssimpLogStream.h"
 
 #include <acl/compression/compress.h>
@@ -12,6 +13,11 @@
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 #include <assimp/Importer.hpp>
+
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/glm.hpp>
+#include <glm/gtx/norm.hpp>
+#include <glm/gtx/quaternion.hpp>
 
 #include <rtm/quatf.h>
 #include <rtm/vector4f.h>
@@ -24,18 +30,9 @@ namespace Almond
 {
     namespace Utils
     {
-        acl::iallocator& GetAnimationAllocator();
+        acl::iallocator &GetAnimationAllocator();
 
-        glm::mat4 Mat4FromAIMatrix4x4(const aiMatrix4x4& matrix);
-
-        float AngleAroundYAxis(const glm::quat& quat)
-        {
-            static glm::vec3 xAxis = {1.0f, 0.0f, 0.0f};
-            static glm::vec3 yAxis = {0.0f, 1.0f, 0.0f};
-            auto rotatedOrthogonal = quat * xAxis;
-            auto projected = normalize(rotatedOrthogonal - (yAxis * dot(rotatedOrthogonal, yAxis)));
-            return acos(dot(xAxis, projected));
-        }
+        glm::mat4 Mat4FromAIMatrix4x4(const aiMatrix4x4 &matrix);
     }
 
 
@@ -60,18 +57,18 @@ namespace Almond
         class BoneHierarchy
         {
         public:
-            BoneHierarchy(const aiScene* scene);
+            BoneHierarchy(const aiScene *scene);
 
             void ExtractBones();
-            bool NodeContainsBone(const aiNode* node) const;
-            void TraverseNode(const aiNode* node, Skeleton* skeleton,
-                              const glm::mat4& transform = glm::identity<glm::mat4>());
-            void TraverseBone(const aiNode* node, Skeleton* skeleton, uint32_t parentIndex);
+            bool NodeContainsBone(const aiNode *node) const;
+            void TraverseNode(const aiNode *node, Skeleton *skeleton,
+                              const glm::mat4 &transform = glm::identity<glm::mat4>());
+            void TraverseBone(const aiNode *node, Skeleton *skeleton, uint32_t parentIndex);
             Scope<Skeleton> CreateSkeleton();
 
         private:
             std::set<std::string_view> m_Bones;
-            const aiScene* m_Scene;
+            const aiScene *m_Scene;
         };
 
 
@@ -80,12 +77,12 @@ namespace Almond
             AssimpLogStream::Initialize();
 
             Assimp::Importer importer;
-            const aiScene* scene = importer.ReadFile(filename.data(), s_AnimationImportFlags);
+            const aiScene *scene = importer.ReadFile(filename.data(), s_AnimationImportFlags);
             return ImportSkeleton(scene);
         }
 
 
-        Scope<Skeleton> ImportSkeleton(const aiScene* scene)
+        Scope<Skeleton> ImportSkeleton(const aiScene *scene)
         {
             BoneHierarchy boneHierarchy(scene);
             return boneHierarchy.CreateSkeleton();
@@ -107,7 +104,7 @@ namespace Almond
         }
 
 
-        std::vector<std::string> GetAnimationNames(const aiScene* scene)
+        std::vector<std::string> GetAnimationNames(const aiScene *scene)
         {
             std::vector<std::string> animationNames;
             if (scene)
@@ -122,7 +119,7 @@ namespace Almond
         }
 
 
-        uint32_t GetAnimationIndex(const aiScene* scene, const std::string_view animationName)
+        uint32_t GetAnimationIndex(const aiScene *scene, const std::string_view animationName)
         {
             for (size_t i = 0; i < scene->mNumAnimations; ++i)
             {
@@ -140,8 +137,10 @@ namespace Almond
         {
             float FrameTime;
             T Value;
+            KeyFrame() = default;
 
-            KeyFrame(const float frameTime, const T& value) : FrameTime(frameTime), Value(value)
+            KeyFrame(const float frameTime, const T &value) :
+                FrameTime(frameTime), Value(value)
             {
             }
         };
@@ -155,10 +154,75 @@ namespace Almond
             uint32_t Index;
         };
 
+        template <typename T>
+        T SampleKeyFrames(float time, const std::vector<KeyFrame<T>> &keyframes)
+        {
+            T result = {};
+            for (size_t frame = 0; frame < keyframes.size() - 1; ++frame)
+            {
+                if (keyframes[frame + 1].FrameTime >= time)
+                {
+                    const float alpha = (time - keyframes[frame].FrameTime) / (keyframes[frame + 1].FrameTime -
+                        keyframes[frame].FrameTime);
+                    if constexpr (std::is_same_v<T, glm::vec3>)
+                    {
+                        result = glm::mix(keyframes[frame].Value, keyframes[frame + 1].Value, alpha);
+                    }
+                    else if constexpr (std::is_same_v<T, glm::quat>)
+                    {
+                        result = glm::slerp(keyframes[frame].Value, keyframes[frame + 1].Value, alpha);
+                    }
+                    break;
+                }
+            }
+            return result;
+        }
+
+        // return translation for keyFrame with root motion removed
+        KeyFrame<glm::vec3> RemoveRootTranslation(const KeyFrame<glm::vec3> &keyFrame, const Channel &root,
+                                                  const Channel &channel)
+        {
+            glm::vec3 rootTranslation = SampleKeyFrames(keyFrame.FrameTime, root.Translations);
+            glm::quat rootRotation = SampleKeyFrames(keyFrame.FrameTime, root.Rotations);
+            glm::quat channelRotation = SampleKeyFrames(keyFrame.FrameTime, channel.Rotations);
+            glm::mat4 rootTransform = glm::translate(glm::identity<glm::mat4>(), rootTranslation) * glm::toMat4(
+                rootRotation);
+            glm::mat4 rootTransformInverse = glm::inverse(rootTransform);
+            // make channel transform matrix, and pre-multiply by root transform inverse
+            glm::mat4 channelTransform = rootTransformInverse * glm::translate(
+                glm::identity<glm::mat4>(), keyFrame.Value) * glm::toMat4(channelRotation);
+            // decompose channel transform matrix
+            glm::vec3 newTranslation;
+            glm::quat newRotation;
+            glm::vec3 newScale;
+            Math::DecomposeTransform(channelTransform, newTranslation, newRotation, newScale);
+            return {keyFrame.FrameTime, newTranslation};
+        }
+
+        // return rotation for keyFrame with root motion removed
+        KeyFrame<glm::quat> RemoveRootRotation(const KeyFrame<glm::quat> &keyFrame, const Channel &root,
+                                               const Channel &channel)
+        {
+            glm::vec3 rootTranslation = SampleKeyFrames(keyFrame.FrameTime, root.Translations);
+            glm::quat rootRotation = SampleKeyFrames(keyFrame.FrameTime, root.Rotations);
+            glm::vec3 channelTranslation = SampleKeyFrames(keyFrame.FrameTime, channel.Translations);
+            glm::mat4 rootTransform = glm::translate(glm::identity<glm::mat4>(), rootTranslation) * glm::toMat4(
+                rootRotation);
+            glm::mat4 rootTransformInverse = glm::inverse(rootTransform);
+            // make channel transform matrix, and pre-multiply by root transform inverse
+            glm::mat4 channelTransform = rootTransformInverse * glm::translate(
+                glm::identity<glm::mat4>(), channelTranslation) * glm::toMat4(keyFrame.Value);
+            // decompose channel transform matrix
+            glm::vec3 newTranslation;
+            glm::quat newRotation;
+            glm::vec3 newScale;
+            Math::DecomposeTransform(channelTransform, newTranslation, newRotation, newScale);
+            return {keyFrame.FrameTime, newRotation};
+        }
 
         // Import all the channels from anim that refer to bones in skeleton
-        static auto ImportChannels(aiAnimation* anim, const Skeleton& skeleton, const bool isMaskedRootMotion,
-                                   const glm::vec3& rootTranslationMask, float rootRotationMask)
+        static auto ImportChannels(aiAnimation *anim, const Skeleton &skeleton, const bool isMaskedRootMotion,
+                                   const glm::vec3 &rootTranslationMask, float rootRotationMask)
         {
             std::vector<Channel> channels;
 
@@ -172,10 +236,10 @@ namespace Almond
                     rootBoneIndices.emplace(i + 1);
             }
 
-            std::map<uint32_t, aiNodeAnim*> validChannels;
+            std::map<uint32_t, aiNodeAnim *> validChannels;
             for (uint32_t channelIndex = 0; channelIndex < anim->mNumChannels; ++channelIndex)
             {
-                aiNodeAnim* nodeAnim = anim->mChannels[channelIndex];
+                aiNodeAnim *nodeAnim = anim->mChannels[channelIndex];
                 if (auto it = boneIndices.find(nodeAnim->mNodeName.C_Str()); it != boneIndices.end())
                 {
                     validChannels.emplace(it->second, nodeAnim);
@@ -212,13 +276,14 @@ namespace Almond
 
             // The rest of the code assumes non-zero animation duration.
             // Enforce that here.
-            if (anim->mDuration <= 0.0) {
+            if (anim->mDuration <= 0.0)
+            {
                 anim->mDuration = 1.0;
             }
 
             for (uint32_t boneIndex = 1; boneIndex < channels.size(); ++boneIndex)
             {
-                Channel& channel = channels[boneIndex];
+                Channel &channel = channels[boneIndex];
                 channel.Index = boneIndex;
                 if (auto validChannel = validChannels.find(boneIndex); validChannel != validChannels.end())
                 {
@@ -274,7 +339,8 @@ namespace Almond
                                                            (key.mValue.w), (key.mValue.x), (key.mValue.y),
                                                            (key.mValue.z)
                                                        });
-                        AL_CORE_ASSERT(fabs(length(channels[boneIndex].Rotations.back().Value) - 1.0f) < 0.00001f);
+                        AL_CORE_ASSERT(
+                            fabs(glm::length2(channels[boneIndex].Rotations.back().Value) - 1.0f) < 0.00001f);
                         // check rotations are normalized (I think assimp ensures this, but not 100% sure)
                     }
                     if (channel.Rotations.empty())
@@ -318,14 +384,14 @@ namespace Almond
                 {
                     AL_CORE_WARN_TAG("Animation", "No animation tracks found for bone '{}'",
                                      skeleton.GetBoneName(boneIndex - 1));
-                    
+
                     auto translation = skeleton.GetBoneTranslations().at(boneIndex - 1);
                     auto rotation = skeleton.GetBoneRotations().at(boneIndex - 1);
                     auto scale = skeleton.GetBoneScales().at(boneIndex - 1);
 
-                    channel.Translations = { {0.0f, translation}, {1.0f, translation} };
-                    channel.Rotations = { {0.0f, rotation}, {1.0f, rotation} };
-                    channel.Scales = { {0.0f, scale}, {1.0f, scale} }; 
+                    channel.Translations = {{0.0f, translation}, {1.0f, translation}};
+                    channel.Rotations = {{0.0f, rotation}, {1.0f, rotation}};
+                    channel.Scales = {{0.0f, scale}, {1.0f, scale}};
                 }
             }
 
@@ -339,46 +405,59 @@ namespace Almond
             AL_CORE_ASSERT(rootBoneIndices.contains(1)); // First bone must be a root!
             AL_CORE_ASSERT(rootBoneIndices.size() == 1); // Almond now enforces only one root bone!
 
-            Channel& root = channels[0];
+            Channel &root = channels[0];
             root.Index = 0;
             if (isMaskedRootMotion)
             {
-                for (auto& translation : channels[1].Translations)
+                root.Translations.reserve(channels[1].Translations.size());
+                for (const auto &translation : channels[1].Translations)
                 {
                     root.Translations.emplace_back(translation.FrameTime, translation.Value * rootTranslationMask);
-                    translation.Value *= (glm::vec3(1.0f) - rootTranslationMask);
-                    translation.Value += root.Translations.front().Value;
                 }
-                for (auto& rotation : channels[1].Rotations)
+
+                root.Rotations.reserve(channels[1].Rotations.size());
+                if (rootRotationMask > 0.0f)
                 {
-                    if (rootRotationMask > 0.0f)
+                    for (const auto &rotation : channels[1].Rotations)
                     {
-                        auto angleY = Utils::AngleAroundYAxis(rotation.Value);
-                        root.Rotations.emplace_back(rotation.FrameTime, glm::quat{
-                                                        glm::cos(angleY * 0.5f),
-                                                        glm::vec3{0.0f, 1.0f, 0.0f} * glm::sin(angleY * 0.5f)
-                                                    });
-                        rotation.Value = conjugate(glm::quat(glm::cos(angleY * 0.5f),
-                                                             glm::vec3{0.0f, 1.0f, 0.0f} * glm::sin(angleY * 0.5f))) *
-                            rotation.Value;
-                        rotation.Value *= root.Rotations.front().Value;
-                    }
-                    else
-                    {
-                        root.Rotations.emplace_back(rotation.FrameTime, glm::quat{1.0f, 0.0f, 0.0f, 0.0f});
+                        glm::quat q = rotation.Value;
+                        q.x = 0.0f;
+                        q.z = 0.0f;
+                        q = glm::normalize(q);
+                        root.Rotations.emplace_back(rotation.FrameTime, q);
                     }
                 }
+                else
+                {
+                    for (const auto &rotation : channels[1].Rotations)
+                    {
+                        root.Rotations.emplace_back(rotation.FrameTime, glm::identity<glm::quat>());
+                    }
+                }
+
+                Channel newChannel;
+                newChannel.Translations.reserve(channels[1].Translations.size());
+                for (const auto &translation : channels[1].Translations)
+                {
+                    newChannel.Translations.emplace_back(RemoveRootTranslation(translation, root, channels[1]));
+                }
+
+                newChannel.Rotations.reserve(channels[1].Rotations.size());
+                for (const auto &rotation : channels[1].Rotations)
+                {
+                    newChannel.Rotations.emplace_back(RemoveRootRotation(rotation, root, channels[1]));
+                }
+                channels[1].Translations = newChannel.Translations;
+                channels[1].Rotations = newChannel.Rotations;
             }
             else
             {
                 root.Translations = channels[1].Translations;
                 root.Rotations = channels[1].Rotations;
-                channels[1].Translations = {
-                    {0.0f, root.Translations.front().Value}, {1.0f, root.Translations.front().Value}
-                };
-                channels[1].Rotations = {{0.0f, root.Rotations.front().Value}, {1.0f, root.Rotations.front().Value}};
+                channels[1].Translations = {{0.0f, glm::zero<glm::vec3>()}, {1.0f, glm::zero<glm::vec3>()}};
+                channels[1].Rotations = {{0.0f, glm::identity<glm::quat>()}, {1.0f, glm::identity<glm::quat>()}};
             }
-            root.Scales = {{0.0f, glm::vec3{1.0f}}, {1.0f, glm::vec3{1.0f}}};
+            root.Scales = {{0.0f, glm::one<glm::vec3>()}, {1.0f, glm::one<glm::vec3>()}};
 
             // It is possible that there is more than one "root" bone in the asset.
             // We need to remove the root motion from all of them (otherwise those bones will move twice as fast when root motion is applied)
@@ -387,41 +466,21 @@ namespace Almond
                 // we already removed root motion from the first bone, above
                 if (rootBoneIndex != 1)
                 {
-                    for (auto& translation : channels[rootBoneIndex].Translations)
+                    Channel newChannel;
+                    newChannel.Translations.reserve(channels[rootBoneIndex].Translations.size());
+                    for (const auto &translation : channels[rootBoneIndex].Translations)
                     {
-                        // sample root channel at this translation's frametime
-                        for (size_t rootFrame = 0; rootFrame < root.Translations.size() - 1; ++rootFrame)
-                        {
-                            if (root.Translations[rootFrame + 1].FrameTime >= translation.FrameTime)
-                            {
-                                const float alpha = (translation.FrameTime - root.Translations[rootFrame].FrameTime) / (
-                                    root.Translations[rootFrame + 1].FrameTime - root.Translations[rootFrame].
-                                    FrameTime);
-                                translation.Value -= mix(root.Translations[rootFrame].Value,
-                                                         root.Translations[rootFrame + 1].Value, alpha);
-                                translation.Value += root.Translations.front().Value;
-                                break;
-                            }
-                        }
+                        newChannel.Translations.emplace_back(
+                            RemoveRootTranslation(translation, root, channels[rootBoneIndex]));
                     }
 
-                    for (auto& rotation : channels[rootBoneIndex].Rotations)
+                    newChannel.Rotations.reserve(channels[rootBoneIndex].Rotations.size());
+                    for (const auto &rotation : channels[rootBoneIndex].Rotations)
                     {
-                        // sample root channel at the this rotation's frametime
-                        for (size_t rootFrame = 0; rootFrame < root.Rotations.size() - 1; ++rootFrame)
-                        {
-                            if (root.Rotations[rootFrame + 1].FrameTime >= rotation.FrameTime)
-                            {
-                                const float alpha = (rotation.FrameTime - root.Rotations[rootFrame].FrameTime) / (root.
-                                    Rotations[rootFrame + 1].FrameTime - root.Rotations[rootFrame].FrameTime);
-                                rotation.Value = normalize(
-                                    conjugate(slerp(root.Rotations[rootFrame].Value,
-                                                    root.Rotations[rootFrame + 1].Value, alpha)) * rotation.Value);
-                                rotation.Value *= root.Rotations.front().Value;
-                                break;
-                            }
-                        }
+                        newChannel.Rotations.emplace_back(RemoveRootRotation(rotation, root, channels[rootBoneIndex]));
                     }
+                    channels[rootBoneIndex].Translations = newChannel.Translations;
+                    channels[rootBoneIndex].Rotations = newChannel.Rotations;
                 }
             }
             return channels;
@@ -430,10 +489,10 @@ namespace Almond
 
         // Ensure that all channels have same number of frames, and frames occur at regular intervals.
         // This is a prerequisite for animation compression.
-        void SanitizeChannels(std::vector<Channel>& channels)
+        void SanitizeChannels(std::vector<Channel> &channels)
         {
             uint32_t maxNumFrames = 2; // The rest of the code requires each channel to have at least 2 frames
-            for (const auto& channel : channels)
+            for (const auto &channel : channels)
             {
                 maxNumFrames = std::max(maxNumFrames, static_cast<uint32_t>(channel.Translations.size()));
                 maxNumFrames = std::max(maxNumFrames, static_cast<uint32_t>(channel.Rotations.size()));
@@ -444,7 +503,7 @@ namespace Almond
 
             // loop over all channels and change them so they all have maxNumFrames frames.
             // add new frames where necessary by interpolating between existing frames.
-            for (auto& channel : channels)
+            for (auto &channel : channels)
             {
                 Channel newChannel;
 
@@ -510,10 +569,10 @@ namespace Almond
         }
 
 
-        acl::error_result CompressChannels(const std::vector<Channel>& channels, const float fps,
-                                           const Skeleton& skeleton, acl::compressed_tracks*& outCompressedTracks)
+        acl::error_result CompressChannels(const std::vector<Channel> &channels, const float fps,
+                                           const Skeleton &skeleton, acl::compressed_tracks *&outCompressedTracks)
         {
-            acl::iallocator& allocator = Utils::GetAnimationAllocator();
+            acl::iallocator &allocator = Utils::GetAnimationAllocator();
             uint32_t numTracks = static_cast<uint32_t>(channels.size());
             uint32_t numSamples = static_cast<uint32_t>(channels[0].Translations.size());
             acl::track_array_qvvf rawTrackList(allocator, numTracks);
@@ -530,9 +589,9 @@ namespace Almond
                 acl::track_qvvf rawTrack = acl::track_qvvf::make_reserve(desc, allocator, numSamples, fps);
                 for (uint32_t j = 0; j < numSamples; ++j)
                 {
-                    const auto& translation = channels[i].Translations[j].Value;
-                    const auto& rotation = channels[i].Rotations[j].Value;
-                    const auto& scale = channels[i].Scales[j].Value;
+                    const auto &translation = channels[i].Translations[j].Value;
+                    const auto &rotation = channels[i].Rotations[j].Value;
+                    const auto &scale = channels[i].Scales[j].Value;
 
                     rawTrack[j].rotation = rtm::quat_set(rotation.x, rotation.y, rotation.z, rotation.w);
                     rawTrack[j].translation = rtm::vector_set(translation.x, translation.y, translation.z);
@@ -561,8 +620,8 @@ namespace Almond
         }
 
 
-        Scope<Animation> ImportAnimation(const aiScene* scene, const uint32_t animationIndex, const Skeleton& skeleton,
-                                         const bool isMaskedRootMotion, const glm::vec3& rootTranslationMask,
+        Scope<Animation> ImportAnimation(const aiScene *scene, const uint32_t animationIndex, const Skeleton &skeleton,
+                                         const bool isMaskedRootMotion, const glm::vec3 &rootTranslationMask,
                                          float rootRotationMask)
         {
             if (!scene)
@@ -575,7 +634,7 @@ namespace Almond
                 return nullptr;
             }
 
-            aiAnimation* anim = scene->mAnimations[animationIndex];
+            aiAnimation *anim = scene->mAnimations[animationIndex];
             auto channels = ImportChannels(anim, skeleton, isMaskedRootMotion, rootTranslationMask, rootRotationMask);
 
             SanitizeChannels(channels);
@@ -588,7 +647,7 @@ namespace Almond
             float fps = static_cast<float>(static_cast<double>(channels[0].Translations.size() - 1) * samplingRate /
                 anim->mDuration);
 
-            acl::compressed_tracks* compressedTracks = nullptr;
+            acl::compressed_tracks *compressedTracks = nullptr;
             acl::error_result result = CompressChannels(channels, fps, skeleton, compressedTracks);
             if (result.any())
             {
@@ -602,7 +661,8 @@ namespace Almond
         }
 
 
-        BoneHierarchy::BoneHierarchy(const aiScene* scene) : m_Scene(scene)
+        BoneHierarchy::BoneHierarchy(const aiScene *scene) :
+            m_Scene(scene)
         {
         }
 
@@ -631,7 +691,7 @@ namespace Almond
         {
             for (uint32_t meshIndex = 0; meshIndex < m_Scene->mNumMeshes; ++meshIndex)
             {
-                const aiMesh* mesh = m_Scene->mMeshes[meshIndex];
+                const aiMesh *mesh = m_Scene->mMeshes[meshIndex];
                 auto numBones = mesh->mNumBones;
                 for (uint32_t boneIndex = 0; boneIndex < mesh->mNumBones; ++boneIndex)
                 {
@@ -648,86 +708,87 @@ namespace Almond
             // 3. Assets that contain _only_ animation (and not the skinned model). Such assets have no mesh nodes and thus no bones as far as Assimp is concerned.
             for (uint32_t animationIndex = 0; animationIndex < m_Scene->mNumAnimations; ++animationIndex)
             {
-                const aiAnimation* animation = m_Scene->mAnimations[animationIndex];
+                const aiAnimation *animation = m_Scene->mAnimations[animationIndex];
                 for (uint32_t channelIndex = 0; channelIndex < animation->mNumChannels; ++channelIndex)
                 {
-                    const aiNodeAnim* nodeAnim = animation->mChannels[channelIndex];
+                    const aiNodeAnim *nodeAnim = animation->mChannels[channelIndex];
                     m_Bones.emplace(nodeAnim->mNodeName.C_Str());
                 }
             }
         }
 
 
-		bool BoneHierarchy::NodeContainsBone(const aiNode* node) const
-		{
-			if (!node)
-			{
-				return false;
-			}
+        bool BoneHierarchy::NodeContainsBone(const aiNode *node) const
+        {
+            if (!node)
+            {
+                return false;
+            }
 
-			if (m_Bones.contains(node->mName.C_Str()))
-			{
-				return true;
-			}
+            if (m_Bones.contains(node->mName.C_Str()))
+            {
+                return true;
+            }
 
-			for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
-			{
-				if (NodeContainsBone(node->mChildren[nodeIndex]))
-				{
-					return true;
-				}
-			}
+            for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
+            {
+                if (NodeContainsBone(node->mChildren[nodeIndex]))
+                {
+                    return true;
+                }
+            }
 
-			return false;
-		}
-
-
-		void BoneHierarchy::TraverseNode(const aiNode* node, Skeleton* skeleton, const glm::mat4& parentTransform)
-		{
-			// If this node contains more than one child that contains bones
-			// Then it is the common ancestor of a multiple-root-bone situation.
-			// Make this node the root bone.
-			uint32_t numBoneChildren = 0;
-			for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
-			{
-				if (NodeContainsBone(node->mChildren[nodeIndex]))
-				{
-					++numBoneChildren;
-				}
-			}
-
-			if ((numBoneChildren > 1) || (m_Bones.contains(node->mName.C_Str())))
-			{
-				AL_CORE_ASSERT(skeleton->IsEmpty());
-				TraverseBone(node, skeleton, Skeleton::NullIndex);
-			}
-			else
-			{
-				auto transform = parentTransform * Utils::Mat4FromAIMatrix4x4(node->mTransformation);
-				for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
-				{
-					TraverseNode(node->mChildren[nodeIndex], skeleton, transform);
-				}
-			}
-		}
+            return false;
+        }
 
 
-		void BoneHierarchy::TraverseBone(const aiNode* node, Skeleton* skeleton, uint32_t parentIndex)
-		{
-			uint32_t boneIndex = skeleton->AddBone(node->mName.C_Str(), parentIndex, Utils::Mat4FromAIMatrix4x4(node->mTransformation));
-			for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
-			{
-				aiNode* childNode = node->mChildren[nodeIndex];
-				if (NodeContainsBone(node->mChildren[nodeIndex]))
-				{
-					TraverseBone(node->mChildren[nodeIndex], skeleton, boneIndex);
-				}
-				else
-				{
-					// no need to traverse any deeper.
-				}
-			}
-		}
+        void BoneHierarchy::TraverseNode(const aiNode *node, Skeleton *skeleton, const glm::mat4 &parentTransform)
+        {
+            // If this node contains more than one child that contains bones
+            // Then it is the common ancestor of a multiple-root-bone situation.
+            // Make this node the root bone.
+            uint32_t numBoneChildren = 0;
+            for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
+            {
+                if (NodeContainsBone(node->mChildren[nodeIndex]))
+                {
+                    ++numBoneChildren;
+                }
+            }
 
-	}
+            if ((numBoneChildren > 1) || (m_Bones.contains(node->mName.C_Str())))
+            {
+                AL_CORE_ASSERT(skeleton->IsEmpty());
+                TraverseBone(node, skeleton, Skeleton::NullIndex);
+            }
+            else
+            {
+                auto transform = parentTransform * Utils::Mat4FromAIMatrix4x4(node->mTransformation);
+                for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
+                {
+                    TraverseNode(node->mChildren[nodeIndex], skeleton, transform);
+                }
+            }
+        }
+
+
+        void BoneHierarchy::TraverseBone(const aiNode *node, Skeleton *skeleton, uint32_t parentIndex)
+        {
+            uint32_t boneIndex = skeleton->AddBone(node->mName.C_Str(), parentIndex,
+                                                   Utils::Mat4FromAIMatrix4x4(node->mTransformation));
+            for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
+            {
+                aiNode *childNode = node->mChildren[nodeIndex];
+                if (NodeContainsBone(node->mChildren[nodeIndex]))
+                {
+                    TraverseBone(node->mChildren[nodeIndex], skeleton, boneIndex);
+                }
+                else
+                {
+                    // no need to traverse any deeper.
+                }
+            }
+        }
+
+    }
 }
