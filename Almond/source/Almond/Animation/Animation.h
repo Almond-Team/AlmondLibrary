@@ -35,16 +35,12 @@ namespace Almond
 
         const void* GetData() const { return m_Data; }
 
-        const glm::vec3& GetRootTranslationStart() const { return m_RootTranslationStart; }
         const glm::vec3& GetRootTranslationEnd() const { return m_RootTranslationEnd; }
-        const glm::quat& GetRootRotationStart() const { return m_RootRotationStart; }
         const glm::quat& GetRootRotationEnd() const { return m_RootRotationEnd; }
 
     private:
         void* m_Data; // compressed track data. type erased so we do not leak acl headers into the engine
-        glm::vec3 m_RootTranslationStart;
         glm::vec3 m_RootTranslationEnd;
-        glm::quat m_RootRotationStart;
         glm::quat m_RootRotationEnd;
         float m_Duration;
         uint32_t m_NumTracks;

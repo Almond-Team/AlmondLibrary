@@ -55,19 +55,14 @@ namespace Almond
     
     Animation::Animation(const float duration, const uint32_t numTracks, void* data)
         : m_Data(data)
-          , m_RootTranslationStart(0.0f, 0.0f, 0.0f)
           , m_RootTranslationEnd(0.0f, 0.0f, 0.0f)
-          , m_RootRotationStart(1.0f, 0.0f, 0.0f, 0.0f)
           , m_RootRotationEnd(1.0f, 0.0f, 0.0f, 0.0f)
           , m_Duration(duration)
           , m_NumTracks(numTracks)
     {
-        Utils::RootBoneTrackWriter writeStart(m_RootTranslationStart, m_RootRotationStart);
         Utils::RootBoneTrackWriter writeEnd(m_RootTranslationEnd, m_RootRotationEnd);
         acl::decompression_context<acl::default_transform_decompression_settings> context;
         context.initialize(*static_cast<acl::compressed_tracks*>(data));
-        context.seek(0, acl::sample_rounding_policy::none);
-        context.decompress_track(0, writeStart);
         context.seek(m_Duration, acl::sample_rounding_policy::none);
         context.decompress_track(0, writeEnd);
     }
@@ -75,9 +70,7 @@ namespace Almond
 
     Animation::Animation(Animation&& other)
         : m_Data(other.m_Data)
-          , m_RootTranslationStart(other.m_RootTranslationStart)
           , m_RootTranslationEnd(other.m_RootTranslationEnd)
-          , m_RootRotationStart(other.m_RootRotationStart)
           , m_RootRotationEnd(other.m_RootRotationEnd)
           , m_Duration(other.m_Duration)
           , m_NumTracks(other.m_NumTracks)
@@ -93,9 +86,7 @@ namespace Almond
             m_Data = other.m_Data;
             m_Duration = other.m_Duration;
             m_NumTracks = other.m_NumTracks;
-            m_RootTranslationStart = other.m_RootTranslationStart;
             m_RootTranslationEnd = other.m_RootTranslationEnd;
-            m_RootRotationStart = other.m_RootRotationStart;
             m_RootRotationEnd = other.m_RootRotationEnd;
             other.m_Data = nullptr; // we've moved the data, so make sure it doesn't get deleted
         }

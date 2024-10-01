@@ -1,15 +1,21 @@
 ﻿#pragma once
 
+#include <glm/common.hpp>
+
 struct Pose;
 class Skeleton;
 
-namespace Almond::Utils::Animation {
+namespace Almond::Utils::Animation
+{
+    glm::vec3 SafeNormalize(const glm::vec3 v);
 
-    void BlendBoneTransforms(const Pose* pose0, const Pose* pose1, const float w, Pose* result);
-    void BlendBoneTransforms(const Pose* pose0, const Pose* pose1, const float w, const Skeleton* skeleton, const uint32_t blendRootBone, Pose* result);
-    void BlendRootMotion(const Pose* pose0, const Pose* pose1, const float w, Pose* result);
+    void BlendBoneTransforms(const Pose *pose0, const Pose *pose1, const float w, Pose *result);
+    void BlendBoneTransforms(const Pose *pose0, const Pose *pose1, const float w, const Skeleton *skeleton,
+                             const uint32_t blendRootBone, Pose *result);
+    void BlendRootMotion(const Pose *pose0, const Pose *pose1, const float w, Pose *result);
 
-    void AdditiveBlendBoneTransforms(const Pose* pose0, const Pose* pose1, const float w, const Skeleton* skeleton, const uint32_t blendRootBone, Pose* result);
-    void AdditiveBlendRootMotion(const Pose* pose0, const Pose* pose1, const float w, Pose* result);
+    void AdditiveBlendBoneTransforms(const Pose *pose0, const Pose *pose1, const float w, const Skeleton *skeleton,
+                                     const uint32_t blendRootBone, Pose *result);
+    void AdditiveBlendRootMotion(const Pose *pose0, const Pose *pose1, const float w, Pose *result);
 
 }

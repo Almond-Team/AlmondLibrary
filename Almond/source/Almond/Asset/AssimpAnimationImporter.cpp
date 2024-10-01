@@ -61,6 +61,7 @@ namespace Almond
 
             void ExtractBones();
             bool NodeContainsBone(const aiNode *node) const;
+            bool NodeContainsMesh(aiNode* node) const;
             void TraverseNode(const aiNode *node, Skeleton *skeleton,
                               const glm::mat4 &transform = glm::identity<glm::mat4>());
             void TraverseBone(const aiNode *node, Skeleton *skeleton, uint32_t parentIndex);
@@ -395,15 +396,12 @@ namespace Almond
                 }
             }
 
-            // Create root motion channel.
-            // If isMaskedRootMotion is true, then root motion channel is created by filtering components of the first channel.
-            // Otherwise root motion channel is copied as-is from the first channel.
-            //
-            // Root motion is then removed from all "root" channels (so it doesn't get applied twice)
-
+            // Create root channel.
+            // If isMaskedRootMotion is true, then root channel is created by filtering components of the first channel.
+            // Otherwise root channel is copied as-is from the first channel.
             AL_CORE_ASSERT(!rootBoneIndices.empty()); // Can't see how this would ever be false!
             AL_CORE_ASSERT(rootBoneIndices.contains(1)); // First bone must be a root!
-            AL_CORE_ASSERT(rootBoneIndices.size() == 1); // Almond now enforces only one root bone!
+            AL_CORE_ASSERT(rootBoneIndices.size() == 1, "There must be only one root bone in an animated asset!"); // The importer is supposed to ensure this!
 
             Channel &root = channels[0];
             root.Index = 0;
@@ -415,6 +413,9 @@ namespace Almond
                     root.Translations.emplace_back(translation.FrameTime, translation.Value * rootTranslationMask);
                 }
 
+                // Root rotation about Y-axis only for now.
+                // Is probably possible to extract other components of rotation, but I haven't encountered a
+                // need for it yet.
                 root.Rotations.reserve(channels[1].Rotations.size());
                 if (rootRotationMask > 0.0f)
                 {
@@ -434,55 +435,43 @@ namespace Almond
                         root.Rotations.emplace_back(rotation.FrameTime, glm::identity<glm::quat>());
                     }
                 }
-
-                Channel newChannel;
-                newChannel.Translations.reserve(channels[1].Translations.size());
-                for (const auto &translation : channels[1].Translations)
-                {
-                    newChannel.Translations.emplace_back(RemoveRootTranslation(translation, root, channels[1]));
-                }
-
-                newChannel.Rotations.reserve(channels[1].Rotations.size());
-                for (const auto &rotation : channels[1].Rotations)
-                {
-                    newChannel.Rotations.emplace_back(RemoveRootRotation(rotation, root, channels[1]));
-                }
-                channels[1].Translations = newChannel.Translations;
-                channels[1].Rotations = newChannel.Rotations;
             }
             else
             {
                 root.Translations = channels[1].Translations;
                 root.Rotations = channels[1].Rotations;
-                channels[1].Translations = {{0.0f, glm::zero<glm::vec3>()}, {1.0f, glm::zero<glm::vec3>()}};
-                channels[1].Rotations = {{0.0f, glm::identity<glm::quat>()}, {1.0f, glm::identity<glm::quat>()}};
             }
             root.Scales = {{0.0f, glm::one<glm::vec3>()}, {1.0f, glm::one<glm::vec3>()}};
 
-            // It is possible that there is more than one "root" bone in the asset.
-            // We need to remove the root motion from all of them (otherwise those bones will move twice as fast when root motion is applied)
-            for (const auto rootBoneIndex : rootBoneIndices)
+            // The root channel is further adjusted so that the root transform at time 0 is identity.
+            // This is important for getting root motion correct later on.
+            // (particularly for animations where the root channel has some rotation component)
+            glm::vec3 rootTranslationAtZero = root.Translations.front().Value;
+            for (auto& rootTranslation : root.Translations)
             {
-                // we already removed root motion from the first bone, above
-                if (rootBoneIndex != 1)
-                {
-                    Channel newChannel;
-                    newChannel.Translations.reserve(channels[rootBoneIndex].Translations.size());
-                    for (const auto &translation : channels[rootBoneIndex].Translations)
-                    {
-                        newChannel.Translations.emplace_back(
-                            RemoveRootTranslation(translation, root, channels[rootBoneIndex]));
-                    }
-
-                    newChannel.Rotations.reserve(channels[rootBoneIndex].Rotations.size());
-                    for (const auto &rotation : channels[rootBoneIndex].Rotations)
-                    {
-                        newChannel.Rotations.emplace_back(RemoveRootRotation(rotation, root, channels[rootBoneIndex]));
-                    }
-                    channels[rootBoneIndex].Translations = newChannel.Translations;
-                    channels[rootBoneIndex].Rotations = newChannel.Rotations;
-                }
+                rootTranslation.Value -= rootTranslationAtZero;
             }
+            glm::quat rootRotationAtZero = root.Rotations.front().Value;
+            for (auto& rootRotation : root.Rotations)
+            {
+                rootRotation.Value = glm::conjugate(rootRotationAtZero) * rootRotation.Value;
+            }
+
+            // Remove root transform from original "root" channel so that it does not get applied twice
+            Channel newChannel;
+            newChannel.Translations.reserve(channels[1].Translations.size());
+            for (const auto& translation : channels[1].Translations)
+            {
+                newChannel.Translations.emplace_back(RemoveRootTranslation(translation, root, channels[1]));
+            }
+            newChannel.Rotations.reserve(channels[1].Rotations.size());
+            for (const auto& rotation: channels[1].Rotations)
+            {
+                newChannel.Rotations.emplace_back(RemoveRootRotation(rotation, root, channels[1]));
+            }
+            channels[1].Translations = newChannel.Translations;
+            channels[1].Rotations = newChannel.Rotations;
+            
             return channels;
         }
 
@@ -701,11 +690,12 @@ namespace Almond
             }
 
             // We also extract any node that is animated, and call it a "bone"
-            // This allows models with the following setups to animate correctly.
-            // It may also be useful later on when we might want to animate other non-bone things (e.g. IK targets).
+            // This allows models with the following setups to animate correctly:
             // 1. An asset that is animated without bones (e.g. mesh node(s) are animated directly as opposed to being skinned over a rig).
             // 2. Node hierarchies where there are nodes that are bones interspersed with other (animated nodes) that are not bones.
             // 3. Assets that contain _only_ animation (and not the skinned model). Such assets have no mesh nodes and thus no bones as far as Assimp is concerned.
+            //
+            // It may also be useful later on when we might want to animate other non-bone things (e.g. IK targets).
             for (uint32_t animationIndex = 0; animationIndex < m_Scene->mNumAnimations; ++animationIndex)
             {
                 const aiAnimation *animation = m_Scene->mAnimations[animationIndex];

@@ -325,13 +325,11 @@ namespace Almond::AnimationGraph
             if (m_Animation)
             {
                 context.initialize(*static_cast<const acl::compressed_tracks*>(m_Animation->GetData()));
-                m_RootTranslationStart = m_Animation->GetRootTranslationStart();
-                m_RootRotationStart = m_Animation->GetRootRotationStart();
                 m_RootTranslationEnd = m_Animation->GetRootTranslationEnd();
                 m_RootRotationEnd = m_Animation->GetRootRotationEnd();
                 pose->AnimationDuration = m_Animation->GetDuration();
-                poseBoneTransforms[0].Translation = m_RootTranslationStart;
-                poseBoneTransforms[0].Rotation = m_RootRotationStart;
+                poseBoneTransforms[0].Translation = glm::zero<glm::vec3>();
+                poseBoneTransforms[0].Rotation = glm::identity<glm::quat>();
             }
             m_AnimationTimePos = 0.0f;
             m_PreviousAnimationTimePos = m_AnimationTimePos;
@@ -366,10 +364,8 @@ namespace Almond::AnimationGraph
             else
             {
                 // Animation playing forwards, and has looped
-                pose->RootMotion.Translation = m_RootTranslationEnd - previousRootTranslation + newRootTranslation -
-                    m_RootTranslationStart;
-                pose->RootMotion.Rotation = (conjugate(previousRootRotation) * m_RootRotationEnd) * (
-                    conjugate(m_RootRotationStart) * newRootRotation);
+                pose->RootMotion.Translation = m_RootTranslationEnd - previousRootTranslation + newRootTranslation;
+                pose->RootMotion.Rotation = glm::conjugate(previousRootRotation) * m_RootRotationEnd * newRootRotation;
             }
 
             m_PreviousAnimationTimePos = m_AnimationTimePos;

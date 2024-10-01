@@ -184,9 +184,7 @@ namespace Almond::AnimationGraph
         PoseTrackWriter m_TrackWriter;
         acl::decompression_context<acl::default_transform_decompression_settings> context;
 
-        glm::vec3 m_RootTranslationStart;
         glm::vec3 m_RootTranslationEnd;
-        glm::quat m_RootRotationStart;
         glm::quat m_RootRotationEnd;
 
         AssetHandle m_PreviousAnimation = 0;

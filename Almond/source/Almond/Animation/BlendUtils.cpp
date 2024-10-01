@@ -9,16 +9,27 @@
 #include <glm/ext/quaternion_common.hpp>
 #include <glm/gtx/norm.hpp>
 
-namespace Almond::Utils::Animation {
-
+namespace Almond::Utils::Animation
+{
+    glm::vec3 SafeNormalize(const glm::vec3 v)
+    {
+        float length2 = glm::length2(v);
+        if (length2 > glm::epsilon<float>())
+        {
+            return glm::normalize(v);
+        }
+        return glm::zero<glm::vec3>();
+    }
+    
 	void BlendBoneTransforms(const Pose* pose0, const Pose* pose1, const float w, Pose* result)
 	{
 		const LocalTransform* pose0BoneTransforms = pose0->GetBoneTransforms();
 		const LocalTransform* pose1BoneTransforms = pose1->GetBoneTransforms();
 		LocalTransform* resultBoneTransforms = result->GetBoneTransforms();
 
-		// Note (0x): lerp for root bone translation is not ideal (e.g. speed will not be preserved when combining forwards movement and rightwards movement to make a diagonal)
-		resultBoneTransforms[0].Translation = glm::mix(pose0BoneTransforms[0].Translation, pose1BoneTransforms[0].Translation, w);
+        // Note (0x): preserve magnitude of "heading" for root bone
+        const float magnitude = glm::mix(glm::length(pose0BoneTransforms[0].Translation), glm::length(pose1BoneTransforms[0].Translation), w);
+        resultBoneTransforms[0].Translation = SafeNormalize(glm::mix(pose0BoneTransforms[0].Translation, pose1BoneTransforms[0].Translation, w)) * magnitude;
 		resultBoneTransforms[0].Rotation = glm::slerp(pose0BoneTransforms[0].Rotation, pose1BoneTransforms[0].Rotation, w);
 		resultBoneTransforms[0].Scale = glm::mix(pose0BoneTransforms[0].Scale, pose1BoneTransforms[0].Scale, w);
 
@@ -42,8 +53,9 @@ namespace Almond::Utils::Animation {
 
 		if (blendRootBone == 0)
 		{
-			// Note (0x): lerp for root bone translation is not ideal (e.g. speed will not be preserved when combining forwards movement and rightwards movement to make a diagonal)
-			resultBoneTransforms[0].Translation = glm::mix(pose0BoneTransforms[0].Translation, pose1BoneTransforms[0].Translation, w);
+		    // Note (0x): preserve magnitude of "heading" for root bone
+		    const float magnitude = glm::mix(glm::length(pose0BoneTransforms[0].Translation), glm::length(pose1BoneTransforms[0].Translation), w);
+		    resultBoneTransforms[0].Translation = SafeNormalize(glm::mix(pose0BoneTransforms[0].Translation, pose1BoneTransforms[0].Translation, w)) * magnitude;
 			resultBoneTransforms[0].Rotation = glm::slerp(pose0BoneTransforms[0].Rotation, pose1BoneTransforms[0].Rotation, w);
 			resultBoneTransforms[0].Scale = glm::mix(pose0BoneTransforms[0].Scale, pose1BoneTransforms[0].Scale, w);
 			for (i = 1; i < N; ++i)
@@ -81,8 +93,9 @@ namespace Almond::Utils::Animation {
 
 	void BlendRootMotion(const Pose* pose0, const Pose* pose1, const float w, Pose* result)
 	{
-		// Note (0x): The root motion translation is actually a heading, and lerp is not ideal as it does not preserve the length of the heading.
-		result->RootMotion.Translation = glm::mix(pose0->RootMotion.Translation, pose1->RootMotion.Translation, w);
+        // Note (0x): preserve speed for root motion
+        const float speed = glm::mix(glm::length(pose0->RootMotion.Translation), glm::length(pose1->RootMotion.Translation), w);
+        result->RootMotion.Translation = SafeNormalize(glm::mix(pose0->RootMotion.Translation, pose1->RootMotion.Translation, w)) * speed;
 		result->RootMotion.Rotation = glm::slerp(pose0->RootMotion.Rotation, pose1->RootMotion.Rotation, w);
 		result->RootMotion.Scale = glm::mix(pose0->RootMotion.Scale, pose1->RootMotion.Scale, w);
 	}
