@@ -240,25 +240,39 @@ namespace Almond
 
         bool extractRootMotion = false;
         glm::vec3 rootRotationMask = glm::zero<glm::vec3>();
+        glm::vec3 rootTranslationMask = glm::zero<glm::vec3>();
         if (rootNode["FilterRootMotion"])
         {
             // This is an old version of the asset.
             extractRootMotion = rootNode["FilterRootMotion"].as<bool>(true);
-            // If RootRotationMask is a vector, this particular asset is bugged, and the RootRotationMask was not serialized correctly.
-            // We will just assume RootRotationMask is zero in that case.
-            // If RootRotationMask is a scalar, it's the Y-component of the mask.
-            if (auto node = rootNode["RootRotationMask"]; node.IsScalar())
+            
+            if (!extractRootMotion)
             {
-                rootRotationMask = glm::vec3{ 0.0f, node.as<float>(0.0f), 0.0f };
+                // old "FilterRootMotion" = false => extract root motion is true, and all components are extracted
+                // i.e. no filtering.
+                extractRootMotion = true;
+                rootTranslationMask = { 1.0f, 1.0f, 1.0f };
+                rootRotationMask = { 1.0f, 1.0f, 1.0f };
+            }
+            else
+            {
+                rootTranslationMask = rootNode["RootTranslationMask"].as<glm::vec3>(glm::zero<glm::vec3>());
+                // If RootRotationMask is a vector, this particular asset is bugged, and the RootRotationMask was not serialized correctly.
+                // We will just assume RootRotationMask is zero in that case.
+                // If RootRotationMask is a scalar, it's the Y-component of the mask.
+                if (auto node = rootNode["RootRotationMask"]; node.IsScalar())
+                {
+                    rootRotationMask = glm::vec3{ 0.0f, node.as<float>(0.0f), 0.0f };
+                }
             }
         }
         else
         {
             extractRootMotion = rootNode["ExtractRootMotion"].as<bool>(true);
+            rootTranslationMask = rootNode["RootTranslationMask"].as<glm::vec3>(glm::zero<glm::vec3>());
             rootRotationMask = rootNode["RootRotationMask"].as<glm::vec3>(glm::zero<glm::vec3>());
         }
         auto rootBoneIndex = rootNode["RootBoneIndex"].as<uint32_t>(0);
-        auto rootTranslationMask = rootNode["RootTranslationMask"].as<glm::vec3>(glm::zero<glm::vec3>());
         auto discardRootMotion = rootNode["DiscardRootMotion"].as<bool>(false);
 
         animationAsset = Ref<AnimationAsset>::Create(animationHandle, skeletonHandle, animationName, extractRootMotion, rootBoneIndex, rootTranslationMask, rootRotationMask, discardRootMotion);
