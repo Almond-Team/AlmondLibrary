@@ -14,7 +14,7 @@ namespace Almond
 
         Ref<MeshSource> ImportToMeshSource() { return nullptr; }
         bool ImportSkeleton(Scope<Skeleton>& skeleton) { return false; }
-        bool ImportAnimation(const std::string_view animationName, const Skeleton& skeleton, const bool isMaskedRootMotion, const glm::vec3& rootTranslationMask, float rootRotationMask, Scope<Animation>& animation) { return false; }
+        bool ImportAnimation(const std::string_view animationName, const Skeleton& skeleton, const bool extractRootMotion, const glm::vec3& rootTranslationMask, glm::vec3& rootRotationMask, Scope<Animation>& animation) { return false; }
         bool IsCompatibleSkeleton(const std::string_view animationName, const Skeleton& skeleton) { return false; }
         uint32_t GetAnimationCount() { return 0; }
     private:
@@ -29,9 +29,7 @@ namespace Almond
         AssimpMeshImporter(const std::filesystem::path& path);
 
         Ref<MeshSource> ImportToMeshSource();
-        bool ImportAnimation(std::string_view animationName, const Skeleton& skeleton, bool isMaskedRootMotion,
-                             const glm::vec3& rootTranslationMask, float rootRotationMask,
-                             Scope<Animation>& animation) const;
+        bool ImportAnimation(const std::string_view animationName, const Skeleton& skeleton, const bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3& rootTranslationMask, const glm::vec3& rootRotationMask, bool discardRootMotion, Scope<Animation>& animation);
         bool IsCompatibleSkeleton(std::string_view animationName, const Skeleton& skeleton) const;
         uint32_t GetAnimationCount() const;
 

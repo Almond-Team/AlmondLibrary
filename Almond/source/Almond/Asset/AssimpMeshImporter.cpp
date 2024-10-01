@@ -854,9 +854,7 @@ namespace Almond
         return meshSource;
     }
 
-    bool AssimpMeshImporter::ImportAnimation(const std::string_view animationName, const Skeleton& skeleton,
-                                             const bool isMaskedRootMotion, const glm::vec3& rootTranslationMask,
-                                             float rootRotationMask, Scope<Animation>& animation) const
+    bool AssimpMeshImporter::ImportAnimation(const std::string_view animationName, const Skeleton& skeleton, const bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3& rootTranslationMask, const glm::vec3& rootRotationMask, bool discardRootMotion, Scope<Animation>& animation)
     {
         Assimp::Importer importer;
         importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
@@ -877,8 +875,7 @@ namespace Almond
             return false;
         }
 
-        animation = AssimpAnimationImporter::ImportAnimation(scene, animationIndex, skeleton, isMaskedRootMotion,
-                                                             rootTranslationMask, rootRotationMask);
+        animation = AssimpAnimationImporter::ImportAnimation(scene, animationIndex, skeleton, extractRootMotion, rootBoneIndex, rootTranslationMask, rootRotationMask, discardRootMotion);
         return true;
     }
 

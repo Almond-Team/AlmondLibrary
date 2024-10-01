@@ -14,7 +14,7 @@ namespace Almond
 {
     namespace Utils
     {
-        acl::iallocator& GetAnimationAllocator()
+        acl::iallocator &GetAnimationAllocator()
         {
             static acl::ansi_allocator s_Allocator;
             return s_Allocator;
@@ -23,9 +23,9 @@ namespace Almond
 
         struct RootBoneTrackWriter : acl::track_writer
         {
-            RootBoneTrackWriter(glm::vec3& translation, glm::quat& rotation)
-                : m_Rotation(rotation)
-                  , m_Translation(translation)
+            RootBoneTrackWriter(glm::vec3 &translation, glm::quat &rotation) :
+                m_Rotation(rotation)
+                , m_Translation(translation)
             {
             }
 
@@ -46,40 +46,40 @@ namespace Almond
             }
 
         private:
-            glm::quat& m_Rotation;
-            glm::vec3& m_Translation;
+            glm::quat &m_Rotation;
+            glm::vec3 &m_Translation;
         };
     }
 
     const LocalTransform LocalTransform::Identity = {};
-    
-    Animation::Animation(const float duration, const uint32_t numTracks, void* data)
-        : m_Data(data)
-          , m_RootTranslationEnd(0.0f, 0.0f, 0.0f)
-          , m_RootRotationEnd(1.0f, 0.0f, 0.0f, 0.0f)
-          , m_Duration(duration)
-          , m_NumTracks(numTracks)
+
+    Animation::Animation(const float duration, const uint32_t numTracks, void *data) :
+        m_Data(data)
+        , m_RootTranslationEnd(0.0f, 0.0f, 0.0f)
+        , m_RootRotationEnd(1.0f, 0.0f, 0.0f, 0.0f)
+        , m_Duration(duration)
+        , m_NumTracks(numTracks)
     {
         Utils::RootBoneTrackWriter writeEnd(m_RootTranslationEnd, m_RootRotationEnd);
         acl::decompression_context<acl::default_transform_decompression_settings> context;
-        context.initialize(*static_cast<acl::compressed_tracks*>(data));
+        context.initialize(*static_cast<acl::compressed_tracks *>(data));
         context.seek(m_Duration, acl::sample_rounding_policy::none);
         context.decompress_track(0, writeEnd);
     }
 
 
-    Animation::Animation(Animation&& other)
-        : m_Data(other.m_Data)
-          , m_RootTranslationEnd(other.m_RootTranslationEnd)
-          , m_RootRotationEnd(other.m_RootRotationEnd)
-          , m_Duration(other.m_Duration)
-          , m_NumTracks(other.m_NumTracks)
+    Animation::Animation(Animation &&other) noexcept :
+        m_Data(other.m_Data)
+        , m_RootTranslationEnd(other.m_RootTranslationEnd)
+        , m_RootRotationEnd(other.m_RootRotationEnd)
+        , m_Duration(other.m_Duration)
+        , m_NumTracks(other.m_NumTracks)
     {
         other.m_Data = nullptr; // we've moved the data, so make sure it doesn't get deleted
     }
 
 
-    Animation& Animation::operator=(Animation&& other)
+    Animation &Animation::operator=(Animation &&other) noexcept
     {
         if (this != &other)
         {
@@ -98,26 +98,31 @@ namespace Almond
     {
         if (m_Data)
         {
-            acl::iallocator& allocator = Utils::GetAnimationAllocator();
-            allocator.deallocate(m_Data, static_cast<acl::compressed_tracks*>(m_Data)->get_size());
+            acl::iallocator &allocator = Utils::GetAnimationAllocator();
+            allocator.deallocate(m_Data, static_cast<acl::compressed_tracks *>(m_Data)->get_size());
         }
     }
 
 
-    AnimationAsset::AnimationAsset(const AssetHandle& animationSource, const AssetHandle& skeletonSource,
-                                   const std::string_view animationName, const bool isMaskedRootMotion,
-                                   const glm::vec3& rootTranslationMask, const float rootRotationMask)
-        : m_RootTranslationMask(rootTranslationMask)
-          , m_RootRotationMask(rootRotationMask)
-          , m_AnimationSource(animationSource)
-          , m_SkeletonSource(skeletonSource)
-          , m_AnimationName(animationName)
-          , m_IsMaskedRootMotion(isMaskedRootMotion)
+    AnimationAsset::AnimationAsset(const AssetHandle &animationSource, const AssetHandle &skeletonSource,
+                                   const std::string_view animationName, bool extractRootMotion, uint32_t rootBoneIndex,
+                                   const glm::vec3 &rootTranslationMask, const glm::vec3 &rootRotationMask,
+                                   bool discardRootMotion) :
+        m_RootTranslationMask(rootTranslationMask)
+        , m_RootRotationMask(rootRotationMask)
+        , m_AnimationSource(animationSource)
+        , m_SkeletonSource(skeletonSource)
+        , m_AnimationName(animationName)
+        , m_RootBoneIndex(rootBoneIndex)
+        , m_ExtractRootMotion(extractRootMotion)
+        , m_bDiscardRootMotion(discardRootMotion)
     {
-        AL_CORE_ASSERT(rootRotationMask == 0.0f || rootRotationMask == 1.0f);
         AL_CORE_ASSERT(rootTranslationMask.x == 0.0f || rootTranslationMask.x == 1.0f);
         AL_CORE_ASSERT(rootTranslationMask.y == 0.0f || rootTranslationMask.y == 1.0f);
         AL_CORE_ASSERT(rootTranslationMask.z == 0.0f || rootTranslationMask.z == 1.0f);
+        AL_CORE_ASSERT(rootRotationMask.x == 0.0f || rootRotationMask.x == 1.0f);
+        AL_CORE_ASSERT(rootRotationMask.y == 0.0f || rootRotationMask.y == 1.0f);
+        AL_CORE_ASSERT(rootRotationMask.z == 0.0f || rootRotationMask.z == 1.0f);
         Library::GetAssetManager()->RegisterDependency(skeletonSource, Handle);
         Library::GetAssetManager()->RegisterDependency(animationSource, Handle);
     }
@@ -139,38 +144,47 @@ namespace Almond
     }
 
 
-    const std::string& AnimationAsset::GetAnimationName() const
+    const std::string &AnimationAsset::GetAnimationName() const
     {
         return m_AnimationName;
     }
 
 
-    bool AnimationAsset::IsMaskedRootMotion() const
+    bool AnimationAsset::ExtractRootMotion() const
     {
-        return m_IsMaskedRootMotion;
+        return m_ExtractRootMotion;
     }
 
+    uint32_t AnimationAsset::RootBoneIndex() const
+    {
+        return m_RootBoneIndex;
+    }
 
-    const glm::vec3& AnimationAsset::GetRootTranslationMask() const
+    const glm::vec3 &AnimationAsset::GetRootTranslationMask() const
     {
         return m_RootTranslationMask;
     }
 
 
-    float AnimationAsset::GetRootRotationMask() const
+    const glm::vec3 &AnimationAsset::GetRootRotationMask() const
     {
         return m_RootRotationMask;
     }
 
+    bool AnimationAsset::DiscardRootMotion() const
+    {
+        return m_bDiscardRootMotion;
+    }
 
-    const Animation* AnimationAsset::GetAnimation() const
+    const Animation *AnimationAsset::GetAnimation() const
     {
         Ref<MeshSource> animationSource = AssetManager::GetAsset<MeshSource>(m_AnimationSource);
         Ref<MeshSource> skeletonSource = AssetManager::GetAsset<MeshSource>(m_SkeletonSource);
         if (animationSource && skeletonSource && skeletonSource->GetSkeleton())
         {
-            return animationSource->GetAnimation(m_AnimationName, *skeletonSource->GetSkeleton(), m_IsMaskedRootMotion,
-                                                 m_RootTranslationMask, m_RootRotationMask);
+            return animationSource->GetAnimation(m_AnimationName, *skeletonSource->GetSkeleton(), m_ExtractRootMotion,
+                                                 m_RootBoneIndex, m_RootTranslationMask, m_RootRotationMask,
+                                                 m_bDiscardRootMotion);
         }
         return nullptr;
     }

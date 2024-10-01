@@ -227,9 +227,7 @@ namespace Almond
 
         std::vector<std::string> GetAnimationNames() const;
         // note: can return nullptr (e.g. if named animation does not exist, or something goes wrong retrieving the animation)
-        const Animation* GetAnimation(const std::string& animationName, const Skeleton& skeleton,
-                                      bool isMaskedRootMotion, const glm::vec3& rootTranslationMask,
-                                      float rootRotationMask) const;
+        const Animation* GetAnimation(const std::string& animationName, const Skeleton& skeleton, bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3& rootTranslationMask, const glm::vec3& rootRotationMask, bool discardRootMotion) const;
         const std::vector<BoneInfluence>& GetBoneInfluences() const { return m_BoneInfluences; }
 
         std::vector<AssetHandle>& GetMaterials() { return m_Materials; }

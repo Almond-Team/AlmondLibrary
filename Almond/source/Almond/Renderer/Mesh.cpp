@@ -146,9 +146,7 @@ namespace Almond
     }
 
 
-    const Animation* MeshSource::GetAnimation(const std::string& animationName, const Skeleton& skeleton,
-                                              bool isMaskedRootMotion, const glm::vec3& rootTranslationMask,
-                                              float rootRotationMask) const
+    const Animation* MeshSource::GetAnimation(const std::string& animationName, const Skeleton& skeleton, bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3& rootTranslationMask, const glm::vec3& rootRotationMask, bool discardRootMotion) const
     {
         // Note: It's possible that the same animation could be requested but with different root motion parameters.
         //       This is pretty edge-case, and not currently supported!
@@ -166,8 +164,7 @@ namespace Almond
                 AL_CORE_VERIFY(!m_Runtime);
                 auto path = Library::GetEditorAssetManager()->GetFileSystemPath(Handle);
                 AssimpMeshImporter importer(path);
-                importer.ImportAnimation(animationName, skeleton, isMaskedRootMotion, rootTranslationMask,
-                                         rootRotationMask, animation);
+                importer.ImportAnimation(animationName, skeleton, extractRootMotion, rootBoneIndex, rootTranslationMask, rootRotationMask, discardRootMotion, animation);
             }
             return animation.get(); // Note: (0x) could still be nullptr (e.g. if import, above, failed.)
         }

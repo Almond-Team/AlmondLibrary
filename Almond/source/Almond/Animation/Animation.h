@@ -19,27 +19,27 @@ namespace Almond
     {
     public:
         Animation() = default;
-        Animation(float duration, uint32_t numTracks, void* data);
+        Animation(float duration, uint32_t numTracks, void *data);
 
-        Animation(const Animation&) = delete;
+        Animation(const Animation &) = delete;
         // copying animation is not allowed (because we don't want to copy the data)
-        Animation& operator=(const Animation&) = delete;
+        Animation &operator=(const Animation &) = delete;
 
-        Animation(Animation&& other);
-        Animation& operator=(Animation&& other);
+        Animation(Animation &&other) noexcept;
+        Animation &operator=(Animation &&other) noexcept;
 
         ~Animation();
 
         float GetDuration() const { return m_Duration; }
         uint32_t GetNumTracks() const { return m_NumTracks; }
 
-        const void* GetData() const { return m_Data; }
+        const void *GetData() const { return m_Data; }
 
-        const glm::vec3& GetRootTranslationEnd() const { return m_RootTranslationEnd; }
-        const glm::quat& GetRootRotationEnd() const { return m_RootRotationEnd; }
+        const glm::vec3 &GetRootTranslationEnd() const { return m_RootTranslationEnd; }
+        const glm::quat &GetRootRotationEnd() const { return m_RootRotationEnd; }
 
     private:
-        void* m_Data; // compressed track data. type erased so we do not leak acl headers into the engine
+        void *m_Data; // compressed track data. type erased so we do not leak acl headers into the engine
         glm::vec3 m_RootTranslationEnd;
         glm::quat m_RootRotationEnd;
         float m_Duration;
@@ -55,36 +55,45 @@ namespace Almond
     class AnimationAsset : public Asset
     {
     public:
-        AnimationAsset(const AssetHandle& animationSource, const AssetHandle& skeletonSource,
-                       std::string_view animationName,
-                       bool isMaskedRootMotion, const glm::vec3& rootTranslationMask, float rootRotationMask);
+        AnimationAsset(const AssetHandle &animationSource, const AssetHandle &skeletonSource, const std::string_view animationName,
+                       bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3 &rootTranslationMask,
+                       const glm::vec3 &rootRotationMask, bool bDiscardRootMotion);
 
         static AssetType GetStaticType() { return AssetType::Animation; }
         AssetType GetAssetType() const override { return GetStaticType(); }
 
         AssetHandle GetAnimationSource() const;
         AssetHandle GetSkeletonSource() const;
-        const std::string& GetAnimationName() const;
+        const std::string &GetAnimationName() const;
 
-        bool IsMaskedRootMotion() const;
-        const glm::vec3& GetRootTranslationMask() const;
-        float GetRootRotationMask() const;
+        // Extract motion from the specified bone.
+        bool ExtractRootMotion() const;
+        uint32_t RootBoneIndex() const;
+        const glm::vec3 &GetRootTranslationMask() const;
+        const glm::vec3& GetRootRotationMask() const;
+        // Discard the root motion after extracting it from specified bone.
+        // This converts an animation to "in place".
+        // If false, extracted root motion will be used to create the
+        // animation's root motion track.
+        bool DiscardRootMotion() const;
 
         // Note: can return nullptr (e.g. if dependent assets (e.g. the skeleton source, or the animation source) are deleted _after_ this AnimationAsset has been created.
-        const Animation* GetAnimation() const;
+        const Animation *GetAnimation() const;
 
         void OnDependencyUpdated(AssetHandle handle) override;
 
     private:
         glm::vec3 m_RootTranslationMask;
-        float m_RootRotationMask;
+        glm::vec3 m_RootRotationMask;
         AssetHandle m_AnimationSource;
         // Animation clips don't necessarily have to come from the same DCC file as the skeleton they are animating.
         AssetHandle m_SkeletonSource;
         // For example, the clips could be in one file, and the "skin" (with skeleton) in a separate file.
         std::string m_AnimationName;
         // The name of the animation within the DCC file (more robust against changes to the DCC than storing the index)
-        bool m_IsMaskedRootMotion;
+        uint32_t m_RootBoneIndex;
+        bool m_ExtractRootMotion;
+        bool m_bDiscardRootMotion;
     };
 
 
@@ -111,7 +120,11 @@ namespace Almond
         // Why don't we use something like a std::vector<LocalTransform> instead?
         // Because we need Pose to be compatible with choc::value::Value, which does not support dynamically
         // sized types like std::vector
-        [[nodiscard]] const LocalTransform* GetBoneTransforms() const { return reinterpret_cast<const LocalTransform*>(this + 1); }
-        LocalTransform* GetBoneTransforms() { return reinterpret_cast<LocalTransform*>(this + 1); }
+        [[nodiscard]] const LocalTransform *GetBoneTransforms() const
+        {
+            return reinterpret_cast<const LocalTransform *>(this + 1);
+        }
+
+        LocalTransform *GetBoneTransforms() { return reinterpret_cast<LocalTransform *>(this + 1); }
     };
 }

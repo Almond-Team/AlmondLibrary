@@ -18,7 +18,7 @@ namespace Almond::AssimpAnimationImporter
     std::vector<std::string> GetAnimationNames(const aiScene* scene) { return std::vector<std::string>(); }
     uint32_t GetAnimationIndex(const aiScene* scene, const std::string_view animationName) { return ~0; }
 
-    Scope<Animation> ImportAnimation(const aiScene* scene, const std::string_view animationName, const Skeleton& skeleton, const bool isMaskedRootMotion, const glm::vec3& rootTranslationMask, float rootRotationMask) { return nullptr; }
+    Scope<Animation> ImportAnimation(const aiScene* scene, const std::string_view animationName, const Skeleton& skeleton, const bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3& rootTranslationMask, float rootRotationMask, bool discardRootBone) { return nullptr; }
 #else
     Scope<Skeleton> ImportSkeleton(std::string_view filename);
     Scope<Skeleton> ImportSkeleton(const aiScene* scene);
@@ -26,8 +26,6 @@ namespace Almond::AssimpAnimationImporter
     std::vector<std::string> GetAnimationNames(const aiScene* scene);
     uint32_t GetAnimationIndex(const aiScene* scene, std::string_view animationName);
 
-    Scope<Animation> ImportAnimation(const aiScene* scene, uint32_t animationIndex, const Skeleton& skeleton,
-                                     bool isMaskedRootMotion, const glm::vec3& rootTranslationMask,
-                                     float rootRotationMask);
+    Scope<Animation> ImportAnimation(const aiScene* scene, const uint32_t animationIndex, const Skeleton& skeleton, const bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3& rootTranslationMask, const glm::vec3& rootRotationMask, bool discardRootMotion);
 #endif
 }

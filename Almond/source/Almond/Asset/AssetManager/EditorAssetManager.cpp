@@ -462,7 +462,7 @@ namespace Almond {
 				}
 			}
 		}
-		AL_CORE_ASSERT(registered, "asset dependencies are not registered!");
+		AL_CORE_ASSERT(registered || (GetMetadata(handle).Handle == 0), "asset dependencies are not registered!");
 
 		return result;
 	}

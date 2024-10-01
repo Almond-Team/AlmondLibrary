@@ -2672,8 +2672,10 @@ namespace Almond
             static std::vector<bool> isAnimationSkeletonOK;
             static std::vector<AssetHandle> skeletonAssets;
             static std::vector<bool> rootMotionMasks;
+            static std::vector<int32_t> rootBones;
             static std::vector<glm::bvec3> rootTranslationMasks;
-            static std::vector<bool> rootRotationMasks;
+            static std::vector<glm::bvec3> rootRotationMasks;
+            static std::vector<bool> rootMotionDiscards;
             static bool doCreateAnimationGraph = false;
             static bool isAnimationGraphPathOK = true;
             static bool doGenerateStaticMeshColliders = true;
@@ -2775,8 +2777,10 @@ namespace Almond
                                                           m_CreateNewMeshPopupData.MeshToCreate->HasSkeleton());
                 skeletonAssets = std::vector<AssetHandle>(animationNames.size(), 0);
                 rootMotionMasks = std::vector<bool>(animationNames.size(), false);
+                rootBones = std::vector<int32_t>(animationNames.size(), 0);
                 rootTranslationMasks = std::vector<glm::bvec3>(animationNames.size(), glm::bvec3{false, false, false});
-                rootRotationMasks = std::vector<bool>(animationNames.size(), false);
+                rootRotationMasks = std::vector<glm::bvec3>(animationNames.size(), glm::bvec3{ false, false, false });
+                rootMotionDiscards = std::vector<bool>(animationNames.size(), false);
                 doCreateAnimationGraph = false;
                 isAnimationGraphPathOK = true;
                 doGenerateStaticMeshColliders = true;
@@ -3655,9 +3659,12 @@ namespace Almond
                     bool gotAnimation = false;
                     AssetHandle skeletonAssetHandle = 0;
                     bool rootMotionMask = false;
-                    bool rootRotationMask = false;
+                    int32_t rootBone = 0;
+                    bool rootBonesAllSame = true;
+                    glm::bvec3 rootRotationMask(false);
                     glm::bvec3 rootTranslationMask(false);
                     std::string_view animationName;
+                    bool rootMotionDiscard = false;
 
                     for (auto selectedID : selectedIDsRight)
                     {
@@ -3671,8 +3678,10 @@ namespace Almond
                             }
 
                             rootMotionMask = rootMotionMasks[selectedID];
+                            rootBone = rootBones[selectedID];
                             rootRotationMask = rootRotationMasks[selectedID];
                             rootTranslationMask = rootTranslationMasks[selectedID];
+                            rootMotionDiscard = rootMotionDiscards[selectedID];
                             gotAnimation = true;
                             break;
                         }
@@ -3682,6 +3691,8 @@ namespace Almond
                     {
                         bool animationNameAllSame = true;
                         bool rootTranslationMaskAllSame = true;
+                        bool rootMotionDiscardAllSame = true;
+                        int rootMotionChosenOption = 0;
                         bool rootRotationMaskAllSame = true;
                         bool rootMotionMaskAllSame = true;
                         bool skeletonAssetHandleAllSame = true;
@@ -3708,6 +3719,11 @@ namespace Almond
                                     rootMotionMaskAllSame = false;
                                 }
 
+                                if (rootBone != rootBones[selectedID])
+                                {
+                                    rootBonesAllSame = false;
+                                }
+
                                 if (rootRotationMask != rootRotationMasks[selectedID])
                                 {
                                     rootRotationMaskAllSame = false;
@@ -3716,6 +3732,11 @@ namespace Almond
                                 if (rootTranslationMask != rootTranslationMasks[selectedID])
                                 {
                                     rootTranslationMaskAllSame = false;
+                                }
+
+                                if (rootMotionDiscard != rootMotionDiscards[selectedID])
+                                {
+                                    rootMotionDiscardAllSame = false;
                                 }
                             }
                         }
@@ -3749,8 +3770,7 @@ namespace Almond
                             }
 
                             ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, !rootMotionMaskAllSame);
-                            if (UI::Property("Create Root Bone", rootMotionMask,
-                                             "If left unticked, the root bone in the asset will be used as-is for root motion.  If ticked, a new root bone at character origin will be created, and root motion will be extracted from the asset root bone per the following mask settings.  If your asset has properly authored root motion, then leave this unticked.  If you are unsure what to do, then tick this and leave all mask settings at zero (this will disable all root motion)."))
+                            if(UI::Property("Extract Motion", rootMotionMask, "If left unticked, the asset will be imported as-is, and without a root motion track.  If ticked, motion will be extracted per the following settings."))
                             {
                                 for (auto selectedID : selectedIDsRight)
                                 {
@@ -3761,9 +3781,34 @@ namespace Almond
 
                             {
                                 UI::ScopedDisable disable(!rootMotionMask || !rootMotionMaskAllSame);
+
+                                std::vector<std::string> bones;
+                                if (auto skeleton = m_CreateNewMeshPopupData.MeshToCreate->GetSkeleton(); skeleton)
+                                {
+                                    bones = skeleton->GetBoneNames();
+                                }
+                                else
+                                {
+                                    if (skeletonAssetHandle != 0)
+                                    {
+                                        if (auto skeletonAsset = AssetManager::GetAsset<SkeletonAsset>(skeletonAssetHandle); skeletonAsset)
+                                        {
+                                            bones = skeletonAsset->GetSkeleton().GetBoneNames();
+                                        }
+                                    }
+                                }
+                                ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, !rootBonesAllSame);
+                                if (UI::PropertyDropdown("From Bone", bones, (int32_t)bones.size(), &rootBone, "Which bone will motion be extracted from."))
+                                {
+                                    for (auto selectedID : selectedIDsRight)
+                                    {
+                                        rootBones[selectedID] = rootBone;
+                                    }
+                                }
+                                ImGui::PopItemFlag();
+                                
                                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, !rootTranslationMaskAllSame);
-                                if (UI::Property("Root Translation Mask", rootTranslationMask,
-                                                 "These components of the root bone translation will be extracted as the root motion.  For example, if you only want to extract the forwards movement of root bone as root motion, then set Z to one, and X and Y to zero."))
+                                if(UI::Property("Root Translation Mask", rootTranslationMask, "These components of the selected bone's translation (in model-space) will be extracted."))
                                 {
                                     for (auto selectedID : selectedIDsRight)
                                     {
@@ -3773,8 +3818,7 @@ namespace Almond
                                 ImGui::PopItemFlag();
 
                                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, !rootRotationMaskAllSame);
-                                if (UI::Property("Root Rotation Mask", rootRotationMask,
-                                                 "Set to one to extract root bone's rotation about Y-axis as root motion.  Set to zero to ignore rotation for root motion."))
+                                if(UI::Property("Root Rotation Mask", rootRotationMask, "These components of the selected bone's rotation (in model-space) will be extracted."))
                                 {
                                     for (auto selectedID : selectedIDsRight)
                                     {
@@ -3782,6 +3826,18 @@ namespace Almond
                                     }
                                 }
                                 ImGui::PopItemFlag();
+
+                                std::map<int, const std::string_view> options = { {0, "Use as root motion"}, {1, "Discard (animation will play in-place)"} };
+                                std::map<int, const std::string_view> optionsHelp = { {0, "The extracted motion will be used as the asset's root motion track."}, {1, "The extracted motion will be discarded.  This is useful to convert assets where the root bone moves to play 'in-place'."} };
+                                rootMotionChosenOption = rootMotionDiscard ? 1 : 0;
+                                if (UI::PropertyRadio("", rootMotionChosenOption, options, "", optionsHelp))
+                                {
+                                    rootMotionDiscard = rootMotionChosenOption == 1;
+                                    for (auto selectedID : selectedIDsRight)
+                                    {
+                                        rootMotionDiscards[selectedID] = rootMotionDiscard;
+                                    }
+                                }
                             }
 
                             UI::EndPropertyGrid();
@@ -3938,12 +3994,8 @@ namespace Almond
                                     rootTranslationMasks[i].x ? 1.0f : 0.0f, rootTranslationMasks[i].y ? 1.0f : 0.0f,
                                     rootTranslationMasks[i].z ? 1.0f : 0.0f
                                 };
-                                float rootRotationMask = rootRotationMasks[i] ? 1.0f : 0.0f;
-                                animationAssets.emplace_back(
-                                    Library::GetEditorAssetManager()->CreateNewAsset<AnimationAsset>(
-                                        path.filename().string(), path.parent_path().string(), assetData.Handle,
-                                        skeletonAssets[i], animationNames[i], rootMotionMasks[i], rootTranslationMask,
-                                        rootRotationMask));
+                                glm::vec3 rootRotationMask = { rootRotationMasks[i].x ? 1.0f : 0.0f, rootRotationMasks[i].y ? 1.0f : 0.0f, rootRotationMasks[i].z ? 1.0f : 0.0f };
+                                animationAssets.emplace_back(Library::GetEditorAssetManager()->CreateNewAsset<AnimationAsset>(path.filename().string(), path.parent_path().string(), assetData.Handle, skeletonAssets[i], animationNames[i], rootMotionMasks[i], rootBones[i], rootTranslationMask, rootRotationMask, rootMotionDiscards[i]));
                             }
                         }
 
