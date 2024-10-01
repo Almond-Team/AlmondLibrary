@@ -14,6 +14,7 @@ namespace Almond
         static void Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset);
         static void Serialize(const Ref<Asset>& asset);
         static bool TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset);
+        static void RegisterDependencies(const AssetMetadata& metadata);
 
         static bool SerializeToAssetPack(const AssetHandle& handle, FileStreamWriter& stream,
                                          AssetSerializationInfo& outInfo);

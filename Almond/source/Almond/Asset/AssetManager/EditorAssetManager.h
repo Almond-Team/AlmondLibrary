@@ -38,7 +38,9 @@ namespace Almond {
 		virtual bool IsPhysicalAsset(AssetHandle handle) override;
 		virtual void RemoveAsset(AssetHandle handle) override;
 
-		virtual void RegisterDependency(AssetHandle handle, AssetHandle dependency) override;
+	    virtual void DeregisterDependencies(const AssetHandle& handle) override;
+	    virtual void RegisterDependency(const AssetHandle& dependency, const AssetHandle& handle) override;
+	    virtual std::unordered_set<AssetHandle> GetDependencies(const AssetHandle& handle) override;
 
 		virtual void SyncWithAssetThread() override;
 
@@ -149,17 +151,11 @@ namespace Almond {
 			m_LoadedAssets[handle] = newAsset;
 		}
 
-		template<typename T>
-		Ref<T> GetAsset(const std::string& filepath)
+	    template<typename T>
+        Ref<T> GetAsset(const std::string& filepath)
 		{
-			// TODO(Emily): Does this path need to exist for Windows or is it
-			// 				Vestigial?
-#ifdef AL_PLATFORM_WINDOWS
-			Ref<Asset> asset = GetAsset(GetAssetHandleFromFilePath(filepath), false);
-#else
-			Ref<Asset> asset = GetAsset(GetAssetHandleFromFilePath(filepath));
-#endif
-			return asset.As<T>();
+            const Ref<Asset> asset = GetAsset(GetAssetHandleFromFilePath(filepath));
+		    return asset.As<T>();
 		}
 
 	private:
@@ -173,7 +169,7 @@ namespace Almond {
 		void OnAssetRenamed(const AssetHandle& assetHandle, const std::filesystem::path& newFilePath);
 		void OnAssetDeleted(const AssetHandle& assetHandle);
 
-		void UpdateDependencies(AssetHandle handle);
+		void UpdateDependents(const AssetHandle& handle);
 
 	private:
 		// TODO(Yan): move to AssetSystem
@@ -186,7 +182,8 @@ namespace Almond {
 		std::unordered_map<AssetHandle, Ref<Asset>> m_MemoryAssets;
 		std::shared_mutex m_MemoryAssetsMutex;
 		
-		std::unordered_map<AssetHandle, std::unordered_set<AssetHandle>> m_AssetDependencies;
+	    std::unordered_map<AssetHandle, std::unordered_set<AssetHandle>> m_AssetDependents;   // asset handle -> assets that depend on it.
+	    std::unordered_map<AssetHandle, std::unordered_set<AssetHandle>> m_AssetDependencies; // asset handle -> assets that it depends on.
 		std::shared_mutex m_AssetDependenciesMutex;
 
 		Ref<EditorAssetSystem> m_AssetThread;

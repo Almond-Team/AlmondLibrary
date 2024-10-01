@@ -26,10 +26,20 @@ namespace AG = Almond::AnimationGraph;
 
 namespace Almond
 {
+    std::string GetYAML(const AssetMetadata& metadata)
+    {
+        auto filepath = Library::GetActiveAssetDirectory() / metadata.FilePath;
+        std::ifstream stream(filepath);
+        AL_CORE_ASSERT(stream);
+        std::stringstream strStream;
+        strStream << stream.rdbuf();
+        return strStream.str();
+    }
+    
     //////////////////////////////////////////////////////////////////////////////////
     // SkeletonAssetSerializer
     //////////////////////////////////////////////////////////////////////////////////
-
+    
     std::string SerializeToYAML(Ref<SkeletonAsset> skeleton)
     {
         YAML::Emitter out;
@@ -47,6 +57,18 @@ namespace Almond
         return std::string(out.c_str());
     }
 
+    void SkeletonAssetSerializer::RegisterDependenciesFromYAML(const std::string& yamlString, const AssetHandle& handle) const
+    {
+        AssetManager::DeregisterDependencies(handle);
+        YAML::Node data = YAML::Load(yamlString);
+        AssetHandle meshSourceHandle = 0;
+        if (auto rootNode = data["Skeleton"]; rootNode)
+        {
+            meshSourceHandle = rootNode["MeshSource"].as<uint64_t>(0);
+        }
+        // must always register something, even if it is 0
+        AssetManager::RegisterDependency(meshSourceHandle, handle);
+    }
 
     bool DeserializeFromYAML(const std::string& yamlString, Ref<SkeletonAsset>& skeleton)
     {
@@ -82,14 +104,8 @@ namespace Almond
 
     bool SkeletonAssetSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
     {
-        auto filepath = Library::GetActiveAssetDirectory() / metadata.FilePath;
-        std::ifstream stream(filepath);
-        AL_CORE_ASSERT(stream);
-        std::stringstream strStream;
-        strStream << stream.rdbuf();
-
         Ref<SkeletonAsset> skeleton;
-        bool result = DeserializeFromYAML(strStream.str(), skeleton);
+        bool result = DeserializeFromYAML(GetYAML(metadata), skeleton);
         if (!result)
             return false;
 
@@ -98,6 +114,11 @@ namespace Almond
         return true;
     }
 
+    void SkeletonAssetSerializer::RegisterDependencies(const AssetMetadata& metadata) const
+    {
+        std::string yamlString = GetYAML(metadata);
+        RegisterDependenciesFromYAML(yamlString, metadata.Handle);
+    }
 
     bool SkeletonAssetSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream,
                                                        AssetSerializationInfo& outInfo) const
@@ -154,6 +175,24 @@ namespace Almond
         return std::string(out.c_str());
     }
 
+    void AnimationAssetSerializer::RegisterDependenciesFromYAML(const std::string& yamlString, const AssetHandle& handle) const
+    {
+        AssetManager::DeregisterDependencies(handle);
+        YAML::Node data = YAML::Load(yamlString);
+        AssetHandle meshSourceHandle = 0;
+        AssetHandle skeletonHandle = 0;
+        AssetHandle animationHandle = 0;
+        if (auto rootNode = data["Animation"]; rootNode)
+        {
+            meshSourceHandle = rootNode["MeshSource"].as<uint64_t>(0);
+            skeletonHandle = rootNode["SkeletonSource"].as<uint64_t>(0);
+            animationHandle = rootNode["AnimationSource"].as<uint64_t>(0);
+        }
+        // must always register something, even if it is 0
+        AssetManager::RegisterDependency(meshSourceHandle, handle);
+        AssetManager::RegisterDependency(skeletonHandle, handle);
+        AssetManager::RegisterDependency(animationHandle, handle);
+    }
 
     bool DeserializeFromYAML(const std::string& yamlString, Ref<AnimationAsset>& animationAsset)
     {
@@ -220,14 +259,8 @@ namespace Almond
 
     bool AnimationAssetSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
     {
-        auto filepath = Library::GetActiveAssetDirectory() / metadata.FilePath;
-        std::ifstream stream(filepath);
-        AL_CORE_ASSERT(stream);
-        std::stringstream strStream;
-        strStream << stream.rdbuf();
-
         Ref<AnimationAsset> animationAsset;
-        bool result = DeserializeFromYAML(strStream.str(), animationAsset);
+        bool result = DeserializeFromYAML(GetYAML(metadata), animationAsset);
         if (!result)
             return false;
 
@@ -236,6 +269,11 @@ namespace Almond
         return true;
     }
 
+    void AnimationAssetSerializer::RegisterDependencies(const AssetMetadata& metadata) const
+    {
+        std::string yamlString = GetYAML(metadata);
+        RegisterDependenciesFromYAML(yamlString, metadata.Handle);
+    }
 
     bool AnimationAssetSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream,
                                                         AssetSerializationInfo& outInfo) const
@@ -679,6 +717,33 @@ namespace Almond
         return false;
     }
 
+    void AnimationGraphAssetSerializer::RegisterDependencies(const AssetMetadata& metadata) const
+    {
+        AssetManager::DeregisterDependencies(metadata.Handle);
+        std::string yamlString = GetYAML(metadata);
+        Ref<AnimationGraphAsset> graph;
+        if (!DeserializeFromYAML(yamlString, graph))
+        {
+            // must always register something, even if it is 0
+            AssetManager::RegisterDependency(0, metadata.Handle);
+            return;
+        }
+        AssetManager::RegisterDependency(graph->m_SkeletonHandle, metadata.Handle);
+        for (const auto& [id, nodes] : graph->m_Nodes)
+        {
+            for (const auto& node : nodes)
+            {
+                for (const auto& pin : node->Inputs)
+                {
+                    if (Utils::IsAssetHandle(pin->Value))
+                    {
+                        AssetHandle handle = Utils::GetAssetHandleFromValue(pin->Value);
+                        AssetManager::RegisterDependency(handle, metadata.Handle);
+                    }
+                }
+            }
+        }
+    }
 
     bool AnimationGraphAssetSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream,
                                                              AssetSerializationInfo& outInfo) const

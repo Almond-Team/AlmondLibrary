@@ -315,24 +315,74 @@ namespace Almond {
 
 			if (Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(assetHandle))
 			{
-				// If we already have a static mesh referencing this mesh source, then instantiate that one into thumbnail scene
+			    // Look through asset dependencies to see if we already have a mesh or static mesh referencing this mesh source.
 				auto staticMeshHandles = AssetManager::GetAllAssetsWithType<StaticMesh>();
+			    std::unordered_set<AssetHandle> candidateAssetHandles;
 				for (auto handle : staticMeshHandles)
 				{
-					auto staticMesh = AssetManager::GetAsset<StaticMesh>(handle);
-					if (staticMesh->GetMeshSource() == assetHandle)
+				    // not AssetManager::GetAsset<>(...) here because that forces load of the whole asset.
+				    auto dependencies = Library::GetEditorAssetManager()->GetDependencies(assetHandle);
+				    for (auto dependency : dependencies)
 					{
-						scene->InstantiateStaticMesh(staticMesh);
-						AABB boundingBox = meshSource->GetBoundingBox();
-						m_CameraEntity = Utils::CreateMeshCamera(scene, boundingBox);
-						return;
+				        if (handle == dependency)
+				        {
+				            candidateAssetHandles.insert(handle);
+				        }
 					}
 				}
+			    
+			    auto meshHandles = AssetManager::GetAllAssetsWithType<Mesh>();
+			    for (auto handle : meshHandles)
+			    {
+			        // not AssetManager::GetAsset<>(...) here because that forces load of the whole asset.
+			        auto dependencies = Library::GetEditorAssetManager()->GetDependencies(assetHandle);
+			        for (auto dependency : dependencies)
+			        {
+			            if (handle == dependency)
+			            {
+			                candidateAssetHandles.insert(handle);
+			            }
+			        }
+			    }
 
-				// otherwise, create a new memory only static mesh
+			    auto instantiateAsset = [this, &scene, &meshSource](AssetHandle handle) {
+			        const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(handle);
+			        if (metadata.Type == AssetType::StaticMesh)
+			        {
+			            m_Entity = scene->InstantiateStaticMesh(AssetManager::GetAsset<StaticMesh>(handle));
+			            AABB boundingBox = meshSource->GetBoundingBox();
+			            m_CameraEntity = Utils::CreateMeshCamera(scene, boundingBox);
+			            return;
+			        }
+			        if (metadata.Type == AssetType::Mesh)
+			        {
+			            m_Entity = scene->InstantiateMesh(AssetManager::GetAsset<Mesh>(handle));
+			            AABB boundingBox = meshSource->GetBoundingBox();
+			            m_CameraEntity = Utils::CreateMeshCamera(scene, boundingBox);
+			            return;
+			        }
+			    };
+
+			    // If any of the candidates are already loaded, use that one
+			    for (auto candidateHandle : candidateAssetHandles)
+			    {
+			        if (Library::GetEditorAssetManager()->IsAssetLoaded(candidateHandle))
+			        {
+			            instantiateAsset(candidateHandle);
+			            return;
+			        }
+			    }
+			    // No assets that use meshsource are loaded, just load up the first one and instantiate that
+			    if (!candidateAssetHandles.empty())
+			    {
+			        instantiateAsset(*candidateAssetHandles.begin());
+			        return;
+			    }
+
+			    // No existing assets use meshsouce, create a new memory only static mesh
 				if(auto staticMesh = AssetManager::GetAsset<StaticMesh>(AssetManager::AddMemoryOnlyAsset(Ref<StaticMesh>::Create(assetHandle, false))); staticMesh)
 				{
-					scene->InstantiateStaticMesh(staticMesh);
+				    m_Entity = scene->InstantiateStaticMesh(staticMesh);
 					AABB boundingBox = meshSource->GetBoundingBox();
 					m_CameraEntity = Utils::CreateMeshCamera(scene, boundingBox);
 					return;
@@ -380,7 +430,7 @@ namespace Almond {
 			AssetHandle handle = AssetManager::AddMemoryOnlyAsset(Ref<Environment>::Create(radiance, irradiance));
 			slc.SceneEnvironment = handle;
 			slc.Intensity = 1.0f;
-			slc.Lod = AssetManager::GetAsset<Environment>(handle)->RadianceMap->GetMipLevelCount() - 3;
+			slc.Lod = AssetManager::GetAsset<Environment>(handle)->RadianceMap->GetMipLevelCount() - 3.0f;
 		}
 
 		SceneRendererSpecification sceneRendererSpec;
@@ -430,8 +480,8 @@ namespace Almond {
 				horizontalAspectRatio = static_cast<float>(textureWidth) / static_cast<float>(textureHeight);
 
 			ImageSpecification imageSpec;
-			imageSpec.Width = m_Width * horizontalAspectRatio;
-			imageSpec.Height = m_Height * verticalAspectRatio;
+			imageSpec.Width = static_cast<uint32_t>(m_Width * horizontalAspectRatio);
+			imageSpec.Height = static_cast<uint32_t>(m_Height * verticalAspectRatio);
 			imageSpec.Format = ImageFormat::RGBA;
 			imageSpec.Usage = ImageUsage::Storage;
 			imageSpec.Transfer = true;

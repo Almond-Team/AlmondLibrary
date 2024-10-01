@@ -43,7 +43,13 @@ namespace Almond
         virtual bool IsPhysicalAsset(AssetHandle handle) = 0;
         virtual void RemoveAsset(AssetHandle handle) = 0;
 
-        virtual void RegisterDependency(AssetHandle handle, AssetHandle dependency) = 0;
+        // remove all dependencies of handle
+        virtual void DeregisterDependencies(const AssetHandle& handle) = 0;
+		
+        // handle is dependent on dependency.  e.g. handle could be a material, and dependency could be a texture that the material uses.
+        virtual void RegisterDependency(const AssetHandle& dependency, const AssetHandle& handle) = 0;
+        // get the dependencies of handle. e.g. handle could be a material, GetDependencies(handle) returns all the textures that the material uses.
+        virtual std::unordered_set<AssetHandle> GetDependencies(const AssetHandle& handle) = 0;
 
         virtual void SyncWithAssetThread() = 0;
 

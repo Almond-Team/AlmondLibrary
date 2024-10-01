@@ -60,6 +60,16 @@ namespace Almond
         return s_Serializers[metadata.Type]->TryLoadData(metadata, asset);
     }
 
+    void AssetImporter::RegisterDependencies(const AssetMetadata& metadata)
+    {
+        if (!s_Serializers.contains(metadata.Type))
+        {
+            AL_CORE_WARN("There's currently no importer for assets of type {0}", metadata.FilePath.stem().string());
+            return;
+        }
+        s_Serializers[metadata.Type]->RegisterDependencies(metadata);
+    }
+
     bool AssetImporter::SerializeToAssetPack(const AssetHandle& handle, FileStreamWriter& stream,
                                              AssetSerializationInfo& outInfo)
     {

@@ -64,21 +64,10 @@ namespace Almond {
 		// TODO(Yan): possibly move this to asset system - it should be aware of unloaded assets on disk too
 		uint64_t lastWriteTime = FileSystem::GetLastWriteTime(Library::GetEditorAssetManager()->GetFileSystemPath(assetHandle));
 
-		// if asset is a mesh or static mesh, then get the lastwrite time of the meshsource file
-		AssetHandle meshSourceHandle = 0;
-		if (Library::GetEditorAssetManager()->GetAssetType(assetHandle) == AssetType::Mesh)
+	    // check also the timestamps of asset dependencies (note: this will recurse, so there better not be circular dependencies!)
+	    for (auto dependency : Library::GetEditorAssetManager()->GetDependencies(assetHandle))
 		{
-			auto mesh = Library::GetEditorAssetManager()->GetAsset(assetHandle).As<Mesh>();
-			meshSourceHandle = mesh->GetMeshSource();
-		}
-		else if (Library::GetEditorAssetManager()->GetAssetType(assetHandle) == AssetType::StaticMesh)
-		{
-			auto staticMesh = Library::GetEditorAssetManager()->GetAsset(assetHandle).As<StaticMesh>();
-			meshSourceHandle = staticMesh->GetMeshSource();
-		}
-		if (meshSourceHandle)
-		{
-			lastWriteTime = std::max(lastWriteTime, FileSystem::GetLastWriteTime(Library::GetEditorAssetManager()->GetFileSystemPath(meshSourceHandle)));
+	        lastWriteTime = std::max(lastWriteTime, GetAssetTimestamp(dependency));
 		}
 
 		return lastWriteTime;

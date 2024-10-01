@@ -46,5 +46,6 @@ namespace Almond
         friend class AnimationGraphNodeEditorModel;
         friend std::string SerializeToYAML(Ref<AnimationGraphAsset>);
         friend bool DeserializeFromYAML(const std::string&, Ref<AnimationGraphAsset>&);
+        friend class AnimationGraphAssetSerializer;
     };
 } // namespace Almond

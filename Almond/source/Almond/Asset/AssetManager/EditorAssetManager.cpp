@@ -1,716 +1,766 @@
 ﻿#include "alpch.h"
 #include "EditorAssetManager.h"
 
-#include <ranges>
-
-#include "Almond/Asset/AssetManager.h"
-
-#include "yaml-cpp/yaml.h"
-
 #include "Almond/Asset/AssetExtensions.h"
+#include "Almond/Asset/AssetManager.h"
+#include "Almond/Core/Application.h"
 #include "Almond/Core/Events/EditorEvents.h"
+#include "Almond/Core/Timer.h"
+#include "Almond/Debug/Profiler.h"
+#include "Almond/Library/Library.h"
 #include "Almond/Utils/StringUtils.h"
 
-#include "Almond/Library/Library.h"
+#include <yaml-cpp/yaml.h>
 
-#include "Almond/Debug/Profiler.h"
-#include "Almond/Core/Application.h"
-#include "Almond/Core/Timer.h"
+namespace Almond {
 
-#include "Almond/Renderer/UI/Font.h"
+	static AssetMetadata s_NullMetadata;
 
-#include "Almond/Renderer/Renderer.h"
-
-namespace Almond
-{
-    static AssetMetadata s_NullMetadata;
-
-    EditorAssetManager::EditorAssetManager()
-    {
+	EditorAssetManager::EditorAssetManager()
+	{
 #if ASYNC_ASSETS
-        m_AssetThread = Ref<EditorAssetSystem>::Create();
+		m_AssetThread = Ref<EditorAssetSystem>::Create();
 #endif
-        AssetImporter::Init();
 
-        LoadAssetRegistry();
-        ReloadAssets();
-    }
+		AssetImporter::Init();
 
-    EditorAssetManager::~EditorAssetManager()
-    {
-        // TODO(Yan): shutdown explicitly?
-        EditorAssetManager::Shutdown();
-    }
+		LoadAssetRegistry();
+		ReloadAssets();
+	}
 
-    void EditorAssetManager::Shutdown()
-    {
+	EditorAssetManager::~EditorAssetManager()
+	{
+		// TODO(Yan): shutdown explicitly?
+		Shutdown();
+	}
+
+	void EditorAssetManager::Shutdown()
+	{
 #if ASYNC_ASSETS
-        m_AssetThread->StopAndWait();
+		m_AssetThread->StopAndWait();
 #endif
-        WriteRegistryToFile();
-    }
+		WriteRegistryToFile();
+	}
 
-    AssetType EditorAssetManager::GetAssetType(AssetHandle assetHandle)
-    {
-        if (!IsAssetHandleValid(assetHandle))
-            return AssetType::None;
+	AssetType EditorAssetManager::GetAssetType(AssetHandle assetHandle)
+	{
+		if (!IsAssetHandleValid(assetHandle))
+			return AssetType::None;
 
-        if (IsMemoryAsset(assetHandle))
-            return GetAsset(assetHandle)->GetAssetType();
+		if (IsMemoryAsset(assetHandle))
+			return GetAsset(assetHandle)->GetAssetType();
 
-        const auto& metadata = GetMetadata(assetHandle);
-        return metadata.Type;
-    }
+		const auto& metadata = GetMetadata(assetHandle);
+		return metadata.Type;
+	}
 
-    Ref<Asset> EditorAssetManager::GetAsset(AssetHandle assetHandle)
-    {
-        AL_PROFILE_FUNC();
-        AL_SCOPE_PERF("AssetManager::GetAsset");
+	Ref<Asset> EditorAssetManager::GetAsset(AssetHandle assetHandle)
+	{
+		AL_PROFILE_FUNC();
+		AL_SCOPE_PERF("AssetManager::GetAsset");
 
-        Ref<Asset> asset = GetAssetIncludingInvalid(assetHandle);
-        return asset && asset->IsValid() ? asset : nullptr;
-    }
+		Ref<Asset> asset = GetAssetIncludingInvalid(assetHandle);
+		return asset && asset->IsValid() ? asset : nullptr;
+	}
 
-    AsyncAssetResult<Asset> EditorAssetManager::GetAssetAsync(AssetHandle assetHandle)
-    {
+	AsyncAssetResult<Asset> EditorAssetManager::GetAssetAsync(AssetHandle assetHandle)
+	{
 #if ASYNC_ASSETS
-        AL_PROFILE_FUNC();
-        AL_SCOPE_PERF("AssetManager::GetAssetAsync");
+		AL_PROFILE_FUNC();
+		AL_SCOPE_PERF("AssetManager::GetAssetAsync");
 
-        if (auto asset =  GetMemoryAsset(assetHandle); asset)
-            return {asset, true};
+		if (auto asset = GetMemoryAsset(assetHandle); asset)
+			return { asset, true };
 
-        auto metadata = GetMetadata(assetHandle);
-        if (!metadata.IsValid())
-            return {nullptr}; // TODO(Yan): return special error asset
+		auto metadata = GetMetadata(assetHandle);
+		if (!metadata.IsValid())
+			return { nullptr }; // TODO(Yan): return special error asset
 
-        Ref<Asset> asset = nullptr;
-        if (metadata.IsDataLoaded)
-        {
-            AL_CORE_VERIFY(m_LoadedAssets.contains(assetHandle));
-            return {m_LoadedAssets.at(assetHandle), true};
-        }
+		Ref<Asset> asset = nullptr;
+		if (metadata.IsDataLoaded)
+		{
+			AL_CORE_VERIFY(m_LoadedAssets.contains(assetHandle));
+			return { m_LoadedAssets.at(assetHandle), true };
+		}
 
-        // Queue load (if not already) and return placeholder
-        if (metadata.Status != AssetStatus::Loading)
-        {
-            auto metadataLoad = metadata;
-            metadataLoad.Status = AssetStatus::Loading;
-            SetMetadata(assetHandle, metadataLoad);
-            m_AssetThread->QueueAssetLoad(metadata);
-        }
+		// Queue load (if not already) and return placeholder
+		if (metadata.Status != AssetStatus::Loading)
+		{
+			auto metadataLoad = metadata;
+			metadataLoad.Status = AssetStatus::Loading;
+			SetMetadata(assetHandle, metadataLoad);
+			m_AssetThread->QueueAssetLoad(metadata);
+		}
 
-        return AssetManager::GetPlaceholderAsset(metadata.Type);
+		return AssetManager::GetPlaceholderAsset(metadata.Type);
 #else
-        return { GetAsset(assetHandle), true };
+		return { GetAsset(assetHandle), true };
 #endif
-    }
+	}
 
-    void EditorAssetManager::AddMemoryOnlyAsset(Ref<Asset> asset)
-    {
-        // Memory-only assets are not added to m_AssetRegistry (because that would require full thread synchronization for access to registry, we would like to avoid that)
-        std::scoped_lock lock(m_MemoryAssetsMutex);
-        m_MemoryAssets[asset->Handle] = asset;
-    }
+	void EditorAssetManager::AddMemoryOnlyAsset(Ref<Asset> asset)
+	{
+		// Memory-only assets are not added to m_AssetRegistry (because that would require full thread synchronization for access to registry, we would like to avoid that)
+		std::scoped_lock lock(m_MemoryAssetsMutex);
+		m_MemoryAssets[asset->Handle] = asset;
+	}
 
-    std::unordered_set<AssetHandle> EditorAssetManager::GetAllAssetsWithType(AssetType type)
-    {
-        std::unordered_set<AssetHandle> result;
+	std::unordered_set<AssetHandle> EditorAssetManager::GetAllAssetsWithType(AssetType type)
+	{
+		std::unordered_set<AssetHandle> result;
 
-        // loop over memory only assets
-        // This needs a lock because asset thread can create memory only assets
-        {
-            std::shared_lock lock(m_MemoryAssetsMutex);
-            for (const auto& [handle, asset] : m_MemoryAssets)
-            {
-                if (asset->GetAssetType() == type)
-                    result.insert(handle);
-            }
-        }
+		// loop over memory only assets
+		// This needs a lock because asset thread can create memory only assets
+		{
+			std::shared_lock lock(m_MemoryAssetsMutex);
+			for (const auto& [handle, asset] : m_MemoryAssets)
+			{
+				if (asset->GetAssetType() == type)
+					result.insert(handle);
+			}
+		}
 
-        std::shared_lock lock(m_AssetRegistryMutex);
-        for (const auto& [handle, metadata] : m_AssetRegistry)
-        {
-            if (metadata.Type == type)
-                result.insert(handle);
-        }
-        return result;
-    }
+		{
+			std::shared_lock lock(m_AssetRegistryMutex);
+			for (const auto& [handle, metadata] : m_AssetRegistry)
+			{
+				if (metadata.Type == type)
+					result.insert(handle);
+			}
+		}
+		return result;
+	}
 
-    std::unordered_map<AssetHandle, Ref<Asset>> EditorAssetManager::GetMemoryAssets()
-    {
-        std::shared_lock lock(m_MemoryAssetsMutex);
-        return m_MemoryAssets;
-    }
+	std::unordered_map<AssetHandle, Ref<Asset>> EditorAssetManager::GetMemoryAssets()
+	{
+		std::shared_lock lock(m_MemoryAssetsMutex);
+		return m_MemoryAssets;
+	}
 
-    AssetMetadata EditorAssetManager::GetMetadata(const AssetHandle& handle)
-    {
-        std::shared_lock lock(m_AssetRegistryMutex);
+	AssetMetadata EditorAssetManager::GetMetadata(const AssetHandle& handle)
+	{
+		std::shared_lock lock(m_AssetRegistryMutex);
 
-        if (m_AssetRegistry.Contains(handle))
-            return m_AssetRegistry.Get(handle);
+		if (m_AssetRegistry.Contains(handle))
+			return m_AssetRegistry.Get(handle);
 
-        return s_NullMetadata;
-    }
+		return s_NullMetadata;
+	}
 
-    void EditorAssetManager::SetMetadata(const AssetHandle& handle, const AssetMetadata& metadata)
-    {
-        std::unique_lock lock(m_AssetRegistryMutex);
-        m_AssetRegistry.Set(handle, metadata);
-    }
+	void EditorAssetManager::SetMetadata(const AssetHandle& handle, const AssetMetadata& metadata)
+	{
+		std::unique_lock lock(m_AssetRegistryMutex);
+		m_AssetRegistry.Set(handle, metadata);
+	}
 
-    const AssetMetadata& EditorAssetManager::GetMetadata(const std::filesystem::path& filepath)
-    {
-        const auto relativePath = GetRelativePath(filepath);
+	const AssetMetadata& EditorAssetManager::GetMetadata(const std::filesystem::path& filepath)
+	{
+		const auto relativePath = GetRelativePath(filepath);
 
-        for (auto& [handle, metadata] : m_AssetRegistry)
-        {
-            if (metadata.FilePath == relativePath)
-                return metadata;
-        }
+		for (auto& [handle, metadata] : m_AssetRegistry)
+		{
+			if (metadata.FilePath == relativePath)
+				return metadata;
+		}
 
-        return s_NullMetadata;
-    }
+		return s_NullMetadata;
+	}
 
-    AssetHandle EditorAssetManager::GetAssetHandleFromFilePath(const std::filesystem::path& filepath)
-    {
-        return GetMetadata(filepath).Handle;
-    }
+	AssetHandle EditorAssetManager::GetAssetHandleFromFilePath(const std::filesystem::path& filepath)
+	{
+		return GetMetadata(filepath).Handle;
+	}
 
-    AssetType EditorAssetManager::GetAssetTypeFromExtension(const std::string& extension)
-    {
-        std::string ext = Utils::String::ToLowerCopy(extension);
-        if (!s_AssetExtensionMap.contains(ext))
-            return AssetType::None;
+	AssetType EditorAssetManager::GetAssetTypeFromExtension(const std::string& extension)
+	{
+		std::string ext = Utils::String::ToLowerCopy(extension);
+		if (!s_AssetExtensionMap.contains(ext))
+			return AssetType::None;
 
-        return s_AssetExtensionMap.at(ext.c_str());
-    }
+		return s_AssetExtensionMap.at(ext.c_str());
+	}
 
-    std::string EditorAssetManager::GetDefaultExtensionForAssetType(AssetType type)
-    {
-        for (const auto& [ext, assetType] : s_AssetExtensionMap)
-        {
-            if (assetType == type)
-                return ext;
-        }
-        return "";
-    }
+	std::string EditorAssetManager::GetDefaultExtensionForAssetType(AssetType type)
+	{
+		for (const auto& [ext, assetType] : s_AssetExtensionMap)
+		{
+			if (assetType == type)
+				return ext;
+		}
+		return "";
+	}
 
-    AssetType EditorAssetManager::GetAssetTypeFromPath(const std::filesystem::path& path)
-    {
-        return GetAssetTypeFromExtension(path.extension().string());
-    }
+	AssetType EditorAssetManager::GetAssetTypeFromPath(const std::filesystem::path& path)
+	{
+		return GetAssetTypeFromExtension(path.extension().string());
+	}
 
-    std::filesystem::path EditorAssetManager::GetFileSystemPath(const AssetMetadata& metadata)
-    {
-        return Library::GetActiveAssetDirectory() / metadata.FilePath;
-    }
+	std::filesystem::path EditorAssetManager::GetFileSystemPath(const AssetMetadata& metadata)
+	{
+		return Library::GetActiveAssetDirectory() / metadata.FilePath;
+	}
 
-    std::filesystem::path EditorAssetManager::GetFileSystemPath(const AssetHandle& handle)
-    {
-        return GetFileSystemPathString(GetMetadata(handle));
-    }
+	std::filesystem::path EditorAssetManager::GetFileSystemPath(const AssetHandle& handle)
+	{
+		return GetFileSystemPathString(GetMetadata(handle));
+	}
 
-    std::string EditorAssetManager::GetFileSystemPathString(const AssetMetadata& metadata)
-    {
-        return GetFileSystemPath(metadata).string();
-    }
+	std::string EditorAssetManager::GetFileSystemPathString(const AssetMetadata& metadata)
+	{
+		return GetFileSystemPath(metadata).string();
+	}
 
-    std::filesystem::path EditorAssetManager::GetRelativePath(const std::filesystem::path& filepath)
-    {
-        auto relativePath = filepath.lexically_normal();
-        std::string temp = filepath.string();
-        if (temp.find(Library::GetActiveAssetDirectory().string()) != std::string::npos)
-        {
-            relativePath = relative(filepath, Library::GetActiveAssetDirectory());
-            if (relativePath.empty())
-            {
-                relativePath = filepath.lexically_normal();
-            }
-        }
-        return relativePath;
-    }
+	std::filesystem::path EditorAssetManager::GetRelativePath(const std::filesystem::path& filepath)
+	{
+		std::filesystem::path relativePath = filepath.lexically_normal();
+		std::string temp = filepath.string();
+		if (temp.find(Library::GetActiveAssetDirectory().string()) != std::string::npos)
+		{
+			relativePath = std::filesystem::relative(filepath, Library::GetActiveAssetDirectory());
+			if (relativePath.empty())
+			{
+				relativePath = filepath.lexically_normal();
+			}
+		}
+		return relativePath;
+	}
 
-    bool EditorAssetManager::FileExists(const AssetMetadata& metadata) const
-    {
-        return FileSystem::Exists(Library::GetActive()->GetAssetDirectory() / metadata.FilePath);
-    }
+	bool EditorAssetManager::FileExists(const AssetMetadata& metadata) const
+	{
+		return FileSystem::Exists(Library::GetActive()->GetAssetDirectory() / metadata.FilePath);
+	}
 
-    bool EditorAssetManager::ReloadData(AssetHandle assetHandle)
-    {
-        auto metadata = GetMetadata(assetHandle);
-        if (!metadata.IsValid())
-        {
-            AL_CORE_ERROR("Trying to reload invalid asset");
-            return false;
-        }
+	bool EditorAssetManager::ReloadData(AssetHandle assetHandle)
+	{
+		auto metadata = GetMetadata(assetHandle);
+		if (!metadata.IsValid())
+		{
+			AL_CORE_ERROR("Trying to reload invalid asset");
+			return false;
+		}
 
-        Ref<Asset> asset = GetAsset(assetHandle);
+		Ref<Asset> asset = GetAsset(assetHandle);
 
-        // If the asset is a Mesh, StaticMesh, Skeleton, or Animation, then instead of reloading the mesh we reload
-        // the underlying mesh source.
-        // (the assumption being that its the mesh source that's likely changed (e.g. via DCC authoring tool) and
-        // its that content that the user wishes to reload)
-        // The Mesh/StaticMesh/Skeleton/Animation ends up getting reloaded anyway due asset dependencies)
-        if (metadata.Type == AssetType::StaticMesh && asset)
-        {
-            auto mesh = asset.As<StaticMesh>();
-            return ReloadData(mesh->GetMeshSource());
-        }
-        if (metadata.Type == AssetType::Mesh && asset)
-        {
-            auto mesh = asset.As<Mesh>();
-            return ReloadData(mesh->GetMeshSource());
-        }
-        if (metadata.Type == AssetType::Skeleton && asset)
-        {
-            auto skeleton = asset.As<SkeletonAsset>();
-            return ReloadData(skeleton->GetMeshSource());
-        }
-        if (metadata.Type == AssetType::Animation && asset)
-        {
-            auto animation = asset.As<AnimationAsset>();
-            return ReloadData(animation->GetSkeletonSource()) && ((animation->GetAnimationSource() == animation->GetSkeletonSource()) || ReloadData(animation->GetAnimationSource()));
-        }
+		// If the asset is a Mesh, StaticMesh, Skeleton, or Animation, then instead of reloading the mesh we reload
+		// the underlying mesh source.
+		// (the assumption being that its the mesh source that's likely changed (e.g. via DCC authoring tool) and
+		// its that content that the user wishes to reload)
+		// The Mesh/StaticMesh/Skeleton/Animation ends up getting reloaded anyway due asset dependencies)
+		if (metadata.Type == AssetType::StaticMesh && asset)
+		{
+			auto mesh = asset.As<StaticMesh>();
+			return ReloadData(mesh->GetMeshSource());
+		}
+		if (metadata.Type == AssetType::Mesh && asset)
+		{
+			auto mesh = asset.As<Mesh>();
+			return ReloadData(mesh->GetMeshSource());
+		}
+		else if (metadata.Type == AssetType::Skeleton && asset)
+		{
+			auto skeleton = asset.As<SkeletonAsset>();
+			return ReloadData(skeleton->GetMeshSource());
+		}
+		else if (metadata.Type == AssetType::Animation && asset)
+		{
+			auto animation = asset.As<AnimationAsset>();
+			return ReloadData(animation->GetSkeletonSource()) && ((animation->GetAnimationSource() == animation->GetSkeletonSource()) || ReloadData(animation->GetAnimationSource()));
+		}
+		else
+		{
+			AL_CORE_INFO_TAG("AssetManager", "RELOADING ASSET - {}", metadata.FilePath.string());
+			metadata.IsDataLoaded = AssetImporter::TryLoadData(metadata, asset);
+			if (metadata.IsDataLoaded)
+			{
+				auto absolutePath = GetFileSystemPath(metadata);
+				metadata.FileLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
+				m_LoadedAssets[assetHandle] = asset;
+				SetMetadata(assetHandle, metadata);
+				AL_CORE_INFO_TAG("AssetManager", "Finished reloading asset {}", metadata.FilePath.string());
+				UpdateDependents(assetHandle);
+				Application::Get().DispatchEvent<AssetReloadedEvent, /*DispatchImmediately=*/true>(assetHandle);
+			}
+			else
+			{
+				AL_CORE_ERROR_TAG("AssetManager", "Failed to reload asset {}", metadata.FilePath.string());
+			}
+		}
 
-        AL_CORE_INFO_TAG("AssetManager", "RELOADING ASSET - {}", metadata.FilePath.string());
-        metadata.IsDataLoaded = AssetImporter::TryLoadData(metadata, asset);
-        if (metadata.IsDataLoaded)
-        {
-            auto absolutePath = GetFileSystemPath(metadata);
-            metadata.FileLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
-            m_LoadedAssets[assetHandle] = asset;
-            SetMetadata(assetHandle, metadata);
-            AL_CORE_INFO_TAG("AssetManager", "Finished reloading asset {}", metadata.FilePath.string());
-            UpdateDependencies(assetHandle);
-            Application::Get().DispatchEvent<AssetReloadedEvent, /*DispatchImmediately=*/true>(assetHandle);
-        }
-        else
-        {
-            AL_CORE_ERROR_TAG("AssetManager", "Failed to reload asset {}", metadata.FilePath.string());
-        }
+		return metadata.IsDataLoaded;
+	}
 
-        return metadata.IsDataLoaded;
-    }
-
-    void EditorAssetManager::ReloadDataAsync(AssetHandle assetHandle)
-    {
+	void EditorAssetManager::ReloadDataAsync(AssetHandle assetHandle)
+	{
 #if ASYNC_ASSETS
-        // Queue load (if not already)
-        auto metadata = GetMetadata(assetHandle);
-        if (!metadata.IsValid())
-        {
-            AL_CORE_ERROR("Trying to reload invalid asset");
-            return;
-        }
+		// Queue load (if not already)
+		auto metadata = GetMetadata(assetHandle);
+		if (!metadata.IsValid())
+		{
+			AL_CORE_ERROR("Trying to reload invalid asset");
+			return;
+		}
 
-        if (metadata.Status != AssetStatus::Loading)
-        {
-            m_AssetThread->QueueAssetLoad(metadata);
-            metadata.Status = AssetStatus::Loading;
-            SetMetadata(assetHandle, metadata);
-        }
+		if (metadata.Status != AssetStatus::Loading)
+		{
+			m_AssetThread->QueueAssetLoad(metadata);
+			metadata.Status = AssetStatus::Loading;
+			SetMetadata(assetHandle, metadata);
+		}
 #else
-        ReloadData(assetHandle);
+		ReloadData(assetHandle);
 #endif
-    }
+	}
 
-    // Returns true if asset was reloaded
-    bool EditorAssetManager::EnsureCurrent(AssetHandle assetHandle)
-    {
-        const auto& metadata = GetMetadata(assetHandle);
-        auto absolutePath = GetFileSystemPath(metadata);
+	// Returns true if asset was reloaded
+	bool EditorAssetManager::EnsureCurrent(AssetHandle assetHandle)
+	{
+		const auto& metadata = GetMetadata(assetHandle);
+		auto absolutePath = GetFileSystemPath(metadata);
 
-        if (!FileSystem::Exists(absolutePath))
-            return false;
+		if (!FileSystem::Exists(absolutePath))
+			return false;
 
-        uint64_t actualLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
-        uint64_t recordedLastWriteTime = metadata.FileLastWriteTime;
+		uint64_t actualLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
+		uint64_t recordedLastWriteTime = metadata.FileLastWriteTime;
 
-        if (actualLastWriteTime == recordedLastWriteTime)
-            return false;
+		if (actualLastWriteTime == recordedLastWriteTime)
+			return false;
 
-        return ReloadData(assetHandle);
-    }
+		return ReloadData(assetHandle);
+	}
 
-    bool EditorAssetManager::EnsureAllLoadedCurrent()
-    {
-        AL_PROFILE_FUNC();
+	bool EditorAssetManager::EnsureAllLoadedCurrent()
+	{
+		AL_PROFILE_FUNC();
 
-        bool loaded = false;
-        for (const auto& handle : m_LoadedAssets | std::views::keys)
-        {
-            loaded |= EnsureCurrent(handle);
-        }
-        return loaded;
-    }
+		bool loaded = false;
+		for (const auto &handle : m_LoadedAssets | std::views::keys)
+		{
+			loaded |= EnsureCurrent(handle);
+		}
+		return loaded;
+	}
 
-    Ref<Asset> EditorAssetManager::GetMemoryAsset(AssetHandle handle)
-    {
-        std::shared_lock lock(m_MemoryAssetsMutex);
-        if (const auto it = m_MemoryAssets.find(handle); it != m_MemoryAssets.end())
-        {
-            return it->second;
-        }
+	Ref<Almond::Asset> EditorAssetManager::GetMemoryAsset(AssetHandle handle)
+	{
+		std::shared_lock lock(m_MemoryAssetsMutex);
+		if (auto it = m_MemoryAssets.find(handle); it != m_MemoryAssets.end())
+			return it->second;
 
-        return nullptr;
-    }
+		return nullptr;
+	}
 
-    bool EditorAssetManager::IsAssetLoaded(AssetHandle handle)
-    {
-        return m_LoadedAssets.contains(handle);
-    }
+	bool EditorAssetManager::IsAssetLoaded(AssetHandle handle)
+	{
+		return m_LoadedAssets.contains(handle);
+	}
 
-    bool EditorAssetManager::IsAssetValid(AssetHandle handle)
-    {
-        AL_PROFILE_FUNC();
-        AL_SCOPE_PERF("AssetManager::IsAssetValid");
+	bool EditorAssetManager::IsAssetValid(AssetHandle handle)
+	{
+		AL_PROFILE_FUNC();
+		AL_SCOPE_PERF("AssetManager::IsAssetValid");
 
-        auto asset = GetAssetIncludingInvalid(handle);
-        return asset && asset->IsValid();
-    }
+		auto asset = GetAssetIncludingInvalid(handle);
+		return asset && asset->IsValid();
+	}
 
-    bool EditorAssetManager::IsAssetMissing(AssetHandle handle)
-    {
-        AL_PROFILE_FUNC();
-        AL_SCOPE_PERF("AssetManager::IsAssetMissing");
+	bool EditorAssetManager::IsAssetMissing(AssetHandle handle)
+	{
+		AL_PROFILE_FUNC();
+		AL_SCOPE_PERF("AssetManager::IsAssetMissing");
 
-        if (GetMemoryAsset(handle)) return false;
+		if(GetMemoryAsset(handle)) 
+			return false;
 
-        auto metadata = GetMetadata(handle);
-        return !FileSystem::Exists(Library::GetActive()->GetAssetDirectory() / metadata.FilePath);
-    }
+		auto metadata = GetMetadata(handle);
+		return !FileSystem::Exists(Library::GetActive()->GetAssetDirectory() / metadata.FilePath);
+	}
 
-    bool EditorAssetManager::IsMemoryAsset(AssetHandle handle)
-    {
-        std::scoped_lock lock(m_MemoryAssetsMutex);
-        return m_MemoryAssets.contains(handle);
-    }
+	bool EditorAssetManager::IsMemoryAsset(AssetHandle handle)
+	{
+		std::scoped_lock lock(m_MemoryAssetsMutex);
+		return m_MemoryAssets.contains(handle);
+	}
 
-    bool EditorAssetManager::IsPhysicalAsset(AssetHandle handle)
-    {
-        return !IsMemoryAsset(handle);
-    }
+	bool EditorAssetManager::IsPhysicalAsset(AssetHandle handle)
+	{
+		return !IsMemoryAsset(handle);
+	}
 
-    void EditorAssetManager::RemoveAsset(AssetHandle handle)
-    {
-        {
-            std::scoped_lock lock(m_MemoryAssetsMutex);
-            if (m_MemoryAssets.contains(handle))
-                m_MemoryAssets.erase(handle);
-        }
+	void EditorAssetManager::RemoveAsset(AssetHandle handle)
+	{
+		{
+			std::scoped_lock lock(m_MemoryAssetsMutex);
+			if (m_MemoryAssets.contains(handle))
+				m_MemoryAssets.erase(handle);
+		}
 
-        if (m_LoadedAssets.contains(handle))
-            m_LoadedAssets.erase(handle);
+		if (m_LoadedAssets.contains(handle))
+			m_LoadedAssets.erase(handle);
 
-        {
-            std::scoped_lock lock(m_AssetRegistryMutex);
-            if (m_AssetRegistry.Contains(handle))
-                m_AssetRegistry.Remove(handle);
-        }
-    }
+		{
+			std::scoped_lock lock(m_AssetRegistryMutex);
+			if (m_AssetRegistry.Contains(handle))
+				m_AssetRegistry.Remove(handle);
+		}
+	}
 
-    void EditorAssetManager::RegisterDependency(AssetHandle handle, AssetHandle dependency)
-    {
-        AL_CORE_VERIFY(IsAssetHandleValid(handle));  // IsAssetHandleValid() is relatively expensive. This might be better as an ASSERT
-        //AL_CORE_VERIFY(IsAssetHandleValid(dependency));  // dependency may not actually be in the manager yet (e.g. we are still in the middle of setting it up)
+	void EditorAssetManager::DeregisterDependencies(const AssetHandle& handle)
+	{
+		std::scoped_lock lock(m_AssetDependenciesMutex);
+		if (auto it = m_AssetDependencies.find(handle); it != m_AssetDependencies.end())
+		{
+			for (AssetHandle dependency : it->second)
+			{
+				m_AssetDependents[dependency].erase(handle);
+			}
+			m_AssetDependencies.erase(it);
+		}
+	}
 
-        std::scoped_lock lock(m_AssetDependenciesMutex);
-        m_AssetDependencies[handle].insert(dependency);
-    }
+	// handle is dependent on dependency
+	void EditorAssetManager::RegisterDependency(const AssetHandle& dependency, const AssetHandle& handle)
+	{
+		std::scoped_lock lock(m_AssetDependenciesMutex);
 
-    void EditorAssetManager::UpdateDependencies(AssetHandle handle)
-    {
-        std::unordered_set<AssetHandle> dependencies;
-        {
-            std::shared_lock lock(m_AssetDependenciesMutex);
-            if (auto it = m_AssetDependencies.find(handle); it != m_AssetDependencies.end())
-                dependencies = it->second;
-        }
-        for (AssetHandle dependency : dependencies)
-        {
-            if (Ref<Asset> asset = GetAsset(dependency); asset)
-            {
-                asset->OnDependencyUpdated(handle);
-            }
-        }
-    }
+		if (dependency != 0)
+		{
+			m_AssetDependents[dependency].insert(handle);
+			m_AssetDependencies[handle].insert(dependency);
+			return;
+		}
 
-    void EditorAssetManager::SyncWithAssetThread()
-    {
+		// otherwise just make sure there is an entry in m_AssetDependencies for handle
+		if (!m_AssetDependencies.contains(handle))
+		{
+			m_AssetDependencies[handle] = {};
+		}
+	}
+
+	std::unordered_set<Almond::AssetHandle> EditorAssetManager::GetDependencies(const AssetHandle& handle)
+	{
+		bool registered = false;
+		std::unordered_set<Almond::AssetHandle> result;
+		{
+			std::shared_lock lock(m_AssetDependenciesMutex);
+			if (auto it = m_AssetDependencies.find(handle); it != m_AssetDependencies.end())
+			{
+				registered = true;
+				result = it->second;
+			}
+		}
+
+		if (!registered)
+		{
+			AssetImporter::RegisterDependencies(GetMetadata(handle));
+			{
+				std::shared_lock lock(m_AssetDependenciesMutex);
+				if (auto it = m_AssetDependencies.find(handle); it != m_AssetDependencies.end())
+				{
+					registered = true;
+					result = it->second;
+				}
+			}
+		}
+		AL_CORE_ASSERT(registered, "asset dependencies are not registered!");
+
+		return result;
+	}
+
+	void EditorAssetManager::UpdateDependents(const AssetHandle& handle)
+	{
+		std::unordered_set<AssetHandle> dependents;
+		{
+			std::shared_lock lock(m_AssetDependenciesMutex);
+			if (auto it = m_AssetDependents.find(handle); it != m_AssetDependents.end())
+				dependents = it->second;
+		}
+		for (AssetHandle dependent : dependents)
+		{
+			if(IsAssetLoaded(dependent)) {
+                if (Ref<Asset> asset = GetAsset(dependent))
+				{
+					asset->OnDependencyUpdated(handle);
+				}
+			}
+		}
+	}
+
+	void EditorAssetManager::SyncWithAssetThread()
+	{
 #if ASYNC_ASSETS
-        std::vector<EditorAssetLoadResponse> freshAssets;
+		std::vector<EditorAssetLoadResponse> freshAssets;
 
-        m_AssetThread->RetrieveReadyAssets(freshAssets);
-        for (auto& alr : freshAssets)
-        {
-            AL_CORE_ASSERT(alr.Asset->Handle == alr.Metadata.Handle, "AssetHandle mismatch in AssetLoadResponse");
-            m_LoadedAssets[alr.Metadata.Handle] = alr.Asset;
-            alr.Metadata.Status = AssetStatus::Ready;
-            alr.Metadata.IsDataLoaded = true;
-            SetMetadata(alr.Metadata.Handle, alr.Metadata);
-        }
+		m_AssetThread->RetrieveReadyAssets(freshAssets);
+		for (auto& alr : freshAssets)
+		{
+			AL_CORE_ASSERT(alr.Asset->Handle == alr.Metadata.Handle, "AssetHandle mismatch in AssetLoadResponse");
+			m_LoadedAssets[alr.Metadata.Handle] = alr.Asset;
+			alr.Metadata.Status = AssetStatus::Ready;
+			alr.Metadata.IsDataLoaded = true;
+			SetMetadata(alr.Metadata.Handle, alr.Metadata);
+		}
 
-        m_AssetThread->UpdateLoadedAssetList(m_LoadedAssets);
+		m_AssetThread->UpdateLoadedAssetList(m_LoadedAssets);
 
-        // Update dependencies after syncing everything
-        for (const auto& alr : freshAssets)
-        {
-            UpdateDependencies(alr.Metadata.Handle);
-        }
+		// Update dependencies after syncing everything
+		for (const auto& alr : freshAssets)
+		{
+			UpdateDependents(alr.Metadata.Handle);
+		}
 #else
-        Application::Get().SyncEvents();
+		Application::Get().SyncEvents();
 #endif
-    }
+	}
 
-    AssetHandle EditorAssetManager::ImportAsset(const std::filesystem::path& filepath)
-    {
-        std::filesystem::path path = GetRelativePath(filepath);
+	AssetHandle EditorAssetManager::ImportAsset(const std::filesystem::path& filepath)
+	{
+		std::filesystem::path path = GetRelativePath(filepath);
 
-        if (auto& metadata = GetMetadata(path); metadata.IsValid())
-            return metadata.Handle;
+		if (auto& metadata = GetMetadata(path); metadata.IsValid())
+			return metadata.Handle;
 
-        AssetType type = GetAssetTypeFromPath(path);
-        if (type == AssetType::None)
-            return 0;
+		AssetType type = GetAssetTypeFromPath(path);
+		if (type == AssetType::None)
+			return 0;
 
-        AssetMetadata metadata;
-        metadata.Handle = AssetHandle();
-        metadata.FilePath = path;
-        metadata.Type = type;
+		AssetMetadata metadata;
+		metadata.Handle = AssetHandle();
+		metadata.FilePath = path;
+		metadata.Type = type;
 
-        auto absolutePath = GetFileSystemPath(metadata);
-        metadata.FileLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
-        SetMetadata(metadata.Handle, metadata);
+		auto absolutePath = GetFileSystemPath(metadata);
+		metadata.FileLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
+		SetMetadata(metadata.Handle, metadata);
 
-        return metadata.Handle;
-    }
+		return metadata.Handle;
+	}
 
-    Ref<Asset> EditorAssetManager::GetAssetIncludingInvalid(const AssetHandle& assetHandle)
-    {
-        if (auto asset = GetMemoryAsset(assetHandle); asset)
-            return asset;
+	Ref<Asset> EditorAssetManager::GetAssetIncludingInvalid(const AssetHandle& assetHandle)
+	{
+		if (auto asset = GetMemoryAsset(assetHandle); asset)
+			return asset;
 
-        Ref<Asset> asset = nullptr;
-        auto metadata = GetMetadata(assetHandle);
-        if (metadata.IsValid())
-        {
-            if (metadata.IsDataLoaded)
-            {
-                asset = m_LoadedAssets[assetHandle];
-            }
-            else
-            {
-                if (Application::IsMainThread())
-                {
-                    // If we're main thread, we can just try loading the asset as normal
-                    AL_CORE_INFO_TAG("AssetManager", "LOADING ASSET - {}", metadata.FilePath.string());
-                    if (AssetImporter::TryLoadData(metadata, asset))
-                    {
-                        auto metadataLoaded = metadata;
-                        metadataLoaded.IsDataLoaded = true;
-                        auto absolutePath = GetFileSystemPath(metadata);
-                        metadataLoaded.FileLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
-                        m_LoadedAssets[assetHandle] = asset;
-                        SetMetadata(assetHandle, metadataLoaded);
-                        AL_CORE_INFO_TAG("AssetManager", "Finished loading asset {}", metadata.FilePath.string());
-                    }
-                    else
-                    {
-                        AL_CORE_ERROR_TAG("AssetManager", "Failed to load asset {}", metadata.FilePath.string());
-                    }
-                }
-                else
-                {
-                    // Not main thread -> ask AssetThread for the asset
-                    // If the asset needs to be loaded, this will load the asset.
-                    // The load will happen on this thread (which is probably asset thread, but occasionally might be audio thread).
-                    // The asset will get synced into main thread at next asset sync point.
-                    asset = m_AssetThread->GetAsset(metadata);
-                }
-            }
-        }
-        return asset;
-    }
+		Ref<Asset> asset = nullptr;
+		auto metadata = GetMetadata(assetHandle);
+		if (metadata.IsValid())
+		{
+			if (metadata.IsDataLoaded)
+			{
+				asset = m_LoadedAssets[assetHandle];
+			}
+			else
+			{
+				if (Application::IsMainThread())
+				{
+					// If we're main thread, we can just try loading the asset as normal
+					AL_CORE_INFO_TAG("AssetManager", "LOADING ASSET - {}", metadata.FilePath.string());
+					if (AssetImporter::TryLoadData(metadata, asset))
+					{
+						auto metadataLoaded = metadata;
+						metadataLoaded.IsDataLoaded = true;
+						auto absolutePath = GetFileSystemPath(metadata);
+						metadataLoaded.FileLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
+						m_LoadedAssets[assetHandle] = asset;
+						SetMetadata(assetHandle, metadataLoaded);
+						AL_CORE_INFO_TAG("AssetManager", "Finished loading asset {}", metadata.FilePath.string());
+					}
+					else
+					{
+						AL_CORE_ERROR_TAG("AssetManager", "Failed to load asset {}", metadata.FilePath.string());
+					}
+				}
+				else
+				{
+					// Not main thread -> ask AssetThread for the asset
+					// If the asset needs to be loaded, this will load the asset.
+					// The load will happen on this thread (which is probably asset thread, but occasionally might be audio thread).
+					// The asset will get synced into main thread at next asset sync point.
+					asset = m_AssetThread->GetAsset(metadata);
+				}
+			}
+		}
+		return asset;
+	}
 
-    void EditorAssetManager::LoadAssetRegistry()
-    {
-        AL_CORE_INFO("[AssetManager] Loading Asset Registry");
+	void EditorAssetManager::LoadAssetRegistry()
+	{
+		AL_CORE_INFO("[AssetManager] Loading Asset Registry");
 
-        const auto& assetRegistryPath = Library::GetAssetRegistryPath();
-        if (!FileSystem::Exists(assetRegistryPath))
-            return;
+		const auto& assetRegistryPath = Library::GetAssetRegistryPath();
+		if (!FileSystem::Exists(assetRegistryPath))
+			return;
 
-        std::ifstream stream(assetRegistryPath);
-        AL_CORE_ASSERT(stream);
-        std::stringstream strStream;
-        strStream << stream.rdbuf();
+		std::ifstream stream(assetRegistryPath);
+		AL_CORE_ASSERT(stream);
+		std::stringstream strStream;
+		strStream << stream.rdbuf();
 
-        YAML::Node data = YAML::Load(strStream.str());
-        auto handles = data["Assets"];
-        if (!handles)
-        {
-            AL_CORE_ERROR("[AssetManager] Asset Registry appears to be corrupted!");
-            AL_CORE_VERIFY(false);
-            return;
-        }
+		YAML::Node data = YAML::Load(strStream.str());
+		auto handles = data["Assets"];
+		if (!handles)
+		{
+			AL_CORE_ERROR("[AssetManager] Asset Registry appears to be corrupted!");
+			AL_CORE_VERIFY(false);
+			return;
+		}
 
-        for (auto entry : handles)
-        {
-            auto filepath = entry["FilePath"].as<std::string>();
+		for (auto entry : handles)
+		{
+			std::string filepath = entry["FilePath"].as<std::string>();
 
-            AssetMetadata metadata;
-            metadata.Handle = entry["Handle"].as<uint64_t>();
-            metadata.FilePath = filepath;
-            metadata.Type = Utils::AssetTypeFromString(entry["Type"].as<std::string>());
+			AssetMetadata metadata;
+			metadata.Handle = entry["Handle"].as<uint64_t>();
+			metadata.FilePath = filepath;
+			metadata.Type = (AssetType)Utils::AssetTypeFromString(entry["Type"].as<std::string>());
 
-            if (metadata.Type == AssetType::None)
-                continue;
+			if (metadata.Type == AssetType::None)
+				continue;
 
-            if (metadata.Type != GetAssetTypeFromPath(filepath))
-            {
-                AL_CORE_WARN_TAG("AssetManager",
-                                 "Mismatch between stored AssetType and extension type when reading asset registry!");
-                metadata.Type = GetAssetTypeFromPath(filepath);
-            }
+			if (metadata.Type != GetAssetTypeFromPath(filepath))
+			{
+				AL_CORE_WARN_TAG("AssetManager", "Mismatch between stored AssetType and extension type when reading asset registry!");
+				metadata.Type = GetAssetTypeFromPath(filepath);
+			}
 
-            if (!FileSystem::Exists(GetFileSystemPath(metadata)))
-            {
-                AL_CORE_WARN("[AssetManager] Missing asset '{0}' detected in registry file, trying to locate...",
-                             metadata.FilePath);
+			if (!FileSystem::Exists(GetFileSystemPath(metadata)))
+			{
+				AL_CORE_WARN("[AssetManager] Missing asset '{0}' detected in registry file, trying to locate...", metadata.FilePath);
 
-                std::string mostLikelyCandidate;
-                uint32_t bestScore = 0;
+				std::string mostLikelyCandidate;
+				uint32_t bestScore = 0;
 
-                for (auto& pathEntry : std::filesystem::recursive_directory_iterator(Library::GetActiveAssetDirectory()))
-                {
-                    const std::filesystem::path& path = pathEntry.path();
+				for (auto& pathEntry : std::filesystem::recursive_directory_iterator(Library::GetActiveAssetDirectory()))
+				{
+					const std::filesystem::path& path = pathEntry.path();
 
-                    if (path.filename() != metadata.FilePath.filename())
-                        continue;
+					if (path.filename() != metadata.FilePath.filename())
+						continue;
 
-                    if (bestScore > 0)
-                        AL_CORE_WARN("[AssetManager] Multiple candidates found...");
+					if (bestScore > 0)
+						AL_CORE_WARN("[AssetManager] Multiple candidates found...");
 
-                    std::vector<std::string> candiateParts = Utils::SplitString(path.string(), "/\\");
+					std::vector<std::string> candiateParts = Utils::SplitString(path.string(), "/\\");
 
-                    uint32_t score = 0;
-                    for (const auto& part : candiateParts)
-                    {
-                        if (filepath.find(part) != std::string::npos)
-                            score++;
-                    }
+					uint32_t score = 0;
+					for (const auto& part : candiateParts)
+					{
+						if (filepath.find(part) != std::string::npos)
+							score++;
+					}
 
-                    AL_CORE_WARN("'{0}' has a score of {1}, best score is {2}", path.string(), score, bestScore);
+					AL_CORE_WARN("'{0}' has a score of {1}, best score is {2}", path.string(), score, bestScore);
 
-                    if (bestScore > 0 && score == bestScore)
-                    {
-                        // TODO: How do we handle this?
-                        // Probably prompt the user at this point?
-                    }
+					if (bestScore > 0 && score == bestScore)
+					{
+						// TODO: How do we handle this?
+						// Probably prompt the user at this point?
+					}
 
-                    if (score <= bestScore)
-                        continue;
+					if (score <= bestScore)
+						continue;
 
-                    bestScore = score;
-                    mostLikelyCandidate = path.string();
-                }
+					bestScore = score;
+					mostLikelyCandidate = path.string();
+				}
 
-                if (mostLikelyCandidate.empty() && bestScore == 0)
-                {
-                    AL_CORE_ERROR("[AssetManager] Failed to locate a potential match for '{0}'", metadata.FilePath);
-                    continue;
-                }
+				if (mostLikelyCandidate.empty() && bestScore == 0)
+				{
+					AL_CORE_ERROR("[AssetManager] Failed to locate a potential match for '{0}'", metadata.FilePath);
+					continue;
+				}
 
-                std::ranges::replace(mostLikelyCandidate, '\\', '/');
-                metadata.FilePath = relative(mostLikelyCandidate, Library::GetActive()->GetAssetDirectory());
-                AL_CORE_WARN("[AssetManager] Found most likely match '{0}'", metadata.FilePath);
-            }
+				std::ranges::replace(mostLikelyCandidate, '\\', '/');
+				metadata.FilePath = std::filesystem::relative(mostLikelyCandidate, Library::GetActive()->GetAssetDirectory());
+				AL_CORE_WARN("[AssetManager] Found most likely match '{0}'", metadata.FilePath);
+			}
 
-            if (metadata.Handle == 0)
-            {
-                AL_CORE_WARN("[AssetManager] AssetHandle for {0} is 0, this shouldn't happen.", metadata.FilePath);
-                continue;
-            }
+			if (metadata.Handle == 0)
+			{
+				AL_CORE_WARN("[AssetManager] AssetHandle for {0} is 0, this shouldn't happen.", metadata.FilePath);
+				continue;
+			}
 
-            SetMetadata(metadata.Handle, metadata);
-        }
+			SetMetadata(metadata.Handle, metadata);
+		}
 
-        AL_CORE_INFO("[AssetManager] Loaded {0} asset entries", m_AssetRegistry.Count());
-    }
+		AL_CORE_INFO("[AssetManager] Loaded {0} asset entries", m_AssetRegistry.Count());
+	}
 
-    void EditorAssetManager::ProcessDirectory(const std::filesystem::path& directoryPath)
-    {
-        for (auto entry : std::filesystem::directory_iterator(directoryPath))
-        {
-            if (entry.is_directory())
-                ProcessDirectory(entry.path());
-            else
-                ImportAsset(entry.path());
-        }
-    }
+	void EditorAssetManager::ProcessDirectory(const std::filesystem::path& directoryPath)
+	{
+		for (auto entry : std::filesystem::directory_iterator(directoryPath))
+		{
+			if (entry.is_directory())
+				ProcessDirectory(entry.path());
+			else
+				ImportAsset(entry.path());
+		}
+	}
 
-    void EditorAssetManager::ReloadAssets()
-    {
-        ProcessDirectory(Library::GetActiveAssetDirectory().string());
-        WriteRegistryToFile();
-    }
+	void EditorAssetManager::ReloadAssets()
+	{
+		ProcessDirectory(Library::GetActiveAssetDirectory().string());
+		WriteRegistryToFile();
+	}
 
-    void EditorAssetManager::WriteRegistryToFile()
-    {
-        // Sort assets by UUID to make Library management easier
-        struct AssetRegistryEntry
-        {
-            std::string FilePath;
-            AssetType Type;
-        };
-        std::map<UUID, AssetRegistryEntry> sortedMap;
-        for (auto& [filepath, metadata] : m_AssetRegistry)
-        {
-            if (!FileSystem::Exists(GetFileSystemPath(metadata)))
-                continue;
+	void EditorAssetManager::WriteRegistryToFile()
+	{
+		// Sort assets by UUID to make project management easier
+		struct AssetRegistryEntry
+		{
+			std::string FilePath;
+			AssetType Type;
+		};
+		std::map<UUID, AssetRegistryEntry> sortedMap;
+		for (auto& [filepath, metadata] : m_AssetRegistry)
+		{
+			if (!FileSystem::Exists(GetFileSystemPath(metadata)))
+				continue;
 
-            std::string pathToSerialize = metadata.FilePath.string();
-            // NOTE(Yan): if Windows
-            std::ranges::replace(pathToSerialize, '\\', '/');
-            sortedMap[metadata.Handle] = {pathToSerialize, metadata.Type};
-        }
+			std::string pathToSerialize = metadata.FilePath.string();
+			// NOTE(Yan): if Windows
+			std::ranges::replace(pathToSerialize, '\\', '/');
+			sortedMap[metadata.Handle] = { pathToSerialize, metadata.Type };
+		}
 
-        AL_CORE_INFO("[AssetManager] serializing asset registry with {0} entries", sortedMap.size());
+		AL_CORE_INFO("[AssetManager] serializing asset registry with {0} entries", sortedMap.size());
 
-        YAML::Emitter out;
-        out << YAML::BeginMap;
+		YAML::Emitter out;
+		out << YAML::BeginMap;
 
-        out << YAML::Key << "Assets" << YAML::BeginSeq;
-        for (auto& [handle, entry] : sortedMap)
-        {
-            out << YAML::BeginMap;
-            out << YAML::Key << "Handle" << YAML::Value << handle;
-            out << YAML::Key << "FilePath" << YAML::Value << entry.FilePath;
-            out << YAML::Key << "Type" << YAML::Value << Utils::AssetTypeToString(entry.Type);
-            out << YAML::EndMap;
-        }
-        out << YAML::EndSeq;
-        out << YAML::EndMap;
+		out << YAML::Key << "Assets" << YAML::BeginSeq;
+		for (auto& [handle, entry] : sortedMap)
+		{
+			out << YAML::BeginMap;
+			out << YAML::Key << "Handle" << YAML::Value << handle;
+			out << YAML::Key << "FilePath" << YAML::Value << entry.FilePath;
+			out << YAML::Key << "Type" << YAML::Value << Utils::AssetTypeToString(entry.Type);
+			out << YAML::EndMap;
+		}
+		out << YAML::EndSeq;
+		out << YAML::EndMap;
 
-        const std::string& assetRegistryPath = Library::GetAssetRegistryPath().string();
-        std::ofstream fout(assetRegistryPath);
-        fout << out.c_str();
-    }
+		const std::string& assetRegistryPath = Library::GetAssetRegistryPath().string();
+		std::ofstream fout(assetRegistryPath);
+		fout << out.c_str();
+	}
 
-    void EditorAssetManager::OnAssetRenamed(const AssetHandle& assetHandle, const std::filesystem::path& newFilePath)
-    {
-        AssetMetadata metadata = GetMetadata(assetHandle);
-        if (!metadata.IsValid())
-            return;
+	void EditorAssetManager::OnAssetRenamed(const AssetHandle& assetHandle, const std::filesystem::path& newFilePath)
+	{
+		AssetMetadata metadata = GetMetadata(assetHandle);
+		if (!metadata.IsValid())
+			return;
 
-        metadata.FilePath = GetRelativePath(newFilePath);
-        WriteRegistryToFile();
-    }
+		metadata.FilePath = GetRelativePath(newFilePath);
+		SetMetadata(assetHandle, metadata);
+		WriteRegistryToFile();
+	}
 
-    void EditorAssetManager::OnAssetDeleted(const AssetHandle& assetHandle)
-    {
-        RemoveAsset(assetHandle);
-        WriteRegistryToFile();
-    }
+	void EditorAssetManager::OnAssetDeleted(const AssetHandle& assetHandle)
+	{
+		RemoveAsset(assetHandle);
+		WriteRegistryToFile();
+	}
+
 }

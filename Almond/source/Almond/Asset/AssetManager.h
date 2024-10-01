@@ -118,10 +118,9 @@ namespace Almond
 
         static Ref<Asset> GetMemoryAsset(const AssetHandle& handle) { return Library::GetAssetManager()->GetMemoryAsset(handle); }
 
-        static void RegisterDependency(const AssetHandle& handle, const AssetHandle& dependency)
-        {
-            return Library::GetAssetManager()->RegisterDependency(handle, dependency);
-        }
+        static void DeregisterDependencies(AssetHandle handle) { return Library::GetAssetManager()->DeregisterDependencies(handle); }
+        // handle is dependent on dependency.  e.g. handle could be a material, and dependency could be a texture that the material uses.
+        static void RegisterDependency(const AssetHandle &dependency, const AssetHandle &handle) { return Library::GetAssetManager()->RegisterDependency(dependency, handle); }
 
         static void RemoveAsset(const AssetHandle& handle)
         {
