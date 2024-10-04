@@ -194,4 +194,15 @@ namespace Almond::UI
     {
         return ImageButton(texture, size, ImVec2(0, 0), ImVec2(1, 1), -1, ImVec4(0, 0, 0, 0), tint);
     }
+
+    void ImageToolTip(const Ref<Texture2D>& texture)
+    {
+        ImGui::BeginTooltip();
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+        std::string filepath = texture->GetPath().string();
+        ImGui::TextUnformatted(filepath.c_str());
+        ImGui::PopTextWrapPos();
+        UI::Image(texture, ImVec2(384, 384));
+        ImGui::EndTooltip();
+    }
 }

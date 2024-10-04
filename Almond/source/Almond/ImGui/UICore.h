@@ -123,4 +123,6 @@ namespace Almond::UI
                      const ImVec4& bg_col = ImVec4(0, 0, 0, 0), const ImVec4& tint_col = ImVec4(1, 1, 1, 1));
 
     bool ImageButton(const Ref<Texture2D>& texture, const ImVec2& size, const ImVec4& tint);
+
+    void ImageToolTip(const Ref<Texture2D>& texture);
 }

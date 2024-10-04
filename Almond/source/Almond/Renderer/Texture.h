@@ -54,6 +54,9 @@ namespace Almond
         static Ref<Texture2D> Create(const TextureSpecification& specification, const std::filesystem::path& filepath);
         static Ref<Texture2D> Create(const TextureSpecification& specification, Buffer imageData);
 
+        // reinterpret the given texture's data as if it was sRGB
+        static Ref<Texture2D> CreateFromSRGB(Ref<Texture2D> texture);
+
         virtual void CreateFromFile(const TextureSpecification& specification,
                                     const std::filesystem::path& filepath) = 0;
         virtual void CreateFromBuffer(const TextureSpecification& specification, Buffer data = Buffer()) = 0;

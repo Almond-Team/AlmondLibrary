@@ -46,27 +46,20 @@ namespace Almond
     {
         if (handle == m_Maps.AlbedoMap)
         {
-            Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(m_Maps.AlbedoMap);
-            AL_CORE_VERIFY(texture);
-            m_Material->Set(s_AlbedoMapUniform, texture);
+            AssetManager::RemoveAsset(handle + 1);
+            SetAlbedoMap(handle);
         }
         else if (handle == m_Maps.NormalMap)
         {
-            Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(m_Maps.NormalMap);
-            AL_CORE_VERIFY(texture);
-            m_Material->Set(s_NormalMapUniform, texture);
+            SetNormalMap(handle);
         }
         else if (handle == m_Maps.MetalnessMap)
         {
-            Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(m_Maps.MetalnessMap);
-            AL_CORE_VERIFY(texture);
-            m_Material->Set(s_MetalnessMapUniform, texture);
+            SetMetalnessMap(handle);
         }
         else if (handle == m_Maps.RoughnessMap)
         {
-            Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(m_Maps.RoughnessMap);
-            AL_CORE_VERIFY(texture);
-            m_Material->Set(s_RoughnessMapUniform, texture);
+            SetRoughnessMap(handle);
         }
     }
 
@@ -112,16 +105,36 @@ namespace Almond
 
     Ref<Texture2D> MaterialAsset::GetAlbedoMap()
     {
-        return m_Material->TryGetTexture2D(s_AlbedoMapUniform);
+        // QUESTION: Is there a reason we need to go to the material here?
+        //           Don't we already have the texture handle in m_Maps.AlbedoMap?
+        auto texture = m_Material->TryGetTexture2D(s_AlbedoMapUniform);
+        if (!texture.EqualsObject(Renderer::GetWhiteTexture()))
+        {
+            if (texture->Handle)
+            {
+                texture = AssetManager::GetAsset<Texture2D>(texture->Handle - 1);
+                AL_CORE_ASSERT(texture);
+            }
+        }
+        return texture;
     }
 
     void MaterialAsset::SetAlbedoMap(AssetHandle handle)
     {
         m_Maps.AlbedoMap = handle;
-
         if (handle)
         {
-            Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(handle);
+            // Handle + 1 is the linear version of the texture
+            Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(handle + 1);
+            if (!texture)
+            {
+                if (auto textureSRGB = AssetManager::GetAsset<Texture2D>(handle); textureSRGB)
+                {
+                    texture = Texture2D::CreateFromSRGB(textureSRGB);
+                    texture->Handle = handle + 1;
+                    AssetManager::AddMemoryOnlyAsset(texture);
+                }
+            }
             m_Material->Set(s_AlbedoMapUniform, texture);
             AssetManager::RegisterDependency(handle, Handle);
         }
@@ -138,6 +151,7 @@ namespace Almond
 
     Ref<Texture2D> MaterialAsset::GetNormalMap()
     {
+        AssetManager::DeregisterDependency(m_Maps.AlbedoMap, Handle);
         return m_Material->TryGetTexture2D(s_NormalMapUniform);
     }
 
@@ -169,11 +183,13 @@ namespace Almond
 
     void MaterialAsset::ClearNormalMap()
     {
+        AssetManager::DeregisterDependency(m_Maps.NormalMap, Handle);
         m_Material->Set(s_NormalMapUniform, Renderer::GetWhiteTexture());
     }
 
     Ref<Texture2D> MaterialAsset::GetMetalnessMap()
     {
+        AssetManager::DeregisterDependency(m_Maps.MetalnessMap, Handle);
         return m_Material->TryGetTexture2D(s_MetalnessMapUniform);
     }
 
@@ -195,6 +211,7 @@ namespace Almond
 
     void MaterialAsset::ClearMetalnessMap()
     {
+        AssetManager::DeregisterDependency(m_Maps.RoughnessMap, Handle);
         m_Material->Set(s_MetalnessMapUniform, Renderer::GetWhiteTexture());
     }
 

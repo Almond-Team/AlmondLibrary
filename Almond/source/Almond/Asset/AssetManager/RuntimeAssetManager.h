@@ -36,8 +36,9 @@ namespace Almond {
 		virtual bool IsPhysicalAsset(AssetHandle handle) override;
 		virtual void RemoveAsset(AssetHandle handle) override;
 
-	    virtual void DeregisterDependencies(const AssetHandle& handle) override {}
 		virtual void RegisterDependency(const AssetHandle& handle, const AssetHandle& dependency) override {}
+	    virtual void DeregisterDependency(const AssetHandle& handle, const AssetHandle& dependency) override {}
+	    virtual void DeregisterDependencies(const AssetHandle& handle) override {}
 	    virtual std::unordered_set<AssetHandle> GetDependencies(const AssetHandle& handle) override { return {}; }
 
 		virtual void SyncWithAssetThread() override;

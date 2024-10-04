@@ -94,17 +94,14 @@ namespace Almond
     void MaterialsPanel::RenderMaterial(size_t materialIndex, AssetHandle materialAssetHandle)
     {
         Ref<MaterialAsset> materialAsset = AssetManager::GetAsset<MaterialAsset>(materialAssetHandle);
-        auto material = materialAsset->GetMaterial();
-        auto shader = material->GetShader();
+        
+        bool transparent = materialAsset->IsTransparent();
 
-        Ref<Shader> transparentShader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent");
-        bool transparent = shader == transparentShader;
-
-        std::string name = material->GetName();
+        std::string name = materialAsset->GetMaterial()->GetName();
         if (name.empty())
             name = "Unnamed Material";
 
-        name = std::format("{0} ({1}", name, material->GetShader()->GetName());
+        name = std::format("{0} ({1}", name, materialAsset->GetMaterial()->GetShader()->GetName());
 
         if (!UI::PropertyGridHeader(name, materialIndex == 0))
             return;
@@ -116,8 +113,9 @@ namespace Almond
             {
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
 
-                auto& albedoColor = material->GetVector3("u_MaterialUniforms.AlbedoColor");
-                Ref<Texture2D> albedoMap = material->TryGetTexture2D("u_AlbedoTexture");
+                auto albedoColor = materialAsset->GetAlbedoColor();
+                
+                Ref<Texture2D> albedoMap = materialAsset->GetAlbedoMap();
                 bool hasAlbedoMap = albedoMap && !albedoMap.EqualsObject(Renderer::GetWhiteTexture()) && albedoMap->
                     GetImage();
                 Ref<Texture2D> albedoUITexture = hasAlbedoMap ? albedoMap : m_CheckerBoardTexture;
@@ -142,8 +140,7 @@ namespace Almond
                             if (!asset || asset->GetAssetType() != AssetType::Texture)
                                 break;
 
-                            albedoMap = asset.As<Texture2D>();
-                            material->Set("u_AlbedoTexture", albedoMap);
+                            materialAsset->SetAlbedoMap(assetHandle);
                             //needsSerialize = true;
                         }
                     }
@@ -168,6 +165,8 @@ namespace Almond
 
                     if (ImGui::IsItemClicked())
                     {
+#if 0
+Material textures should be within Hazel's asset system, rather than arbitrary file somewhere.
                         std::string filepath = FileSystem::OpenFileDialog().string();
 
                         if (!filepath.empty())
@@ -177,6 +176,7 @@ namespace Almond
                             albedoMap = Texture2D::Create(spec, filepath);
                             material->Set("u_AlbedoTexture", albedoMap);
                         }
+#endif
                     }
                 }
 
@@ -194,17 +194,19 @@ namespace Almond
                 ImGui::SetCursorPos(properCursorPos);
 
                 if (UI::ColorEdit3("##Albedo", value_ptr(albedoColor), ImGuiColorEditFlags_NoInputs))
-                    material->Set("u_MaterialUniforms.AlbedoColor", albedoColor);
+                {
+                    materialAsset->SetAlbedoColor(albedoColor);
+                }
                 ImGui::SameLine();
                 ImGui::TextUnformatted("Color");
                 //if (ImGui::IsItemDeactivated())
                 //	needsSerialize = true;
 
-                float& emissive = material->GetFloat("u_MaterialUniforms.Emission");
+                float& emissive = materialAsset->GetEmission();
                 ImGui::SameLine(0, 20.0f);
                 ImGui::SetNextItemWidth(100.0f);
                 if (UI::DragFloat("##Emission", &emissive, 0.1f, 0.0f, 20.0f))
-                    material->Set("u_MaterialUniforms.Emission", emissive);
+                    materialAsset->SetEmission(emissive);
                 ImGui::SameLine();
                 ImGui::TextUnformatted("Emission");
                 //if (ImGui::IsItemDeactivated())
@@ -221,8 +223,8 @@ namespace Almond
                 {
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
 
-                    bool useNormalMap = material->GetFloat("u_MaterialUniforms.UseNormalMap");
-                    Ref<Texture2D> normalMap = material->TryGetTexture2D("u_NormalTexture");
+                    bool useNormalMap = materialAsset->IsUsingNormalMap();
+                    Ref<Texture2D> normalMap = materialAsset->GetNormalMap();
 
                     bool hasNormalMap = normalMap && !normalMap.EqualsObject(Renderer::GetWhiteTexture()) && normalMap->
                         GetImage();
@@ -249,8 +251,8 @@ namespace Almond
                                     break;
 
                                 normalMap = asset.As<Texture2D>();
-                                material->Set("u_NormalTexture", normalMap);
-                                material->Set("u_MaterialUniforms.UseNormalMap", true);
+                                materialAsset->SetNormalMap(assetHandle);
+                                materialAsset->SetUseNormalMap(true);
                                 //needsSerialize = true;
                             }
                         }
@@ -275,6 +277,8 @@ namespace Almond
 
                         if (ImGui::IsItemClicked())
                         {
+#if 0
+Material textures should be within Hazel's asset system, rather than arbitrary file somewhere.
                             std::string filepath = FileSystem::OpenFileDialog().string();
 
                             if (!filepath.empty())
@@ -283,6 +287,7 @@ namespace Almond
                                 material->Set("u_NormalTexture", normalMap);
                                 material->Set("u_MaterialUniforms.UseNormalMap", true);
                             }
+#endif
                         }
                     }
 
@@ -300,7 +305,7 @@ namespace Almond
                     ImGui::SetCursorPos(properCursorPos);
 
                     if (UI::Checkbox("Use", &useNormalMap))
-                        material->Set("u_MaterialUniforms.UseNormalMap", useNormalMap);
+                        materialAsset->SetUseNormalMap(useNormalMap);
                     //if (ImGui::IsItemDeactivated())
                     //	needsSerialize = true;
 
@@ -313,8 +318,8 @@ namespace Almond
                 {
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
 
-                    float& metalnessValue = material->GetFloat("u_MaterialUniforms.Metalness");
-                    Ref<Texture2D> metalnessMap = material->TryGetTexture2D("u_MetalnessTexture");
+                    float& metalnessValue = materialAsset->GetMetalness();
+                    Ref<Texture2D> metalnessMap = materialAsset->GetMetalnessMap();
 
                     bool hasMetalnessMap = metalnessMap && !metalnessMap.EqualsObject(Renderer::GetWhiteTexture()) &&
                         metalnessMap->GetImage();
@@ -341,7 +346,7 @@ namespace Almond
                                     break;
 
                                 metalnessMap = asset.As<Texture2D>();
-                                material->Set("u_MetalnessTexture", metalnessMap);
+                                materialAsset->SetMetalnessMap(assetHandle);
                                 //needsSerialize = true;
                             }
                         }
@@ -366,6 +371,8 @@ namespace Almond
 
                         if (ImGui::IsItemClicked())
                         {
+#if 0
+Material textures should be within Hazel's asset system, rather than arbitrary file somewhere.
                             std::string filepath = FileSystem::OpenFileDialog().string();
 
                             if (!filepath.empty())
@@ -373,6 +380,7 @@ namespace Almond
                                 metalnessMap = Texture2D::Create(TextureSpecification(), filepath);
                                 material->Set("u_MetalnessTexture", metalnessMap);
                             }
+#endif
                         }
                     }
 
@@ -390,7 +398,7 @@ namespace Almond
                     ImGui::SetCursorPos(properCursorPos);
                     ImGui::SetNextItemWidth(200.0f);
                     if (UI::SliderFloat("##MetalnessInput", &metalnessValue, 0.0f, 1.0f))
-                        material->Set("u_MaterialUniforms.Metalness", metalnessValue);
+                        materialAsset->SetMetalness(metalnessValue);
                     ImGui::SameLine();
                     ImGui::TextUnformatted("Metalness Value");
                     //if (ImGui::IsItemDeactivated())
@@ -404,8 +412,8 @@ namespace Almond
                 {
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
 
-                    float& roughnessValue = material->GetFloat("u_MaterialUniforms.Roughness");
-                    Ref<Texture2D> roughnessMap = material->TryGetTexture2D("u_RoughnessTexture");
+                    float& roughnessValue = materialAsset->GetRoughness();
+                    Ref<Texture2D> roughnessMap = materialAsset->GetRoughnessMap();
 
                     bool hasRoughnessMap = roughnessMap && !roughnessMap.EqualsObject(Renderer::GetWhiteTexture()) &&
                         roughnessMap->GetImage();
@@ -432,7 +440,7 @@ namespace Almond
                                     break;
 
                                 roughnessMap = asset.As<Texture2D>();
-                                material->Set("u_RoughnessTexture", roughnessMap);
+                                materialAsset->SetRoughnessMap(assetHandle);
                                 //needsSerialize = true;
                             }
                         }
@@ -457,6 +465,8 @@ namespace Almond
 
                         if (ImGui::IsItemClicked())
                         {
+#if 0
+Material textures should be within Hazel's asset system, rather than arbitrary file somewhere.
                             std::string filepath = FileSystem::OpenFileDialog().string();
 
                             if (!filepath.empty())
@@ -464,6 +474,7 @@ namespace Almond
                                 roughnessMap = Texture2D::Create(TextureSpecification(), filepath);
                                 material->Set("u_RoughnessTexture", roughnessMap);
                             }
+#endif
                         }
                     }
 
@@ -481,7 +492,7 @@ namespace Almond
                     ImGui::SetCursorPos(properCursorPos);
                     ImGui::SetNextItemWidth(200.0f);
                     if (UI::SliderFloat("##RoughnessInput", &roughnessValue, 0.0f, 1.0f))
-                        material->Set("u_MaterialUniforms.Roughness", roughnessValue);
+                        materialAsset->SetRoughness(roughnessValue);
                     ImGui::SameLine();
                     ImGui::TextUnformatted("Roughness Value");
                     //if (ImGui::IsItemDeactivated())

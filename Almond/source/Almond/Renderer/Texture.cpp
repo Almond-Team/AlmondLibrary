@@ -41,6 +41,18 @@ namespace Almond
         return nullptr;
     }
 
+    Ref<Texture2D> Texture2D::CreateFromSRGB(Ref<Texture2D> texture)
+    {
+        TextureSpecification spec;
+        spec.Width = texture->GetWidth();
+        spec.Height = texture->GetHeight();
+        spec.Format = ImageFormat::SRGBA;
+        BufferSafe buffer;
+        texture->GetImage()->CopyToHostBuffer(buffer);
+        auto srgbTexture = Texture2D::Create(spec, buffer);
+        return srgbTexture;
+    }
+
     Ref<TextureCube> TextureCube::Create(const TextureSpecification& specification, Buffer imageData)
     {
         switch (RendererAPI::Current())

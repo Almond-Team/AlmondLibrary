@@ -405,19 +405,6 @@ namespace Almond {
 		}
 	}
 
-	void EditorAssetManager::DeregisterDependencies(const AssetHandle& handle)
-	{
-		std::scoped_lock lock(m_AssetDependenciesMutex);
-		if (auto it = m_AssetDependencies.find(handle); it != m_AssetDependencies.end())
-		{
-			for (AssetHandle dependency : it->second)
-			{
-				m_AssetDependents[dependency].erase(handle);
-			}
-			m_AssetDependencies.erase(it);
-		}
-	}
-
 	// handle is dependent on dependency
 	void EditorAssetManager::RegisterDependency(const AssetHandle& dependency, const AssetHandle& handle)
 	{
@@ -437,7 +424,31 @@ namespace Almond {
 		}
 	}
 
-	std::unordered_set<Almond::AssetHandle> EditorAssetManager::GetDependencies(const AssetHandle& handle)
+    // handle is no longer dependent on dependency
+    void EditorAssetManager::DeregisterDependency(const AssetHandle& dependency, const AssetHandle& handle)
+	{
+	    std::scoped_lock lock(m_AssetDependenciesMutex);
+	    if (dependency != 0)
+	    {
+	        m_AssetDependents[dependency].erase(handle);
+	        m_AssetDependencies[handle].erase(dependency);
+	    }
+	}
+    
+    void EditorAssetManager::DeregisterDependencies(const AssetHandle& handle)
+	{
+	    std::scoped_lock lock(m_AssetDependenciesMutex);
+	    if (auto it = m_AssetDependencies.find(handle); it != m_AssetDependencies.end())
+	    {
+	        for (AssetHandle dependency : it->second)
+	        {
+	            m_AssetDependents[dependency].erase(handle);
+	        }
+	        m_AssetDependencies.erase(it);
+	    }
+	}
+
+	std::unordered_set<AssetHandle> EditorAssetManager::GetDependencies(const AssetHandle& handle)
 	{
 		bool registered = false;
 		std::unordered_set<Almond::AssetHandle> result;
@@ -452,15 +463,22 @@ namespace Almond {
 
 		if (!registered)
 		{
-			AssetImporter::RegisterDependencies(GetMetadata(handle));
+		    if (auto metadata = GetMetadata(handle); metadata.IsValid())
 			{
-				std::shared_lock lock(m_AssetDependenciesMutex);
-				if (auto it = m_AssetDependencies.find(handle); it != m_AssetDependencies.end())
+		        AssetImporter::RegisterDependencies(metadata);
 				{
-					registered = true;
-					result = it->second;
+		            std::shared_lock lock(m_AssetDependenciesMutex);
+		            if (auto it = m_AssetDependencies.find(handle); it != m_AssetDependencies.end())
+		            {
+		                result = it->second;
+		            }
 				}
 			}
+		    else
+		    {
+		        m_AssetDependencies[handle] = {};
+		    }
+		    registered = true;
 		}
 		AL_CORE_ASSERT(registered || (GetMetadata(handle).Handle == 0), "asset dependencies are not registered!");
 

@@ -21,7 +21,7 @@ namespace Almond
     {
     public:
         // Returns true if assetHandle could potentially be valid.
-        static bool IsAssetHandleValid(const AssetHandle& assetHandle)
+        static bool IsAssetHandleValid(const AssetHandle &assetHandle)
         {
             return Library::GetAssetManager()->IsAssetHandleValid(assetHandle);
         }
@@ -48,7 +48,7 @@ namespace Almond
         static bool IsMemoryAsset(AssetHandle handle) { return Library::GetAssetManager()->IsMemoryAsset(handle); }
         static bool IsPhysicalAsset(AssetHandle handle) { return Library::GetAssetManager()->IsPhysicalAsset(handle); }
 
-        static bool ReloadData(const AssetHandle& assetHandle)
+        static bool ReloadData(const AssetHandle &assetHandle)
         {
             return Library::GetAssetManager()->ReloadData(assetHandle);
         }
@@ -60,7 +60,7 @@ namespace Almond
 
         static bool EnsureAllLoadedCurrent() { return Library::GetAssetManager()->EnsureAllLoadedCurrent(); }
 
-        static AssetType GetAssetType(const AssetHandle& assetHandle)
+        static AssetType GetAssetType(const AssetHandle &assetHandle)
         {
             return Library::GetAssetManager()->GetAssetType(assetHandle);
         }
@@ -79,7 +79,7 @@ namespace Almond
             return asset.As<T>();
         }
 
-        template<typename T>
+        template <typename T>
         static AsyncAssetResult<T> GetAssetAsync(AssetHandle assetHandle)
         {
 #if ASYNC_ASSETS
@@ -96,7 +96,7 @@ namespace Almond
             return Library::GetAssetManager()->GetAllAssetsWithType(T::GetStaticType());
         }
 
-        static const std::unordered_map<AssetHandle, Ref<Asset>>& GetLoadedAssets()
+        static const std::unordered_map<AssetHandle, Ref<Asset>> &GetLoadedAssets()
         {
             return Library::GetAssetManager()->GetLoadedAssets();
         }
@@ -110,19 +110,40 @@ namespace Almond
         {
             static_assert(std::is_base_of_v<Asset, TAsset>,
                           "AddMemoryOnlyAsset only works for types derived from Asset");
-            asset->Handle = AssetHandle(); // NOTE(Yan): should handle generation happen here?
+
+            if (!asset->Handle)
+            {
+                asset->Handle = AssetHandle(); // NOTE(Yan): should handle generation happen here?
+            }
 
             Library::GetAssetManager()->AddMemoryOnlyAsset(asset);
             return asset->Handle;
         }
 
-        static Ref<Asset> GetMemoryAsset(const AssetHandle& handle) { return Library::GetAssetManager()->GetMemoryAsset(handle); }
+        static Ref<Asset> GetMemoryAsset(const AssetHandle &handle)
+        {
+            return Library::GetAssetManager()->GetMemoryAsset(handle);
+        }
 
-        static void DeregisterDependencies(AssetHandle handle) { return Library::GetAssetManager()->DeregisterDependencies(handle); }
         // handle is dependent on dependency.  e.g. handle could be a material, and dependency could be a texture that the material uses.
-        static void RegisterDependency(const AssetHandle &dependency, const AssetHandle &handle) { return Library::GetAssetManager()->RegisterDependency(dependency, handle); }
+        static void RegisterDependency(const AssetHandle &dependency, const AssetHandle &handle)
+        {
+            return Library::GetAssetManager()->RegisterDependency(dependency, handle);
+        }
 
-        static void RemoveAsset(const AssetHandle& handle)
+        // remove dependency of handle on dependency
+        static void DeregisterDependency(const AssetHandle& dependency, const AssetHandle &handle)
+        {
+            return Library::GetAssetManager()->DeregisterDependency(dependency, handle);
+        }
+
+        // remove all dependencies of handle
+        static void DeregisterDependencies(const AssetHandle &handle)
+        {
+            return Library::GetAssetManager()->DeregisterDependencies(handle);
+        }
+
+        static void RemoveAsset(const AssetHandle &handle)
         {
             Library::GetAssetManager()->RemoveAsset(handle);
         }

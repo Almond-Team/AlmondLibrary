@@ -31,34 +31,31 @@ namespace Almond
 
     void MaterialEditor::Render()
     {
-        auto material = m_MaterialAsset->GetMaterial();
+        AL_CORE_ASSERT(m_MaterialAsset);
 
-        Ref<Shader> shader = material->GetShader();
         bool needsSerialize = false;
 
-        Ref<Shader> transparentShader = Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent");
-        bool transparent = shader == transparentShader;
+        bool transparent = m_MaterialAsset->IsTransparent();
         UI::BeginPropertyGrid();
         UI::PushID();
         if (UI::Property("Transparent", transparent))
         {
             if (transparent)
-                m_MaterialAsset->SetMaterial(Material::Create(transparentShader));
+                m_MaterialAsset->SetMaterial(Material::Create(Renderer::GetShaderLibrary()->Get("AlmondPBR_Transparent")));
             else
                 m_MaterialAsset->SetMaterial(Material::Create(Renderer::GetShaderLibrary()->Get("AlmondPBR_Static")));
 
             m_MaterialAsset->m_Transparent = transparent;
             m_MaterialAsset->SetDefaults();
 
-            material = m_MaterialAsset->GetMaterial();
-            shader = material->GetShader();
+            needsSerialize = true;
         }
         UI::PopID();
         UI::EndPropertyGrid();
 
-        ImGui::Text("Shader: %s", material->GetShader()->GetName().c_str());
+        ImGui::Text("Shader: %s", m_MaterialAsset->GetMaterial()->GetShader()->GetName().c_str());
 
-        auto checkAndSetTexture = [&material, &needsSerialize](Ref<Texture2D>& texture2D)
+        auto getDroppedTextureHandle = []
         {
             auto data = ImGui::AcceptDragDropPayload("asset_payload");
             if (data && data->DataSize / sizeof(AssetHandle) == 1)
@@ -67,12 +64,10 @@ namespace Almond
                 Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
                 if (asset && asset->GetAssetType() == AssetType::Texture)
                 {
-                    texture2D = asset.As<Texture2D>();
-                    needsSerialize = true;
+                    return asset->Handle;
                 }
-                return true;
             }
-            return false;
+            return AssetHandle{ 0 };
         };
 
         // Albedo
@@ -80,8 +75,8 @@ namespace Almond
         {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
 
-            auto& albedoColor = material->GetVector3("u_MaterialUniforms.AlbedoColor");
-            Ref<Texture2D> albedoMap = material->TryGetTexture2D("u_AlbedoTexture");
+            auto albedoColor = m_MaterialAsset->GetAlbedoColor();
+            auto albedoMap = m_MaterialAsset->GetAlbedoMap();
             bool hasAlbedoMap = albedoMap
                                     ? !albedoMap.EqualsObject(Renderer::GetWhiteTexture()) && albedoMap->GetImage()
                                     : false;
@@ -91,9 +86,10 @@ namespace Almond
             UI::Image(albedoUITexture, ImVec2(64, 64));
             if (ImGui::BeginDragDropTarget())
             {
-                if (checkAndSetTexture(albedoMap))
+                if (auto handle = getDroppedTextureHandle(); handle != 0)
                 {
-                    material->Set("u_AlbedoTexture", albedoMap);
+                    m_MaterialAsset->SetAlbedoMap(handle);
+                    needsSerialize = true;
                 }
                 ImGui::EndDragDropTarget();
             }
@@ -101,16 +97,7 @@ namespace Almond
             ImGui::PopStyleVar();
             if (ImGui::IsItemHovered())
             {
-                if (hasAlbedoMap)
-                {
-                    ImGui::BeginTooltip();
-                    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-                    std::string filepath = albedoMap->GetPath().string();
-                    ImGui::TextUnformatted(filepath.c_str());
-                    ImGui::PopTextWrapPos();
-                    UI::Image(albedoUITexture, ImVec2(384, 384));
-                    ImGui::EndTooltip();
-                }
+                UI::ImageToolTip(albedoMap);
                 if (ImGui::IsItemClicked())
                 {
                 }
@@ -129,13 +116,14 @@ namespace Almond
             ImGui::PopStyleVar();
             ImGui::SetCursorPos(properCursorPos);
 
-            UI::ColorEdit3("##Albedo", value_ptr(albedoColor), ImGuiColorEditFlags_NoInputs);
+            if (UI::ColorEdit3("##Albedo", glm::value_ptr(albedoColor), ImGuiColorEditFlags_NoInputs))
+                m_MaterialAsset->SetAlbedoColor(albedoColor);
             if (ImGui::IsItemDeactivated())
                 needsSerialize = true;
             ImGui::SameLine();
             ImGui::TextUnformatted("Color");
 
-            float& emissive = material->GetFloat("u_MaterialUniforms.Emission");
+            float& emissive = m_MaterialAsset->GetEmission();
             ImGui::SameLine();
             ImGui::SetNextItemWidth(100.0f);
             UI::DragFloat("##Emission", &emissive, 0.1f, 0.0f, 20.0f);
@@ -149,7 +137,7 @@ namespace Almond
 
         if (transparent)
         {
-            float& transparency = material->GetFloat("u_MaterialUniforms.Transparency");
+            float& transparency = m_MaterialAsset->GetTransparency();
 
             UI::BeginPropertyGrid();
             UI::Property("Transparency", transparency, 0.01f, 0.0f, 1.0f);
@@ -165,8 +153,8 @@ namespace Almond
                 if (ImGui::CollapsingHeader("Normals", nullptr, ImGuiTreeNodeFlags_DefaultOpen))
                 {
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
-                    bool useNormalMap = material->GetFloat("u_MaterialUniforms.UseNormalMap");
-                    Ref<Texture2D> normalMap = material->TryGetTexture2D("u_NormalTexture");
+                    bool useNormalMap = m_MaterialAsset->IsUsingNormalMap();
+                    Ref<Texture2D> normalMap = m_MaterialAsset->GetNormalMap();
 
                     bool hasNormalMap = normalMap
                                             ? !normalMap.EqualsObject(Renderer::GetWhiteTexture()) && normalMap->
@@ -177,10 +165,11 @@ namespace Almond
 
                     if (ImGui::BeginDragDropTarget())
                     {
-                        if (checkAndSetTexture(normalMap))
+                        if (auto handle = getDroppedTextureHandle(); handle != 0)
                         {
-                            material->Set("u_NormalTexture", normalMap);
-                            material->Set("u_MaterialUniforms.UseNormalMap", true);
+                            m_MaterialAsset->SetNormalMap(handle);
+                            m_MaterialAsset->SetUseNormalMap(true);
+                            needsSerialize = true;
                         }
                         ImGui::EndDragDropTarget();
                     }
@@ -190,13 +179,7 @@ namespace Almond
                     {
                         if (hasNormalMap)
                         {
-                            ImGui::BeginTooltip();
-                            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-                            std::string filepath = normalMap->GetPath().string();
-                            ImGui::TextUnformatted(filepath.c_str());
-                            ImGui::PopTextWrapPos();
-                            UI::Image(normalMap, ImVec2(384, 384));
-                            ImGui::EndTooltip();
+                            UI::ImageToolTip(normalMap);
                         }
                         if (ImGui::IsItemClicked())
                         {
@@ -216,7 +199,7 @@ namespace Almond
                     ImGui::SetCursorPos(properCursorPos);
 
                     if (UI::Checkbox("##Use", &useNormalMap))
-                        material->Set("u_MaterialUniforms.UseNormalMap", useNormalMap);
+                        m_MaterialAsset->SetUseNormalMap(useNormalMap);
                     if (ImGui::IsItemDeactivated())
                         needsSerialize = true;
                     ImGui::SameLine();
@@ -230,8 +213,8 @@ namespace Almond
                 if (ImGui::CollapsingHeader("Metalness", nullptr, ImGuiTreeNodeFlags_DefaultOpen))
                 {
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
-                    float& metalnessValue = material->GetFloat("u_MaterialUniforms.Metalness");
-                    Ref<Texture2D> metalnessMap = material->TryGetTexture2D("u_MetalnessTexture");
+                    float& metalnessValue = m_MaterialAsset->GetMetalness();
+                    Ref<Texture2D> metalnessMap = m_MaterialAsset->GetMetalnessMap();
 
                     bool hasMetalnessMap = metalnessMap
                                                ? !metalnessMap.EqualsObject(Renderer::GetWhiteTexture()) && metalnessMap
@@ -242,9 +225,10 @@ namespace Almond
 
                     if (ImGui::BeginDragDropTarget())
                     {
-                        if (checkAndSetTexture(metalnessMap))
+                        if (auto handle = getDroppedTextureHandle(); handle != 0)
                         {
-                            material->Set("u_MetalnessTexture", metalnessMap);
+                            m_MaterialAsset->SetMetalnessMap(handle);
+                            needsSerialize = true;
                         }
                         ImGui::EndDragDropTarget();
                     }
@@ -254,13 +238,7 @@ namespace Almond
                     {
                         if (hasMetalnessMap)
                         {
-                            ImGui::BeginTooltip();
-                            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-                            std::string filepath = metalnessMap->GetPath().string();
-                            ImGui::TextUnformatted(filepath.c_str());
-                            ImGui::PopTextWrapPos();
-                            UI::Image(metalnessMap, ImVec2(384, 384));
-                            ImGui::EndTooltip();
+                            UI::ImageToolTip(metalnessMap);
                         }
                         if (ImGui::IsItemClicked())
                         {
@@ -292,8 +270,8 @@ namespace Almond
                 if (ImGui::CollapsingHeader("Roughness", nullptr, ImGuiTreeNodeFlags_DefaultOpen))
                 {
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 10));
-                    float& roughnessValue = material->GetFloat("u_MaterialUniforms.Roughness");
-                    Ref<Texture2D> roughnessMap = material->TryGetTexture2D("u_RoughnessTexture");
+                    float& roughnessValue = m_MaterialAsset->GetRoughness();
+                    Ref<Texture2D> roughnessMap = m_MaterialAsset->GetRoughnessMap();
                     bool hasRoughnessMap = roughnessMap
                                                ? !roughnessMap.EqualsObject(Renderer::GetWhiteTexture()) && roughnessMap
                                                ->GetImage()
@@ -303,9 +281,10 @@ namespace Almond
 
                     if (ImGui::BeginDragDropTarget())
                     {
-                        if (checkAndSetTexture(roughnessMap))
+                        if (auto handle = getDroppedTextureHandle(); handle != 0)
                         {
-                            material->Set("u_RoughnessTexture", roughnessMap);
+                            m_MaterialAsset->SetRoughnessMap(handle);
+                            needsSerialize = true;
                         }
                         ImGui::EndDragDropTarget();
                     }
@@ -315,13 +294,7 @@ namespace Almond
                     {
                         if (hasRoughnessMap)
                         {
-                            ImGui::BeginTooltip();
-                            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-                            std::string filepath = roughnessMap->GetPath().string();
-                            ImGui::TextUnformatted(filepath.c_str());
-                            ImGui::PopTextWrapPos();
-                            UI::Image(roughnessMap, ImVec2(384, 384));
-                            ImGui::EndTooltip();
+                            UI::ImageToolTip(roughnessMap);
                         }
                         if (ImGui::IsItemClicked())
                         {
@@ -358,7 +331,7 @@ namespace Almond
             UI::EndPropertyGrid();
         }
 
-        if (needsSerialize)
+        if (needsSerialize && !AssetManager::IsMemoryAsset(m_MaterialAsset->Handle))
             AssetImporter::Serialize(m_MaterialAsset);
     }
 
@@ -389,7 +362,7 @@ namespace Almond
         imageSize = glm::min(imageSize, 500.0f);
 
         ImGui::SetCursorPosX(20);
-        //ImGui::Image((ImTextureID)m_Asset->GetRendererID(), { imageSize, imageSize });
+        UI::Image(m_Asset.As<Texture2D>(), {imageSize, imageSize});
 
         UI::BeginPropertyGrid();
         UI::BeginDisabled();

@@ -494,7 +494,7 @@ namespace Almond
                     AssetHandle textureHandle = 0;
                     TextureSpecification spec;
                     spec.DebugName = aiTexPath.C_Str();
-                    spec.Format = ImageFormat::SRGBA;
+                    spec.Format = ImageFormat::RGBA; // Conversion to sRGB is done in ma->SetAlbedoMap()
                     if (auto aiTexEmbedded = scene->GetEmbeddedTexture(aiTexPath.C_Str()))
                     {
                         spec.Width = aiTexEmbedded->mWidth;
