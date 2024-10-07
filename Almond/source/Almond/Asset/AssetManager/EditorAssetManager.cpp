@@ -153,22 +153,18 @@ namespace Almond {
 		m_AssetRegistry.Set(handle, metadata);
 	}
 
-	const AssetMetadata& EditorAssetManager::GetMetadata(const std::filesystem::path& filepath)
+    AssetHandle EditorAssetManager::GetAssetHandleFromFilePath(const std::filesystem::path& filepath)
 	{
 		const auto relativePath = GetRelativePath(filepath);
 
+	    std::shared_lock lock(m_AssetRegistryMutex);
 		for (auto& [handle, metadata] : m_AssetRegistry)
 		{
 			if (metadata.FilePath == relativePath)
-				return metadata;
+				return metadata.Handle;
 		}
 
-		return s_NullMetadata;
-	}
-
-	AssetHandle EditorAssetManager::GetAssetHandleFromFilePath(const std::filesystem::path& filepath)
-	{
-		return GetMetadata(filepath).Handle;
+		return 0;
 	}
 
 	AssetType EditorAssetManager::GetAssetTypeFromExtension(const std::string& extension)
@@ -535,14 +531,18 @@ namespace Almond {
 	{
 		std::filesystem::path path = GetRelativePath(filepath);
 
-		if (auto& metadata = GetMetadata(path); metadata.IsValid())
-			return metadata.Handle;
+	    if (auto handle = GetAssetHandleFromFilePath(path); handle)
+	    {
+	        return handle;
+	    }
 
 		AssetType type = GetAssetTypeFromPath(path);
 		if (type == AssetType::None)
-			return 0;
+        {
+            return 0;
+        }
 
-		AssetMetadata metadata;
+        AssetMetadata metadata;
 		metadata.Handle = AssetHandle();
 		metadata.FilePath = path;
 		metadata.Type = type;

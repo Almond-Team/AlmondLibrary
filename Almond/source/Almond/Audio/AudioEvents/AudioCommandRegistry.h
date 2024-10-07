@@ -181,7 +181,7 @@ namespace Almond
         static bool AddNewCommand(Audio::ECommandType type, const char* uniqueName);
         static void OnRegistryChange();
 
-        friend class Project;
+        friend class Library;
         friend class Ref<AudioCommandRegistry>;
         AudioCommandRegistry() = default;
         void LoadCommandRegistry(const std::filesystem::path& filepath);

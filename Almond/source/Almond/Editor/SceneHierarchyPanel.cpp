@@ -329,9 +329,7 @@ namespace Almond
                             sourcePath / sourceAssetName);
                         if (AssetManager::GetAsset<Asset>(assetHandle))
                         {
-                            Ref<StaticMesh> mesh = Library::GetEditorAssetManager()->CreateNewAsset<StaticMesh>(
-                                targetAssetName, (Library::GetActiveAssetDirectory() / targetPath).string(), assetHandle,
-                                /*generateColliders=*/false);
+                            Ref<StaticMesh> mesh = Library::GetEditorAssetManager()->CreateOrReplaceAsset<StaticMesh>(targetPath / targetAssetName, assetHandle, false);
                             entity.AddComponent<StaticMeshComponent>(mesh->Handle);
                         }
                     }

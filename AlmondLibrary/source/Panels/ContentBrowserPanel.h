@@ -224,7 +224,7 @@ namespace Almond
         ContentBrowserItemList Search(const std::string& query, const Ref<DirectoryInfo>& directoryInfo);
 
         // NOTE: This should only be used within the ContentBrowserPanel!
-        //		 For creating a new asset outside the content browser, use AssetManager::CreateNewAsset!
+        //		 For creating a new asset outside the content browser, use AssetManager::CreateOrReplaceAsset!
         template <typename T, typename... Args>
         Ref<T> CreateAsset(const std::string& filename, Args&&... args)
         {
@@ -232,15 +232,14 @@ namespace Almond
         }
 
         // NOTE: This should only be used within the ContentBrowserPanel!
-        //		 For creating a new asset outside the content browser, use AssetManager::CreateNewAsset!
+        //		 For creating a new asset outside the content browser, use AssetManager::CreateOrReplaceAsset!
         template <typename T, typename... Args>
         Ref<T> CreateAssetInDirectory(const std::string& filename, Ref<DirectoryInfo>& directory, Args&&... args)
         {
             auto filepath =
                 FileSystem::GetUniqueFileName(Library::GetActiveAssetDirectory() / directory->FilePath / filename);
 
-            Ref<T> asset = Library::GetEditorAssetManager()->CreateNewAsset<T>(
-                filepath.filename().string(), directory->FilePath.string(), std::forward<Args>(args)...);
+            Ref<T> asset = Library::GetEditorAssetManager()->CreateOrReplaceAsset<T>(filepath, std::forward<Args>(args)...);
             if (!asset)
                 return nullptr;
 

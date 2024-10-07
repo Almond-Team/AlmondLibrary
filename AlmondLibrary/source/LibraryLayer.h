@@ -50,8 +50,7 @@ namespace Almond
 		void CloseLibrary(bool unloadLibrary = true);
 		void NewScene(const std::string& name = "UntitledScene");
 		bool OpenScene();
-		bool OpenScene(const std::filesystem::path& filepath, bool checkAutoSave);
-		bool OpenScene(const AssetMetadata& assetMetadata);
+		bool OpenScene(const std::filesystem::path& filepath, bool checkAutoSave = true);
 		void SaveScene();
 		void SaveSceneAuto();
 		void SaveSceneAs();

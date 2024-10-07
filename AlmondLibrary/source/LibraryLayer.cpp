@@ -129,7 +129,7 @@ namespace Almond
             PanelCategory::View, CONTENT_BROWSER_PANEL_ID, "Content Browser", true);
         contentBrowser->RegisterItemActivateCallbackForType(AssetType::Scene, [this](const AssetMetadata& metadata)
         {
-            OpenScene(metadata);
+            OpenScene(Library::GetEditorAssetManager()->GetFileSystemPath(metadata));
         });
 
         contentBrowser->RegisterItemActivateCallbackForType(AssetType::ScriptFile, [this](const AssetMetadata& metadata)
@@ -1653,7 +1653,7 @@ namespace Almond
                 // We can't really support dragging and dropping scenes when we're dropping multiple assets
                 if (count == 1 && assetData.Type == AssetType::Scene)
                 {
-                    OpenScene(assetData);
+                    OpenScene(Library::GetEditorAssetManager()->GetFileSystemPath(assetData));
                     break;
                 }
 
@@ -2180,11 +2180,11 @@ namespace Almond
         }
 
         Log::SetDefaultTagSettings();
-        OpenLibrary(libraryPath.string() + "/" + std::string(s_LibraryNameBuffer) + ".allib");
+        OpenLibrary(libraryPath / (std::string(s_LibraryNameBuffer) + ".allib"));
 
         // Create and open start scene
-        Library::GetEditorAssetManager()->CreateNewAsset<Scene>("Main.ascene", "Scenes");
-        OpenScene((Library::GetActiveAssetDirectory() / Library::GetActive()->GetConfig().StartScene).string(), true);
+        Library::GetEditorAssetManager()->CreateOrReplaceAsset<Scene>("Scenes/Main.ascene");
+        OpenScene(Library::GetActiveAssetDirectory() / Library::GetActive()->GetConfig().StartScene);
 
         // Force refresh
         m_PanelManager->OnLibraryChanged(Library::GetActive());
@@ -2292,7 +2292,7 @@ namespace Almond
         bool hasScene = !library->GetConfig().StartScene.empty();
         if (hasScene)
         {
-            hasScene = OpenScene((Library::GetActiveAssetDirectory() / library->GetConfig().StartScene).string(), true);
+            hasScene = OpenScene(Library::GetActiveAssetDirectory() / library->GetConfig().StartScene);
         }
 
         if (!hasScene)
@@ -2392,7 +2392,7 @@ namespace Almond
         const std::filesystem::path filepath = FileSystem::OpenFileDialog({{"Almond Library", "allib"}});
         if (!filepath.empty())
         {
-            return OpenScene(filepath, true);
+            return OpenScene(filepath);
         }
 
         return false;
@@ -2452,12 +2452,6 @@ namespace Almond
             m_SecondViewportRenderer->SetScene(m_CurrentScene);
 
         return true;
-    }
-
-    bool LibraryLayer::OpenScene(const AssetMetadata& assetMetadata)
-    {
-        const std::filesystem::path workingDirPath = Library::GetActiveAssetDirectory() / assetMetadata.FilePath;
-        return OpenScene(workingDirPath, true);
     }
 
     void LibraryLayer::SaveScene()
@@ -3798,7 +3792,7 @@ namespace Almond
                                     }
                                 }
                                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, !rootBonesAllSame);
-                                if (UI::PropertyDropdown("From Bone", bones, (int32_t)bones.size(), &rootBone, "Which bone will motion be extracted from."))
+                                if (UI::PropertyDropdown("From Bone", bones, static_cast<int32_t>(bones.size()), &rootBone, "Which bone will motion be extracted from."))
                                 {
                                     for (auto selectedID : selectedIDsRight)
                                     {
@@ -3895,7 +3889,7 @@ namespace Almond
                                 FileSystem::CreateDirectory(path.parent_path());
                             }
 
-                            Ref<StaticMesh> mesh = Library::GetEditorAssetManager()->CreateNewAsset<StaticMesh>(
+                            Ref<StaticMesh> mesh = Library::GetEditorAssetManager()->CreateOrReplaceAsset<StaticMesh>(
                                 path.filename().string(), path.parent_path().string(),
                                 m_CreateNewMeshPopupData.MeshToCreate->Handle, doGenerateStaticMeshColliders);
 
@@ -3927,7 +3921,7 @@ namespace Almond
                                 FileSystem::CreateDirectory(path.parent_path());
                             }
 
-                            Ref<Mesh> mesh = Library::GetEditorAssetManager()->CreateNewAsset<Mesh>(
+                            Ref<Mesh> mesh = Library::GetEditorAssetManager()->CreateOrReplaceAsset<Mesh>(
                                 path.filename().string(), path.parent_path().string(),
                                 m_CreateNewMeshPopupData.MeshToCreate->Handle, doGenerateDynamciMeshColliders);
 
@@ -3959,9 +3953,7 @@ namespace Almond
                             {
                                 FileSystem::CreateDirectory(path.parent_path());
                             }
-                            skeletonAsset = Library::GetEditorAssetManager()->CreateNewAsset<SkeletonAsset>(
-                                path.filename().string(), path.parent_path().string(),
-                                m_CreateNewMeshPopupData.MeshToCreate->Handle);
+                            skeletonAsset = Library::GetEditorAssetManager()->CreateOrReplaceAsset<SkeletonAsset>(path, m_CreateNewMeshPopupData.MeshToCreate->Handle);
                         }
 
                         std::vector<Ref<AnimationAsset>> animationAssets;
@@ -3995,7 +3987,7 @@ namespace Almond
                                     rootTranslationMasks[i].z ? 1.0f : 0.0f
                                 };
                                 glm::vec3 rootRotationMask = { rootRotationMasks[i].x ? 1.0f : 0.0f, rootRotationMasks[i].y ? 1.0f : 0.0f, rootRotationMasks[i].z ? 1.0f : 0.0f };
-                                animationAssets.emplace_back(Library::GetEditorAssetManager()->CreateNewAsset<AnimationAsset>(path.filename().string(), path.parent_path().string(), assetData.Handle, skeletonAssets[i], animationNames[i], rootMotionMasks[i], rootBones[i], rootTranslationMask, rootRotationMask, rootMotionDiscards[i]));
+                                animationAssets.emplace_back(Library::GetEditorAssetManager()->CreateOrReplaceAsset<AnimationAsset>(path, assetData.Handle, skeletonAssets[i], animationNames[i], rootMotionMasks[i], rootBones[i], rootTranslationMask, rootRotationMask, rootMotionDiscards[i]));
                             }
                         }
 
@@ -4009,8 +4001,7 @@ namespace Almond
                             {
                                 FileSystem::CreateDirectory(path.parent_path());
                             }
-                            auto animationGraphAsset = Library::GetEditorAssetManager()->CreateNewAsset<
-                                AnimationGraphAsset>(path.filename().string(), path.parent_path().string());
+                            auto animationGraphAsset = Library::GetEditorAssetManager()->CreateOrReplaceAsset<AnimationGraphAsset>(path);
                             AnimationGraphAssetSerializer::TryLoadData(
                                 "Resources/Animation/DefaultAnimationGraph.aanimgraph", animationGraphAsset);
                             Library::GetEditorAssetManager()->ReplaceLoadedAsset(

@@ -71,10 +71,7 @@ namespace Almond {
 		// thread-safe modification of metadata
 		// TODO (0x): don't really need the handle parameter since handle is in metadata anyway
 		void SetMetadata(const AssetHandle& handle, const AssetMetadata& metadata);
-
-		// non-thread safe access to metadata
-		const AssetMetadata& GetMetadata(const std::filesystem::path& filepath);
-
+	    
 		AssetHandle ImportAsset(const std::filesystem::path& filepath);
 
 		AssetHandle GetAssetHandleFromFilePath(const std::filesystem::path& filepath);
@@ -91,45 +88,27 @@ namespace Almond {
 		bool FileExists(const AssetMetadata& metadata) const;
 
 		template<typename T, typename... Args>
-		Ref<T> CreateNewAsset(const std::string& filename, const std::string& directoryPath, Args&&... args)
+	    Ref<T> CreateOrReplaceAsset(const std::filesystem::path& path, Args&&... args)
 		{
-			static_assert(std::is_base_of_v<Asset, T>, "CreateNewAsset only works for types derived from Asset");
+		    static_assert(std::is_base_of_v<Asset, T>, "CreateOrReplaceAsset only works for types derived from Asset");
+		    // Check if asset for this file already exists.
+		    // If it does, and its the same type we just replace existing asset
+		    // Otherwise we create a whole new asset.
+		    auto relativePath = GetRelativePath(path);
+		    auto handle = GetAssetHandleFromFilePath(relativePath);
+		    AssetMetadata metadata = handle ? GetMetadata(handle) : AssetMetadata{};
+		    if (metadata.Type != T::GetStaticType())
+		    {
+		        metadata = {};
+		    }
 
-			AssetMetadata metadata;
-			metadata.Handle = AssetHandle();
-			if (directoryPath.empty() || directoryPath == ".")
-				metadata.FilePath = filename;
-			else
-				metadata.FilePath = GetRelativePath(directoryPath + "/" + filename);
-			metadata.IsDataLoaded = true;
-			metadata.Type = T::GetStaticType();
-
-			/*if (FileExists(metadata))
+		    if (metadata.Handle == 0)
 			{
-				bool foundAvailableFileName = false;
-				int current = 1;
-
-				while (!foundAvailableFileName)
-				{
-					std::string nextFilePath = directoryPath + "/" + metadata.FilePath.stem().string();
-
-					if (current < 10)
-						nextFilePath += " (0" + std::to_string(current) + ")";
-					else
-						nextFilePath += " (" + std::to_string(current) + ")";
-					nextFilePath += metadata.FilePath.extension().string();
-
-					if (!FileSystem::Exists(Project::GetActiveAssetDirectory() / GetRelativePath(nextFilePath)))
-					{
-						foundAvailableFileName = true;
-						metadata.FilePath = GetRelativePath(nextFilePath);
-						break;
-					}
-
-					current++;
-				}
-			}*/
-
+		        metadata.Handle = {};
+			}
+		    metadata.FilePath = relativePath;
+		    metadata.Type = T::GetStaticType();
+		    metadata.IsDataLoaded = true;
 			SetMetadata(metadata.Handle, metadata);
 
 			WriteRegistryToFile();
@@ -150,13 +129,6 @@ namespace Almond {
 		void ReplaceLoadedAsset(const AssetHandle& handle, const Ref<Asset>& newAsset)
 		{
 			m_LoadedAssets[handle] = newAsset;
-		}
-
-	    template<typename T>
-        Ref<T> GetAsset(const std::string& filepath)
-		{
-            const Ref<Asset> asset = GetAsset(GetAssetHandleFromFilePath(filepath));
-		    return asset.As<T>();
 		}
 
 	private:

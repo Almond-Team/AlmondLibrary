@@ -105,22 +105,21 @@ namespace Almond
                 continue;
             }
 
-            auto metadata = Library::GetEditorAssetManager()->GetMetadata(
-                relative(entry.path(), m_Library->GetAssetDirectory()));
-            if (!metadata.IsValid())
+            auto handle = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(std::filesystem::relative(entry.path(), m_Library->GetAssetDirectory()));
+            if (!handle)
             {
                 AssetType type = Library::GetEditorAssetManager()->GetAssetTypeFromPath(entry.path());
                 if (type == AssetType::None)
                     continue;
 
-                metadata.Handle = Library::GetEditorAssetManager()->ImportAsset(entry.path());
+                handle = Library::GetEditorAssetManager()->ImportAsset(entry.path());
             }
 
             // Failed to import
-            if (!metadata.IsValid())
+            if (!handle)
                 continue;
 
-            directoryInfo->Assets.push_back(metadata.Handle);
+            directoryInfo->Assets.push_back(handle);
         }
 
         m_Directories[directoryInfo->Handle] = directoryInfo;
@@ -997,7 +996,7 @@ namespace Almond
                                                     &editorSettings.ContentBrowserShowAssetTypes);
                 saveSettings |= ImGui::SliderInt("##thumbnail_size", &editorSettings.ContentBrowserThumbnailSize, 96,
                                                  512);
-                UI::SetTooltip("Thumnail Size");
+                UI::SetTooltip("Thumbnail Size");
 
                 if (saveSettings)
                     EditorApplicationSettingsSerializer::SaveSettings();
@@ -1452,7 +1451,7 @@ namespace Almond
         for (auto& thumbnail : thumbnails)
         {
             uint64_t timestamp = m_ThumbnailCache->GetAssetTimestamp(thumbnail.Handle);
-            Ref<Image2D> thumbnailImage = m_ThumbnailGenerator->GenerateThumbnail(thumbnail.Handle)
+            Ref<Image2D> thumbnailImage = m_ThumbnailGenerator->GenerateThumbnail(thumbnail.Handle);
             if (thumbnailImage)
                 m_ThumbnailCache->SetThumbnailImage(thumbnail.Handle, thumbnailImage, timestamp);
         }

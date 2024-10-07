@@ -1135,8 +1135,7 @@ namespace Almond
         }
 
         // Asset handle
-        const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(filepath);
-        m_Scene->Handle = metadata.Handle;
+        m_Scene->Handle = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(filepath);
 
         // NOTE(Peter): Fix for "UntitledScene" name, hardcoded which isn't good
         if (m_Scene->GetName() == "UntitledScene")

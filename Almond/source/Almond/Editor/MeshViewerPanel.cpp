@@ -314,19 +314,19 @@ namespace Almond
         ImGui::PopID();
     }
 
-    void MeshViewerPanel::DrawMeshNode(const Ref<MeshSource>& meshAsset, const Ref<Mesh>& mesh)
+    void MeshViewerPanel::DrawMeshNode(const Ref<MeshSource>& meshSource, const Ref<Mesh>& mesh)
     {
 #if 0
 		// Mesh Hierarchy
-		auto rootNode = meshAsset->m_Scene->mRootNode;
-		MeshNodeHierarchy(meshAsset, mesh, 0);
+		auto rootNode = meshSource->m_Scene->mRootNode;
+		MeshNodeHierarchy(meshSource, mesh, 0);
 
 		if (ImGui::Button("Create Mesh"))
 		{
-			std::filesystem::path meshPath = meshAsset->GetFilePath();
-			std::filesystem::path directoryPath = meshPath.parent_path();
-			std::string filename = std::format("{0}.hmesh", meshPath.stem().string());
-			Ref<Mesh> serializedMesh = Project::GetEditorAssetManager()->CreateNewAsset<Mesh>(filename, directoryPath.string(), mesh);
+		    std::filesystem::path meshSourcePath = meshSource->GetFilePath();
+		    std::filesystem::path directory = meshSourcePath.parent_path();
+		    std::string filename = std::format("{0}.hmesh", meshSourcePath.stem().string());
+		    Ref<Mesh> serializedMesh = Project::GetEditorAssetManager()->CreateOrReplaceAsset<Mesh>(directory / filename, mesh);
 		}
 #endif
     }
