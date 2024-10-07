@@ -4045,10 +4045,10 @@ namespace Almond
                                 auto& anim = entity.GetComponent<AnimationComponent>();
                                 anim.AnimationGraphHandle = animationGraphAsset->Handle;
                                 anim.AnimationGraph = animationGraphAsset->CreateInstance();
-                                AL_CORE_ASSERT(anim.AnimationGraph);
-                                // this is Hazel's internal animation graph for playing a simple asset. It should not fail to instantiate
+                                AL_CORE_ASSERT(anim.AnimationGraph); // this is Almond's internal animation graph for playing a simple asset. It should not fail to instantiate
                                 anim.BoneEntityIds = m_CurrentScene->FindBoneEntityIds(
                                     entity, entity, anim.AnimationGraph->GetSkeleton());
+                                anim.RootBoneTransform = m_CurrentScene->FindRootBoneTransform(entity, anim.BoneEntityIds);
                             }
                         }
 

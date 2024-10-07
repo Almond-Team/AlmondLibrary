@@ -311,7 +311,7 @@ namespace Almond::AnimationGraph
         auto& outputPose = EndpointOutputStreams.InValue(IDs::Pose);
 
         // If pose is an int64 then it is not linked to any other nodes in the graph (it would be an array of transforms if that were the case).
-        // Initialize pose to be the skeleton bind pose (or leave as identity transforms if there is no skeleton)
+        // Initialize pose to be the skeleton rest pose (or leave as identity transforms if there is no skeleton)
         if (outputPose.isInt64())
         {
             if (m_Skeleton)

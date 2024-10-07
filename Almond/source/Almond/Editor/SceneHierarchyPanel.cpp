@@ -1769,6 +1769,7 @@ namespace Almond
                                                           anim.AnimationGraph = nullptr;
                                                           anim.BoneEntityIds.clear();
                                                       }
+                                                      anim.RootBoneTransform = m_Context->FindRootBoneTransform(entity, anim.BoneEntityIds);
                                                   }
                                               }
 

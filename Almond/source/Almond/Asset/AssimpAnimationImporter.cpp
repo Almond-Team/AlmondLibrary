@@ -59,8 +59,7 @@ namespace Almond
             void ExtractBones();
             bool NodeContainsBone(const aiNode *node) const;
             bool NodeContainsMesh(const aiNode* node) const;
-            void TraverseNode(const aiNode *node, Skeleton *skeleton,
-                              const glm::mat4 &transform = glm::identity<glm::mat4>());
+            void TraverseNode(const aiNode *node, Skeleton *skeleton);
             void TraverseBone(const aiNode *node, Skeleton *skeleton, uint32_t parentIndex);
             Scope<Skeleton> CreateSkeleton();
 
@@ -808,7 +807,7 @@ namespace Almond
             return false;
         }
 
-        void BoneHierarchy::TraverseNode(const aiNode *node, Skeleton *skeleton, const glm::mat4 &parentTransform)
+        void BoneHierarchy::TraverseNode(const aiNode *node, Skeleton *skeleton)
         {
             // If this node contains more than one child that contains bones
             // Then it is the common ancestor of a multiple-root-bone situation.
@@ -836,10 +835,9 @@ namespace Almond
             }
             else
             {
-                auto transform = parentTransform * Utils::Mat4FromAIMatrix4x4(node->mTransformation);
                 for (uint32_t nodeIndex = 0; nodeIndex < node->mNumChildren; ++nodeIndex)
                 {
-                    TraverseNode(node->mChildren[nodeIndex], skeleton, transform);
+                    TraverseNode(node->mChildren[nodeIndex], skeleton);
                 }
             }
         }

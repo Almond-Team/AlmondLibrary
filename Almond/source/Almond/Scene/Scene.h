@@ -168,6 +168,7 @@ namespace Almond
         Entity InstantiateStaticMesh(Ref<StaticMesh> mesh);
 
         std::vector<UUID> FindBoneEntityIds(Entity entity, Entity rootEntity, const Skeleton* skeleton);
+        glm::mat3 FindRootBoneTransform(const Entity& entity, const std::vector<UUID>& boneEntityIds);
 
         template <typename... Components>
         auto GetAllEntitiesWith()

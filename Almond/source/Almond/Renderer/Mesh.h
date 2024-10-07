@@ -29,7 +29,7 @@ namespace Almond
     struct BoneInfo
     {
         glm::mat4 InverseBindPose;
-        uint32_t BoneIndex;
+        uint32_t BoneIndex = Skeleton::NullIndex;
 
         static void Serialize(StreamWriter* serializer, const BoneInfo& instance)
         {

@@ -7,9 +7,13 @@ namespace Almond::Math
 
     template<typename T>
     T RoundUp(T x, T fac) { return RoundDown(x + fac - 1, fac); }
-    
+
+    // Decompose a transform matrix into translation, rotation, and scale components.
     bool DecomposeTransform(const glm::mat4& transform, glm::vec3& translation, glm::quat& rotation, glm::vec3& scale);
 
+    // Compose a transform matrix from translation, rotation, and scale components.
+    glm::mat4 ComposeTransform(const glm::vec3& translation, const glm::quat& rotation, const glm::vec3& scale);
+    
     //TODO: Replace with a C++20 concept?
     template <typename T, std::enable_if_t<std::is_integral_v<T>, bool>  = true>
     static T DivideAndRoundUp(T dividend, T divisor)

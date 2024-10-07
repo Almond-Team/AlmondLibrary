@@ -56,6 +56,11 @@ namespace Almond
         return childBoneIndexes;
     }
 
+    glm::mat4 Skeleton::GetRestPoseTransform(const uint32_t boneIndex) const
+    {
+        AL_CORE_ASSERT(boneIndex < m_BoneNames.size(), "bone index out of range in Skeleton::GetRestPoseTransform()!");
+        return Math::ComposeTransform(m_BoneTranslations[boneIndex], m_BoneRotations[boneIndex], m_BoneScales[boneIndex]);
+    }
 
     void Skeleton::SetBones(std::vector<std::string> boneNames, std::vector<uint32_t> parentBoneIndices,
                             std::vector<glm::vec3> boneTranslations, std::vector<glm::quat> boneRotations,

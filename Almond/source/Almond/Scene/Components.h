@@ -260,7 +260,8 @@ namespace Almond
     {
         AssetHandle AnimationGraphHandle;
         std::vector<UUID> BoneEntityIds;
-        // AnimationGraph refers to a skeleton.  Skeleton has a collection of bones.  Each bone affects the transform of an entity. These are those entities.
+        // AnimationGraph refers to a skeleton. The Skeleton has a collection of bones. Each bone affects the transform of an entity. These are those entities.
+        glm::mat3 RootBoneTransform; // Transform of the animated root bone relative to the entity that this AnimationComponent belongs to. This is used to rotate/scale root motion before applying it to the entity.
         Ref<AnimationGraph::AnimationGraph> AnimationGraph;
 
         // Note: generally if you copy an AnimationComponent, then you will need to:

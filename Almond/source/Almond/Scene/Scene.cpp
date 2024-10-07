@@ -1382,6 +1382,9 @@ namespace Almond
 
 						TransformComponent boneTransform = GetWorldSpaceTransform(boneEntity);
 
+#if 1
+					    // Render each bone using the "bone debug mesh"
+					    // (currently a sphere plus three lines representing the bone's transform
 						auto childBones = skeleton->GetChildBoneIndexes(i);
 						if (childBones.empty())
 						{
@@ -1406,21 +1409,37 @@ namespace Almond
 							if (scale > 0.0f)
 							{
 								renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource, glm::scale(boneTransform.GetTransform(), { scale, scale, scale }), (boneEntity.GetUUID() == selectedEntityId));
-
-								// Render bones as capsules, and orient them such that they all join up at bone ends
-								// Note that this means we do not show the _actual_ rotation of bone transforms as driven by the animation, so could be a little misleading
-								// auto rotation = glm::rotation({ 0.0f, 1.0f, 0.0f }, direction / scale);
-								// auto radius = scale / 10.0f;
-								// glm::mat4 capsuleTransform = glm::translate(glm::mat4(1.0f), { 0.0f, scale / 2.0f, 0.0f }) * glm::scale(glm::mat4(1), { radius, scale / 2.0f, radius });
-								// renderer->SubmitAnimationDebugMesh(capsuleDebugMesh, glm::translate(glm::mat4(1.0f), boneTransform.Translation) * glm::toMat4(rotation) * capsuleTransform);
-
-								// Render bones as simple lines (note for this to work, you also need to hack DrawLine to use the "on top" variant of the shader)
-								//renderer->GetDebugRenderer()->DrawLine(boneTransform.Translation, firstChildBoneTransform.Translation, renderer->GetOptions().AnimationDebugColor);
 							}
 
 							renderedBone[i] = true;
 						}
 					}
+#else
+					// Render bones as simple lines (note for this to work, you also need to hack DrawLine to use the "on top" variant of the shader)
+				    uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(i);
+					if (parentBoneIndex != Skeleton::NullIndex)
+					{
+					    Entity parentBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[parentBoneIndex]);
+					    TransformComponent parentBoneTransform = GetWorldSpaceTransform(parentBoneEntity);
+
+					    renderer->GetDebugRenderer()->DrawLine(boneTransform.Translation, parentBoneTransform.Translation, glm::vec4{ 0.0f, 1.0f, 1.0f, 1.0f });
+					    //// apply inverse bind and draw blue line back to result
+					    //// can be used to visually check that the inverse bind matrices are correct.
+					    //const auto& boneInfo = meshSource->GetBoneInfo(i);
+					    //if (boneInfo.BoneIndex != Skeleton::NullIndex)
+					    //{
+					    //
+					    //	auto offset = boneTransform.GetTransform() * boneInfo.InverseBindPose;
+					    //	glm::vec3 translation;
+					    //	glm::quat rotation;
+					    //	glm::vec3 scale;
+					    //	Math::DecomposeTransform(offset, translation, rotation, scale);
+					    //
+					    //	renderer->GetDebugRenderer()->DrawLine(boneTransform.Translation, translation, glm::vec4{ 0.0f, 0.0f, 1.0f, 1.0f });
+					    //}
+					}
+					renderedBone[i] = true;
+#endif
 				}
 			}
 		}
@@ -1817,7 +1836,7 @@ namespace Almond
                     auto boneEntity = TryGetEntityWithUUID(boneEntityIds[i]);
                     glm::mat4 localTransform = boneEntity
                                                    ? boneEntity.GetComponent<TransformComponent>().GetTransform()
-                                                   : glm::identity<glm::mat4>();
+                                                   : skeleton->GetRestPoseTransform(i);
                     auto parentIndex = skeleton->GetParentBoneIndex(i);
                     boneTransforms[i] = (parentIndex == Skeleton::NullIndex)
                                             ? localTransform
@@ -1866,38 +1885,24 @@ namespace Almond
 
                 if (isRuntime)
                 {
-                    // work out transform of animated root bone relative to entity
-                    glm::mat4 transform = glm::identity<glm::mat4>();
-                    if (auto rootBoneEntity = TryGetEntityWithUUID(anim.BoneEntityIds[0]))
-                    {
-                        auto parentEntity = rootBoneEntity.GetParent();
-                        while (parentEntity && parentEntity != entity)
-                        {
-                            transform = parentEntity.Transform().GetTransform() * transform;
-                            parentEntity = parentEntity.GetParent();
-                        }
-                    }
-                    transform = entity.Transform().GetTransform() * transform;
-
-                    // we only need the rotation and scale
-                    glm::mat3 rs = transform;
-                    
                     if (m_ShouldSimulate && entity.HasComponent<RigidBodyComponent>())
                     {
-                        // 2. target entity is a physics rigid body.
-                        //    => apply root motion as kinematic target  (or do nothing if it isnt a kinematic rigidbody. We do not support attempting to convert root motion into physics impulses)
-                        //
-                        // QUESTION: Should we even support this?
-                        // Are there situations where you want to move a kinematic rigidbody via animation root motion? (vs. doing it with character controller, or without any physics at all)
-                        // NOTE(Peter): Removed this code path for now (with approval from 0x)
-                        //AL_CORE_VERIFY(false);
+                        // 1. target entity is a physics character controller
+                        //    => apply root motion to character pose
+                        // Ref<CharacterController> controller = GetPhysicsScene()->GetCharacterController(entity);
+                        // HZ_CORE_ASSERT(controller);
+                        // {
+                        //     const glm::vec3 displacement = anim.RootBoneTransform * pose->RootMotion.Translation;
+                        //     controller->Move(displacement);
+                        //     controller->Rotate(pose->RootMotion.Rotation);
+                        // }
                     }
                     else
                     {
                         auto& tc = entity.Transform();
                         // 3. either we aren't simulating physics, or the target entity is not a physics body
                         //    => apply root motion directly to the target entity's transform
-                        tc.Translation += rs * pose->RootMotion.Translation;
+                        tc.Translation += anim.RootBoneTransform * pose->RootMotion.Translation;
 
                         // Setting rotation involves some expensive (and not necessarily robust) trignometry.
                         // Avoid it if the quaternion is identity.
@@ -2025,10 +2030,12 @@ namespace Almond
                     InstantiateAnimationGraph(animationGraphAsset, anim);
 
                     // we could have a different skeleton now, so we need to re-find the bone entities
+                    anim.BoneEntityIds.clear();
                     if (anim.AnimationGraph)
                     {
                         anim.BoneEntityIds = FindBoneEntityIds(e, e, anim.AnimationGraph->GetSkeleton());
                     }
+                    anim.RootBoneTransform = FindRootBoneTransform(e, anim.BoneEntityIds);
                 }
             }
         }
@@ -2074,6 +2081,7 @@ namespace Almond
                     {
                         anim.BoneEntityIds = FindBoneEntityIds(entity, entity, anim.AnimationGraph->GetSkeleton());
                     }
+                    anim.RootBoneTransform = FindRootBoneTransform(entity, anim.BoneEntityIds);
                 }
             }
         }
@@ -2694,6 +2702,7 @@ namespace Almond
         if (auto anim = entity.TryGetComponent<AnimationComponent>(); anim && anim->AnimationGraph)
         {
             anim->BoneEntityIds = FindBoneEntityIds(entity, rootEntity, anim->AnimationGraph->GetSkeleton());
+            anim->RootBoneTransform = FindRootBoneTransform(entity, anim->BoneEntityIds);
         }
         for (auto childId : entity.Children())
         {
@@ -2738,6 +2747,26 @@ namespace Almond
             }
         }
         return boneEntityIds;
+    }
+
+    glm::mat3 Scene::FindRootBoneTransform(const Entity &entity, const std::vector<UUID>& boneEntityIds)
+    {
+        // work out transform of animated root bone relative to entity
+        if (boneEntityIds.empty()) {
+            return glm::identity<glm::mat3>();
+        }
+        glm::mat4 transform = glm::identity<glm::mat4>();
+        if (auto rootBoneEntity = TryGetEntityWithUUID(boneEntityIds.front()))
+        {
+            auto parentEntity = rootBoneEntity.GetParent();
+            while (parentEntity && parentEntity != entity)
+            {
+                transform = parentEntity.Transform().GetTransform() * transform;
+                parentEntity = parentEntity.GetParent();
+            }
+        }
+        // we only need the rotation and scale
+        return glm::mat3{ transform };
     }
 
     Entity Scene::GetEntityWithUUID(const UUID& id) const
@@ -2981,7 +3010,10 @@ namespace Almond
             Entity srcEntity = {src, this};
             Entity destEntity = {dest, target.Raw()};
             DuplicateAnimationInstance(destEntity, srcEntity);
-            //BuildBoneEntityIds(destEntity);  // Note (0x): rebuilding bone entity ids is not needed because the ids are the same in the target
+            //BuildBoneEntityIds(destEntity);  // Note (0x): rebuilding bone entity ids is unnecessary because the ids are the same in the target
+
+            auto& anim = destEntity.GetComponent<AnimationComponent>();
+            anim.RootBoneTransform = FindRootBoneTransform(destEntity, anim.BoneEntityIds);
         }
     }
 

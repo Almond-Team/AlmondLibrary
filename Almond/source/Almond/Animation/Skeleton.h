@@ -56,6 +56,10 @@ namespace Almond
         const std::vector<glm::quat>& GetBoneRotations() const { return m_BoneRotations; }
         const std::vector<glm::vec3>& GetBoneScales() const { return m_BoneScales; }
 
+        // returns transform for [boneIndex]th bone at rest pose
+        // transform is in bone-space (i.e. relative to parent)
+        glm::mat4 GetRestPoseTransform(const uint32_t boneIndex) const;
+
         void SetBones(std::vector<std::string> boneNames, std::vector<uint32_t> parentBoneIndices,
                       std::vector<glm::vec3> boneTranslations, std::vector<glm::quat> boneRotations,
                       std::vector<glm::vec3> boneScales);
