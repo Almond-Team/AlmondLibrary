@@ -303,7 +303,7 @@ namespace Almond
         });
     }
 
-    void Scene::OnRenderRuntime(Ref<SceneRenderer> renderer, Timestep ts)
+    void Scene::OnRenderRuntime(Ref<SceneRenderer> renderer)
     {
         AL_PROFILE_FUNC();
 
@@ -639,7 +639,7 @@ namespace Almond
 		}
 	}
 
-    void Scene::OnRenderEditor(Ref<SceneRenderer> renderer, Timestep ts, const EditorCamera& editorCamera)
+    void Scene::OnRenderEditor(Ref<SceneRenderer> renderer, const EditorCamera& editorCamera)
     {
         AL_PROFILE_FUNC();
 
@@ -1019,7 +1019,7 @@ namespace Almond
         }
     }
 
-    void Scene::OnRenderSimulation(Ref<SceneRenderer> renderer, Timestep ts, const EditorCamera& editorCamera)
+    void Scene::OnRenderSimulation(Ref<SceneRenderer> renderer, const EditorCamera& editorCamera)
     {
         AL_PROFILE_FUNC();
 
@@ -2802,7 +2802,7 @@ namespace Almond
         //AL_PROFILE_FUNC();
         if (entity)
         {
-            if (entity.GetComponent<TagComponent>().Tag == tag)
+            if (auto* tc = entity.TryGetComponent<TagComponent>(); tc && tc->Tag == tag)
                 return entity;
 
             for (const auto childId : entity.Children())

@@ -127,9 +127,9 @@ namespace Almond
         Library::GetAssetManager()->RegisterDependency(animationSource, Handle);
     }
 
-    void AnimationAsset::OnDependencyUpdated(AssetHandle)
+    void AnimationAsset::OnDependencyUpdated(AssetHandle handle)
     {
-        Library::GetAssetManager()->ReloadDataAsync(Handle);
+        Library::GetAssetManager()->ReloadDataAsync(handle);
     }
 
     AssetHandle AnimationAsset::GetAnimationSource() const

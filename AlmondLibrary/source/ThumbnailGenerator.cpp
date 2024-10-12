@@ -5,7 +5,6 @@
 #include "Almond/Scene/Entity.h"
 #include "Almond/Renderer/Renderer.h"
 #include "Almond/Renderer/SceneEnvironment.h"
-#include "Almond/Renderer/MeshFactory.h"
 
 #include "Almond/Asset/AssimpMeshImporter.h"
 
@@ -442,11 +441,11 @@ namespace Almond {
 		m_SceneRenderer->GetBloomSettings().Threshold = 1.25f;
 
 		// Create resources (no camera lol)
-		m_Scene->OnRenderRuntime(m_SceneRenderer, 0.0f);
+		m_Scene->OnRenderRuntime(m_SceneRenderer);
 
 		m_EnvironmentScene = Ref<Scene>::Create("ThumbnailGenerator-EnvironmentScene");
 		m_EnvironmentScene->SetViewportBounds(0, 0, m_Width, m_Height);
-		m_EnvironmentScene->OnRenderRuntime(m_SceneRenderer, 0.0f);
+		m_EnvironmentScene->OnRenderRuntime(m_SceneRenderer);
 
 		m_RenderCommandBuffer = RenderCommandBuffer::Create(1);
 	}
@@ -504,7 +503,7 @@ namespace Almond {
 
 		m_AssetThumbnailGenerators.at(metadata.Type)->OnPrepare(handle, scene, m_SceneRenderer);
 
-		scene->OnRenderRuntime(m_SceneRenderer, 0.0f);
+		scene->OnRenderRuntime(m_SceneRenderer);
 
 		m_AssetThumbnailGenerators.at(metadata.Type)->OnFinish(handle, scene, m_SceneRenderer);
 

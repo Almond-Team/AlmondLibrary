@@ -62,8 +62,8 @@ namespace Almond
         static AssetType GetStaticType() { return AssetType::Animation; }
         AssetType GetAssetType() const override { return GetStaticType(); }
 
-        AssetHandle GetAnimationSource() const;
-        AssetHandle GetSkeletonSource() const;
+        AssetHandle GetAnimationSource() const; // mesh source
+        AssetHandle GetSkeletonSource() const;  // mesh source
         const std::string &GetAnimationName() const;
 
         // Extract motion from the specified bone.
@@ -80,7 +80,7 @@ namespace Almond
         // Note: can return nullptr (e.g. if dependent assets (e.g. the skeleton source, or the animation source) are deleted _after_ this AnimationAsset has been created.
         const Animation *GetAnimation() const;
 
-        void OnDependencyUpdated(AssetHandle handle) override;
+        virtual void OnDependencyUpdated(AssetHandle handle) override;
 
     private:
         glm::vec3 m_RootTranslationMask;

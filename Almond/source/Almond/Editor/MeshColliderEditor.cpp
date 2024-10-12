@@ -19,35 +19,35 @@ namespace Almond
 
         static void PushMinSizeX(float minSize)
         {
-            ImGuiStyle& style = ImGui::GetStyle();
+            ImGuiStyle &style = ImGui::GetStyle();
             s_MinXSizes.push(style.WindowMinSize.x);
             style.WindowMinSize.x = minSize;
         }
 
         static void PopMinSizeX()
         {
-            ImGuiStyle& style = ImGui::GetStyle();
+            ImGuiStyle &style = ImGui::GetStyle();
             style.WindowMinSize.x = s_MinXSizes.top();
             s_MinXSizes.pop();
         }
 
         static void PushMinSizeY(float minSize)
         {
-            ImGuiStyle& style = ImGui::GetStyle();
+            ImGuiStyle &style = ImGui::GetStyle();
             s_MinYSizes.push(style.WindowMinSize.y);
             style.WindowMinSize.y = minSize;
         }
 
         static void PopMinSizeY()
         {
-            ImGuiStyle& style = ImGui::GetStyle();
+            ImGuiStyle &style = ImGui::GetStyle();
             style.WindowMinSize.y = s_MinYSizes.top();
             s_MinYSizes.pop();
         }
     }
 
-    MeshColliderEditor::MeshColliderEditor()
-        : AssetEditor("MeshColliderEditor")
+    MeshColliderEditor::MeshColliderEditor() :
+        AssetEditor("MeshColliderEditor")
     {
     }
 
@@ -62,11 +62,11 @@ namespace Almond
 
         m_SelectedTabData->ViewportCamera.SetActive(m_SelectedTabData->ViewportFocused);
         m_SelectedTabData->ViewportCamera.OnUpdate(ts);
-        m_SelectedTabData->ViewportScene->OnRenderEditor(m_SelectedTabData->ViewportRenderer, ts,
+        m_SelectedTabData->ViewportScene->OnRenderEditor(m_SelectedTabData->ViewportRenderer,
                                                          m_SelectedTabData->ViewportCamera);
     }
 
-    void MeshColliderEditor::OnEvent(Event& e)
+    void MeshColliderEditor::OnEvent(Event &e)
     {
         if (m_SelectedTabData == nullptr)
             return;
@@ -75,11 +75,11 @@ namespace Almond
             m_SelectedTabData->ViewportCamera.OnEvent(e);
     }
 
-    void MeshColliderEditor::SetAsset(const Ref<Asset>& asset)
+    void MeshColliderEditor::SetAsset(const Ref<Asset> &asset)
     {
         m_WindowOpen = true;
 
-        const auto& metadata = Library::GetEditorAssetManager()->GetMetadata(asset->Handle);
+        const auto &metadata = Library::GetEditorAssetManager()->GetMetadata(asset->Handle);
         std::string name = metadata.FilePath.stem().string();
 
         if (auto it = m_OpenTabs.find(asset->Handle); it != m_OpenTabs.end())
@@ -102,12 +102,13 @@ namespace Almond
         UpdatePreviewEntity(tabData);
 
         tabData->SkyLight = tabData->ViewportScene->CreateEntity("SkyLight");
-        auto& skyLight = tabData->SkyLight.AddComponent<SkyLightComponent>();
+        auto &skyLight = tabData->SkyLight.AddComponent<SkyLightComponent>();
         skyLight.DynamicSky = true;
         Ref<TextureCube> preethamEnv = Renderer::CreatePreethamSky(skyLight.TurbidityAzimuthInclination.x,
                                                                    skyLight.TurbidityAzimuthInclination.y,
                                                                    skyLight.TurbidityAzimuthInclination.z);
-        skyLight.SceneEnvironment = AssetManager::AddMemoryOnlyAsset(Ref<Environment>::Create(preethamEnv, preethamEnv));
+        skyLight.SceneEnvironment =
+            AssetManager::AddMemoryOnlyAsset(Ref<Environment>::Create(preethamEnv, preethamEnv));
 
         tabData->DirectionalLight = tabData->ViewportScene->CreateEntity("DirectionalLight");
         tabData->DirectionalLight.AddComponent<DirectionalLightComponent>();
@@ -116,7 +117,7 @@ namespace Almond
         }));
 
         tabData->ViewportRenderer = Ref<SceneRenderer>::Create(tabData->ViewportScene);
-        auto& rendererOptions = tabData->ViewportRenderer->GetOptions();
+        auto &rendererOptions = tabData->ViewportRenderer->GetOptions();
         rendererOptions.PhysicsColliderMode = SceneRendererOptions::PhysicsColliderView::All;
         rendererOptions.ShowPhysicsColliders = true;
 
@@ -208,13 +209,13 @@ namespace Almond
                     ImGuiCol_TabActive, ImVec4(0.0f, 0.0f, 0.0f, 0.0f), // NOTE(Peter): Disable tab bar underline
                     ImGuiCol_TabUnfocusedActive,
                     ImVec4(0.0f, 0.0f, 0.0f, 0.0f) // NOTE(Peter): Disable tab bar underline
-                );
+                    );
 
                 ImGui::DockSpace(m_DockSpaceID, ImVec2(0.0f, 0.0f),
                                  ImGuiDockNodeFlags_NoCloseButton | ImGuiDockNodeFlags_NoWindowMenuButton);
             }
 
-            for (auto& [handle, tabData] : m_OpenTabs)
+            for (auto &[handle, tabData] : m_OpenTabs)
                 RenderTab(tabData);
 
             if (static_cast<uint64_t>(m_ClosedTab) != 0)
@@ -244,7 +245,7 @@ namespace Almond
         {
             if (!m_OpenTabs.empty())
             {
-                for (auto& [handle, tabData] : m_OpenTabs)
+                for (auto &[handle, tabData] : m_OpenTabs)
                 {
                     if (tabData->NeedsSaving)
                         AssetImporter::Serialize(tabData->ColliderAsset);
@@ -259,7 +260,7 @@ namespace Almond
         }
     }
 
-    void MeshColliderEditor::RenderTab(const std::shared_ptr<MeshColliderTabData>& tabData)
+    void MeshColliderEditor::RenderTab(const std::shared_ptr<MeshColliderTabData> &tabData)
     {
         AL_PROFILE_FUNC();
         const std::string dockspaceName = std::format("##{}-DockSpace", tabData->Name);
@@ -321,7 +322,7 @@ namespace Almond
         ImGui::End();
     }
 
-    void MeshColliderEditor::RenderViewportPanel(const std::shared_ptr<MeshColliderTabData>& tabData)
+    void MeshColliderEditor::RenderViewportPanel(const std::shared_ptr<MeshColliderTabData> &tabData)
     {
         AL_PROFILE_FUNC();
         UI::ScopedStyle windowPadding(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -333,19 +334,26 @@ namespace Almond
 
         auto minBound = ImGui::GetWindowPos();
         auto windowSize = ImGui::GetWindowSize();
-        ImVec2 maxBound = { minBound.x + windowSize.x, minBound.y + windowSize.y };
+        ImVec2 maxBound = {minBound.x + windowSize.x, minBound.y + windowSize.y};
 
         auto viewportOffset = ImGui::GetCursorPos(); // includes tab bar
         minBound.x += viewportOffset.x;
         minBound.y += viewportOffset.y;
 
-        ImVec2 viewportSize = { maxBound.x - minBound.x, maxBound.y - minBound.y };
+        ImVec2 viewportSize = {maxBound.x - minBound.x, maxBound.y - minBound.y};
 
         if (viewportSize.x > 0 && viewportSize.y > 0)
         {
-            tabData->ViewportScene->SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
-            tabData->ViewportRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
-            tabData->ViewportCamera.SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
+            tabData->ViewportScene->SetViewportBounds(static_cast<uint32_t>(minBound.x),
+                                                      static_cast<uint32_t>(minBound.y),
+                                                      static_cast<uint32_t>(maxBound.x),
+                                                      static_cast<uint32_t>(maxBound.y));
+            tabData->ViewportRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x),
+                                                       static_cast<uint32_t>(viewportSize.y));
+            tabData->ViewportCamera.SetViewportBounds(static_cast<uint32_t>(minBound.x),
+                                                      static_cast<uint32_t>(minBound.y),
+                                                      static_cast<uint32_t>(maxBound.x),
+                                                      static_cast<uint32_t>(maxBound.y));
             tabData->ViewportCamera.SetPerspectiveProjectionMatrix(glm::radians(45.0f), viewportSize.x, viewportSize.y,
                                                                    0.1f, 1000.0f);
 
@@ -355,8 +363,8 @@ namespace Almond
 
         // Shadow
         {
-            ImGuiDockNode* viewportDockNode = ImGui::DockBuilderGetNode(tabData->ViewportDockID);
-            ImGuiDockNode* settingsDockNode = ImGui::DockBuilderGetNode(tabData->SettingsDockID);
+            ImGuiDockNode *viewportDockNode = ImGui::DockBuilderGetNode(tabData->ViewportDockID);
+            ImGuiDockNode *settingsDockNode = ImGui::DockBuilderGetNode(tabData->SettingsDockID);
 
             if (viewportDockNode != nullptr && settingsDockNode != nullptr)
             {
@@ -388,10 +396,10 @@ namespace Almond
         ImGui::End();
     }
 
-    void MeshColliderEditor::RenderSettingsPanel(const std::shared_ptr<MeshColliderTabData>& tabData)
+    void MeshColliderEditor::RenderSettingsPanel(const std::shared_ptr<MeshColliderTabData> &tabData)
     {
         AL_PROFILE_FUNC();
-        const auto& meshMetadata = Library::GetEditorAssetManager()->GetMetadata(tabData->ColliderAsset->ColliderMesh);
+        const auto &meshMetadata = Library::GetEditorAssetManager()->GetMetadata(tabData->ColliderAsset->ColliderMesh);
         const bool hasValidMesh = meshMetadata.IsValid() && (meshMetadata.Type == AssetType::Mesh || meshMetadata.Type
             == AssetType::StaticMesh);
 
@@ -437,7 +445,7 @@ namespace Almond
             tabData->NeedsSaving |= UI::Property("Always Share Shape", tabData->ColliderAsset->AlwaysShareShape,
                                                  "Forces ALL entities that use this collider to share the collider data as opposed to making copies of it. (Default: False)");
 
-            static const char* s_ColliderUsageOptions[] = {"Default", "Use Complex as Simple", "Use Simple as Complex"};
+            static const char *s_ColliderUsageOptions[] = {"Default", "Use Complex as Simple", "Use Simple as Complex"};
             tabData->NeedsCooking |= UI::PropertyDropdown<ECollisionComplexity, uint8_t>(
                 "Collision Complexity", s_ColliderUsageOptions, 3, tabData->ColliderAsset->CollisionComplexity,
                 "Specifies the collision complexity of the collider mesh.");
@@ -544,10 +552,10 @@ namespace Almond
         RenderCookingOutput();
     }
 
-    void MeshColliderEditor::UpdatePreviewEntity(const std::shared_ptr<MeshColliderTabData>& tabData)
+    void MeshColliderEditor::UpdatePreviewEntity(const std::shared_ptr<MeshColliderTabData> &tabData)
     {
         AL_PROFILE_FUNC();
-        const auto& colliderMetadata = Library::GetEditorAssetManager()->GetMetadata(
+        const auto &colliderMetadata = Library::GetEditorAssetManager()->GetMetadata(
             tabData->ColliderAsset->ColliderMesh);
 
         if (!colliderMetadata.IsValid())
@@ -576,13 +584,13 @@ namespace Almond
             for (auto enttID : view)
             {
                 Entity entity = {enttID, tabData->ViewportScene.Raw()};
-                auto& meshCollider = entity.AddComponent<MeshColliderComponent>(tabData->ColliderAsset->Handle);
+                auto &meshCollider = entity.AddComponent<MeshColliderComponent>(tabData->ColliderAsset->Handle);
                 meshCollider.SubmeshIndex = entity.GetComponent<SubmeshComponent>().SubmeshIndex;
             }
         }
     }
 
-    bool MeshColliderEditor::CookMeshCollider(const std::shared_ptr<MeshColliderTabData>& tabData)
+    bool MeshColliderEditor::CookMeshCollider(const std::shared_ptr<MeshColliderTabData> &tabData)
     {
         //std::tie(m_LastSimpleCookingResult, m_LastComplexCookingResult) = CookingFactory::CookMesh(tabData->ColliderAsset, true);
         //tabData->NeedsCooking = false;
@@ -629,7 +637,7 @@ namespace Almond
         ImGui::SetNextWindowSize(ImVec2(600, 0));
         if (ImGui::BeginPopupModal("Mesh Collider Cooking Output", &m_IsCookingResultsOpen))
         {
-            const auto& colliderMeshMetadata = Library::GetEditorAssetManager()->GetMetadata(
+            const auto &colliderMeshMetadata = Library::GetEditorAssetManager()->GetMetadata(
                 m_LastCookedTabData->ColliderAsset->ColliderMesh);
             const std::string filename = colliderMeshMetadata.FilePath.filename().string();
 
@@ -637,16 +645,20 @@ namespace Almond
             {
                 switch (cookingResult)
                 {
-                    case ECookingResult::ZeroAreaTestFailed: return
-                            "Failed to find 4 initial vertices without a small triangle.";
-                    case ECookingResult::PolygonLimitReached:
-                        return
-                            "Successfully cooked mesh collider, but mesh polygon count exceeds 255. Either reduce the number of polygons(or use a simplified mesh for the collider), or enable the \"Quantize Input\" option.";
-                    case ECookingResult::LargeTriangle: return
-                            "Failed to cook triangle mesh because one or more triangles are too large. Tessellate the mesh to reduce triangle size.";
-                    case ECookingResult::InvalidMesh: return
-                            "Failed to cook mesh because an invalid mesh was provided. Please make sure you provide a valid mesh.";
-                    case ECookingResult::Failure: return "An unknown error occurred. Please check the output logs.";
+                case ECookingResult::ZeroAreaTestFailed:
+                    return
+                        "Failed to find 4 initial vertices without a small triangle.";
+                case ECookingResult::PolygonLimitReached:
+                    return
+                        "Successfully cooked mesh collider, but mesh polygon count exceeds 255. Either reduce the number of polygons(or use a simplified mesh for the collider), or enable the \"Quantize Input\" option.";
+                case ECookingResult::LargeTriangle:
+                    return
+                        "Failed to cook triangle mesh because one or more triangles are too large. Tessellate the mesh to reduce triangle size.";
+                case ECookingResult::InvalidMesh:
+                    return
+                        "Failed to cook mesh because an invalid mesh was provided. Please make sure you provide a valid mesh.";
+                case ECookingResult::Failure:
+                    return "An unknown error occurred. Please check the output logs.";
                 }
 
                 return "";
@@ -664,13 +676,13 @@ namespace Almond
 
                 if (m_LastSimpleCookingResult == ECookingResult::Success)
                 {
-                    const auto& colliderData = PhysicsSystem::GetMeshCache().GetMeshData(
+                    const auto &colliderData = PhysicsSystem::GetMeshCache().GetMeshData(
                         m_LastCookedTabData->ColliderAsset);
                     ImGui::Text("Submeshes: %d", colliderData.SimpleColliderData.Submeshes.size());
                 }
                 else
                 {
-                    const auto& physxMessage = PhysicsSystem::GetLastErrorMessage();
+                    const auto &physxMessage = PhysicsSystem::GetLastErrorMessage();
                     ImGui::TextWrapped("Message: %s\nPhysX Message: %s",
                                        getMessageForFailedCookingResult(m_LastSimpleCookingResult),
                                        physxMessage.c_str());
@@ -691,13 +703,13 @@ namespace Almond
 
                 if (m_LastComplexCookingResult == ECookingResult::Success)
                 {
-                    const auto& colliderData = PhysicsSystem::GetMeshCache().GetMeshData(
+                    const auto &colliderData = PhysicsSystem::GetMeshCache().GetMeshData(
                         m_LastCookedTabData->ColliderAsset);
                     ImGui::Text("Submeshes: %d", colliderData.ComplexColliderData.Submeshes.size());
                 }
                 else
                 {
-                    const auto& physxMessage = PhysicsSystem::GetLastErrorMessage();
+                    const auto &physxMessage = PhysicsSystem::GetLastErrorMessage();
                     ImGui::TextWrapped("Message: %s\nPhysX Message: %s",
                                        getMessageForFailedCookingResult(m_LastComplexCookingResult),
                                        physxMessage.c_str());
@@ -710,7 +722,7 @@ namespace Almond
         }
     }
 
-    void MeshColliderEditor::DestroyTab(const std::shared_ptr<MeshColliderTabData>& tabData)
+    void MeshColliderEditor::DestroyTab(const std::shared_ptr<MeshColliderTabData> &tabData)
     {
         tabData->ViewportScene->DestroyEntity(tabData->ColliderEntity);
         tabData->ViewportScene->DestroyEntity(tabData->DirectionalLight);
@@ -725,7 +737,7 @@ namespace Almond
         tabData->ColliderAsset = nullptr;
     }
 
-    void MeshColliderEditor::Save(const std::shared_ptr<MeshColliderTabData>& tabData)
+    void MeshColliderEditor::Save(const std::shared_ptr<MeshColliderTabData> &tabData)
     {
         if (tabData->NeedsCooking)
             CookMeshCollider(tabData);
@@ -734,7 +746,7 @@ namespace Almond
         for (auto entityID : view)
         {
             Entity entity = {entityID, m_EditorScene.Raw()};
-            auto& meshCollider = entity.GetComponent<MeshColliderComponent>();
+            auto &meshCollider = entity.GetComponent<MeshColliderComponent>();
 
             if (meshCollider.ColliderAsset != tabData->ColliderAsset->Handle)
                 continue;

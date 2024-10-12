@@ -117,9 +117,9 @@ namespace Almond
         void OnUpdateRuntime(Timestep ts);
         void OnUpdateEditor(Timestep ts);
 
-        void OnRenderRuntime(Ref<SceneRenderer> renderer, Timestep ts);
-        void OnRenderEditor(Ref<SceneRenderer> renderer, Timestep ts, const EditorCamera& editorCamera);
-        void OnRenderSimulation(Ref<SceneRenderer> renderer, Timestep ts, const EditorCamera& editorCamera);
+        void OnRenderRuntime(Ref<SceneRenderer> renderer);
+        void OnRenderEditor(Ref<SceneRenderer> renderer, const EditorCamera& editorCamera);
+        void OnRenderSimulation(Ref<SceneRenderer> renderer, const EditorCamera& editorCamera);
 
         void OnAssetReloaded(const AssetHandle& assetHandle);
         void OnAnimationGraphReloaded(AssetHandle animationGraphHandle);

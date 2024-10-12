@@ -274,12 +274,19 @@ namespace Almond::AnimationGraph
     AnimationGraph::AnimationGraph(std::string_view dbgName, const UUID& id, const AssetHandle& skeleton) : Graph(
         dbgName, id)
     {
-        auto skeletonAsset = AssetManager::GetAsset<SkeletonAsset>(skeleton);
+        auto asset = AssetManager::GetAsset<Asset>(skeleton);
 
         // Note (0x): We store raw skeleton pointer for performance (avoids asset manager lookup and chasing ref counts)
         //            This means we must be careful to re-instantiate the AnimationGraph if anything (such as an asset reload)
         //            happens to the skeleton.
-        m_Skeleton = skeletonAsset ? &skeletonAsset->GetSkeleton() : nullptr;
+        if (asset && asset->GetAssetType() == AssetType::Skeleton)
+        {
+            m_Skeleton = &asset.As<SkeletonAsset>()->GetSkeleton();
+        }
+        if (asset && asset->GetAssetType() == AssetType::MeshSource)
+        {
+            m_Skeleton = asset.As<MeshSource>()->GetSkeleton();
+        }
 
         out_Event.AddDestination(std::make_shared<InputEvent>([&](const Identifier& eventID)
         {

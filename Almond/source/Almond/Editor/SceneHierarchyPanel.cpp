@@ -314,7 +314,7 @@ namespace Almond
                                          const char* sourceAssetName)
             {
                 Entity entity = m_Context->CreateEntity(entityName);
-                std::filesystem::path sourcePath = "Meshes/Default/Source";
+                std::filesystem::path sourcePath = "Meshes/Source/Default";
                 std::filesystem::path targetPath = "Meshes/Default";
                 auto mesh = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(targetPath / targetAssetName);
                 if (mesh != 0)

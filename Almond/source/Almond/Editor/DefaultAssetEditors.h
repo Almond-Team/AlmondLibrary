@@ -5,14 +5,8 @@
 
 #include "Almond/Editor/SceneHierarchyPanel.h"
 
-namespace Audio
-{
-    struct SoundConfig;
-}
-
 namespace Almond
 {
-    class AnimationControllerAsset;
     struct SoundConfig;
 
     class MaterialEditor : public AssetEditor

@@ -40,7 +40,7 @@ namespace Almond
             sceneData->m_Camera.OnUpdate(ts);
             // m_Scene->OnUpdate(ts);
             if (sceneData->m_IsViewportVisible)
-                sceneData->m_Scene->OnRenderEditor(sceneData->m_SceneRenderer, ts, sceneData->m_Camera);
+                sceneData->m_Scene->OnRenderEditor(sceneData->m_SceneRenderer, sceneData->m_Camera);
         }
     }
 

@@ -4,6 +4,7 @@
 
 #include "Almond/Asset/AssetManager.h"
 #include "Almond/Audio/SoundObject.h"
+#include "Almond/Editor/AnimationEditor.h"
 #include "Almond/Editor/NodeGraphEditor/AnimationGraph/AnimationGraphEditor.h"
 #include "Almond/Editor/NodeGraphEditor/SoundGraph/SoundGraphGraphEditor.h"
 
@@ -86,6 +87,7 @@ namespace Almond
         RegisterEditor<SoundConfigEditor>(AssetType::SoundConfig);
         RegisterEditor<MeshColliderEditor>(AssetType::MeshCollider);
         RegisterEditor<SoundGraphNodeGraphEditor>(AssetType::SoundGraphSound);
+        RegisterEditor<AnimationEditor>(AssetType::Animation);
         RegisterEditor<AnimationGraphEditor>(AssetType::AnimationGraph);
     }
 

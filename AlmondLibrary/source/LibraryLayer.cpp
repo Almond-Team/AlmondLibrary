@@ -298,7 +298,7 @@ namespace Almond
 
         AL_CONSOLE_LOG_INFO("Building Project Data...");
 
-        Ref<Project> library = Library::GetActive();
+        Ref<Library> library = Library::GetActive();
         LibrarySerializer serializer(library);
         std::filesystem::path path = Library::GetActiveAssetDirectory() / "Library.adat";
         if (serializer.SerializeRuntime(path))
@@ -1814,13 +1814,13 @@ namespace Almond
                 m_EditorCamera.SetActive(m_AllowViewportCameraEvents);
                 m_EditorCamera.OnUpdate(ts);
                 m_EditorScene->OnUpdateEditor(ts);
-                m_EditorScene->OnRenderEditor(m_ViewportRenderer, ts, m_EditorCamera);
+                m_EditorScene->OnRenderEditor(m_ViewportRenderer, m_EditorCamera);
 
                 if (m_ShowSecondViewport)
                 {
                     m_SecondEditorCamera.SetActive(m_ViewportPanel2Focused);
                     m_SecondEditorCamera.OnUpdate(ts);
-                    m_EditorScene->OnRenderEditor(m_SecondViewportRenderer, ts, m_SecondEditorCamera);
+                    m_EditorScene->OnRenderEditor(m_SecondViewportRenderer, m_SecondEditorCamera);
                 }
 
                 OnRender2D();
@@ -1844,12 +1844,12 @@ namespace Almond
                 {
                     m_EditorCamera.SetActive(m_ViewportPanelMouseOver || m_AllowViewportCameraEvents);
                     m_EditorCamera.OnUpdate(ts);
-                    m_RuntimeScene->OnRenderEditor(m_ViewportRenderer, ts, m_EditorCamera);
+                    m_RuntimeScene->OnRenderEditor(m_ViewportRenderer, m_EditorCamera);
                     OnRender2D();
                 }
                 else
                 {
-                    m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer, ts);
+                    m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer);
                 }
 
                 auto sceneUpdateQueue = m_PostSceneUpdateQueue;
@@ -1863,7 +1863,7 @@ namespace Almond
                 m_EditorCamera.SetActive(m_AllowViewportCameraEvents);
                 m_EditorCamera.OnUpdate(ts);
                 m_SimulationScene->OnUpdateRuntime(ts);
-                m_SimulationScene->OnRenderSimulation(m_ViewportRenderer, ts, m_EditorCamera);
+                m_SimulationScene->OnRenderSimulation(m_ViewportRenderer, m_EditorCamera);
                 break;
             }
         case SceneState::Pause:
@@ -1871,7 +1871,7 @@ namespace Almond
                 m_EditorCamera.SetActive(m_ViewportPanelMouseOver);
                 m_EditorCamera.OnUpdate(ts);
 
-                m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer, ts);
+                m_RuntimeScene->OnRenderRuntime(m_ViewportRenderer);
                 break;
             }
         }
@@ -2149,9 +2149,9 @@ namespace Almond
 
         std::filesystem::create_directories(libraryPath / "Assets" / "Audio");
         std::filesystem::create_directories(libraryPath / "Assets" / "Materials");
-        std::filesystem::create_directories(libraryPath / "Assets" / "Meshes" / "Source");
+        std::filesystem::create_directories(libraryPath / "Assets" / "Meshes" / "Default");
+        std::filesystem::create_directories(libraryPath / "Assets" / "Meshes" / "Source" / "Default");
         std::filesystem::create_directories(libraryPath / "Assets" / "Scenes");
-        std::filesystem::create_directories(libraryPath / "Assets" / "Scripts" / "Binaries");
         std::filesystem::create_directories(libraryPath / "Assets" / "Textures");
 
         //NOTE (Tim) : Copying meshes from resources, change this in the future to just a vertex buffer thats built into 
@@ -2159,7 +2159,7 @@ namespace Almond
         {
             std::filesystem::path originalFilePath = almondRootDirectoryString +
                 "/AlmondLibrary/Resources/Meshes/Default";
-            std::filesystem::path targetPath = libraryPath / "Assets" / "Meshes" / "Default" / "Source";
+            std::filesystem::path targetPath = libraryPath / "Assets" / "Meshes" / "Source" / "Default";
             AL_CORE_VERIFY(std::filesystem::exists(originalFilePath));
 
             for (const auto& dirEntry : std::filesystem::directory_iterator(originalFilePath))
