@@ -3,13 +3,8 @@
 
 namespace Colors
 {
-    static float Convert_sRGB_FromLinear(float theLinearValue);
-    static float Convert_sRGB_ToLinear(float thesRGBValue);
-    ImVec4 ConvertFromSRGB(ImVec4 color);
-    ImVec4 ConvertToSRGB(ImVec4 color);
-
     // To experiment with editor theme live you can change these constexpr into static
-    // members of a static "Theme" class and add a quick ImGui window to adjust the colour values
+    // members of a static "Theme" class and add a quick ImGui window to adjust the color values
     namespace Theme
     {
         constexpr auto accent = IM_COL32(236, 158, 36, 255);
