@@ -18,6 +18,7 @@
 
 #include "Almond/Core/Events/SceneEvents.h"
 #include "Almond/Core/Input.h"
+#include "Almond/Utils/AnimationUtils.h"
 
 #include <Jolt/Physics/PhysicsSettings.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
@@ -39,7 +40,7 @@ namespace Almond
         bool ShouldCollide(JPH::ObjectLayer inLayer1, JPH::BroadPhaseLayer inLayer2) const override
         {
             const auto& layerData1 = PhysicsLayerManager::GetLayer(inLayer1);
-            const auto& layerData2 = PhysicsLayerManager::GetLayer((uint8_t)inLayer2);
+            const auto& layerData2 = PhysicsLayerManager::GetLayer(static_cast<uint8_t>(inLayer2));
 
             if (layerData1.LayerID == layerData2.LayerID)
                 return layerData1.CollidesWithSelf;
@@ -176,6 +177,7 @@ namespace Almond
                 auto rigidBody = m_RigidBodies.at(entity.GetUUID());
 
                 auto& transformComponent = entity.GetComponent<TransformComponent>();
+                glm::quat rotation = transformComponent.GetRotation();
                 glm::vec3 scale = transformComponent.Scale;
                 transformComponent.Translation = JoltUtils::FromJoltVector(body->GetPosition());
 
@@ -184,6 +186,8 @@ namespace Almond
 
                 m_EntityScene->ConvertToLocalSpace(entity);
                 transformComponent.Scale = scale;
+
+                Utils::ReorientAnimation(entity, rotation, transformComponent.GetRotation());
             }
         }
 
@@ -562,12 +566,16 @@ namespace Almond
 
         Entity entity = m_EntityScene->GetEntityWithUUID(bodyRef.GetUserData());
         auto& transformComponent = entity.GetComponent<TransformComponent>();
+        
+        glm::quat rotation = transformComponent.GetRotation();
         glm::vec3 scale = transformComponent.Scale;
+        
         transformComponent.Translation = JoltUtils::FromJoltVector(bodyRef.GetPosition());
         transformComponent.SetRotation(JoltUtils::FromJoltQuat(bodyRef.GetRotation()));
-
         m_EntityScene->ConvertToLocalSpace(entity);
         transformComponent.Scale = scale;
+
+        Utils::ReorientAnimation(entity, rotation, transformComponent.GetRotation());
     }
 
     /////////// RayCast Filter for determining if a body should be excluded from the ray cast result ///////////

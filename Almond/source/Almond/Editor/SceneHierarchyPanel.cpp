@@ -20,6 +20,7 @@
 #include "Almond/Renderer/MeshFactory.h"
 #include "Almond/Renderer/Renderer.h"
 #include "Almond/Renderer/UI/Font.h"
+#include "Almond//Utils/AnimationUtils.h"
 
 #include <format>
 #include <imgui.h>
@@ -36,25 +37,25 @@ namespace Almond
 
     SelectionContext SceneHierarchyPanel::s_ActiveSelectionContext = SelectionContext::Scene;
 
-    SceneHierarchyPanel::SceneHierarchyPanel(const Ref<Scene>& context, SelectionContext selectionContext,
-                                             bool isWindow)
-        : m_Context(context), m_IsWindow(isWindow), m_SelectionContext(selectionContext)
+    SceneHierarchyPanel::SceneHierarchyPanel(const Ref<Scene> &context, SelectionContext selectionContext,
+                                             bool isWindow) :
+        m_Context(context), m_IsWindow(isWindow), m_SelectionContext(selectionContext)
     {
         if (m_Context)
-            m_Context->SetEntityDestroyedCallback([this](const Entity& entity) { OnExternalEntityDestroyed(entity); });
+            m_Context->SetEntityDestroyedCallback([this](const Entity &entity) { OnExternalEntityDestroyed(entity); });
 
         m_ComponentCopyScene = Scene::CreateEmpty();
         m_ComponentCopyEntity = m_ComponentCopyScene->CreateEntity();
     }
 
-    void SceneHierarchyPanel::SetSceneContext(const Ref<Scene>& scene)
+    void SceneHierarchyPanel::SetSceneContext(const Ref<Scene> &scene)
     {
         m_Context = scene;
         if (m_Context)
-            m_Context->SetEntityDestroyedCallback([this](const Entity& entity) { OnExternalEntityDestroyed(entity); });
+            m_Context->SetEntityDestroyedCallback([this](const Entity &entity) { OnExternalEntityDestroyed(entity); });
     }
 
-    void SceneHierarchyPanel::OnImGuiRender(bool& isOpen)
+    void SceneHierarchyPanel::OnImGuiRender(bool &isOpen)
     {
         AL_PROFILE_FUNC();
         if (m_IsWindow)
@@ -129,7 +130,7 @@ namespace Almond
                         for (int column = 0; column < ImGui::TableGetColumnCount(); column++)
                         {
                             ImGui::TableSetColumnIndex(column);
-                            const char* column_name = ImGui::TableGetColumnName(column);
+                            const char *column_name = ImGui::TableGetColumnName(column);
                             UI::ScopedID columnID(column);
 
                             UI::ShiftCursor(edgeOffset * 3.0f, edgeOffset * 2.0f);
@@ -176,7 +177,7 @@ namespace Almond
 
         if (ImGui::BeginDragDropTargetCustom(windowRect, ImGui::GetCurrentWindow()->ID))
         {
-            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(
+            if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(
                 "scene_entity_hierarchy", ImGuiDragDropFlags_AcceptNoDrawDefaultRect))
             {
                 size_t count = payload->DataSize / sizeof(UUID);
@@ -184,7 +185,7 @@ namespace Almond
                 bool canDrop = true;
                 for (size_t i = 0; i < count; i++)
                 {
-                    UUID entityID = *(static_cast<UUID*>(payload->Data) + i);
+                    UUID entityID = *(static_cast<UUID *>(payload->Data) + i);
                     Entity entity = m_Context->GetEntityWithUUID(entityID);
                     if (entity.HasComponent<MeshTagComponent>())
                     {
@@ -197,7 +198,7 @@ namespace Almond
                 {
                     for (size_t i = 0; i < count; i++)
                     {
-                        UUID entityID = *(static_cast<UUID*>(payload->Data) + i);
+                        UUID entityID = *(static_cast<UUID *>(payload->Data) + i);
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         m_Context->UnparentEntity(entity);
                     }
@@ -220,13 +221,13 @@ namespace Almond
             ImGui::End();
     }
 
-    void SceneHierarchyPanel::OnEvent(Event& event)
+    void SceneHierarchyPanel::OnEvent(Event &event)
     {
         if (!m_IsWindowFocused)
             return;
 
         EventDispatcher dispatcher(event);
-        dispatcher.Dispatch<MouseButtonReleasedEvent>([&](MouseButtonReleasedEvent& e)
+        dispatcher.Dispatch<MouseButtonReleasedEvent>([&](MouseButtonReleasedEvent &e)
         {
             if (ImGui::IsMouseHoveringRect(s_WindowBounds.Min, s_WindowBounds.Max, false) && !ImGui::IsAnyItemHovered())
             {
@@ -239,31 +240,31 @@ namespace Almond
             return false;
         });
 
-        dispatcher.Dispatch<KeyPressedEvent>([&](KeyPressedEvent& e)
+        dispatcher.Dispatch<KeyPressedEvent>([&](KeyPressedEvent &e)
         {
             if (!m_IsWindowFocused)
                 return false;
 
             switch (e.GetKeyCode())
             {
-                case KeyCode::F:
-                {
-                    s_ActivateSearchWidget = true;
-                    return true;
-                }
-                case KeyCode::Escape:
-                {
-                    m_FirstSelectedRow = -1;
-                    m_LastSelectedRow = -1;
-                    break;
-                }
+            case KeyCode::F:
+            {
+                s_ActivateSearchWidget = true;
+                return true;
+            }
+            case KeyCode::Escape:
+            {
+                m_FirstSelectedRow = -1;
+                m_LastSelectedRow = -1;
+                break;
+            }
             }
 
             return false;
         });
     }
 
-    void SceneHierarchyPanel::DrawEntityCreateMenu(const Entity& parent)
+    void SceneHierarchyPanel::DrawEntityCreateMenu(const Entity &parent)
     {
         if (!ImGui::BeginMenu("Create"))
             return;
@@ -282,7 +283,7 @@ namespace Almond
                 newEntity = m_Context->CreateEntity("Camera");
                 newEntity.AddComponent<CameraComponent>();
 
-                for (auto& func : m_EntityContextMenuPlugins)
+                for (auto &func : m_EntityContextMenuPlugins)
                     func(newEntity);
             }
 
@@ -298,20 +299,20 @@ namespace Almond
         if (ImGui::MenuItem("Text"))
         {
             newEntity = m_Context->CreateEntity("Text");
-            auto& textComp = newEntity.AddComponent<TextComponent>();
+            auto &textComp = newEntity.AddComponent<TextComponent>();
             textComp.FontHandle = Font::GetDefaultFont()->Handle;
         }
 
         if (ImGui::MenuItem("Sprite"))
         {
             newEntity = m_Context->CreateEntity("Sprite");
-            auto& spriteComp = newEntity.AddComponent<SpriteRendererComponent>();
+            auto &spriteComp = newEntity.AddComponent<SpriteRendererComponent>();
         }
 
         if (ImGui::BeginMenu("3D"))
         {
-            auto create3DEntity = [this](const char* entityName, const char* targetAssetName,
-                                         const char* sourceAssetName)
+            auto create3DEntity = [this](const char *entityName, const char *targetAssetName,
+                                         const char *sourceAssetName)
             {
                 Entity entity = m_Context->CreateEntity(entityName);
                 std::filesystem::path sourcePath = "Meshes/Source/Default";
@@ -329,7 +330,8 @@ namespace Almond
                             sourcePath / sourceAssetName);
                         if (AssetManager::GetAsset<Asset>(assetHandle))
                         {
-                            Ref<StaticMesh> mesh = Library::GetEditorAssetManager()->CreateOrReplaceAsset<StaticMesh>(targetPath / targetAssetName, assetHandle, false);
+                            Ref<StaticMesh> mesh = Library::GetEditorAssetManager()->CreateOrReplaceAsset<StaticMesh>(
+                                targetPath / targetAssetName, assetHandle, false);
                             entity.AddComponent<StaticMeshComponent>(mesh->Handle);
                         }
                     }
@@ -382,7 +384,7 @@ namespace Almond
                 // * Don't create any collider at all
                 // * Create a box collider with a small, non-zero height
                 // I've chosen the latter.
-                auto& boxCollider = newEntity.AddComponent<BoxColliderComponent>();
+                auto &boxCollider = newEntity.AddComponent<BoxColliderComponent>();
                 boxCollider.HalfSize = glm::vec3(0.5f, 0.02f, 0.5f);
                 // 0.02 is smallest the height can be before Jolt Physics gives up.
                 boxCollider.Offset = glm::vec3(0.0f, -0.02f, 0.0f);
@@ -472,7 +474,7 @@ namespace Almond
     }
 
 
-    void SceneHierarchyPanel::DrawEntityNode(Entity entity, const std::string& searchFilter)
+    void SceneHierarchyPanel::DrawEntityNode(Entity entity, const std::string &searchFilter)
     {
         auto name = "Unnamed Entity";
         if (entity.HasComponent<TagComponent>())
@@ -488,7 +490,7 @@ namespace Almond
         constexpr float rowHeight = 21.0f;
 
         // ImGui item height tweaks
-        auto* window = ImGui::GetCurrentWindow();
+        auto *window = ImGui::GetCurrentWindow();
         window->DC.CurrLineSize.y = rowHeight;
         //---------------------------------------------
         ImGui::TableNextRow(0, rowHeight);
@@ -535,19 +537,19 @@ namespace Almond
 
         const bool isWindowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
-        const auto& editorSettings = EditorApplicationSettings::Get();
+        const auto &editorSettings = EditorApplicationSettings::Get();
         // Row colouring
         //--------------
 
         // Fill with light selection colour if any of the child entities selected
-        auto isAnyDescendantSelected = [&](const Entity& ent, auto isAnyDescendantSelected) -> bool
+        auto isAnyDescendantSelected = [&](const Entity &ent, auto isAnyDescendantSelected) -> bool
         {
             if (SelectionManager::IsSelected(s_ActiveSelectionContext, ent.GetUUID()))
                 return true;
 
             if (!ent.Children().empty())
             {
-                for (auto& childEntityID : ent.Children())
+                for (auto &childEntityID : ent.Children())
                 {
                     Entity childEntity = m_Context->GetEntityWithUUID(childEntityID);
                     if (isAnyDescendantSelected(childEntity, isAnyDescendantSelected))
@@ -558,7 +560,7 @@ namespace Almond
             return false;
         };
 
-        auto fillRowWithColour = [](const ImColor& colour)
+        auto fillRowWithColour = [](const ImColor &colour)
         {
             for (int column = 0; column < ImGui::TableGetColumnCount(); column++)
                 ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, colour, column);
@@ -606,13 +608,13 @@ namespace Almond
         // Tree node
         //----------
         // TODO: clean up this mess
-        ImGuiContext& g = *GImGui;
-        auto& style = ImGui::GetStyle();
+        ImGuiContext &g = *GImGui;
+        auto &style = ImGui::GetStyle();
         const ImVec2 label_size = ImGui::CalcTextSize(strID.c_str(), nullptr, false);
         const ImVec2 padding = ((flags & ImGuiTreeNodeFlags_FramePadding))
-                                   ? style.FramePadding
-                                   : ImVec2(style.FramePadding.x,
-                                            ImMin(window->DC.CurrLineTextBaseOffset, style.FramePadding.y));
+            ? style.FramePadding
+            : ImVec2(style.FramePadding.x,
+                     ImMin(window->DC.CurrLineTextBaseOffset, style.FramePadding.y));
         const float text_offset_x = g.FontSize + padding.x * 2; // Collapser arrow width + Spacing
         const float text_offset_y = ImMax(padding.y, window->DC.CurrLineTextBaseOffset);
         // Latch before ItemSize changes it
@@ -696,7 +698,7 @@ namespace Almond
 
                     if (ImGui::MenuItem("Set Transform to Editor Camera Transform"))
                     {
-                        for (auto& func : m_EntityContextMenuPlugins)
+                        for (auto &func : m_EntityContextMenuPlugins)
                         {
                             func(entity);
                         }
@@ -761,21 +763,21 @@ namespace Almond
         //------------
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
         {
-            const auto& selectedEntities = SelectionManager::GetSelections(s_ActiveSelectionContext);
+            const auto &selectedEntities = SelectionManager::GetSelections(s_ActiveSelectionContext);
             UUID entityID = entity.GetUUID();
 
             if (!SelectionManager::IsSelected(s_ActiveSelectionContext, entityID))
             {
-                const char* name = entity.Name().c_str();
+                const char *name = entity.Name().c_str();
                 ImGui::TextUnformatted(name);
                 ImGui::SetDragDropPayload("scene_entity_hierarchy", &entityID, 1 * sizeof(UUID));
             }
             else
             {
-                for (const auto& selectedEntity : selectedEntities)
+                for (const auto &selectedEntity : selectedEntities)
                 {
                     Entity e = m_Context->GetEntityWithUUID(selectedEntity);
-                    const char* name = e.Name().c_str();
+                    const char *name = e.Name().c_str();
                     ImGui::TextUnformatted(name);
                 }
 
@@ -788,7 +790,7 @@ namespace Almond
 
         if (ImGui::BeginDragDropTarget())
         {
-            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("scene_entity_hierarchy",
+            if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("scene_entity_hierarchy",
                                                                            ImGuiDragDropFlags_AcceptNoDrawDefaultRect))
             {
                 size_t count = payload->DataSize / sizeof(UUID);
@@ -797,9 +799,10 @@ namespace Almond
                 bool canDrop = true;
                 for (size_t i = 0; i < count; i++)
                 {
-                    UUID droppedEntityID = *(static_cast<UUID*>(payload->Data) + i);
+                    UUID droppedEntityID = *(static_cast<UUID *>(payload->Data) + i);
                     Entity droppedEntity = m_Context->GetEntityWithUUID(droppedEntityID);
-                    if (droppedEntity.HasComponent<MeshTagComponent>()) canDrop = false;
+                    if (droppedEntity.HasComponent<MeshTagComponent>())
+                        canDrop = false;
 
                     if (canDrop && entity.HasComponent<MeshTagComponent>())
                     {
@@ -813,14 +816,15 @@ namespace Almond
                         }
                     }
 
-                    if (!canDrop) break;
+                    if (!canDrop)
+                        break;
                 }
 
                 if (canDrop)
                 {
                     for (size_t i = 0; i < count; i++)
                     {
-                        UUID droppedEntityID = *(static_cast<UUID*>(payload->Data) + i);
+                        UUID droppedEntityID = *(static_cast<UUID *>(payload->Data) + i);
                         Entity droppedEntity = m_Context->GetEntityWithUUID(droppedEntityID);
                         m_Context->ParentEntity(droppedEntity, entity);
                     }
@@ -866,7 +870,7 @@ namespace Almond
         }
     }
 
-    static bool DrawVec3Control(const std::string_view label, glm::vec3& value, bool& manuallyEdited,
+    static bool DrawVec3Control(const std::string_view label, glm::vec3 &value, bool &manuallyEdited,
                                 float resetValue = 0.0f, float columnWidth = 100.0f,
                                 UI::VectorAxis renderMultiSelectAxes = UI::VectorAxis::None)
     {
@@ -891,7 +895,7 @@ namespace Almond
     }
 
     template <typename TComponent>
-    void DrawMaterialTable(SceneHierarchyPanel* _this, const std::vector<UUID>& entities,
+    void DrawMaterialTable(SceneHierarchyPanel *_this, const std::vector<UUID> &entities,
                            Ref<MaterialTable> meshMaterialTable, Ref<MaterialTable> localMaterialTable)
     {
         if (UI::BeginTreeNode("Materials"))
@@ -929,7 +933,7 @@ namespace Almond
 
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                         entities.size() > 1 && _this->IsInconsistentPrimitive<AssetHandle, TComponent>(
-                                            [i](const TComponent& component)
+                                            [i](const TComponent &component)
                                             {
                                                 Ref<MaterialTable> materialTable = nullptr;
                                                 if constexpr (std::is_same_v<TComponent, SubmeshComponent>)
@@ -956,7 +960,7 @@ namespace Almond
                                                                         {
                                                                             Entity entity = context->GetEntityWithUUID(
                                                                                 entityID);
-                                                                            auto& component = entity.GetComponent<
+                                                                            auto &component = entity.GetComponent<
                                                                                 TComponent>();
 
                                                                             if (materialAsset == UUID(0))
@@ -983,7 +987,7 @@ namespace Almond
 
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                         entities.size() > 1 && _this->IsInconsistentPrimitive<AssetHandle, TComponent>(
-                                            [i, localMaterialTable](const TComponent& component)
+                                            [i, localMaterialTable](const TComponent &component)
                                             {
                                                 Ref<MaterialTable> materialTable = component.MaterialTable;
 
@@ -1006,7 +1010,7 @@ namespace Almond
                                                                         {
                                                                             Entity entity = context->GetEntityWithUUID(
                                                                                 entityID);
-                                                                            auto& component = entity.GetComponent<
+                                                                            auto &component = entity.GetComponent<
                                                                                 TComponent>();
 
                                                                             if (materialAsset == UUID(0))
@@ -1032,7 +1036,7 @@ namespace Almond
                         for (auto entityID : entities)
                         {
                             Entity entity = context->GetEntityWithUUID(entityID);
-                            auto& component = entity.GetComponent<TComponent>();
+                            auto &component = entity.GetComponent<TComponent>();
 
                             component.MaterialTable->ClearMaterial(i);
                         }
@@ -1049,12 +1053,12 @@ namespace Almond
     }
 
     template <typename TComponent, typename... TIncompatibleComponents>
-    void DrawSimpleAddComponentButton(SceneHierarchyPanel* _this, const std::string& name,
+    void DrawSimpleAddComponentButton(SceneHierarchyPanel *_this, const std::string &name,
                                       Ref<Texture2D> icon = nullptr)
     {
         bool canAddComponent = false;
 
-        for (const auto& entityID : SelectionManager::GetSelections(SceneHierarchyPanel::GetActiveSelectionContext()))
+        for (const auto &entityID : SelectionManager::GetSelections(SceneHierarchyPanel::GetActiveSelectionContext()))
         {
             Entity entity = _this->GetSceneContext()->GetEntityWithUUID(entityID);
             if (!entity.HasComponent<TComponent>())
@@ -1071,7 +1075,7 @@ namespace Almond
             icon = EditorResources::AssetIcon;
 
         constexpr float rowHeight = 25.0f;
-        auto* window = ImGui::GetCurrentWindow();
+        auto *window = ImGui::GetCurrentWindow();
         window->DC.CurrLineSize.y = rowHeight;
         ImGui::TableNextRow(0, rowHeight);
         ImGui::TableSetColumnIndex(0);
@@ -1091,7 +1095,7 @@ namespace Almond
         ImGui::SetItemAllowOverlap();
         ImGui::PopClipRect();
 
-        auto fillRowWithColour = [](const ImColor& colour)
+        auto fillRowWithColour = [](const ImColor &colour)
         {
             for (int column = 0; column < ImGui::TableGetColumnCount(); column++)
                 ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, colour, column);
@@ -1109,7 +1113,7 @@ namespace Almond
 
         if (isRowClicked)
         {
-            for (const auto& entityID : SelectionManager::GetSelections(
+            for (const auto &entityID : SelectionManager::GetSelections(
                      SceneHierarchyPanel::GetActiveSelectionContext()))
             {
                 Entity entity = _this->GetSceneContext()->GetEntityWithUUID(entityID);
@@ -1126,12 +1130,12 @@ namespace Almond
     }
 
     template <typename TComponent, typename... TIncompatibleComponents, typename OnAddedFunction>
-    void DrawAddComponentButton(SceneHierarchyPanel* _this, const std::string& name, OnAddedFunction onComponentAdded,
+    void DrawAddComponentButton(SceneHierarchyPanel *_this, const std::string &name, OnAddedFunction onComponentAdded,
                                 Ref<Texture2D> icon = nullptr)
     {
         bool canAddComponent = false;
 
-        for (const auto& entityID : SelectionManager::GetSelections(SceneHierarchyPanel::GetActiveSelectionContext()))
+        for (const auto &entityID : SelectionManager::GetSelections(SceneHierarchyPanel::GetActiveSelectionContext()))
         {
             Entity entity = _this->GetSceneContext()->GetEntityWithUUID(entityID);
             if (!entity.HasComponent<TComponent>())
@@ -1148,7 +1152,7 @@ namespace Almond
             icon = EditorResources::AssetIcon;
 
         constexpr float rowHeight = 25.0f;
-        auto* window = ImGui::GetCurrentWindow();
+        auto *window = ImGui::GetCurrentWindow();
         window->DC.CurrLineSize.y = rowHeight;
         ImGui::TableNextRow(0, rowHeight);
         ImGui::TableSetColumnIndex(0);
@@ -1168,7 +1172,7 @@ namespace Almond
         ImGui::SetItemAllowOverlap();
         ImGui::PopClipRect();
 
-        auto fillRowWithColour = [](const ImColor& colour)
+        auto fillRowWithColour = [](const ImColor &colour)
         {
             for (int column = 0; column < ImGui::TableGetColumnCount(); column++)
                 ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, colour, column);
@@ -1186,7 +1190,7 @@ namespace Almond
 
         if (isRowClicked)
         {
-            for (const auto& entityID : SelectionManager::GetSelections(
+            for (const auto &entityID : SelectionManager::GetSelections(
                      SceneHierarchyPanel::GetActiveSelectionContext()))
             {
                 Entity entity = _this->GetSceneContext()->GetEntityWithUUID(entityID);
@@ -1196,7 +1200,7 @@ namespace Almond
 
                 if (!entity.HasComponent<TComponent>())
                 {
-                    auto& component = entity.AddComponent<TComponent>();
+                    auto &component = entity.AddComponent<TComponent>();
                     onComponentAdded(entity, component);
                 }
             }
@@ -1205,7 +1209,7 @@ namespace Almond
         }
     }
 
-    void SceneHierarchyPanel::DrawComponents(const std::vector<UUID>& entityIDs)
+    void SceneHierarchyPanel::DrawComponents(const std::vector<UUID> &entityIDs)
     {
         if (entityIDs.size() == 0)
             return;
@@ -1234,11 +1238,11 @@ namespace Almond
             ImGui::SameLine(0.0f, 4.0f);
             UI::ShiftCursorY(-iconOffset);
 
-            const bool inconsistentTag = IsInconsistentString<TagComponent>([](const TagComponent& tagComponent)
+            const bool inconsistentTag = IsInconsistentString<TagComponent>([](const TagComponent &tagComponent)
             {
                 return tagComponent.Tag;
             });
-            const std::string& tag = (isMultiSelect && inconsistentTag) ? "---" : firstEntity.Name();
+            const std::string &tag = (isMultiSelect && inconsistentTag) ? "---" : firstEntity.Name();
 
             char buffer[256] = {};
             buffer[0] = 0; // Setting the first byte to 0 makes checking if string is empty easier later.
@@ -1346,14 +1350,14 @@ namespace Almond
                     DrawSimpleAddComponentButton<SpriteRendererComponent>(
                         this, "Sprite Renderer", EditorResources::SpriteIcon);
                     DrawSimpleAddComponentButton<AnimationComponent>(this, "Animation", EditorResources::AnimationIcon);
-                    DrawAddComponentButton<TextComponent>(this, "Text", [](Entity entity, TextComponent& tc)
+                    DrawAddComponentButton<TextComponent>(this, "Text", [](Entity entity, TextComponent &tc)
                     {
                         tc.FontHandle = Font::GetDefaultFont()->Handle;
                     }, EditorResources::TextIcon);
                     DrawSimpleAddComponentButton<RigidBodyComponent>(this, "Rigidbody", EditorResources::RigidBodyIcon);
                     DrawAddComponentButton<CompoundColliderComponent>(this, "Compound Collider",
                                                                       [&](Entity entity,
-                                                                          CompoundColliderComponent& component)
+                                                                          CompoundColliderComponent &component)
                                                                       {
                                                                           component.CompoundedColliderEntities =
                                                                               m_Context->GetAllChildren(entity);
@@ -1368,14 +1372,14 @@ namespace Almond
                         this, "Capsule Collider", EditorResources::CapsuleColliderIcon);
                     DrawAddComponentButton<MeshColliderComponent>(this, "Mesh Collider",
                                                                   [&](Entity entity,
-                                                                      MeshColliderComponent& colliderComponent)
+                                                                      MeshColliderComponent &colliderComponent)
                                                                   {
                                                                       PhysicsSystem::GetOrCreateColliderAsset(
                                                                           entity, colliderComponent);
                                                                   }, EditorResources::MeshColliderIcon);
                     DrawSimpleAddComponentButton<AudioComponent>(this, "Audio", EditorResources::AudioIcon);
                     DrawAddComponentButton<AudioListenerComponent>(this, "Audio Listener",
-                                                                   [&](Entity entity, AudioListenerComponent& alc)
+                                                                   [&](Entity entity, AudioListenerComponent &alc)
                                                                    {
                                                                        auto view = m_Context->GetAllEntitiesWith<
                                                                            AudioListenerComponent>();
@@ -1390,9 +1394,9 @@ namespace Almond
             }
         }
 
-        const auto& editorSettings = EditorApplicationSettings::Get();
+        const auto &editorSettings = EditorApplicationSettings::Get();
         DrawComponent<TransformComponent>("Transform",
-                                          [&](TransformComponent& firstComponent, const std::vector<UUID>& entities,
+                                          [&](TransformComponent &firstComponent, const std::vector<UUID> &entities,
                                               const bool isMultiEdit)
                                           {
                                               UI::ScopedStyle spacing(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
@@ -1414,17 +1418,17 @@ namespace Almond
                                               if (isMultiEdit)
                                               {
                                                   UI::VectorAxis translationAxes = GetInconsistentVectorAxis<
-                                                      glm::vec3, TransformComponent>([](const TransformComponent& other)
+                                                      glm::vec3, TransformComponent>([](const TransformComponent &other)
                                                   {
                                                       return other.Translation;
                                                   });
                                                   UI::VectorAxis rotationAxes = GetInconsistentVectorAxis<
-                                                      glm::vec3, TransformComponent>([](const TransformComponent& other)
+                                                      glm::vec3, TransformComponent>([](const TransformComponent &other)
                                                   {
                                                       return other.GetRotationEuler();
                                                   });
                                                   UI::VectorAxis scaleAxes = GetInconsistentVectorAxis<
-                                                      glm::vec3, TransformComponent>([](const TransformComponent& other)
+                                                      glm::vec3, TransformComponent>([](const TransformComponent &other)
                                                   {
                                                       return other.Scale;
                                                   });
@@ -1462,10 +1466,10 @@ namespace Almond
                                                               rotation, oldRotation);
                                                           scaleAxes = GetInconsistentVectorAxis(scale, oldScale);
 
-                                                          for (auto& entityID : entities)
+                                                          for (auto &entityID : entities)
                                                           {
                                                               Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                              auto& component = entity.GetComponent<
+                                                              auto &component = entity.GetComponent<
                                                                   TransformComponent>();
 
                                                               if ((translationAxes & UI::VectorAxis::X) !=
@@ -1478,18 +1482,20 @@ namespace Almond
                                                                   UI::VectorAxis::None)
                                                                   component.Translation.z = translation.z;
 
-                                                              glm::vec3 componentRotation = component.
-                                                                  GetRotationEuler();
+                                                              glm::quat oldRotation = component.GetRotation();
+                                                              glm::vec3 newRotationEuler = component.GetRotationEuler();
                                                               if ((rotationAxes & UI::VectorAxis::X) !=
                                                                   UI::VectorAxis::None)
-                                                                  componentRotation.x = glm::radians(rotation.x);
+                                                                  newRotationEuler.x = glm::radians(rotation.x);
                                                               if ((rotationAxes & UI::VectorAxis::Y) !=
                                                                   UI::VectorAxis::None)
-                                                                  componentRotation.y = glm::radians(rotation.y);
+                                                                  newRotationEuler.y = glm::radians(rotation.y);
                                                               if ((rotationAxes & UI::VectorAxis::Z) !=
                                                                   UI::VectorAxis::None)
-                                                                  componentRotation.z = glm::radians(rotation.z);
-                                                              component.SetRotationEuler(componentRotation);
+                                                                  newRotationEuler.z = glm::radians(rotation.z);
+                                                              component.SetRotationEuler(newRotationEuler);
+                                                              Utils::ReorientAnimation(
+                                                                  entity, oldRotation, component.GetRotation());
 
                                                               if ((scaleAxes & UI::VectorAxis::X) !=
                                                                   UI::VectorAxis::None)
@@ -1508,10 +1514,10 @@ namespace Almond
                                                           glm::vec3 rotationDiff = rotation - oldRotation;
                                                           glm::vec3 scaleDiff = scale - oldScale;
 
-                                                          for (auto& entityID : entities)
+                                                          for (auto &entityID : entities)
                                                           {
                                                               Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                              auto& component = entity.GetComponent<
+                                                              auto &component = entity.GetComponent<
                                                                   TransformComponent>();
 
                                                               component.Translation += translationDiff;
@@ -1527,7 +1533,7 @@ namespace Almond
                                               else
                                               {
                                                   Entity entity = m_Context->GetEntityWithUUID(entities[0]);
-                                                  auto& component = entity.GetComponent<TransformComponent>();
+                                                  auto &component = entity.GetComponent<TransformComponent>();
 
                                                   ImGui::TableNextRow();
                                                   DrawVec3Control("Translation", component.Translation,
@@ -1536,7 +1542,12 @@ namespace Almond
                                                   ImGui::TableNextRow();
                                                   glm::vec3 rotation = degrees(component.GetRotationEuler());
                                                   if (DrawVec3Control("Rotation", rotation, rotationManuallyEdited))
-                                                      component.SetRotationEuler(radians(rotation));
+                                                  {
+                                                      glm::quat oldRotation = component.GetRotation();
+                                                      component.SetRotationEuler(glm::radians(rotation));
+                                                      Utils::ReorientAnimation(
+                                                          entity, oldRotation, component.GetRotation());
+                                                  }
 
                                                   ImGui::TableNextRow();
                                                   DrawVec3Control("Scale", component.Scale, scaleManuallyEdited, 1.0f);
@@ -1551,7 +1562,7 @@ namespace Almond
                                           }, EditorResources::TransformIcon);
 
         DrawComponent<MeshComponent>(
-            "Mesh", [&](const MeshComponent& firstComponent, const std::vector<UUID>& entities, const bool isMultiEdit)
+            "Mesh", [&](const MeshComponent &firstComponent, const std::vector<UUID> &entities, const bool isMultiEdit)
             {
                 AssetHandle meshHandle = firstComponent.Mesh;
                 auto mesh = AssetManager::GetAsset<Mesh>(meshHandle);
@@ -1559,10 +1570,10 @@ namespace Almond
                 UI::BeginPropertyGrid();
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<AssetHandle, MeshComponent>(
-                                        [](const MeshComponent& other) { return other.Mesh; }));
+                                        [](const MeshComponent &other) { return other.Mesh; }));
                 UI::PropertyAssetReferenceError error;
                 if (UI::PropertyAssetReferenceWithConversion<Mesh, MeshSource>("Mesh", meshHandle,
-                                                                               [=](const Ref<MeshSource>& meshAsset)
+                                                                               [=](const Ref<MeshSource> &meshAsset)
                                                                                {
                                                                                    if (m_MeshAssetConvertCallback && !
                                                                                        isMultiEdit)
@@ -1573,10 +1584,10 @@ namespace Almond
                 {
                     mesh = AssetManager::GetAsset<Mesh>(meshHandle);
                     meshSource = mesh ? AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()) : nullptr;
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
-                        auto& mc = entity.GetComponent<MeshComponent>();
+                        auto &mc = entity.GetComponent<MeshComponent>();
                         mc.Mesh = meshHandle;
                         m_Context->RebuildMeshEntityHierarchy(entity);
 
@@ -1599,7 +1610,7 @@ namespace Almond
             }, EditorResources::MeshIcon);
 
         DrawComponent<SubmeshComponent>(
-            "Sub Mesh", [&](SubmeshComponent& firstComponent, const std::vector<UUID>& entities, const bool isMultiEdit)
+            "Sub Mesh", [&](SubmeshComponent &firstComponent, const std::vector<UUID> &entities, const bool isMultiEdit)
             {
                 AssetHandle meshHandle = firstComponent.Mesh;
                 auto mesh = AssetManager::GetAsset<Mesh>(meshHandle);
@@ -1610,13 +1621,13 @@ namespace Almond
                     {
                         UI::ScopedItemFlags itemFlags(ImGuiItemFlags_MixedValue,
                                                       isMultiEdit && IsInconsistentPrimitive<bool, SubmeshComponent>(
-                                                          [](const SubmeshComponent& other) { return other.Visible; }));
+                                                          [](const SubmeshComponent &other) { return other.Visible; }));
                         if (UI::Property("Visible", firstComponent.Visible))
                         {
-                            for (auto& entityID : entities)
+                            for (auto &entityID : entities)
                             {
                                 Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                auto& mc = entity.GetComponent<SubmeshComponent>();
+                                auto &mc = entity.GetComponent<SubmeshComponent>();
                                 mc.Visible = firstComponent.Visible;
                             }
                         }
@@ -1625,7 +1636,7 @@ namespace Almond
                         uint32_t submeshIndex = firstComponent.SubmeshIndex;
                         UI::ScopedItemFlags itemFlags(ImGuiItemFlags_MixedValue,
                                                       isMultiEdit && IsInconsistentPrimitive<
-                                                          uint32_t, SubmeshComponent>([](const SubmeshComponent& other)
+                                                          uint32_t, SubmeshComponent>([](const SubmeshComponent &other)
                                                       {
                                                           return other.SubmeshIndex;
                                                       }));
@@ -1642,7 +1653,7 @@ namespace Almond
             }, EditorResources::MeshIcon);
 
         DrawComponent<StaticMeshComponent>("Static Mesh",
-                                           [&](StaticMeshComponent& firstComponent, const std::vector<UUID>& entities,
+                                           [&](StaticMeshComponent &firstComponent, const std::vector<UUID> &entities,
                                                const bool isMultiEdit)
                                            {
                                                AssetHandle meshHandle = firstComponent.StaticMesh;
@@ -1653,16 +1664,16 @@ namespace Almond
                                                ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                    isMultiEdit && IsInconsistentPrimitive<
                                                                        bool, StaticMeshComponent>(
-                                                                       [](const StaticMeshComponent& other)
+                                                                       [](const StaticMeshComponent &other)
                                                                        {
                                                                            return other.Visible;
                                                                        }));
                                                if (UI::Property("Visible", firstComponent.Visible))
                                                {
-                                                   for (auto& entityID : entities)
+                                                   for (auto &entityID : entities)
                                                    {
                                                        Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                       auto& mc = entity.GetComponent<StaticMeshComponent>();
+                                                       auto &mc = entity.GetComponent<StaticMeshComponent>();
                                                        mc.Visible = firstComponent.Visible;
                                                    }
                                                }
@@ -1671,7 +1682,7 @@ namespace Almond
                                                ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                    isMultiEdit && IsInconsistentPrimitive<
                                                                        AssetHandle, StaticMeshComponent>(
-                                                                       [](const StaticMeshComponent& other)
+                                                                       [](const StaticMeshComponent &other)
                                                                        {
                                                                            return other.StaticMesh;
                                                                        }));
@@ -1687,10 +1698,10 @@ namespace Almond
                                                {
                                                    mesh = AssetManager::GetAsset<StaticMesh>(meshHandle);
 
-                                                   for (auto& entityID : entities)
+                                                   for (auto &entityID : entities)
                                                    {
                                                        Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                       auto& mc = entity.GetComponent<StaticMeshComponent>();
+                                                       auto &mc = entity.GetComponent<StaticMeshComponent>();
                                                        mc.StaticMesh = meshHandle;
 
                                                        // TODO(Yan): maybe prompt for this, this isn't always expected behaviour
@@ -1721,14 +1732,14 @@ namespace Almond
                                            }, EditorResources::StaticMeshIcon);
 
         DrawComponent<AnimationComponent>("Animation",
-                                          [&](AnimationComponent& firstComponent, const std::vector<UUID>& entities,
+                                          [&](AnimationComponent &firstComponent, const std::vector<UUID> &entities,
                                               const bool isMultiEdit)
                                           {
                                               UI::BeginPropertyGrid();
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       AssetHandle, AnimationComponent>(
-                                                                      [](const AnimationComponent& other)
+                                                                      [](const AnimationComponent &other)
                                                                       {
                                                                           return other.AnimationGraphHandle;
                                                                       }));
@@ -1751,7 +1762,7 @@ namespace Almond
                                                   for (auto entityID : entities)
                                                   {
                                                       Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                      auto& anim = entity.GetComponent<AnimationComponent>();
+                                                      auto &anim = entity.GetComponent<AnimationComponent>();
                                                       anim.AnimationGraphHandle = firstComponent.AnimationGraphHandle;
                                                       if (animationGraphAsset)
                                                       {
@@ -1767,7 +1778,8 @@ namespace Almond
                                                           anim.AnimationGraph = nullptr;
                                                           anim.BoneEntityIds.clear();
                                                       }
-                                                      anim.RootBoneTransform = m_Context->FindRootBoneTransform(entity, anim.BoneEntityIds);
+                                                      anim.RootBoneTransform = m_Context->FindRootBoneTransform(
+                                                          entity, anim.BoneEntityIds);
                                                   }
                                               }
 
@@ -1785,7 +1797,8 @@ namespace Almond
                                               {
                                                   for (auto [id, value] : firstComponent.AnimationGraph->Ins)
                                                   {
-                                                      if (value.isFloat32()) EditGraphInput<float>(id, value, entities);
+                                                      if (value.isFloat32())
+                                                          EditGraphInput<float>(id, value, entities);
                                                       else if (value.isInt32())
                                                           EditGraphInput<int32_t>(
                                                               id, value, entities);
@@ -1811,22 +1824,22 @@ namespace Almond
                                           }, EditorResources::AnimationIcon);
 
         DrawComponent<CameraComponent>(
-            "Camera", [&](CameraComponent& firstComponent, const std::vector<UUID>& entities, const bool isMultiEdit)
+            "Camera", [&](CameraComponent &firstComponent, const std::vector<UUID> &entities, const bool isMultiEdit)
             {
                 UI::BeginPropertyGrid();
 
                 // Libraryion Type
-                const char* projTypeStrings[] = {"Perspective", "Orthographic"};
+                const char *projTypeStrings[] = {"Perspective", "Orthographic"};
                 int currentProj = static_cast<int>(firstComponent.Camera.GetProjectionType());
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<int, CameraComponent>(
-                                        [](const CameraComponent& other)
+                                        [](const CameraComponent &other)
                                         {
                                             return static_cast<int>(other.Camera.GetProjectionType());
                                         }));
                 if (UI::PropertyDropdown("Libraryion", projTypeStrings, 2, &currentProj))
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<CameraComponent>().Camera.SetProjectionType(
@@ -1841,13 +1854,13 @@ namespace Almond
                     float verticalFOV = firstComponent.Camera.GetDegPerspectiveVerticalFOV();
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                         isMultiEdit && IsInconsistentPrimitive<float, CameraComponent>(
-                                            [](const CameraComponent& other)
+                                            [](const CameraComponent &other)
                                             {
                                                 return other.Camera.GetDegPerspectiveVerticalFOV();
                                             }));
                     if (UI::Property("Vertical FOV", verticalFOV))
                     {
-                        for (auto& entityID : entities)
+                        for (auto &entityID : entities)
                         {
                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                             entity.GetComponent<CameraComponent>().Camera.SetDegPerspectiveVerticalFOV(verticalFOV);
@@ -1858,13 +1871,13 @@ namespace Almond
                     float nearClip = firstComponent.Camera.GetPerspectiveNearClip();
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                         isMultiEdit && IsInconsistentPrimitive<float, CameraComponent>(
-                                            [](const CameraComponent& other)
+                                            [](const CameraComponent &other)
                                             {
                                                 return other.Camera.GetPerspectiveNearClip();
                                             }));
                     if (UI::Property("Near Clip", nearClip))
                     {
-                        for (auto& entityID : entities)
+                        for (auto &entityID : entities)
                         {
                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                             entity.GetComponent<CameraComponent>().Camera.SetPerspectiveNearClip(nearClip);
@@ -1875,13 +1888,13 @@ namespace Almond
                     float farClip = firstComponent.Camera.GetPerspectiveFarClip();
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                         isMultiEdit && IsInconsistentPrimitive<float, CameraComponent>(
-                                            [](const CameraComponent& other)
+                                            [](const CameraComponent &other)
                                             {
                                                 return other.Camera.GetPerspectiveFarClip();
                                             }));
                     if (UI::Property("Far Clip", farClip))
                     {
-                        for (auto& entityID : entities)
+                        for (auto &entityID : entities)
                         {
                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                             entity.GetComponent<CameraComponent>().Camera.SetPerspectiveFarClip(farClip);
@@ -1896,13 +1909,13 @@ namespace Almond
                     float orthoSize = firstComponent.Camera.GetOrthographicSize();
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                         isMultiEdit && IsInconsistentPrimitive<float, CameraComponent>(
-                                            [](const CameraComponent& other)
+                                            [](const CameraComponent &other)
                                             {
                                                 return other.Camera.GetOrthographicSize();
                                             }));
                     if (UI::Property("Size", orthoSize))
                     {
-                        for (auto& entityID : entities)
+                        for (auto &entityID : entities)
                         {
                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                             entity.GetComponent<CameraComponent>().Camera.SetOrthographicSize(orthoSize);
@@ -1913,13 +1926,13 @@ namespace Almond
                     float nearClip = firstComponent.Camera.GetOrthographicNearClip();
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                         isMultiEdit && IsInconsistentPrimitive<float, CameraComponent>(
-                                            [](const CameraComponent& other)
+                                            [](const CameraComponent &other)
                                             {
                                                 return other.Camera.GetOrthographicNearClip();
                                             }));
                     if (UI::Property("Near Clip", nearClip))
                     {
-                        for (auto& entityID : entities)
+                        for (auto &entityID : entities)
                         {
                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                             entity.GetComponent<CameraComponent>().Camera.SetOrthographicNearClip(nearClip);
@@ -1930,13 +1943,13 @@ namespace Almond
                     float farClip = firstComponent.Camera.GetOrthographicFarClip();
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                         isMultiEdit && IsInconsistentPrimitive<float, CameraComponent>(
-                                            [](const CameraComponent& other)
+                                            [](const CameraComponent &other)
                                             {
                                                 return other.Camera.GetOrthographicFarClip();
                                             }));
                     if (UI::Property("Far Clip", farClip))
                     {
-                        for (auto& entityID : entities)
+                        for (auto &entityID : entities)
                         {
                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                             entity.GetComponent<CameraComponent>().Camera.SetOrthographicFarClip(farClip);
@@ -1947,11 +1960,11 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<bool, CameraComponent>(
-                                        [](const CameraComponent& other) { return other.Primary; }));
+                                        [](const CameraComponent &other) { return other.Primary; }));
                 if (UI::Property("Main Camera", firstComponent.Primary))
                 {
                     // Does this even make sense???
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<CameraComponent>().Primary = firstComponent.Primary;
@@ -1963,9 +1976,9 @@ namespace Almond
             }, EditorResources::CameraIcon);
 
         DrawComponent<TextComponent>(
-            "Text", [&](TextComponent& firstComponent, const std::vector<UUID>& entities, const bool isMultiEdit)
+            "Text", [&](TextComponent &firstComponent, const std::vector<UUID> &entities, const bool isMultiEdit)
             {
-                const bool inconsistentText = IsInconsistentString<TextComponent>([](const TextComponent& other)
+                const bool inconsistentText = IsInconsistentString<TextComponent>([](const TextComponent &other)
                 {
                     return other.TextString;
                 });
@@ -1975,10 +1988,10 @@ namespace Almond
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, isMultiEdit && inconsistentText);
                 if (UI::PropertyMultiline("Text String", firstComponent.TextString))
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
-                        auto& textComponent = entity.GetComponent<TextComponent>();
+                        auto &textComponent = entity.GetComponent<TextComponent>();
                         textComponent.TextString = firstComponent.TextString;
                         textComponent.TextHash = std::hash<std::string>()(textComponent.TextString);
                     }
@@ -1995,11 +2008,11 @@ namespace Almond
                     }
 
                     const bool inconsistentFont = IsInconsistentPrimitive<AssetHandle, TextComponent>(
-                        [](const TextComponent& other) { return other.FontHandle; });
+                        [](const TextComponent &other) { return other.FontHandle; });
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, isMultiEdit && inconsistentFont);
                     if (UI::PropertyAssetReference<Font>("Font", firstComponent.FontHandle, "", nullptr, settings))
                     {
-                        for (auto& entityID : entities)
+                        for (auto &entityID : entities)
                         {
                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                             entity.GetComponent<TextComponent>().FontHandle = firstComponent.FontHandle;
@@ -2013,7 +2026,7 @@ namespace Almond
                         float prevItemHeight = ImGui::GetItemRectSize().y;
                         if (ImGui::Button("X", {prevItemHeight, prevItemHeight}))
                         {
-                            for (auto& entityID : entities)
+                            for (auto &entityID : entities)
                             {
                                 Entity entity = m_Context->GetEntityWithUUID(entityID);
                                 entity.GetComponent<TextComponent>().FontHandle = Font::GetDefaultFont()->Handle;
@@ -2025,10 +2038,10 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<glm::vec4, TextComponent>(
-                                        [](const TextComponent& other) { return other.Color; }));
+                                        [](const TextComponent &other) { return other.Color; }));
                 if (UI::PropertyColor("Color", firstComponent.Color))
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<TextComponent>().Color = firstComponent.Color;
@@ -2038,10 +2051,10 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<float, TextComponent>(
-                                        [](const TextComponent& other) { return other.LineSpacing; }));
+                                        [](const TextComponent &other) { return other.LineSpacing; }));
                 if (UI::Property("Line Spacing", firstComponent.LineSpacing, 0.01f))
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<TextComponent>().LineSpacing = firstComponent.LineSpacing;
@@ -2051,10 +2064,10 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<float, TextComponent>(
-                                        [](const TextComponent& other) { return other.Kerning; }));
+                                        [](const TextComponent &other) { return other.Kerning; }));
                 if (UI::Property("Kerning", firstComponent.Kerning, 0.01f))
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<TextComponent>().Kerning = firstComponent.Kerning;
@@ -2066,10 +2079,10 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<float, TextComponent>(
-                                        [](const TextComponent& other) { return other.MaxWidth; }));
+                                        [](const TextComponent &other) { return other.MaxWidth; }));
                 if (UI::Property("Max Width", firstComponent.MaxWidth))
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<TextComponent>().MaxWidth = firstComponent.MaxWidth;
@@ -2079,10 +2092,10 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<bool, TextComponent>(
-                                        [](const TextComponent& other) { return other.ScreenSpace; }));
+                                        [](const TextComponent &other) { return other.ScreenSpace; }));
                 if (UI::Property("Screen Space", firstComponent.ScreenSpace))
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<TextComponent>().ScreenSpace = firstComponent.ScreenSpace;
@@ -2092,10 +2105,10 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<bool, TextComponent>(
-                                        [](const TextComponent& other) { return other.DropShadow; }));
+                                        [](const TextComponent &other) { return other.DropShadow; }));
                 if (UI::Property("Drop Shadow", firstComponent.DropShadow))
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<TextComponent>().DropShadow = firstComponent.DropShadow;
@@ -2107,10 +2120,10 @@ namespace Almond
                 {
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                         isMultiEdit && IsInconsistentPrimitive<float, TextComponent>(
-                                            [](const TextComponent& other) { return other.ShadowDistance; }));
+                                            [](const TextComponent &other) { return other.ShadowDistance; }));
                     if (UI::Property("Shadow Distance", firstComponent.ShadowDistance))
                     {
-                        for (auto& entityID : entities)
+                        for (auto &entityID : entities)
                         {
                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                             entity.GetComponent<TextComponent>().ShadowDistance = firstComponent.ShadowDistance;
@@ -2120,10 +2133,10 @@ namespace Almond
 
                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                         isMultiEdit && IsInconsistentPrimitive<glm::vec4, TextComponent>(
-                                            [](const TextComponent& other) { return other.ShadowColor; }));
+                                            [](const TextComponent &other) { return other.ShadowColor; }));
                     if (UI::PropertyColor("Shadow Color", firstComponent.ShadowColor))
                     {
-                        for (auto& entityID : entities)
+                        for (auto &entityID : entities)
                         {
                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                             entity.GetComponent<TextComponent>().ShadowColor = firstComponent.ShadowColor;
@@ -2136,8 +2149,8 @@ namespace Almond
             }, EditorResources::TextIcon);
 
         DrawComponent<DirectionalLightComponent>("Directional Light",
-                                                 [&](DirectionalLightComponent& firstComponent,
-                                                     const std::vector<UUID>& entities, const bool isMultiEdit)
+                                                 [&](DirectionalLightComponent &firstComponent,
+                                                     const std::vector<UUID> &entities, const bool isMultiEdit)
                                                  {
                                                      UI::BeginPropertyGrid();
 
@@ -2145,13 +2158,13 @@ namespace Almond
                                                          ImGuiItemFlags_MixedValue,
                                                          isMultiEdit && IsInconsistentPrimitive<
                                                              glm::vec3, DirectionalLightComponent>(
-                                                             [](const DirectionalLightComponent& other)
+                                                             [](const DirectionalLightComponent &other)
                                                              {
                                                                  return other.Radiance;
                                                              }));
                                                      if (UI::PropertyColor("Radiance", firstComponent.Radiance))
                                                      {
-                                                         for (auto& entityID : entities)
+                                                         for (auto &entityID : entities)
                                                          {
                                                              Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                              entity.GetComponent<DirectionalLightComponent>().Radiance =
@@ -2164,14 +2177,14 @@ namespace Almond
                                                          ImGuiItemFlags_MixedValue,
                                                          isMultiEdit && IsInconsistentPrimitive<
                                                              float, DirectionalLightComponent>(
-                                                             [](const DirectionalLightComponent& other)
+                                                             [](const DirectionalLightComponent &other)
                                                              {
                                                                  return other.Intensity;
                                                              }));
                                                      if (UI::Property("Intensity", firstComponent.Intensity, 0.1f, 0.0f,
                                                                       1000.0f))
                                                      {
-                                                         for (auto& entityID : entities)
+                                                         for (auto &entityID : entities)
                                                          {
                                                              Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                              entity.GetComponent<DirectionalLightComponent>().Intensity
@@ -2184,13 +2197,13 @@ namespace Almond
                                                          ImGuiItemFlags_MixedValue,
                                                          isMultiEdit && IsInconsistentPrimitive<
                                                              bool, DirectionalLightComponent>(
-                                                             [](const DirectionalLightComponent& other)
+                                                             [](const DirectionalLightComponent &other)
                                                              {
                                                                  return other.CastShadows;
                                                              }));
                                                      if (UI::Property("Cast Shadows", firstComponent.CastShadows))
                                                      {
-                                                         for (auto& entityID : entities)
+                                                         for (auto &entityID : entities)
                                                          {
                                                              Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                              entity.GetComponent<DirectionalLightComponent>().
@@ -2203,13 +2216,13 @@ namespace Almond
                                                          ImGuiItemFlags_MixedValue,
                                                          isMultiEdit && IsInconsistentPrimitive<
                                                              bool, DirectionalLightComponent>(
-                                                             [](const DirectionalLightComponent& other)
+                                                             [](const DirectionalLightComponent &other)
                                                              {
                                                                  return other.SoftShadows;
                                                              }));
                                                      if (UI::Property("Soft Shadows", firstComponent.SoftShadows))
                                                      {
-                                                         for (auto& entityID : entities)
+                                                         for (auto &entityID : entities)
                                                          {
                                                              Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                              entity.GetComponent<DirectionalLightComponent>().
@@ -2222,13 +2235,13 @@ namespace Almond
                                                          ImGuiItemFlags_MixedValue,
                                                          isMultiEdit && IsInconsistentPrimitive<
                                                              float, DirectionalLightComponent>(
-                                                             [](const DirectionalLightComponent& other)
+                                                             [](const DirectionalLightComponent &other)
                                                              {
                                                                  return other.LightSize;
                                                              }));
                                                      if (UI::Property("Source Size", firstComponent.LightSize))
                                                      {
-                                                         for (auto& entityID : entities)
+                                                         for (auto &entityID : entities)
                                                          {
                                                              Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                              entity.GetComponent<DirectionalLightComponent>().LightSize
@@ -2241,7 +2254,7 @@ namespace Almond
                                                  }, EditorResources::DirectionalLightIcon);
 
         DrawComponent<PointLightComponent>("Point Light",
-                                           [&](PointLightComponent& firstComponent, const std::vector<UUID>& entities,
+                                           [&](PointLightComponent &firstComponent, const std::vector<UUID> &entities,
                                                const bool isMultiEdit)
                                            {
                                                UI::BeginPropertyGrid();
@@ -2249,13 +2262,13 @@ namespace Almond
                                                ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                    isMultiEdit && IsInconsistentPrimitive<
                                                                        glm::vec3, PointLightComponent>(
-                                                                       [](const PointLightComponent& other)
+                                                                       [](const PointLightComponent &other)
                                                                        {
                                                                            return other.Radiance;
                                                                        }));
                                                if (UI::PropertyColor("Radiance", firstComponent.Radiance))
                                                {
-                                                   for (auto& entityID : entities)
+                                                   for (auto &entityID : entities)
                                                    {
                                                        Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                        entity.GetComponent<PointLightComponent>().Radiance =
@@ -2267,14 +2280,14 @@ namespace Almond
                                                ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                    isMultiEdit && IsInconsistentPrimitive<
                                                                        float, PointLightComponent>(
-                                                                       [](const PointLightComponent& other)
+                                                                       [](const PointLightComponent &other)
                                                                        {
                                                                            return other.Intensity;
                                                                        }));
                                                if (UI::Property("Intensity", firstComponent.Intensity, 0.05f, 0.0f,
                                                                 500.0f))
                                                {
-                                                   for (auto& entityID : entities)
+                                                   for (auto &entityID : entities)
                                                    {
                                                        Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                        entity.GetComponent<PointLightComponent>().Intensity =
@@ -2286,14 +2299,14 @@ namespace Almond
                                                ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                    isMultiEdit && IsInconsistentPrimitive<
                                                                        float, PointLightComponent>(
-                                                                       [](const PointLightComponent& other)
+                                                                       [](const PointLightComponent &other)
                                                                        {
                                                                            return other.Radius;
                                                                        }));
                                                if (UI::Property("Radius", firstComponent.Radius, 0.1f, 0.0f,
                                                                 std::numeric_limits<float>::max()))
                                                {
-                                                   for (auto& entityID : entities)
+                                                   for (auto &entityID : entities)
                                                    {
                                                        Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                        entity.GetComponent<PointLightComponent>().Radius =
@@ -2305,13 +2318,13 @@ namespace Almond
                                                ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                    isMultiEdit && IsInconsistentPrimitive<
                                                                        float, PointLightComponent>(
-                                                                       [](const PointLightComponent& other)
+                                                                       [](const PointLightComponent &other)
                                                                        {
                                                                            return other.Falloff;
                                                                        }));
                                                if (UI::Property("Falloff", firstComponent.Falloff, 0.005f, 0.0f, 1.0f))
                                                {
-                                                   for (auto& entityID : entities)
+                                                   for (auto &entityID : entities)
                                                    {
                                                        Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                        entity.GetComponent<PointLightComponent>().Falloff =
@@ -2324,7 +2337,7 @@ namespace Almond
                                            }, EditorResources::PointLightIcon);
 
         DrawComponent<SpotLightComponent>("Spot Light",
-                                          [&](SpotLightComponent& firstComponent, const std::vector<UUID>& entities,
+                                          [&](SpotLightComponent &firstComponent, const std::vector<UUID> &entities,
                                               const bool isMultiEdit)
                                           {
                                               UI::BeginPropertyGrid();
@@ -2332,7 +2345,7 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       glm::vec3, SpotLightComponent>(
-                                                                      [](const SpotLightComponent& other)
+                                                                      [](const SpotLightComponent &other)
                                                                       {
                                                                           return other.Radiance;
                                                                       }));
@@ -2350,7 +2363,7 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       float, SpotLightComponent>(
-                                                                      [](const SpotLightComponent& other)
+                                                                      [](const SpotLightComponent &other)
                                                                       {
                                                                           return other.Intensity;
                                                                       }));
@@ -2369,7 +2382,7 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       float, SpotLightComponent>(
-                                                                      [](const SpotLightComponent& other)
+                                                                      [](const SpotLightComponent &other)
                                                                       {
                                                                           return other.Angle;
                                                                       }));
@@ -2387,7 +2400,7 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       float, SpotLightComponent>(
-                                                                      [](const SpotLightComponent& other)
+                                                                      [](const SpotLightComponent &other)
                                                                       {
                                                                           return other.AngleAttenuation;
                                                                       }));
@@ -2406,7 +2419,7 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       float, SpotLightComponent>(
-                                                                      [](const SpotLightComponent& other)
+                                                                      [](const SpotLightComponent &other)
                                                                       {
                                                                           return other.Falloff;
                                                                       }));
@@ -2424,7 +2437,7 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       float, SpotLightComponent>(
-                                                                      [](const SpotLightComponent& other)
+                                                                      [](const SpotLightComponent &other)
                                                                       {
                                                                           return other.Range;
                                                                       }));
@@ -2443,7 +2456,7 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       bool, SpotLightComponent>(
-                                                                      [](const SpotLightComponent& other)
+                                                                      [](const SpotLightComponent &other)
                                                                       {
                                                                           return other.CastsShadows;
                                                                       }));
@@ -2461,7 +2474,7 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       bool, SpotLightComponent>(
-                                                                      [](const SpotLightComponent& other)
+                                                                      [](const SpotLightComponent &other)
                                                                       {
                                                                           return other.SoftShadows;
                                                                       }));
@@ -2480,7 +2493,7 @@ namespace Almond
                                           }, EditorResources::SpotLightIcon);
 
         DrawComponent<SkyLightComponent>("Sky Light",
-                                         [&](SkyLightComponent& firstComponent, const std::vector<UUID>& entities,
+                                         [&](SkyLightComponent &firstComponent, const std::vector<UUID> &entities,
                                              const bool isMultiEdit)
                                          {
                                              UI::BeginPropertyGrid();
@@ -2488,17 +2501,17 @@ namespace Almond
                                              ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                  isMultiEdit && IsInconsistentPrimitive<
                                                                      AssetHandle, SkyLightComponent>(
-                                                                     [](const SkyLightComponent& other)
+                                                                     [](const SkyLightComponent &other)
                                                                      {
                                                                          return other.SceneEnvironment;
                                                                      }));
                                              if (UI::PropertyAssetReference<Environment>(
                                                  "Environment Map", firstComponent.SceneEnvironment))
                                              {
-                                                 for (auto& entityID : entities)
+                                                 for (auto &entityID : entities)
                                                  {
                                                      Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                     auto& slc = entity.GetComponent<SkyLightComponent>();
+                                                     auto &slc = entity.GetComponent<SkyLightComponent>();
                                                      slc.SceneEnvironment = firstComponent.SceneEnvironment;
                                                      slc.DynamicSky = !firstComponent.SceneEnvironment;
                                                  }
@@ -2508,13 +2521,13 @@ namespace Almond
                                              ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                  isMultiEdit && IsInconsistentPrimitive<
                                                                      float, SkyLightComponent>(
-                                                                     [](const SkyLightComponent& other)
+                                                                     [](const SkyLightComponent &other)
                                                                      {
                                                                          return other.Intensity;
                                                                      }));
                                              if (UI::Property("Intensity", firstComponent.Intensity, 0.01f, 0.0f, 5.0f))
                                              {
-                                                 for (auto& entityID : entities)
+                                                 for (auto &entityID : entities)
                                                  {
                                                      Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                      entity.GetComponent<SkyLightComponent>().Intensity = firstComponent
@@ -2534,7 +2547,7 @@ namespace Almond
                                                          ImGuiItemFlags_MixedValue,
                                                          isMultiEdit && IsInconsistentPrimitive<
                                                              uint32_t, SkyLightComponent>(
-                                                             [](const SkyLightComponent& other)
+                                                             [](const SkyLightComponent &other)
                                                              {
                                                                  Ref<Environment> otherEnv = AssetManager::GetAssetAsync
                                                                      <Environment>(other.SceneEnvironment);
@@ -2558,7 +2571,7 @@ namespace Almond
                                              ImGui::Separator();
 
                                              const bool isInconsistentDynamicSky = IsInconsistentPrimitive<
-                                                 bool, SkyLightComponent>([](const SkyLightComponent& other)
+                                                 bool, SkyLightComponent>([](const SkyLightComponent &other)
                                              {
                                                  return other.DynamicSky;
                                              });
@@ -2566,10 +2579,10 @@ namespace Almond
                                                                  isMultiEdit && isInconsistentDynamicSky);
                                              if (UI::Property("Dynamic Sky", firstComponent.DynamicSky))
                                              {
-                                                 for (auto& entityID : entities)
+                                                 for (auto &entityID : entities)
                                                  {
                                                      Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                     auto& slc = entity.GetComponent<SkyLightComponent>();
+                                                     auto &slc = entity.GetComponent<SkyLightComponent>();
                                                      slc.DynamicSky = firstComponent.DynamicSky;
                                                      if (slc.DynamicSky)
                                                          slc.SceneEnvironment = 0;
@@ -2584,7 +2597,7 @@ namespace Almond
                                                  ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                      isMultiEdit && IsInconsistentPrimitive<
                                                                          float, SkyLightComponent>(
-                                                                         [](const SkyLightComponent& other)
+                                                                         [](const SkyLightComponent &other)
                                                                          {
                                                                              return other.TurbidityAzimuthInclination.x;
                                                                          }));
@@ -2592,7 +2605,7 @@ namespace Almond
                                                                   firstComponent.TurbidityAzimuthInclination.x, 0.01f,
                                                                   1.8f, std::numeric_limits<float>::max()))
                                                  {
-                                                     for (auto& entityID : entities)
+                                                     for (auto &entityID : entities)
                                                      {
                                                          Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                          entity.GetComponent<SkyLightComponent>().
@@ -2607,14 +2620,14 @@ namespace Almond
                                                  ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                      isMultiEdit && IsInconsistentPrimitive<
                                                                          float, SkyLightComponent>(
-                                                                         [](const SkyLightComponent& other)
+                                                                         [](const SkyLightComponent &other)
                                                                          {
                                                                              return other.TurbidityAzimuthInclination.y;
                                                                          }));
                                                  if (UI::Property(
                                                      "Azimuth", firstComponent.TurbidityAzimuthInclination.y, 0.01f))
                                                  {
-                                                     for (auto& entityID : entities)
+                                                     for (auto &entityID : entities)
                                                      {
                                                          Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                          entity.GetComponent<SkyLightComponent>().
@@ -2629,14 +2642,14 @@ namespace Almond
                                                  ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                      isMultiEdit && IsInconsistentPrimitive<
                                                                          float, SkyLightComponent>(
-                                                                         [](const SkyLightComponent& other)
+                                                                         [](const SkyLightComponent &other)
                                                                          {
                                                                              return other.TurbidityAzimuthInclination.z;
                                                                          }));
                                                  if (UI::Property("Inclination",
                                                                   firstComponent.TurbidityAzimuthInclination.z, 0.01f))
                                                  {
-                                                     for (auto& entityID : entities)
+                                                     for (auto &entityID : entities)
                                                      {
                                                          Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                          entity.GetComponent<SkyLightComponent>().
@@ -2671,7 +2684,7 @@ namespace Almond
                                                                  Ref<Environment>::Create(preethamEnv, preethamEnv));
                                                      }
 
-                                                     for (auto& entityID : entities)
+                                                     for (auto &entityID : entities)
                                                      {
                                                          Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                          entity.GetComponent<SkyLightComponent>().SceneEnvironment =
@@ -2683,21 +2696,21 @@ namespace Almond
                                          }, EditorResources::SkyLightIcon);
 
         DrawComponent<SpriteRendererComponent>("Sprite Renderer",
-                                               [&](SpriteRendererComponent& firstComponent,
-                                                   const std::vector<UUID>& entities, const bool isMultiEdit)
+                                               [&](SpriteRendererComponent &firstComponent,
+                                                   const std::vector<UUID> &entities, const bool isMultiEdit)
                                                {
                                                    UI::BeginPropertyGrid();
 
                                                    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                        isMultiEdit && IsInconsistentPrimitive<
                                                                            glm::vec4, SpriteRendererComponent>(
-                                                                           [](const SpriteRendererComponent& other)
+                                                                           [](const SpriteRendererComponent &other)
                                                                            {
                                                                                return other.Color;
                                                                            }));
                                                    if (UI::PropertyColor("Color", firstComponent.Color))
                                                    {
-                                                       for (auto& entityID : entities)
+                                                       for (auto &entityID : entities)
                                                        {
                                                            Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                            entity.GetComponent<SpriteRendererComponent>().Color =
@@ -2718,7 +2731,7 @@ namespace Almond
 
                                                        const bool inconsistentTexture = IsInconsistentPrimitive<
                                                            AssetHandle, SpriteRendererComponent>(
-                                                           [](const SpriteRendererComponent& other)
+                                                           [](const SpriteRendererComponent &other)
                                                            {
                                                                return other.Texture;
                                                            });
@@ -2728,7 +2741,7 @@ namespace Almond
                                                        if (UI::PropertyAssetReference<Texture2D>(
                                                            "Texture", firstComponent.Texture, "", nullptr, settings))
                                                        {
-                                                           for (auto& entityID : entities)
+                                                           for (auto &entityID : entities)
                                                            {
                                                                Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                                entity.GetComponent<SpriteRendererComponent>().Texture =
@@ -2743,7 +2756,7 @@ namespace Almond
                                                            float prevItemHeight = ImGui::GetItemRectSize().y;
                                                            if (ImGui::Button("X", {prevItemHeight, prevItemHeight}))
                                                            {
-                                                               for (auto& entityID : entities)
+                                                               for (auto &entityID : entities)
                                                                {
                                                                    Entity entity = m_Context->GetEntityWithUUID(
                                                                        entityID);
@@ -2758,13 +2771,13 @@ namespace Almond
                                                    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                        isMultiEdit && IsInconsistentPrimitive<
                                                                            float, SpriteRendererComponent>(
-                                                                           [](const SpriteRendererComponent& other)
+                                                                           [](const SpriteRendererComponent &other)
                                                                            {
                                                                                return other.TilingFactor;
                                                                            }));
                                                    if (UI::Property("Tiling Factor", firstComponent.TilingFactor))
                                                    {
-                                                       for (auto& entityID : entities)
+                                                       for (auto &entityID : entities)
                                                        {
                                                            Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                            entity.GetComponent<SpriteRendererComponent>().TilingFactor =
@@ -2776,13 +2789,13 @@ namespace Almond
                                                    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                        isMultiEdit && IsInconsistentPrimitive<
                                                                            glm::vec2, SpriteRendererComponent>(
-                                                                           [](const SpriteRendererComponent& other)
+                                                                           [](const SpriteRendererComponent &other)
                                                                            {
                                                                                return other.UVStart;
                                                                            }));
                                                    if (UI::Property("UV Start", firstComponent.UVStart))
                                                    {
-                                                       for (auto& entityID : entities)
+                                                       for (auto &entityID : entities)
                                                        {
                                                            Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                            entity.GetComponent<SpriteRendererComponent>().UVStart =
@@ -2794,13 +2807,13 @@ namespace Almond
                                                    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                        isMultiEdit && IsInconsistentPrimitive<
                                                                            glm::vec2, SpriteRendererComponent>(
-                                                                           [](const SpriteRendererComponent& other)
+                                                                           [](const SpriteRendererComponent &other)
                                                                            {
                                                                                return other.UVEnd;
                                                                            }));
                                                    if (UI::Property("UV End", firstComponent.UVEnd))
                                                    {
-                                                       for (auto& entityID : entities)
+                                                       for (auto &entityID : entities)
                                                        {
                                                            Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                            entity.GetComponent<SpriteRendererComponent>().UVEnd =
@@ -2812,13 +2825,13 @@ namespace Almond
                                                    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                        isMultiEdit && IsInconsistentPrimitive<
                                                                            bool, SpriteRendererComponent>(
-                                                                           [](const SpriteRendererComponent& other)
+                                                                           [](const SpriteRendererComponent &other)
                                                                            {
                                                                                return other.ScreenSpace;
                                                                            }));
                                                    if (UI::Property("Screen Space", firstComponent.ScreenSpace))
                                                    {
-                                                       for (auto& entityID : entities)
+                                                       for (auto &entityID : entities)
                                                        {
                                                            Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                            entity.GetComponent<SpriteRendererComponent>().ScreenSpace =
@@ -2831,18 +2844,18 @@ namespace Almond
                                                }, EditorResources::SpriteIcon);
 
         DrawComponent<RigidBodyComponent>("RigidBody",
-                                          [&](RigidBodyComponent& firstComponent, const std::vector<UUID>& entities,
+                                          [&](RigidBodyComponent &firstComponent, const std::vector<UUID> &entities,
                                               const bool isMultiEdit)
                                           {
                                               UI::BeginPropertyGrid();
 
-                                              static const char* s_RigidBodyTypeNames[] = {
+                                              static const char *s_RigidBodyTypeNames[] = {
                                                   "Static", "Dynamic", "Kinematic"
                                               };
 
                                               if (!PhysicsLayerManager::IsLayerValid(firstComponent.LayerID))
                                               {
-                                                  for (auto& entityID : entityIDs)
+                                                  for (auto &entityID : entityIDs)
                                                   {
                                                       Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                       entity.GetComponent<RigidBodyComponent>().LayerID = 0;
@@ -2859,17 +2872,17 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       EBodyType, RigidBodyComponent>(
-                                                                      [](const RigidBodyComponent& other)
+                                                                      [](const RigidBodyComponent &other)
                                                                       {
                                                                           return other.BodyType;
                                                                       }));
                                               if (UI::PropertyDropdown<EBodyType, uint8_t>(
                                                   "Type", s_RigidBodyTypeNames, 3, firstComponent.BodyType))
                                               {
-                                                  for (auto& entityID : entities)
+                                                  for (auto &entityID : entities)
                                                   {
                                                       Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                      auto& rigidBodyComponent = entity.GetComponent<
+                                                      auto &rigidBodyComponent = entity.GetComponent<
                                                           RigidBodyComponent>();
                                                       rigidBodyComponent.BodyType = firstComponent.BodyType;
 
@@ -2884,7 +2897,7 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       bool, RigidBodyComponent>(
-                                                                      [](const RigidBodyComponent& other)
+                                                                      [](const RigidBodyComponent &other)
                                                                       {
                                                                           return other.EnableDynamicTypeChange;
                                                                       }));
@@ -2892,7 +2905,7 @@ namespace Almond
                                                                firstComponent.EnableDynamicTypeChange,
                                                                "Set to True if you want to change a static entity to dynamic during runtime."))
                                               {
-                                                  for (auto& entityID : entities)
+                                                  for (auto &entityID : entities)
                                                   {
                                                       Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                       entity.GetComponent<RigidBodyComponent>().EnableDynamicTypeChange
@@ -2904,14 +2917,14 @@ namespace Almond
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   isMultiEdit && IsInconsistentPrimitive<
                                                                       bool, RigidBodyComponent>(
-                                                                      [](const RigidBodyComponent& other)
+                                                                      [](const RigidBodyComponent &other)
                                                                       {
                                                                           return other.IsTrigger;
                                                                       }));
                                               if (UI::Property("Is Trigger", firstComponent.IsTrigger,
                                                                "A trigger body will detect when another body collides with it, but won't repel the other body, allowing it to act as a collision \"sensor\"."))
                                               {
-                                                  for (auto& entityID : entities)
+                                                  for (auto &entityID : entities)
                                                   {
                                                       Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                       entity.GetComponent<RigidBodyComponent>().IsTrigger =
@@ -2920,11 +2933,11 @@ namespace Almond
                                               }
                                               ImGui::PopItemFlag();
 
-                                              const auto& layerNames = PhysicsLayerManager::GetLayerNames();
+                                              const auto &layerNames = PhysicsLayerManager::GetLayerNames();
                                               ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                   entityIDs.size() > 1 && IsInconsistentPrimitive<
                                                                       int, RigidBodyComponent>(
-                                                                      [](const RigidBodyComponent& other)
+                                                                      [](const RigidBodyComponent &other)
                                                                       {
                                                                           return other.LayerID;
                                                                       }));
@@ -2932,9 +2945,9 @@ namespace Almond
                                               uint32_t oldLayer = firstComponent.LayerID;
                                               if (UI::PropertyDropdown("Layer", layerNames,
                                                                        static_cast<int32_t>(layerNames.size()),
-                                                                       (int*)&firstComponent.LayerID))
+                                                                       (int *)&firstComponent.LayerID))
                                               {
-                                                  for (auto& entityID : entityIDs)
+                                                  for (auto &entityID : entityIDs)
                                                   {
                                                       Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                       entity.GetComponent<RigidBodyComponent>().LayerID = firstComponent
@@ -2959,14 +2972,14 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           float, RigidBodyComponent>(
-                                                                          [](const RigidBodyComponent& other)
+                                                                          [](const RigidBodyComponent &other)
                                                                           {
                                                                               return other.Mass;
                                                                           }));
                                                   if (UI::Property("Mass", firstComponent.Mass, 0.1f, 1.0f, 100000.0f,
                                                                    "Mass in Kilograms (e.g 1000 for a 1m^3 cube)"))
                                                   {
-                                                      for (auto& entityID : entities)
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<RigidBodyComponent>().Mass =
@@ -2985,13 +2998,13 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           float, RigidBodyComponent>(
-                                                                          [](const RigidBodyComponent& other)
+                                                                          [](const RigidBodyComponent &other)
                                                                           {
                                                                               return other.LinearDrag;
                                                                           }));
                                                   if (UI::Property("Linear Drag", firstComponent.LinearDrag))
                                                   {
-                                                      for (auto& entityID : entities)
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<RigidBodyComponent>().LinearDrag =
@@ -3010,13 +3023,13 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           float, RigidBodyComponent>(
-                                                                          [](const RigidBodyComponent& other)
+                                                                          [](const RigidBodyComponent &other)
                                                                           {
                                                                               return other.AngularDrag;
                                                                           }));
                                                   if (UI::Property("Angular Drag", firstComponent.AngularDrag))
                                                   {
-                                                      for (auto& entityID : entities)
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<RigidBodyComponent>().AngularDrag =
@@ -3035,14 +3048,14 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           bool, RigidBodyComponent>(
-                                                                          [](const RigidBodyComponent& other)
+                                                                          [](const RigidBodyComponent &other)
                                                                           {
                                                                               return other.DisableGravity;
                                                                           }));
                                                   if (UI::Property("Disable Gravity", firstComponent.DisableGravity,
                                                                    "If checked this body won't be affected by gravity"))
                                                   {
-                                                      for (auto& entityID : entities)
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<RigidBodyComponent>().DisableGravity =
@@ -3058,13 +3071,13 @@ namespace Almond
                                                   }
                                                   ImGui::PopItemFlag();
 
-                                                  static const char* s_CollisionDetectionNames[] = {
+                                                  static const char *s_CollisionDetectionNames[] = {
                                                       "Discrete", "Continuous", "Continuous Speculative"
                                                   };
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           int, RigidBodyComponent>(
-                                                                          [](const RigidBodyComponent& other)
+                                                                          [](const RigidBodyComponent &other)
                                                                           {
                                                                               return static_cast<int>(other.
                                                                                   CollisionDetection);
@@ -3073,7 +3086,7 @@ namespace Almond
                                                       "Collision Detection", s_CollisionDetectionNames, 3,
                                                       firstComponent.CollisionDetection))
                                                   {
-                                                      for (auto& entityID : entities)
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<RigidBodyComponent>().CollisionDetection =
@@ -3093,14 +3106,14 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           glm::vec3, RigidBodyComponent>(
-                                                                          [](const RigidBodyComponent& other)
+                                                                          [](const RigidBodyComponent &other)
                                                                           {
                                                                               return other.InitialLinearVelocity;
                                                                           }));
                                                   if (UI::Property("Initial Linear Velocity",
                                                                    firstComponent.InitialLinearVelocity))
                                                   {
-                                                      for (auto& entityID : entities)
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<RigidBodyComponent>().
@@ -3113,14 +3126,14 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           glm::vec3, RigidBodyComponent>(
-                                                                          [](const RigidBodyComponent& other)
+                                                                          [](const RigidBodyComponent &other)
                                                                           {
                                                                               return other.InitialAngularVelocity;
                                                                           }));
                                                   if (UI::Property("Initial Angular Velocity",
                                                                    firstComponent.InitialAngularVelocity))
                                                   {
-                                                      for (auto& entityID : entities)
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<RigidBodyComponent>().
@@ -3133,14 +3146,14 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           float, RigidBodyComponent>(
-                                                                          [](const RigidBodyComponent& other)
+                                                                          [](const RigidBodyComponent &other)
                                                                           {
                                                                               return other.MaxLinearVelocity;
                                                                           }));
                                                   if (UI::Property("Max Linear Velocity",
                                                                    firstComponent.MaxLinearVelocity))
                                                   {
-                                                      for (auto& entityID : entities)
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<RigidBodyComponent>().MaxLinearVelocity =
@@ -3152,14 +3165,14 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           float, RigidBodyComponent>(
-                                                                          [](const RigidBodyComponent& other)
+                                                                          [](const RigidBodyComponent &other)
                                                                           {
                                                                               return other.MaxAngularVelocity;
                                                                           }));
                                                   if (UI::Property("Max Angular Velocity",
                                                                    firstComponent.MaxAngularVelocity))
                                                   {
-                                                      for (auto& entityID : entities)
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<RigidBodyComponent>().MaxAngularVelocity =
@@ -3205,17 +3218,17 @@ namespace Almond
                                                           ImGuiItemFlags_MixedValue,
                                                           isMultiEdit && IsInconsistentPrimitive<
                                                               EActorAxis, RigidBodyComponent>(
-                                                              [](const RigidBodyComponent& other)
+                                                              [](const RigidBodyComponent &other)
                                                               {
                                                                   return other.LockedAxes & EActorAxis::TranslationX;
                                                               }));
 
                                                       if (UI::PropertyCheckboxGroup("X", translationX))
                                                       {
-                                                          for (auto& entityID : entities)
+                                                          for (auto &entityID : entities)
                                                           {
                                                               Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                              auto& component = entity.GetComponent<
+                                                              auto &component = entity.GetComponent<
                                                                   RigidBodyComponent>();
 
                                                               if (translationX)
@@ -3238,16 +3251,16 @@ namespace Almond
                                                           ImGuiItemFlags_MixedValue,
                                                           isMultiEdit && IsInconsistentPrimitive<
                                                               EActorAxis, RigidBodyComponent>(
-                                                              [](const RigidBodyComponent& other)
+                                                              [](const RigidBodyComponent &other)
                                                               {
                                                                   return other.LockedAxes & EActorAxis::TranslationY;
                                                               }));
                                                       if (UI::PropertyCheckboxGroup("Y", translationY))
                                                       {
-                                                          for (auto& entityID : entities)
+                                                          for (auto &entityID : entities)
                                                           {
                                                               Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                              auto& component = entity.GetComponent<
+                                                              auto &component = entity.GetComponent<
                                                                   RigidBodyComponent>();
 
                                                               if (translationY)
@@ -3270,16 +3283,16 @@ namespace Almond
                                                           ImGuiItemFlags_MixedValue,
                                                           isMultiEdit && IsInconsistentPrimitive<
                                                               EActorAxis, RigidBodyComponent>(
-                                                              [](const RigidBodyComponent& other)
+                                                              [](const RigidBodyComponent &other)
                                                               {
                                                                   return other.LockedAxes & EActorAxis::TranslationZ;
                                                               }));
                                                       if (UI::PropertyCheckboxGroup("Z", translationZ))
                                                       {
-                                                          for (auto& entityID : entities)
+                                                          for (auto &entityID : entities)
                                                           {
                                                               Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                              auto& component = entity.GetComponent<
+                                                              auto &component = entity.GetComponent<
                                                                   RigidBodyComponent>();
 
                                                               if (translationZ)
@@ -3304,16 +3317,16 @@ namespace Almond
                                                           ImGuiItemFlags_MixedValue,
                                                           isMultiEdit && IsInconsistentPrimitive<
                                                               EActorAxis, RigidBodyComponent>(
-                                                              [](const RigidBodyComponent& other)
+                                                              [](const RigidBodyComponent &other)
                                                               {
                                                                   return other.LockedAxes & EActorAxis::RotationX;
                                                               }));
                                                       if (UI::PropertyCheckboxGroup("X", rotationX))
                                                       {
-                                                          for (auto& entityID : entities)
+                                                          for (auto &entityID : entities)
                                                           {
                                                               Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                              auto& component = entity.GetComponent<
+                                                              auto &component = entity.GetComponent<
                                                                   RigidBodyComponent>();
 
                                                               if (rotationX)
@@ -3336,16 +3349,16 @@ namespace Almond
                                                           ImGuiItemFlags_MixedValue,
                                                           isMultiEdit && IsInconsistentPrimitive<
                                                               EActorAxis, RigidBodyComponent>(
-                                                              [](const RigidBodyComponent& other)
+                                                              [](const RigidBodyComponent &other)
                                                               {
                                                                   return other.LockedAxes & EActorAxis::RotationY;
                                                               }));
                                                       if (UI::PropertyCheckboxGroup("Y", rotationY))
                                                       {
-                                                          for (auto& entityID : entities)
+                                                          for (auto &entityID : entities)
                                                           {
                                                               Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                              auto& component = entity.GetComponent<
+                                                              auto &component = entity.GetComponent<
                                                                   RigidBodyComponent>();
 
                                                               if (rotationY)
@@ -3368,17 +3381,17 @@ namespace Almond
                                                           ImGuiItemFlags_MixedValue,
                                                           isMultiEdit && IsInconsistentPrimitive<
                                                               EActorAxis, RigidBodyComponent>(
-                                                              [](const RigidBodyComponent& other)
+                                                              [](const RigidBodyComponent &other)
                                                               {
                                                                   return other.LockedAxes & EActorAxis::RotationZ;
                                                               }));
 
                                                       if (UI::PropertyCheckboxGroup("Z", rotationZ))
                                                       {
-                                                          for (auto& entityID : entities)
+                                                          for (auto &entityID : entities)
                                                           {
                                                               Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                              auto& component = entity.GetComponent<
+                                                              auto &component = entity.GetComponent<
                                                                   RigidBodyComponent>();
 
                                                               if (rotationZ)
@@ -3406,8 +3419,8 @@ namespace Almond
                                           }, EditorResources::RigidBodyIcon);
 
         DrawComponent<CompoundColliderComponent>("Compound Collider",
-                                                 [&](CompoundColliderComponent& firstComponent,
-                                                     const std::vector<UUID>& entities, const bool isMultiEdit)
+                                                 [&](CompoundColliderComponent &firstComponent,
+                                                     const std::vector<UUID> &entities, const bool isMultiEdit)
                                                  {
                                                      UI::BeginPropertyGrid();
 
@@ -3421,7 +3434,7 @@ namespace Almond
                                                  }, EditorResources::CompoundColliderIcon);
 
         DrawComponent<BoxColliderComponent>("Box Collider",
-                                            [&](BoxColliderComponent& firstComponent, const std::vector<UUID>& entities,
+                                            [&](BoxColliderComponent &firstComponent, const std::vector<UUID> &entities,
                                                 const bool isMultiEdit)
                                             {
                                                 UI::BeginPropertyGrid();
@@ -3429,13 +3442,13 @@ namespace Almond
                                                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                     isMultiEdit && IsInconsistentPrimitive<
                                                                         glm::vec3, BoxColliderComponent>(
-                                                                        [](const BoxColliderComponent& other)
+                                                                        [](const BoxColliderComponent &other)
                                                                         {
                                                                             return other.HalfSize;
                                                                         }));
                                                 if (UI::Property("Half Size", firstComponent.HalfSize, 0.1f, 0.05f))
                                                 {
-                                                    for (auto& entityID : entities)
+                                                    for (auto &entityID : entities)
                                                     {
                                                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                         entity.GetComponent<BoxColliderComponent>().HalfSize =
@@ -3447,13 +3460,13 @@ namespace Almond
                                                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                     isMultiEdit && IsInconsistentPrimitive<
                                                                         glm::vec3, BoxColliderComponent>(
-                                                                        [](const BoxColliderComponent& other)
+                                                                        [](const BoxColliderComponent &other)
                                                                         {
                                                                             return other.Offset;
                                                                         }));
                                                 if (UI::Property("Offset", firstComponent.Offset))
                                                 {
-                                                    for (auto& entityID : entities)
+                                                    for (auto &entityID : entities)
                                                     {
                                                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                         entity.GetComponent<BoxColliderComponent>().Offset =
@@ -3465,14 +3478,14 @@ namespace Almond
                                                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                     isMultiEdit && IsInconsistentPrimitive<
                                                                         float, BoxColliderComponent>(
-                                                                        [](const BoxColliderComponent& other)
+                                                                        [](const BoxColliderComponent &other)
                                                                         {
                                                                             return other.Material.Friction;
                                                                         }));
                                                 if (UI::Property("Friction", firstComponent.Material.Friction, 0.1f,
                                                                  0.0f, 1.0f))
                                                 {
-                                                    for (auto& entityID : entities)
+                                                    for (auto &entityID : entities)
                                                     {
                                                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                         entity.GetComponent<BoxColliderComponent>().Material.Friction =
@@ -3484,14 +3497,14 @@ namespace Almond
                                                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                     isMultiEdit && IsInconsistentPrimitive<
                                                                         float, BoxColliderComponent>(
-                                                                        [](const BoxColliderComponent& other)
+                                                                        [](const BoxColliderComponent &other)
                                                                         {
                                                                             return other.Material.Restitution;
                                                                         }));
                                                 if (UI::Property("Restitution", firstComponent.Material.Restitution,
                                                                  0.1f, 0.0f, 1.0f))
                                                 {
-                                                    for (auto& entityID : entities)
+                                                    for (auto &entityID : entities)
                                                     {
                                                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                         entity.GetComponent<BoxColliderComponent>().Material.Restitution
@@ -3504,21 +3517,21 @@ namespace Almond
                                             }, EditorResources::BoxColliderIcon);
 
         DrawComponent<SphereColliderComponent>("Sphere Collider",
-                                               [&](SphereColliderComponent& firstComponent,
-                                                   const std::vector<UUID>& entities, const bool isMultiEdit)
+                                               [&](SphereColliderComponent &firstComponent,
+                                                   const std::vector<UUID> &entities, const bool isMultiEdit)
                                                {
                                                    UI::BeginPropertyGrid();
 
                                                    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                        isMultiEdit && IsInconsistentPrimitive<
                                                                            float, SphereColliderComponent>(
-                                                                           [](const SphereColliderComponent& other)
+                                                                           [](const SphereColliderComponent &other)
                                                                            {
                                                                                return other.Radius;
                                                                            }));
                                                    if (UI::Property("Radius", firstComponent.Radius))
                                                    {
-                                                       for (auto& entityID : entities)
+                                                       for (auto &entityID : entities)
                                                        {
                                                            Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                            entity.GetComponent<SphereColliderComponent>().Radius =
@@ -3530,13 +3543,13 @@ namespace Almond
                                                    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                        isMultiEdit && IsInconsistentPrimitive<
                                                                            glm::vec3, SphereColliderComponent>(
-                                                                           [](const SphereColliderComponent& other)
+                                                                           [](const SphereColliderComponent &other)
                                                                            {
                                                                                return other.Offset;
                                                                            }));
                                                    if (UI::Property("Offset", firstComponent.Offset))
                                                    {
-                                                       for (auto& entityID : entities)
+                                                       for (auto &entityID : entities)
                                                        {
                                                            Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                            entity.GetComponent<SphereColliderComponent>().Offset =
@@ -3548,14 +3561,14 @@ namespace Almond
                                                    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                        isMultiEdit && IsInconsistentPrimitive<
                                                                            float, SphereColliderComponent>(
-                                                                           [](const SphereColliderComponent& other)
+                                                                           [](const SphereColliderComponent &other)
                                                                            {
                                                                                return other.Material.Friction;
                                                                            }));
                                                    if (UI::Property("Friction", firstComponent.Material.Friction, 0.1f,
                                                                     0.0f, 1.0f))
                                                    {
-                                                       for (auto& entityID : entities)
+                                                       for (auto &entityID : entities)
                                                        {
                                                            Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                            entity.GetComponent<SphereColliderComponent>().Material.
@@ -3567,14 +3580,14 @@ namespace Almond
                                                    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                        isMultiEdit && IsInconsistentPrimitive<
                                                                            float, SphereColliderComponent>(
-                                                                           [](const SphereColliderComponent& other)
+                                                                           [](const SphereColliderComponent &other)
                                                                            {
                                                                                return other.Material.Restitution;
                                                                            }));
                                                    if (UI::Property("Restitution", firstComponent.Material.Restitution,
                                                                     0.1f, 0.0f, 1.0f))
                                                    {
-                                                       for (auto& entityID : entities)
+                                                       for (auto &entityID : entities)
                                                        {
                                                            Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                            entity.GetComponent<SphereColliderComponent>().Material.
@@ -3587,21 +3600,21 @@ namespace Almond
                                                }, EditorResources::SphereColliderIcon);
 
         DrawComponent<CapsuleColliderComponent>("Capsule Collider",
-                                                [&](CapsuleColliderComponent& firstComponent,
-                                                    const std::vector<UUID>& entities, const bool isMultiEdit)
+                                                [&](CapsuleColliderComponent &firstComponent,
+                                                    const std::vector<UUID> &entities, const bool isMultiEdit)
                                                 {
                                                     UI::BeginPropertyGrid();
 
                                                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                         isMultiEdit && IsInconsistentPrimitive<
                                                                             float, CapsuleColliderComponent>(
-                                                                            [](const CapsuleColliderComponent& other)
+                                                                            [](const CapsuleColliderComponent &other)
                                                                             {
                                                                                 return other.Radius;
                                                                             }));
                                                     if (UI::Property("Radius", firstComponent.Radius))
                                                     {
-                                                        for (auto& entityID : entities)
+                                                        for (auto &entityID : entities)
                                                         {
                                                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                             entity.GetComponent<CapsuleColliderComponent>().Radius =
@@ -3613,13 +3626,13 @@ namespace Almond
                                                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                         isMultiEdit && IsInconsistentPrimitive<
                                                                             float, CapsuleColliderComponent>(
-                                                                            [](const CapsuleColliderComponent& other)
+                                                                            [](const CapsuleColliderComponent &other)
                                                                             {
                                                                                 return other.HalfHeight;
                                                                             }));
                                                     if (UI::Property("HalfHeight", firstComponent.HalfHeight))
                                                     {
-                                                        for (auto& entityID : entities)
+                                                        for (auto &entityID : entities)
                                                         {
                                                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                             entity.GetComponent<CapsuleColliderComponent>().HalfHeight =
@@ -3631,13 +3644,13 @@ namespace Almond
                                                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                         isMultiEdit && IsInconsistentPrimitive<
                                                                             glm::vec3, CapsuleColliderComponent>(
-                                                                            [](const CapsuleColliderComponent& other)
+                                                                            [](const CapsuleColliderComponent &other)
                                                                             {
                                                                                 return other.Offset;
                                                                             }));
                                                     if (UI::Property("Offset", firstComponent.Offset))
                                                     {
-                                                        for (auto& entityID : entities)
+                                                        for (auto &entityID : entities)
                                                         {
                                                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                             entity.GetComponent<CapsuleColliderComponent>().Offset =
@@ -3649,14 +3662,14 @@ namespace Almond
                                                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                         isMultiEdit && IsInconsistentPrimitive<
                                                                             float, CapsuleColliderComponent>(
-                                                                            [](const CapsuleColliderComponent& other)
+                                                                            [](const CapsuleColliderComponent &other)
                                                                             {
                                                                                 return other.Material.Friction;
                                                                             }));
                                                     if (UI::Property("Friction", firstComponent.Material.Friction, 0.1f,
                                                                      0.0f, 1.0f))
                                                     {
-                                                        for (auto& entityID : entities)
+                                                        for (auto &entityID : entities)
                                                         {
                                                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                             entity.GetComponent<CapsuleColliderComponent>().Material.
@@ -3668,14 +3681,14 @@ namespace Almond
                                                     ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                         isMultiEdit && IsInconsistentPrimitive<
                                                                             float, CapsuleColliderComponent>(
-                                                                            [](const CapsuleColliderComponent& other)
+                                                                            [](const CapsuleColliderComponent &other)
                                                                             {
                                                                                 return other.Material.Restitution;
                                                                             }));
                                                     if (UI::Property("Restitution", firstComponent.Material.Restitution,
                                                                      0.1f, 0.0f, 1.0f))
                                                     {
-                                                        for (auto& entityID : entities)
+                                                        for (auto &entityID : entities)
                                                         {
                                                             Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                             entity.GetComponent<CapsuleColliderComponent>().Material.
@@ -3688,28 +3701,28 @@ namespace Almond
                                                 }, EditorResources::CapsuleColliderIcon);
 
         DrawComponent<MeshColliderComponent>("Mesh Collider",
-                                             [&](MeshColliderComponent& firstComponent,
-                                                 const std::vector<UUID>& entities, const bool isMultiEdit)
+                                             [&](MeshColliderComponent &firstComponent,
+                                                 const std::vector<UUID> &entities, const bool isMultiEdit)
                                              {
                                                  UI::BeginPropertyGrid();
 
                                                  ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                      isMultiEdit && IsInconsistentPrimitive<
                                                                          AssetHandle, MeshColliderComponent>(
-                                                                         [](const MeshColliderComponent& other)
+                                                                         [](const MeshColliderComponent &other)
                                                                          {
                                                                              return other.ColliderAsset;
                                                                          }));
                                                  if (UI::PropertyAssetReference<MeshColliderAsset>(
                                                      "Collider", firstComponent.ColliderAsset))
                                                  {
-                                                     const auto& colliderAsset = AssetManager::GetAsset<
+                                                     const auto &colliderAsset = AssetManager::GetAsset<
                                                          MeshColliderAsset>(firstComponent.ColliderAsset);
 
-                                                     for (auto& entityID : entities)
+                                                     for (auto &entityID : entities)
                                                      {
                                                          Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                         auto& component = entity.GetComponent<MeshColliderComponent>();
+                                                         auto &component = entity.GetComponent<MeshColliderComponent>();
                                                          component.ColliderAsset = firstComponent.ColliderAsset;
 
                                                          if (colliderAsset)
@@ -3738,13 +3751,13 @@ namespace Almond
                                                  ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                      isMultiEdit && IsInconsistentPrimitive<
                                                                          bool, MeshColliderComponent>(
-                                                                         [](const MeshColliderComponent& other)
+                                                                         [](const MeshColliderComponent &other)
                                                                          {
                                                                              return other.UseSharedShape;
                                                                          }));
                                                  if (UI::Property("Use Shared Shape", firstComponent.UseSharedShape))
                                                  {
-                                                     for (auto& entityID : entities)
+                                                     for (auto &entityID : entities)
                                                      {
                                                          Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                          entity.GetComponent<MeshColliderComponent>().UseSharedShape =
@@ -3759,14 +3772,14 @@ namespace Almond
                                                  ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                      isMultiEdit && IsInconsistentPrimitive<
                                                                          float, MeshColliderComponent>(
-                                                                         [](const MeshColliderComponent& other)
+                                                                         [](const MeshColliderComponent &other)
                                                                          {
                                                                              return other.Material.Friction;
                                                                          }));
                                                  if (UI::Property("Friction", firstComponent.Material.Friction, 0.1f,
                                                                   0.0f, 1.0f))
                                                  {
-                                                     for (auto& entityID : entities)
+                                                     for (auto &entityID : entities)
                                                      {
                                                          Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                          entity.GetComponent<MeshColliderComponent>().Material.Friction
@@ -3778,14 +3791,14 @@ namespace Almond
                                                  ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                      isMultiEdit && IsInconsistentPrimitive<
                                                                          float, MeshColliderComponent>(
-                                                                         [](const MeshColliderComponent& other)
+                                                                         [](const MeshColliderComponent &other)
                                                                          {
                                                                              return other.Material.Restitution;
                                                                          }));
                                                  if (UI::Property("Restitution", firstComponent.Material.Restitution,
                                                                   0.1f, 0.0f, 1.0f))
                                                  {
-                                                     for (auto& entityID : entities)
+                                                     for (auto &entityID : entities)
                                                      {
                                                          Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                          entity.GetComponent<MeshColliderComponent>().Material.
@@ -3798,22 +3811,22 @@ namespace Almond
                                                  ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                      isMultiEdit && IsInconsistentPrimitive<
                                                                          uint8_t, MeshColliderComponent>(
-                                                                         [](const MeshColliderComponent& other)
+                                                                         [](const MeshColliderComponent &other)
                                                                          {
                                                                              return static_cast<uint8_t>(other.
                                                                                  CollisionComplexity);
                                                                          }));
-                                                 static const char* s_ColliderUsageOptions[] = {
+                                                 static const char *s_ColliderUsageOptions[] = {
                                                      "Default", "Use Complex as Simple", "Use Simple as Complex"
                                                  };
                                                  if (UI::PropertyDropdown<ECollisionComplexity, uint8_t>(
                                                      "Collision Complexity", s_ColliderUsageOptions, 3,
                                                      firstComponent.CollisionComplexity))
                                                  {
-                                                     for (auto& entityID : entities)
+                                                     for (auto &entityID : entities)
                                                      {
                                                          Entity entity = m_Context->GetEntityWithUUID(entityID);
-                                                         auto& mcc = entity.GetComponent<MeshColliderComponent>();
+                                                         auto &mcc = entity.GetComponent<MeshColliderComponent>();
                                                          mcc.CollisionComplexity = firstComponent.CollisionComplexity;
 
                                                          if (auto collider = AssetManager::GetAsset<MeshColliderAsset>(
@@ -3831,15 +3844,15 @@ namespace Almond
                                              }, EditorResources::MeshColliderIcon);
 
         DrawComponent<AudioListenerComponent>("Audio Listener",
-                                              [&](AudioListenerComponent& firstComponent,
-                                                  const std::vector<UUID>& entities, const bool isMultiEdit)
+                                              [&](AudioListenerComponent &firstComponent,
+                                                  const std::vector<UUID> &entities, const bool isMultiEdit)
                                               {
                                                   UI::BeginPropertyGrid();
 
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           bool, AudioListenerComponent>(
-                                                                          [](const AudioListenerComponent& other)
+                                                                          [](const AudioListenerComponent &other)
                                                                           {
                                                                               return other.Active;
                                                                           }));
@@ -3874,15 +3887,16 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           float, AudioListenerComponent>(
-                                                                          [](const AudioListenerComponent& other)
+                                                                          [](const AudioListenerComponent &other)
                                                                           {
                                                                               return glm::degrees(
                                                                                   other.ConeInnerAngleInRadians);
                                                                           }));
                                                   if (UI::Property("Inner Cone Angle", inAngle, 1.0f, 0.0f, 360.0f))
                                                   {
-                                                      if (inAngle > 360.0f) inAngle = 360.0f;
-                                                      for (auto& entityID : entities)
+                                                      if (inAngle > 360.0f)
+                                                          inAngle = 360.0f;
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<AudioListenerComponent>().
@@ -3894,15 +3908,16 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           float, AudioListenerComponent>(
-                                                                          [](const AudioListenerComponent& other)
+                                                                          [](const AudioListenerComponent &other)
                                                                           {
                                                                               return glm::degrees(
                                                                                   other.ConeOuterAngleInRadians);
                                                                           }));
                                                   if (UI::Property("Outer Cone Angle", outAngle, 1.0f, 0.0f, 360.0f))
                                                   {
-                                                      if (outAngle > 360.0f) outAngle = 360.0f;
-                                                      for (auto& entityID : entities)
+                                                      if (outAngle > 360.0f)
+                                                          outAngle = 360.0f;
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<AudioListenerComponent>().
@@ -3914,14 +3929,15 @@ namespace Almond
                                                   ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                                                       isMultiEdit && IsInconsistentPrimitive<
                                                                           float, AudioListenerComponent>(
-                                                                          [](const AudioListenerComponent& other)
+                                                                          [](const AudioListenerComponent &other)
                                                                           {
                                                                               return other.ConeOuterGain;
                                                                           }));
                                                   if (UI::Property("Outer Gain", outGain, 0.01f, 0.0f, 1.0f))
                                                   {
-                                                      if (outGain > 1.0f) outGain = 1.0f;
-                                                      for (auto& entityID : entities)
+                                                      if (outGain > 1.0f)
+                                                          outGain = 1.0f;
+                                                      for (auto &entityID : entities)
                                                       {
                                                           Entity entity = m_Context->GetEntityWithUUID(entityID);
                                                           entity.GetComponent<AudioListenerComponent>().ConeOuterGain =
@@ -3934,7 +3950,7 @@ namespace Almond
                                               }, EditorResources::AudioListenerIcon);
 
         DrawComponent<AudioComponent>(
-            "Audio", [&](AudioComponent& firstComponent, const std::vector<UUID>& entities, const bool isMultiEdit)
+            "Audio", [&](AudioComponent &firstComponent, const std::vector<UUID> &entities, const bool isMultiEdit)
             {
                 // PropertyGrid consists out of 2 columns, so need to move cursor accordingly
                 auto propertyGridSpacing = []
@@ -3945,7 +3961,7 @@ namespace Almond
                 };
 
                 // Making separators a little bit less bright to "separate" them visually from the text
-                auto& colors = ImGui::GetStyle().Colors;
+                auto &colors = ImGui::GetStyle().Colors;
                 auto oldSCol = colors[ImGuiCol_Separator];
                 constexpr float brM = 0.6f;
                 colors[ImGuiCol_Separator] = ImVec4{oldSCol.x * brM, oldSCol.y * brM, oldSCol.z * brM, 1.0f};
@@ -3962,7 +3978,7 @@ namespace Almond
                 //=== Audio Objects API
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
-                                    isMultiEdit && IsInconsistentString<AudioComponent>([](const AudioComponent& other)
+                                    isMultiEdit && IsInconsistentString<AudioComponent>([](const AudioComponent &other)
                                     {
                                         return other.StartEvent;
                                     }));
@@ -3970,10 +3986,10 @@ namespace Almond
                 {
                     firstComponent.StartCommandID = Audio::CommandID::FromString(firstComponent.StartEvent.c_str());
 
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
-                        auto& component = entity.GetComponent<AudioComponent>();
+                        auto &component = entity.GetComponent<AudioComponent>();
                         component.StartEvent = firstComponent.StartEvent;
                         component.StartCommandID = firstComponent.StartCommandID;
                     }
@@ -3984,11 +4000,11 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<float, AudioComponent>(
-                                        [](const AudioComponent& other) { return other.VolumeMultiplier; }));
+                                        [](const AudioComponent &other) { return other.VolumeMultiplier; }));
                 if (UI::Property("Volume Multiplier", firstComponent.VolumeMultiplier, 0.01f, 0.0f, 1.0f))
                 //TODO: switch to dBs in the future ?
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<AudioComponent>().VolumeMultiplier = firstComponent.VolumeMultiplier;
@@ -3998,11 +4014,11 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<float, AudioComponent>(
-                                        [](const AudioComponent& other) { return other.PitchMultiplier; }));
+                                        [](const AudioComponent &other) { return other.PitchMultiplier; }));
                 if (UI::Property("Pitch Multiplier", firstComponent.PitchMultiplier, 0.01f, 0.0f, 24.0f))
                 // max pitch 24 is just an arbitrary number here
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<AudioComponent>().PitchMultiplier = firstComponent.PitchMultiplier;
@@ -4012,10 +4028,10 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<bool, AudioComponent>(
-                                        [](const AudioComponent& other) { return other.bPlayOnAwake; }));
+                                        [](const AudioComponent &other) { return other.bPlayOnAwake; }));
                 if (UI::Property("Play on Awake", firstComponent.bPlayOnAwake))
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<AudioComponent>().bPlayOnAwake = firstComponent.bPlayOnAwake;
@@ -4025,10 +4041,10 @@ namespace Almond
 
                 ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,
                                     isMultiEdit && IsInconsistentPrimitive<bool, AudioComponent>(
-                                        [](const AudioComponent& other) { return other.bStopWhenEntityDestroyed; }));
+                                        [](const AudioComponent &other) { return other.bStopWhenEntityDestroyed; }));
                 if (UI::Property("Stop When Entity Is Destroyed", firstComponent.bStopWhenEntityDestroyed))
                 {
-                    for (auto& entityID : entities)
+                    for (auto &entityID : entities)
                     {
                         Entity entity = m_Context->GetEntityWithUUID(entityID);
                         entity.GetComponent<AudioComponent>().bStopWhenEntityDestroyed = firstComponent.
@@ -4044,7 +4060,7 @@ namespace Almond
             }, EditorResources::AudioIcon);
     }
 
-    void SceneHierarchyPanel::OnExternalEntityDestroyed(const Entity& entity)
+    void SceneHierarchyPanel::OnExternalEntityDestroyed(const Entity &entity)
     {
         if (m_EntityDeletedCallback)
             m_EntityDeletedCallback(entity);

@@ -2,6 +2,7 @@
 
 #include "Almond/Scene/Scene.h"
 #include "PhysicsShapes.h"
+#include <unordered_map>
 
 namespace Almond
 {

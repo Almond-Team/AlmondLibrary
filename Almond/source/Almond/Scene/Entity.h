@@ -4,6 +4,7 @@
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
+#include <ranges>
 
 namespace Almond
 {
