@@ -40,7 +40,9 @@ workspace "AlmondLibrary"
 		"TRACY_ENABLE",
 		"TRACY_ON_DEMAND",
 		"TRACY_CALLSTACK=10",
-		"_HAS_CXX23"
+		"_HAS_CXX17",
+		"_HAS_CXX20",
+		"_HAS_CXX23",
 	}
 
 	filter "action:vs*"
