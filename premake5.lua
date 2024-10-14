@@ -8,7 +8,10 @@ workspace "AlmondLibrary"
 	conformancemode "On"
 
 	language "C++"
-	cppdialect "C++20"
+	--toolset "msc-clangcl"
+    --llvmversion "19"
+    --llvmdir "D:/Programming/SDKs/LLVM"
+	cppdialect "C++23"
 	staticruntime "Off"
 
 	solution_items
@@ -37,11 +40,15 @@ workspace "AlmondLibrary"
 		"TRACY_ENABLE",
 		"TRACY_ON_DEMAND",
 		"TRACY_CALLSTACK=10",
+		"_HAS_CXX23"
 	}
 
 	filter "action:vs*"
         linkoptions {"/ignore:4099"} -- NOTE(Peter): Disable no PDB found warning
         disablewarnings {"4068"} -- Disable "Unknown #pragma mark warning"
+
+    --filter { "action:vs*", "language:C++"}
+    --    buildoptions { "/std:c++latest", "-Wc++2c-compat", "/Zc:__STDC__" }
 
     filter "language:C++ or language:C"
         architecture "x86_64"
