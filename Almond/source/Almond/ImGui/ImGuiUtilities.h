@@ -335,7 +335,7 @@ namespace Almond::UI
 
     // Exposed to be used for window with disabled decorations
     // This border is going to be drawn even if window border size is set to 0.0f
-    void RenderWindowOuterBorders(ImGuiWindow* window);
+    void RenderWindowOuterBorders(const ImGuiWindow* window);
 
     // Exposed resize behavior for native OS windows
     bool UpdateWindowManualResize(ImGuiWindow* window, ImVec2& newSize, ImVec2& newPosition);
@@ -716,7 +716,7 @@ namespace Almond::UI
     //=========================================================================================
     /// Custom IMGui controls
 
-    inline const char* PatchFormatStringFloatToInt(const char* fmt)
+        inline const char* PatchFormatStringFloatToInt(const char* fmt)
     {
         if (fmt[0] == '%' && fmt[1] == '.' && fmt[2] == '0' && fmt[3] == 'f' && fmt[4] == 0)
             // Fast legacy path for "%.0f" which is expected to be the most common case.
@@ -730,10 +730,10 @@ namespace Almond::UI
             if (fmt_start == fmt && fmt_end[0] == 0)
                 return "%d";
             ImGuiContext& g = *GImGui;
-            ImFormatString(g.TempBuffer.Data, IM_ARRAYSIZE(g.TempBuffer.Data), "%.*s%%d%s",
+            ImFormatString(g.TempBuffer, IM_ARRAYSIZE(g.TempBuffer), "%.*s%%d%s",
                            static_cast<int>(fmt_start - fmt),
                            fmt, fmt_end); // Honor leading and trailing decorations, but lose alignment/precision.
-            return g.TempBuffer.Data;
+            return g.TempBuffer;
 #else
 			IM_ASSERT(0 && "DragInt(): Invalid format string!"); // Old versions used a default parameter of "%.0f", please replace with e.g. "%d"
 #endif

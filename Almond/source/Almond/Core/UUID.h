@@ -5,7 +5,7 @@
 namespace Almond
 {
     // "UUID" (universally unique identifier) or GUID is (usually) a 128-bit integer
-    // used to "uniquely" identify information. In Hazel, even though we use the term
+    // used to "uniquely" identify information. In Almond, even though we use the term
     // GUID and UUID, at the moment we're simply using a randomly generated 64-bit
     // integer, as the possibility of a clash is low enough for now.
     // This may change in the future.

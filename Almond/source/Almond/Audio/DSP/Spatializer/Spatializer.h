@@ -25,9 +25,9 @@ namespace Almond::Audio::DSP
         Spatializer() = default;
         ~Spatializer();
 
-        /*  Audio callback is going to be stopped until initial position is set with the next SetPositionRotation() call.
-            This is done to prevent volume spike at the beginning of playback if it's started before initial panning gains have been calculated.
-        */
+		/*  Audio callback is going to be stopped until initial position is set with the next SetPositionRotation() call.
+			This is done to prevent volume spike at the beginning of playback if it's started before initial panning gains have been calculated.
+		*/
         bool Initialize(ma_engine* engine);
         void Uninitialize();
 
@@ -40,12 +40,11 @@ namespace Almond::Audio::DSP
         //============================================================================
         bool InitSource(uint32_t sourceID, ma_engine_node* nodeToInsertAfter, const Ref<SpatializationConfig>& config);
         bool ReleaseSource(uint32_t sourceID);
-        void UpdateSourcePosition(uint32_t sourceID, const Transform& position,
-                                  glm::vec3 velocity = {0.0f, 0.0f, 0.0f});
+        void UpdateSourcePosition(uint32_t sourceID, const Audio::Transform& position, glm::vec3 velocity = { 0.0f, 0.0f, 0.0f });
         void SetSpread(uint32_t sourceID, float newSpread);
         void SetFocus(uint32_t sourceID, float newFocus);
 
-        void UpdateListener(const Transform& transform, glm::vec3 velocity = {0.0f, 0.0f, 0.0f});
+        void UpdateListener(const Audio::Transform& transform, glm::vec3 velocity = { 0.0f, 0.0f, 0.0f });
 
     private:
         struct Source;
@@ -56,15 +55,15 @@ namespace Almond::Audio::DSP
         static void UpdatePositionalData(Source& source, const ma_spatializer_listener* listener);
 
         // Update VBAP channel gains for changed source directions
-        static void UpdateVBAP(const Source& source, bool isInitialPosition = false);
+        static void UpdateVBAP(Source& source, bool isInitialPosition = false);
 
         // Flag channel gains dirty so that realtime thread can grab new values
         static void FlagRealtimeForUpdate(Source& source);
 
-        friend void spatializer_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn,
-                                                        ma_uint32* pFrameCountIn,
-                                                        float** ppFramesOut, ma_uint32* pFrameCountOut);
-
+    private:
+        friend void spatializer_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn,
+                                                                              float** ppFramesOut, ma_uint32* pFrameCountOut);
+        
         ma_engine* m_Engine = nullptr;
 
         struct spatializer_node
@@ -86,14 +85,14 @@ namespace Almond::Audio::DSP
             spatializer_node(const spatializer_node&);
         };
 
-        struct Source
-        {
+		struct Source
+		{
             // Static data
             //------------
-            uint32_t SourceID; // ID of the sound source this Source is associated to
+            uint32_t SourceID;                  // ID of the sound source this Source is associated to
             bool bInitialized = false;
             bool bInitialPositionSet = false;
-            uint32_t InternalChannelCount = 4; // Number of virtual speakers used to calculate VBAP gains
+            uint32_t InternalChannelCount = 4;  // Number of virtual speakers used to calculate VBAP gains
 
             spatializer_node SpatializerNode;
             ma_channel_converter Converter;
@@ -106,21 +105,23 @@ namespace Almond::Audio::DSP
             float Spread;
             float Focus;
 
-            float vbapAzimuth; // Direction angle in XZ plane used to calculate VBAP gains
-            float Distance; // Distance from the source to Listener
-            float DistanceAttenuationFactor; // Current distance attenuation factor
-            float AngleAttenuationFactor; // Current cone angle attenuation factor
-            glm::vec3 PositionRelative; // Position relative to Listener
-            Transform Transform; // Absolute position, orientation and up vector
-            glm::vec3 RelativeDir; // Direction of Listener relative to the Source
+            float vbapAzimuth;                // Direction angle in XZ plane used to calculate VBAP gains
+            float Distance;                   // Distance from the source to Listener
+            float DistanceAttenuationFactor;  // Current distance attenuation factor
+            float AngleAttenuationFactor;     // Current cone angle attenuation factor
+            glm::vec3 PositionRelative;       // Position relative to Listener
+            Audio::Transform Transform;       // Absolute position, orientation and up vector
+            glm::vec3 RelativeDir;            // Direction of Listener relative to the Source
 
-            glm::vec3 Velocity = glm::vec3(0.0f, 0.0f, 0.0f); // For doppler pitch calculation.
-        };
+            glm::vec3 Velocity = glm::vec3(0.0f, 0.0f, 0.0f);   // For doppler pitch calculation.
+		};
 
-        std::unordered_map<uint32_t, Source> m_Sources;
+		std::unordered_map<uint32_t, Source> m_Sources;
 
         // Listener
-        Transform m_ListenerTransform;
+        Audio::Transform m_ListenerTransform;
         glm::vec3 m_ListenerVelocity;
-    };
+	};
+
 } // namespace Almond::Audio::DSP
+

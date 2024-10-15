@@ -78,4 +78,4 @@ namespace Almond::Audio {
 		} m_ActionHandler;
 	};
 
-} // namespace Hazel::Audio
+} // namespace Almond::Audio

@@ -117,4 +117,4 @@ namespace Almond
         for (const auto& element : array)
             WriteString(element);
     }
-} // namespace Hazel
+} // namespace Almond

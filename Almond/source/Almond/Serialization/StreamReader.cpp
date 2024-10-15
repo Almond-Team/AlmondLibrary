@@ -21,4 +21,4 @@ namespace Almond
         string.resize(size);
         ReadData(string.data(), sizeof(char) * size);
     }
-} // namespace Hazel
+} // namespace Almond

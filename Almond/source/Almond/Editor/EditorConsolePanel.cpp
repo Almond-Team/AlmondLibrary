@@ -16,9 +16,9 @@ namespace Almond
 {
     static EditorConsolePanel* s_Instance = nullptr;
 
-    static constexpr auto s_InfoTint = ImVec4(0.0f, 0.431372549f, 1.0f, 1.0f);
-    static constexpr auto s_WarningTint = ImVec4(1.0f, 0.890196078f, 0.0588235294f, 1.0f);
-    static constexpr auto s_ErrorTint = ImVec4(1.0f, 0.309803922f, 0.309803922f, 1.0f);
+    static const auto s_InfoTint = ImVec4(0.0f, 0.431372549f, 1.0f, 1.0f);
+    static const auto s_WarningTint = ImVec4(1.0f, 0.890196078f, 0.0588235294f, 1.0f);
+    static const auto s_ErrorTint = ImVec4(1.0f, 0.309803922f, 0.309803922f, 1.0f);
 
     EditorConsolePanel::EditorConsolePanel()
     {
@@ -117,7 +117,7 @@ namespace Almond
         }
 
         {
-            constexpr ImVec2 buttonSize(ToolbarHeight, ToolbarHeight);
+            const ImVec2 buttonSize(ToolbarHeight, ToolbarHeight);
 
             ImGui::SameLine(ImGui::GetContentRegionAvail().x - 100.0f, 0.0f);
             textColor = (m_MessageFilters & static_cast<int16_t>(ConsoleMessageFlags::Info))

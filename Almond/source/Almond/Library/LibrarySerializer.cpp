@@ -450,7 +450,7 @@ namespace Almond
 		//
 		// OVERRIDES
 		// 
-		// Hazel allows certain settings to be overridden via a YAML file called Library.yaml,
+		// Almond allows certain settings to be overridden via a YAML file called Library.yaml,
 		// such as logging levels.
 		const std::filesystem::path overridesFile = filepath.parent_path() / "Library.yaml";
 		if (FileSystem::Exists(overridesFile))

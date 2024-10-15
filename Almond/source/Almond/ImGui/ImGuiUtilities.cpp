@@ -139,7 +139,7 @@ namespace Almond::UI
 
     // Exposed to be used for window with disabled decorations
     // This border is going to be drawn even if window border size is set to 0.0f
-    void RenderWindowOuterBorders(ImGuiWindow* window)
+    void RenderWindowOuterBorders(const ImGuiWindow* window)
     {
         struct ImGuiResizeBorderDef
         {
@@ -148,7 +148,7 @@ namespace Almond::UI
             float OuterAngle;
         };
 
-        static constexpr ImGuiResizeBorderDef resize_border_def[4] =
+        static const ImGuiResizeBorderDef resize_border_def[4] =
         {
             {ImVec2(+1, 0), ImVec2(0, 1), ImVec2(0, 0), IM_PI * 1.00f}, // Left
             {ImVec2(-1, 0), ImVec2(1, 0), ImVec2(1, 1), IM_PI * 0.00f}, // Right
@@ -351,7 +351,7 @@ namespace Almond::UI
             ImVec2 SegmentN1, SegmentN2;
             float OuterAngle;
         };
-        static constexpr ImGuiResizeBorderDef resize_border_def[4] =
+        static const ImGuiResizeBorderDef resize_border_def[4] =
         {
             {ImVec2(+1, 0), ImVec2(0, 1), ImVec2(0, 0), IM_PI * 1.00f}, // Left
             {ImVec2(-1, 0), ImVec2(1, 0), ImVec2(1, 1), IM_PI * 0.00f}, // Right
@@ -366,7 +366,7 @@ namespace Almond::UI
             ImVec2 InnerDir;
             int AngleMin12, AngleMax12;
         };
-        static constexpr ImGuiResizeGripDef resize_grip_def[4] =
+        static const ImGuiResizeGripDef resize_grip_def[4] =
         {
             {ImVec2(1, 1), ImVec2(-1, -1), 0, 3}, // Lower-right
             {ImVec2(0, 1), ImVec2(+1, -1), 3, 6}, // Lower-left

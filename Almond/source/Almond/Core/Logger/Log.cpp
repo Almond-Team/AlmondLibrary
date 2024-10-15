@@ -43,7 +43,7 @@ namespace Almond
         if (!std::filesystem::exists(logsDirectory))
             std::filesystem::create_directories(logsDirectory);
 
-        std::vector<spdlog::sink_ptr> hazelSinks =
+        std::vector<spdlog::sink_ptr> almondSinks =
         {
             std::make_shared<spdlog::sinks::basic_file_sink_mt>("logs/ALMOND.log", true),
 #if AL_HAS_CONSOLE
@@ -68,17 +68,17 @@ namespace Almond
 #endif
         };
 
-        hazelSinks[0]->set_pattern("[%T] [%l] %n: %v");
+        almondSinks[0]->set_pattern("[%T] [%l] %n: %v");
         appSinks[0]->set_pattern("[%T] [%l] %n: %v");
 
 #if AL_HAS_CONSOLE
-        hazelSinks[1]->set_pattern("%^[%T] %n: %v%$");
+        almondSinks[1]->set_pattern("%^[%T] %n: %v%$");
         appSinks[1]->set_pattern("%^[%T] %n: %v%$");
         for (auto sink : editorConsoleSinks)
             sink->set_pattern("%^%v%$");
 #endif
 
-        s_CoreLogger = std::make_shared<spdlog::logger>("ALMOND", hazelSinks.begin(), hazelSinks.end());
+        s_CoreLogger = std::make_shared<spdlog::logger>("ALMOND", almondSinks.begin(), almondSinks.end());
         s_CoreLogger->set_level(spdlog::level::trace);
 
         s_ClientLogger = std::make_shared<spdlog::logger>("APP", appSinks.begin(), appSinks.end());

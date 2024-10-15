@@ -377,7 +377,7 @@ namespace Almond
 			// Note(Emily): This is *atrocious* but dxc's integration refuses to process builtin HLSL without ICE'ing
 			//				from the integration.
 
-			char tempfileName[] = "hazel-hlsl-XXXXXX.spv";
+			char tempfileName[] = "almond-hlsl-XXXXXX.spv";
 			int outfile = mkstemps(tempfileName, 4);
 
 			std::string dxc = std::format("{}/bin/dxc", FileSystem::GetEnvironmentVariable("VULKAN_SDK"));

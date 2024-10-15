@@ -121,4 +121,4 @@ namespace Almond
         for (uint32_t i = 0; i < size; i++)
             ReadString(array[i]);
     }
-} // namespace Hazel
+} // namespace Almond

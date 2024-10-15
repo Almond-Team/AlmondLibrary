@@ -24,4 +24,4 @@ namespace Almond
         WriteData(reinterpret_cast<char*>(&size), sizeof(size_t));
         WriteData(string.data(), sizeof(char) * string.size());
     }
-} // namespace Hazel
+} // namespace Almond

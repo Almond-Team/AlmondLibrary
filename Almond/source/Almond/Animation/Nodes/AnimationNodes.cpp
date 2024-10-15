@@ -146,7 +146,7 @@ namespace Almond::AnimationGraph
                 {
                     // Animation playing backwards, and has looped
                     pose->RootMotion.Translation = -previousRootTranslation + newRootTranslation - m_RootTranslationEnd;
-                    pose->RootMotion.Rotation = glm::conjugate(previousRootRotation) * glm::conjugate(m_RootRotationEnd) *
+                    pose->RootMotion.Rotation = glm::conjugate(previousRootRotation) * glm::conjugate(m_RootRotationEnd) * newRootRotation;
                 }
             }
 

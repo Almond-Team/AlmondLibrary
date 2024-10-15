@@ -12,4 +12,4 @@ namespace Almond::SoundGraph
         [[nodiscard]] static NodeProcessor* Create(const Identifier& nodeTypeID, const UUID& nodeID);
         static bool Contains(const Identifier& nodeTypeID);
     };
-} // namespace Hazel::SoundGraph
+} // namespace Almond::SoundGraph

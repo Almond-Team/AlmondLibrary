@@ -52,8 +52,8 @@ namespace Almond::Audio::DSP
         reverb_node m_Node;
         // ~ End of internal members
 
-        std::unique_ptr<revmodel> m_RevModel {nullptr};
-        std::unique_ptr<DelayLine> m_DelayLine {nullptr};
+        std::unique_ptr<revmodel> m_RevModel;
+        std::unique_ptr<DelayLine> m_DelayLine;
 
         //=================================
         //? Currently not used.

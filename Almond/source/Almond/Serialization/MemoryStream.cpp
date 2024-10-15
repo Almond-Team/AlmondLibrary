@@ -44,4 +44,4 @@ namespace Almond
         memcpy(destination, static_cast<char*>(m_Buffer.Data) + m_ReadPos, size);
         return true;
     }
-} // namespace Hazel
+} // namespace Almond

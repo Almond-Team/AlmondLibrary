@@ -35,4 +35,4 @@ namespace Almond
     }
 #endif
 
-} // namespace Hazel
+} // namespace Almond

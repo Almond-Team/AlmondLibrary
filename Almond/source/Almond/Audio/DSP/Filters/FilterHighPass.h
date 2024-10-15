@@ -6,6 +6,7 @@ namespace Almond::Audio::DSP
 {
     struct HighPassFilter
     {
+    public:
         HighPassFilter();
         ~HighPassFilter();
 
@@ -33,8 +34,7 @@ namespace Almond::Audio::DSP
         bool m_Initialized = false;
 
         friend void hpf_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma_uint32* pFrameCountIn,
-                                                float** ppFramesOut, ma_uint32* pFrameCountOut);
-
+                                                                        float** ppFramesOut, ma_uint32* pFrameCountOut);
         struct hpf_node
         {
             ma_node_base base; // <-- Make sure this is always the first member.
@@ -47,4 +47,5 @@ namespace Almond::Audio::DSP
 
         std::atomic<double> m_CutoffMultiplier = 0.0;
     };
+
 } // namespace Almond::Audio::DSP

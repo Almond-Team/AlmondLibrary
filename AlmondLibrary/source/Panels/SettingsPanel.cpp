@@ -220,7 +220,7 @@ namespace Almond
         UI::BeginPropertyGrid();
         {
             saveSettings |= UI::Property("Advanced Mode", editorSettings.AdvancedMode,
-                                         "Shows hidden options in Hazelnut which can be used to fix things.");
+                                         "Shows hidden options in Almond Library which can be used to fix things.");
 
             saveSettings |= UI::Property("Highlight Unset Meshes", editorSettings.HighlightUnsetMeshes,
                                          "Highlights Entities a yellow color that have a Mesh or a Static Mesh component but don't have a value set for those Entities.");

@@ -2408,7 +2408,7 @@ namespace Almond
 			// Note (0x): Skip "empty" root node where possible.  We do this because:
 			// 1) Assimp forces a single root node and will insert one if the asset has multiple nodes at top level.
 			//    We don't need or want this so remove it.
-			// 2) It simplifies the entity hierarchy in Hazel
+			// 2) It simplifies the entity hierarchy in Almond
 			// 3) It's one less matrix multiplication that has to be done every time you
 			//    need to calculate the world transform of an entity.
 			//

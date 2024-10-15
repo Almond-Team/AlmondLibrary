@@ -25,6 +25,7 @@ namespace Almond
     public:
         virtual void Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const = 0;
         virtual bool TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const = 0;
+        virtual void RegisterDependencies(const AssetMetadata& metadata) const;
 
         virtual bool SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream,
                                           AssetSerializationInfo& outInfo) const = 0;
@@ -67,6 +68,7 @@ namespace Almond
     public:
         void Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const override;
         bool TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const override;
+        virtual void RegisterDependencies(const AssetMetadata& metadata) const override;
 
         bool SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream,
                                   AssetSerializationInfo& outInfo) const override;
@@ -75,6 +77,8 @@ namespace Almond
 
     private:
         std::string SerializeToYAML(Ref<MaterialAsset> materialAsset) const;
+        std::string GetYAML(const AssetMetadata& metadata) const;
+        void RegisterDependenciesFromYAML(const std::string& yamlString, AssetHandle handle) const;
         bool DeserializeFromYAML(const std::string& yamlString, Ref<MaterialAsset>& targetMaterialAsset,
                                  const AssetHandle& handle) const;
     };

@@ -37,7 +37,7 @@ namespace Almond
         bool GetFreeSourceId(int& sourceIdOut);
 
         static void SetMasterReverbSendForSource(uint32_t sourceID, float sendLevel);
-        static void SetMasterReverbSendForSource(const SoundObject* source, float sendLevel);
+        static void SetMasterReverbSendForSource(SoundObject* source, float sendLevel);
 
         static float GetMasterReverbSendForSource(SoundObject* source);
 
@@ -45,20 +45,21 @@ namespace Almond
         static void AllocationCallback(uint64_t size);
         static void DeallocationCallback(uint64_t size);
 
+    private:
         friend class MiniAudioEngine;
         MiniAudioEngine& m_AudioEngine;
-        Audio::ResourceManager& m_ResourceManager;
+		Audio::ResourceManager& m_ResourceManager;
 
         std::queue<int> m_FreeSourcIDs;
 
         Scope<Audio::DSP::Spatializer> m_Spatializer = nullptr;
-        Scope<SoundGraphCache> m_SoundGraphCache{nullptr};
-        // TODO: reaplace this with RuntimeCache which can hold graphs in memory
+        Scope<SoundGraphCache> m_SoundGraphCache; // TODO: reaplace this with RuntimeCache which can hold graphs in memory
 
     public:
-        template <typename T>
+        template<typename T>
         class Allocator : public std::allocator<T>
         {
+        private:
             using Base = std::allocator<T>;
             using Pointer = typename std::allocator_traits<Base>::pointer;
             using SizeType = typename std::allocator_traits<Base>::size_type;
@@ -66,17 +67,12 @@ namespace Almond
         public:
             Allocator() = default;
 
-            template <typename U>
+            template<typename U>
             Allocator(const Allocator<U>& other)
-                : Base(other)
-            {
-            }
+                : Base(other) {}
 
-            template <typename U>
-            struct rebind
-            {
-                using other = Allocator<U>;
-            };
+            template<typename U>
+            struct rebind { using other = Allocator<U>; };
 
             Pointer allocate(SizeType n)
             {
@@ -91,4 +87,5 @@ namespace Almond
             }
         };
     };
+
 } // namespace Almond

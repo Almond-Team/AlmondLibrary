@@ -97,7 +97,7 @@ namespace Almond
         }
         else
         {
-            // Hazel Material
+            // Almond Material
             auto customMaterial = dynamic_cast<const JoltMaterial*>(material);
             outFriction = customMaterial->GetFriction();
             outRestitution = customMaterial->GetRestitution();

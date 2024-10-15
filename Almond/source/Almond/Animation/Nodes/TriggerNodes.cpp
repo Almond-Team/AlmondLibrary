@@ -24,4 +24,4 @@ namespace Almond::AnimationGraph
         }
         return ts;
     }
-} // namespace Hazel::AnimationGraph
+} // namespace Almond::AnimationGraph

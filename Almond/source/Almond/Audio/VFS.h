@@ -21,4 +21,4 @@ namespace Almond::Audio
 
     ma_result ma_custom_vfs_init(VFS* pVFS, const ma_allocation_callbacks* pAllocationCallbacks);
 
-} // namespace Hazel::Audio
+} // namespace Almond::Audio

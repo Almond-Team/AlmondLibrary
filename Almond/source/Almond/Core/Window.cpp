@@ -118,7 +118,7 @@ namespace Almond
 
             if (useEmbedded)
             {
-                // Use embedded Hazel icon
+                // Use embedded Almond icon
                 icon.pixels = stbi_load_from_memory(g_AlmondIconPNGBuffer, sizeof(g_AlmondIconPNGBuffer), &icon.width, &icon.height,
                                                     &channels, 4);
                 glfwSetWindowIcon(m_Window, 1, &icon);

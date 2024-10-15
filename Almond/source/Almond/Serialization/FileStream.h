@@ -46,4 +46,4 @@ namespace Almond
         std::filesystem::path m_Path;
         std::ifstream m_Stream;
     };
-} // namespace Hazel
+} // namespace Almond

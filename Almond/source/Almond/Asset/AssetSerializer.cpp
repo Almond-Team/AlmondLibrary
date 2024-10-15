@@ -140,6 +140,11 @@ namespace Almond
         return true;
     }
 
+    void MaterialAssetSerializer::RegisterDependencies(const AssetMetadata& metadata) const
+    {
+        RegisterDependenciesFromYAML(GetYAML(metadata), metadata.Handle);
+    }
+
     bool MaterialAssetSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream,
                                                        AssetSerializationInfo& outInfo) const
     {
@@ -235,10 +240,43 @@ namespace Almond
         return {out.c_str()};
     }
 
+    std::string MaterialAssetSerializer::GetYAML(const AssetMetadata& metadata) const
+    {
+        std::ifstream stream(Library::GetEditorAssetManager()->GetFileSystemPath(metadata));
+        if (!stream.is_open())
+            return std::string();
+
+        std::stringstream strStream;
+        strStream << stream.rdbuf();
+        return strStream.str();
+    }
+
+    void MaterialAssetSerializer::RegisterDependenciesFromYAML(const std::string& yamlString, AssetHandle handle) const
+    {
+        AssetManager::DeregisterDependencies(handle);
+
+        YAML::Node root = YAML::Load(yamlString);
+        YAML::Node materialNode = root["Material"];
+
+        AssetHandle albedoMap, normalMap, metalnessMap, roughnessMap;
+        AL_DESERIALIZE_PROPERTY(AlbedoMap, albedoMap, materialNode, (AssetHandle)0);
+        AL_DESERIALIZE_PROPERTY(NormalMap, normalMap, materialNode, (AssetHandle)0);
+        AL_DESERIALIZE_PROPERTY(MetalnessMap, metalnessMap, materialNode, (AssetHandle)0);
+        AL_DESERIALIZE_PROPERTY(RoughnessMap, roughnessMap, materialNode, (AssetHandle)0);
+
+        // note: we should always register something, even 0.
+        AssetManager::RegisterDependency(albedoMap, handle);
+        AssetManager::RegisterDependency(normalMap, handle);
+        AssetManager::RegisterDependency(metalnessMap, handle);
+        AssetManager::RegisterDependency(roughnessMap, handle);
+    }
+
     bool MaterialAssetSerializer::DeserializeFromYAML(const std::string& yamlString,
                                                       Ref<MaterialAsset>& targetMaterialAsset,
                                                       const AssetHandle& handle) const
     {
+        RegisterDependenciesFromYAML(yamlString, handle);
+        
         YAML::Node root = YAML::Load(yamlString);
         YAML::Node materialNode = root["Material"];
 
@@ -770,5 +808,10 @@ namespace Almond
         targetMeshCollider->PreviewScale = data["PreviewScale"].as<glm::vec3>(glm::vec3(1.0f));
 
         return true;
+    }
+
+    void AssetSerializer::RegisterDependencies(const AssetMetadata& metadata) const
+    {
+        AssetManager::RegisterDependency(0, metadata.Handle);
     }
 }

@@ -80,7 +80,7 @@ namespace Almond {
 		const HRESULT result = SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, nullptr, &roamingFilePath);
 		AL_CORE_VERIFY(result == S_OK);
 		s_PersistentStoragePath = roamingFilePath;
-		s_PersistentStoragePath /= "Hazelnut";
+		s_PersistentStoragePath /= "AlmondLibrary";
 
 		if (!exists(s_PersistentStoragePath))
 			create_directory(s_PersistentStoragePath);

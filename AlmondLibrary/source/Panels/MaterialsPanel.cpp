@@ -166,7 +166,7 @@ namespace Almond
                     if (ImGui::IsItemClicked())
                     {
 #if 0
-Material textures should be within Hazel's asset system, rather than arbitrary file somewhere.
+Material textures should be within Almond's asset system, rather than arbitrary file somewhere.
                         std::string filepath = FileSystem::OpenFileDialog().string();
 
                         if (!filepath.empty())
@@ -278,7 +278,7 @@ Material textures should be within Hazel's asset system, rather than arbitrary f
                         if (ImGui::IsItemClicked())
                         {
 #if 0
-Material textures should be within Hazel's asset system, rather than arbitrary file somewhere.
+Material textures should be within Almond's asset system, rather than arbitrary file somewhere.
                             std::string filepath = FileSystem::OpenFileDialog().string();
 
                             if (!filepath.empty())
@@ -372,7 +372,7 @@ Material textures should be within Hazel's asset system, rather than arbitrary f
                         if (ImGui::IsItemClicked())
                         {
 #if 0
-Material textures should be within Hazel's asset system, rather than arbitrary file somewhere.
+Material textures should be within Almond's asset system, rather than arbitrary file somewhere.
                             std::string filepath = FileSystem::OpenFileDialog().string();
 
                             if (!filepath.empty())
@@ -466,7 +466,7 @@ Material textures should be within Hazel's asset system, rather than arbitrary f
                         if (ImGui::IsItemClicked())
                         {
 #if 0
-Material textures should be within Hazel's asset system, rather than arbitrary file somewhere.
+Material textures should be within Almond's asset system, rather than arbitrary file somewhere.
                             std::string filepath = FileSystem::OpenFileDialog().string();
 
                             if (!filepath.empty())

@@ -43,29 +43,31 @@ namespace Almond
 {
     using namespace Audio;
 
-    MiniAudioEngine* MiniAudioEngine::s_Instance = nullptr;
+    MiniAudioEngine *MiniAudioEngine::s_Instance = nullptr;
 
-    Stats MiniAudioEngine::s_Stats;
+    Audio::Stats MiniAudioEngine::s_Stats;
 
 
     //==========================================================================
-    void MiniAudioEngine::ExecuteOnAudioThread(AudioThreadCallbackFunction func, const char* jobID/* = "NONE"*/)
+    void MiniAudioEngine::ExecuteOnAudioThread(AudioThreadCallbackFunction func, const char *jobID/* = "NONE"*/)
     {
         AudioThread::AddTask(hnew AudioFunctionCallback(std::move(func), jobID));
     }
 
-    void MiniAudioEngine::ExecuteOnAudioThread(EIfThisIsAudioThread policy, AudioThreadCallbackFunction func,
-                                               const char* jobID)
+    void MiniAudioEngine::ExecuteOnAudioThread(EIfThisIsAudioThread policy, Audio::AudioThreadCallbackFunction func,
+                                               const char *jobID)
     {
         if (IsAudioThread())
         {
             switch (policy)
             {
-                default:
-                case ExecuteAsync: AudioThread::AddTask(hnew AudioFunctionCallback(std::move(func), jobID));
-                    break;
-                case ExecuteNow: func();
-                    break;
+            default:
+            case Almond::MiniAudioEngine::ExecuteAsync:
+                AudioThread::AddTask(hnew AudioFunctionCallback(std::move(func), jobID));
+                break;
+            case Almond::MiniAudioEngine::ExecuteNow:
+                func();
+                break;
             }
         }
         else
@@ -76,21 +78,23 @@ namespace Almond
 
     //==========================================================================
     // TODO: JP. wrap this into a proper sufix allocator
-    void MemFreeCallback(void* p, void* pUserData)
+    void MemFreeCallback(void *p, void *pUserData)
     {
-        if (p == nullptr)
+        if (p == NULL)
             return;
 
         constexpr auto offset = std::max(sizeof(int), alignof(max_align_t));
 
-        char* buffer = static_cast<char*>(p) - offset; //get the start of the buffer
+        char *buffer = static_cast<char *>(p) - offset; //get the start of the buffer
+        int *sizeBox = reinterpret_cast<int *>(buffer);
 
+        const auto *alData = static_cast<AllocationCallbackData *>(pUserData);
         {
-            auto sizeBox = reinterpret_cast<int*>(buffer);
-            auto* alData = static_cast<AllocationCallbackData*>(pUserData);
             std::scoped_lock lock{alData->Stats.mutex}; // TODO: JP. remove this mutex
-            if (alData->isResourceManager) alData->Stats.MemResManager -= *sizeBox;
-            else alData->Stats.MemEngine -= *sizeBox;
+            if (alData->isResourceManager)
+                alData->Stats.MemResManager -= *sizeBox;
+            else
+                alData->Stats.MemEngine -= *sizeBox;
         }
 
 #ifdef LOG_MEMORY
@@ -99,23 +103,25 @@ namespace Almond
         ma_free(buffer, nullptr);
     }
 
-    void* MemAllocCallback(size_t sz, void* pUserData)
+    void *MemAllocCallback(size_t sz, void *pUserData)
     {
         constexpr auto offset = std::max(sizeof(int), alignof(max_align_t));
 
-        auto buffer = static_cast<char*>(ma_malloc(sz + offset, nullptr)); //allocate offset extra bytes 
+        char *buffer = static_cast<char *>(ma_malloc(sz + offset, nullptr)); //allocate offset extra bytes 
         if (buffer == nullptr)
             return nullptr; // no memory! 
 
+        const auto *alData = static_cast<AllocationCallbackData *>(pUserData);
         {
-            auto* alData = static_cast<AllocationCallbackData*>(pUserData);
             std::scoped_lock lock{alData->Stats.mutex}; // TODO: JP. remove this mutex
-            if (alData->isResourceManager) alData->Stats.MemResManager += sz;
-            else alData->Stats.MemEngine += sz;
+            if (alData->isResourceManager)
+                alData->Stats.MemResManager += sz;
+            else
+                alData->Stats.MemEngine += sz;
         }
 
 
-        auto sizeBox = reinterpret_cast<int*>(buffer);
+        int *sizeBox = reinterpret_cast<int *>(buffer);
         *sizeBox = static_cast<int>(sz); //store the size in first sizeof(int) bytes!
 
 #ifdef LOG_MEMORY
@@ -124,28 +130,30 @@ namespace Almond
         return buffer + offset; //return buffer after offset bytes!
     }
 
-    void* MemReallocCallback(void* p, size_t sz, void* pUserData)
+    void *MemReallocCallback(void *p, size_t sz, void *pUserData)
     {
         if (p == nullptr)
             return MemAllocCallback(sz, pUserData);
 
         constexpr auto offset = std::max(sizeof(int), alignof(max_align_t));
 
-        auto* buffer = static_cast<char*>(p) - offset; //get the start of the buffer
-        auto sizeBox = reinterpret_cast<int*>(buffer);
+        auto *buffer = (char *)p - offset; //get the start of the buffer
+        int *sizeBox = (int *)buffer;
 
+        auto *alData = (AllocationCallbackData *)pUserData;
         {
-            auto* alData = static_cast<AllocationCallbackData*>(pUserData);
             std::scoped_lock lock{alData->Stats.mutex}; // TODO: JP. remove this mutex
-            if (alData->isResourceManager) alData->Stats.MemResManager += sz - *sizeBox;
-            else alData->Stats.MemEngine += sz - *sizeBox;
+            if (alData->isResourceManager)
+                alData->Stats.MemResManager += sz - *sizeBox;
+            else
+                alData->Stats.MemEngine += sz - *sizeBox;
         }
 
-        *sizeBox = static_cast<int>(sz);
+        *sizeBox = (int)sz;
 
-        auto* newBuffer = static_cast<char*>(ma_realloc(buffer, sz, nullptr));
-        if (newBuffer == nullptr)
-            return nullptr;
+        auto *newBuffer = (char *)ma_realloc(buffer, sz, NULL);
+        if (newBuffer == NULL)
+            return NULL;
 
 #ifdef LOG_MEMORY
 		AL_CORE_INFO_TAG("Audio", "Reallocated mem KB : {0}", sz / 1000.0f);
@@ -153,46 +161,46 @@ namespace Almond
         return newBuffer + offset;
     }
 
-    void MALogCallback(void* pUserData, ma_uint32 level, const char* pMessage)
+    void MALogCallback(void *pUserData, ma_uint32 level, const char *pMessage)
     {
         std::string message = std::format("{0}: {1}", std::string(ma_log_level_to_string(level)), pMessage);
-        std::erase(message, '\n');
+        message.erase(std::remove(message.begin(), message.end(), '\n'), message.end());
 
         switch (level)
         {
-            case MA_LOG_LEVEL_INFO:
-                AL_CORE_INFO_TAG("miniaudio", message);
-                break;
-            case MA_LOG_LEVEL_WARNING:
-                AL_CORE_WARN_TAG("miniaudio", message);
-                break;
-            case MA_LOG_LEVEL_ERROR:
-                AL_CORE_ERROR_TAG("miniaudio", message);
-                break;
-            default:
-                AL_CORE_TRACE_TAG("miniaudio", message);
+        case MA_LOG_LEVEL_INFO:
+            AL_CORE_INFO_TAG("miniaudio", message);
+            break;
+        case MA_LOG_LEVEL_WARNING:
+            AL_CORE_WARN_TAG("miniaudio", message);
+            break;
+        case MA_LOG_LEVEL_ERROR:
+            AL_CORE_ERROR_TAG("miniaudio", message);
+            break;
+        default:
+            AL_CORE_TRACE_TAG("miniaudio", message);
         }
     }
 
     //==========================================================================
     MiniAudioEngine::MiniAudioEngine()
     {
-        m_ResourceManager = CreateScope<ResourceManager>(*this);
+        m_ResourceManager = CreateScope<Audio::ResourceManager>(*this);
 
-        auto* vfs = new VFS();
-        vfs->onCreateReader = [&](const char* filepath) { return m_ResourceManager->CreateReaderFor(filepath); };
-        vfs->onGetFileSize = [&](const char* filepath) { return m_ResourceManager->GetFileSize(filepath); };
-        m_ResourceManagerVFS = Scope<VFS>(vfs);
+        auto *vfs = new Audio::VFS();
+        vfs->onCreateReader = [&](const char *filepath) { return m_ResourceManager->CreateReaderFor(filepath); };
+        vfs->onGetFileSize = [&](const char *filepath) { return m_ResourceManager->GetFileSize(filepath); };
+        m_ResourceManagerVFS = Scope<Audio::VFS>(vfs);
 
         m_SourceManager = CreateScope<SourceManager>(*this, *m_ResourceManager.get());
-        m_EventsManager.reset(new AudioEventsManager(*this));
+        m_EventsManager.reset(new Audio::AudioEventsManager(*this));
 
-        m_OnSourceFinished.Bind<&AudioEventsManager::OnSourceFinished>(m_EventsManager.get());
+        m_OnSourceFinished.Bind<&Audio::AudioEventsManager::OnSourceFinished>(m_EventsManager.get());
 
         // If this EventID doesn't have any more Sources playing, remove SourceID from EventsRegistry
-        static auto handleFinishedEvent = [this](EventID finishedEvent, UUID objectID)
+        static auto handleFinishedEvent = [this](Audio::EventID finishedEvent, UUID objectID)
         {
-            auto& eventsOnObject = m_EventHandles.at(objectID);
+            auto &eventsOnObject = m_EventHandles.at(objectID);
             Utils::Remove(eventsOnObject, EventHandle{finishedEvent});
             if (eventsOnObject.empty())
                 m_EventHandles.erase(objectID);
@@ -204,7 +212,7 @@ namespace Almond
 
         // Assign Action Handler to Events Manager
         {
-            AudioEventsManager::ActionHandler actionHandler;
+            Audio::AudioEventsManager::ActionHandler actionHandler;
 
             actionHandler.StartPlayback.Bind<&MiniAudioEngine::Action_StartPlayback>(this);
 
@@ -235,7 +243,7 @@ namespace Almond
         AudioThread::BindUpdateFunction<&MiniAudioEngine::Update>(this);
         AudioThread::Start();
 
-        ExecuteOnAudioThread([this] { Initialize(); }, "InitializeAudioEngine");
+        MiniAudioEngine::ExecuteOnAudioThread([this] { Initialize(); }, "InitializeAudioEngine");
     }
 
     MiniAudioEngine::~MiniAudioEngine()
@@ -247,7 +255,7 @@ namespace Almond
     void MiniAudioEngine::Init()
     {
         AL_CORE_ASSERT(s_Instance == nullptr, "Audio Engine already initialized.");
-        s_Instance = hnew MiniAudioEngine();
+        MiniAudioEngine::s_Instance = hnew MiniAudioEngine();
     }
 
     void MiniAudioEngine::Shutdown()
@@ -272,9 +280,8 @@ namespace Almond
 
 #ifdef AL_PLATFORM_WINDOWS
         // TODO(Emily): These callbacks cause heap corruption
-        ma_allocation_callbacks allocationCallbacks{
-            &m_EngineCallbackData, &MemAllocCallback, &MemReallocCallback, &MemFreeCallback
-        };
+        ma_allocation_callbacks allocationCallbacks{&m_EngineCallbackData, &MemAllocCallback, &MemReallocCallback,
+                                                    &MemFreeCallback};
 #else
         ma_allocation_callbacks allocationCallbacks{
             nullptr,
@@ -298,7 +305,7 @@ namespace Almond
         engineConfig.channels = 2;
 
         // Initialize Resource Manager VFS
-        result = ma_custom_vfs_init(m_ResourceManagerVFS.get(), &allocationCallbacks);
+        result = Audio::ma_custom_vfs_init(m_ResourceManagerVFS.get(), &allocationCallbacks);
         if (result != MA_SUCCESS)
         {
             AL_CORE_ASSERT(false, "Failed to initialize Resource Manager VFS.");
@@ -372,7 +379,7 @@ namespace Almond
 
         ma_engine_uninit(&m_Engine);
 
-        for (auto& s : m_SoundSources)
+        for (auto &s : m_SoundSources)
             delete s;
 
         m_SoundSources.clear();
@@ -392,7 +399,8 @@ namespace Almond
     void MiniAudioEngine::OnLibraryLoaded()
     {
         StopAll(true);
-        ExecuteOnAudioThread([this] { m_ResourceManager->Initialize(); }, "Initialize ResourceManager");
+        MiniAudioEngine::ExecuteOnAudioThread([this] { m_ResourceManager->Initialize(); },
+                                              "Initialize ResourceManager");
 
         AudioThreadFence resourceManagerInitFence;
         resourceManagerInitFence.BeginAndWait();
@@ -410,7 +418,7 @@ namespace Almond
     template <typename Function>
     void MiniAudioEngine::InvokeOnActiveSounds(uint64_t entityID, Function functionToInvoke)
     {
-        for (auto& sound : m_ActiveSounds)
+        for (auto &sound : m_ActiveSounds)
         {
             if (sound->m_AudioObjectID == entityID)
                 functionToInvoke(sound);
@@ -418,7 +426,7 @@ namespace Almond
     }
 
     template <typename Function>
-    void MiniAudioEngine::InvokeOnActiveSources(EventID playingEvent, Function functionToInvoke)
+    void MiniAudioEngine::InvokeOnActiveSources(Audio::EventID playingEvent, Function functionToInvoke)
     {
         if (m_EventsManager->GetNumberOfActiveSources(playingEvent) <= 0)
         {
@@ -440,7 +448,7 @@ namespace Almond
         m_SoundSources.reserve(m_NumSources);
         for (int i = 0; i < m_NumSources; ++i)
         {
-            auto soundSource = new SoundObject();
+            SoundObject *soundSource = new SoundObject();
             soundSource->m_SoundSourceID = i;
             m_SoundSources.push_back(soundSource);
             m_SourceManager->m_FreeSourcIDs.push(i);
@@ -450,37 +458,43 @@ namespace Almond
         m_VoiceData.resize(m_NumSources);
     }
 
-    SoundObject* MiniAudioEngine::FreeLowestPrioritySource()
+    SoundObject *MiniAudioEngine::FreeLowestPrioritySource()
     {
         AL_PROFILE_FUNC();
 
         AL_CORE_ASSERT(m_SourceManager->m_FreeSourcIDs.empty());
 
-        SoundObject* lowestPriStoppingSource = nullptr;
-        SoundObject* lowestPriNonLoopingSource = nullptr;
-        SoundObject* lowestPriSource = nullptr;
+        SoundObject *lowestPriStoppingSource = nullptr;
+        SoundObject *lowestPriNonLoopingSource = nullptr;
+        SoundObject *lowestPriSource = nullptr;
 
         // Compare and return lower priority Source of the two
-        auto getLowerPriority = [](SoundObject* sourceToCheck, SoundObject* sourceLowest,
-                                   bool checkPlaybackPos = false) -> SoundObject* {
+        auto getLowerPriority = [](SoundObject *sourceToCheck, SoundObject *sourceLowest,
+                                   bool checkPlaybackPos = false) -> SoundObject *{
             if (!sourceLowest)
             {
                 return sourceToCheck;
             }
-            float a = sourceToCheck->GetPriority();
-            float b = sourceLowest->GetPriority();
+            else
+            {
+                float a = sourceToCheck->GetPriority();
+                float b = sourceLowest->GetPriority();
 
-            if (a < b) return sourceToCheck;
-            if (a > b) return sourceLowest;
-            if (checkPlaybackPos)
-                return sourceToCheck->GetPlaybackPercentage() > sourceLowest->GetPlaybackPercentage()
-                           ? sourceToCheck
-                           : sourceLowest;
-            return sourceLowest;
+                if (a < b)
+                    return sourceToCheck;
+                else if (a > b)
+                    return sourceLowest;
+                else if (checkPlaybackPos)
+                    return sourceToCheck->GetPlaybackPercentage() > sourceLowest->GetPlaybackPercentage()
+                        ? sourceToCheck
+                        : sourceLowest;
+                else
+                    return sourceLowest;
+            }
         };
 
         // Run through all of the active sources and find the lowest priority source that can be stopped
-        for (SoundObject* source : m_ActiveSounds)
+        for (SoundObject *source : m_ActiveSounds)
         {
             /* TODO
                 make sure only checking Sounds (Voices) (which could be the lowest level SoundWave),
@@ -505,11 +519,14 @@ namespace Almond
             }
         }
 
-        SoundObject* releasedSoundSource = nullptr;
+        SoundObject *releasedSoundSource = nullptr;
 
-        if (lowestPriStoppingSource) releasedSoundSource = lowestPriNonLoopingSource;
-        else if (lowestPriNonLoopingSource) releasedSoundSource = lowestPriNonLoopingSource;
-        else releasedSoundSource = lowestPriSource;
+        if (lowestPriStoppingSource)
+            releasedSoundSource = lowestPriNonLoopingSource;
+        else if (lowestPriNonLoopingSource)
+            releasedSoundSource = lowestPriNonLoopingSource;
+        else
+            releasedSoundSource = lowestPriSource;
 
         AL_CORE_ASSERT(releasedSoundSource);
 
@@ -518,7 +535,7 @@ namespace Almond
         // Need to make sure we remove released source from "starting sounds"
         // in case user tries to play more than max number of sounds in one call
         const auto startingSound = std::find_if(m_SoundsToStart.begin(), m_SoundsToStart.end(),
-                                                [releasedSoundSource](const SoundObject* sound)
+                                                [releasedSoundSource](const SoundObject *sound)
                                                 {
                                                     return sound == releasedSoundSource;
                                                 });
@@ -557,11 +574,14 @@ namespace Almond
         Entity entity = m_SceneContext->TryGetEntityWithUUID(audioEntityID);
         if (entity != Entity{})
         {
-            const auto& audioComponent = entity.GetComponent<AudioComponent>();
+            const auto &audioComponent = entity.GetComponent<AudioComponent>();
             return PostTrigger(audioComponent.StartCommandID, audioEntityID);
         }
-        AL_CORE_ERROR_TAG("Audio", "AudioEntity with ID {0} doesn't exist!", audioEntityID);
-        return false;
+        else
+        {
+            AL_CORE_ERROR_TAG("Audio", "AudioEntity with ID {0} doesn't exist!", audioEntityID);
+            return false;
+        }
     }
 
     bool MiniAudioEngine::StopActiveSoundSource(uint64_t entityID)
@@ -570,14 +590,14 @@ namespace Almond
         {
             // Stop Active Sound Sources associated to the Entity
 
-            for (const auto& voice : m_VoiceHandles)
+            for (const auto &voice : m_VoiceHandles)
             {
                 if (voice.OwningEntity == entityID)
                     m_SoundSources[voice.ID]->Stop();
             }
         };
 
-        ExecuteOnAudioThread(ExecuteNow, stopSound, "StopSound");
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, stopSound, "StopSound");
 
         return true;
     }
@@ -587,14 +607,14 @@ namespace Almond
         auto pauseSound = [this, entityID]
         {
             // Pause Active Sound Sources associated to the Entity
-            for (const auto& voice : m_VoiceHandles)
+            for (const auto &voice : m_VoiceHandles)
             {
                 if (voice.OwningEntity == entityID)
                     m_SoundSources[voice.ID]->Pause();
             }
         };
 
-        ExecuteOnAudioThread(ExecuteNow, pauseSound, "PauseSound");
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, pauseSound, "PauseSound");
 
         return true;
     }
@@ -604,11 +624,11 @@ namespace Almond
         auto resumeSound = [this, entityID]
         {
             // Resume Active Sound Sources associated to the Entity
-            for (const auto& voice : m_VoiceHandles)
+            for (const auto &voice : m_VoiceHandles)
             {
                 if (voice.OwningEntity == entityID)
                 {
-                    SoundObject* sound = m_SoundSources[voice.ID];
+                    SoundObject *sound = m_SoundSources[voice.ID];
 
                     // Only re-start sound if it wasn explicitly paused
                     if (sound->GetPlayState() == ESoundPlayState::Paused)
@@ -617,7 +637,7 @@ namespace Almond
             }
         };
 
-        ExecuteOnAudioThread(ExecuteNow, resumeSound, "PauseSound");
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, resumeSound, "PauseSound");
 
         return true;
     }
@@ -648,13 +668,13 @@ namespace Almond
     {
         // TODO: JP. this is not thread safe
 
-        for (const auto& voice : m_VoiceHandles)
+        for (const auto &voice : m_VoiceHandles)
         {
             if (voice.OwningEntity == entityID)
                 return true;
         }
 
-        return m_EventHandles.contains(entityID);
+        return m_EventHandles.count(entityID);
     }
 
     //==================================================================================
@@ -664,9 +684,9 @@ namespace Almond
 
         //AL_CORE_ASSERT(m_ActiveSounds.size() < m_NumSources && m_SoundsToStart.size() < m_NumSources);
 
-        int sourceID = INVALID_SOURCE_ID;
+        int sourceID = Audio::INVALID_SOURCE_ID;
 
-        if (auto* sound = InitiateNewVoice(objectID, playingEvent, target))
+        if (auto *sound = InitiateNewVoice(objectID, playingEvent, target))
         {
             // Spawn location is set from the Game Thread,
             // likely before we process SoundsToStart
@@ -684,7 +704,7 @@ namespace Almond
 
         bool handled = false;
 
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             if (sound->m_AudioObjectID == entityID && sound->m_SoundConfig == target)
             {
@@ -706,7 +726,7 @@ namespace Almond
     {
         // Pause Voices of target Sound Config on all Entities
 
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             if (sound->m_SoundConfig == target)
             {
@@ -725,7 +745,7 @@ namespace Almond
 
         bool handled = true;
 
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             if (sound->m_AudioObjectID == entityID && sound->m_SoundConfig == target)
             {
@@ -756,7 +776,7 @@ namespace Almond
 
         handled = true;
 
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             if (sound->m_SoundConfig == target)
             {
@@ -781,7 +801,7 @@ namespace Almond
 
         bool handled = false;
 
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             if (sound->m_AudioObjectID == entityID && sound->m_SoundConfig == target)
             {
@@ -804,7 +824,7 @@ namespace Almond
         // Stop all Voices of target Sound Config on all Entities
         // TODO: JP. what if target not specified, should it stop all?
 
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             if (sound->m_SoundConfig == target)
             {
@@ -822,7 +842,7 @@ namespace Almond
     {
         // Stop all voices of any target Sound Config on Entities
 
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             if (sound->m_AudioObjectID == entityID)
             {
@@ -839,7 +859,7 @@ namespace Almond
         // Stop all voices of any target Sound Config on all Entities
 
         m_SoundsToStart.clear();
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             sound->Stop();
         }
@@ -849,7 +869,7 @@ namespace Almond
     {
         // Pause all voices of any target Sound Config on Entities
 
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             if (sound->m_AudioObjectID == entityID)
             {
@@ -867,7 +887,7 @@ namespace Almond
         // Pause all voices of any target Sound Config on all Entities
 
         m_SoundsToStart.clear();
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             sound->Pause();
         }
@@ -879,7 +899,7 @@ namespace Almond
 
         bool handled = true;
 
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             if (sound->m_AudioObjectID == entityID)
             {
@@ -906,7 +926,7 @@ namespace Almond
 
         bool handled = true;
 
-        for (auto* sound : m_ActiveSounds)
+        for (auto *sound : m_ActiveSounds)
         {
             // Making sure we only re-start sound if it wasn explicitly paused
             if (sound->GetPlayState() == ESoundPlayState::Paused)
@@ -923,7 +943,7 @@ namespace Almond
     }
 
     void MiniAudioEngine::Action_ExecuteOnSources(EActionTypeOnPlayingEvent action,
-                                                  const std::vector<SourceID>& sources)
+                                                  const std::vector<SourceID> &sources)
     {
         auto forEachSource = [&](auto execute)
         {
@@ -931,9 +951,9 @@ namespace Almond
                 execute(m_SoundSources[sourceID]);
         };
 
-        auto stop = [](SoundObject* sound) { sound->Stop(); };
-        auto pause = [](SoundObject* sound) { sound->Pause(); };
-        auto resume = [](SoundObject* sound)
+        auto stop = [](SoundObject *sound) { sound->Stop(); };
+        auto pause = [](SoundObject *sound) { sound->Pause(); };
+        auto resume = [](SoundObject *sound)
         {
             // Only re-start sound if it wasn explicitly paused
             if (sound->GetPlayState() == ESoundPlayState::Paused)
@@ -941,23 +961,28 @@ namespace Almond
         };
 
         // TODO
-        auto break_ = [](SoundObject* sound) { AL_CORE_ASSERT(false); };
-        auto releaseEnvelope = [](SoundObject* sound) { AL_CORE_ASSERT(false); };
+        auto break_ = [](SoundObject *sound) { AL_CORE_ASSERT(false); };
+        auto releaseEnvelope = [](SoundObject *sound) { AL_CORE_ASSERT(false); };
 
         switch (action)
         {
-            case EActionTypeOnPlayingEvent::Stop: forEachSource(stop);
-                break;
-            case EActionTypeOnPlayingEvent::Pause: forEachSource(pause);
-                break;
-            case EActionTypeOnPlayingEvent::Resume: forEachSource(resume);
-                break;
-            case EActionTypeOnPlayingEvent::Break: forEachSource(break_);
-                break;
-            case EActionTypeOnPlayingEvent::ReleaseEnvelope: forEachSource(releaseEnvelope);
-                break;
-            default:
-                break;
+        case EActionTypeOnPlayingEvent::Stop:
+            forEachSource(stop);
+            break;
+        case EActionTypeOnPlayingEvent::Pause:
+            forEachSource(pause);
+            break;
+        case EActionTypeOnPlayingEvent::Resume:
+            forEachSource(resume);
+            break;
+        case EActionTypeOnPlayingEvent::Break:
+            forEachSource(break_);
+            break;
+        case EActionTypeOnPlayingEvent::ReleaseEnvelope:
+            forEachSource(releaseEnvelope);
+            break;
+        default:
+            break;
         }
     }
 
@@ -985,7 +1010,7 @@ namespace Almond
 
             // 1. Update positioning of the AudioObjects.
 
-            for (const auto& data : m_SourceUpdateData)
+            for (const auto &data : m_SourceUpdateData)
             {
                 m_ObjectData[data.entityID] = {data.Transform, data.Velocity};
             }
@@ -993,7 +1018,7 @@ namespace Almond
             // 2. Update Volume and Pitch (and other dynamic properties in the future)
 
             // TODO: maybe we could somehow remove this intermediate step and set properties directly on sources?
-            for (const auto& data : m_SourceUpdateData)
+            for (const auto &data : m_SourceUpdateData)
             {
                 VoiceInterface::SetPropertyOnVoices({data.entityID}, &VoiceData::Volume, data.VolumeMultiplier);
                 VoiceInterface::SetPropertyOnVoices({data.entityID}, &VoiceData::Pitch, data.PitchMultiplier);
@@ -1015,10 +1040,10 @@ namespace Almond
         // Note: JP. We update data for SoundsToStart sources as well as already ActiveSounds
         //AL_CORE_ASSERT(m_ActiveSounds.size() + m_SoundsToStart.size() == m_VoiceHandles.size());
 
-        for (const auto& voice : m_VoiceHandles)
+        for (const auto &voice : m_VoiceHandles)
         {
             // A bit icky to access global pool like this, but should be okay
-            auto* source = m_SoundSources[voice.ID];
+            auto *source = m_SoundSources[voice.ID];
             source->SetVolume(m_VoiceData[voice.ID].Volume);
             source->SetPitch(m_VoiceData[voice.ID].Pitch);
         }
@@ -1028,23 +1053,23 @@ namespace Almond
         {
             AL_PROFILE_SCOPE_DYNAMIC("MiniAudioEngine::UpdateSources - USP Loop");
 
+            // NOTE: LLVM libc++ does not support execution policies without a
+            // manually applied patch.
             std::for_each(
 #ifndef _LIBCPP_VERSION
                 std::execution::par,
 #endif
-                m_VoiceHandles.begin(), m_VoiceHandles.end(),
-                          [&](const VoiceHandle& voice)
-                          {
-                              // It is valid to not yet have any data from Game Thread when the voice is already initialized
-                              const auto dIt = m_ObjectData.find(voice.OwningEntity);
-                              if (dIt == m_ObjectData.end())
-                                  return;
+                m_VoiceHandles.begin(), m_VoiceHandles.end(), [&](const VoiceHandle &voice)
+                {
+                    // It is valid to not yet have any data from Game Thread when the voice is already initialized
+                    const auto dIt = m_ObjectData.find(voice.OwningEntity);
+                    if (dIt == m_ObjectData.end())
+                        return;
 
-                              const AudioObjectData& data = dIt->second;
+                    const AudioObjectData &data = dIt->second;
 
-                              m_SourceManager->m_Spatializer->UpdateSourcePosition(
-                                  voice.ID, data.Transform, data.Velocity);
-                          });
+                    m_SourceManager->m_Spatializer->UpdateSourcePosition(voice.ID, data.Transform, data.Velocity);
+                });
         }
     }
 
@@ -1073,7 +1098,7 @@ namespace Almond
     {
         if (m_AudioListener.HasChanged(true))
         {
-            Transform transform = m_AudioListener.GetPositionDirection();
+            Audio::Transform transform = m_AudioListener.GetPositionDirection();
             glm::vec3 vel;
             m_AudioListener.GetVelocity(vel);
             ma_engine_listener_set_position(&m_Engine, 0, transform.Position.x, transform.Position.y,
@@ -1094,15 +1119,15 @@ namespace Almond
         }
     }
 
-    void MiniAudioEngine::UpdateListenerPosition(const Transform& newTransform)
+    void MiniAudioEngine::UpdateListenerPosition(const Audio::Transform &newTransform)
     {
         if (m_AudioListener.PositionNeedsUpdate(newTransform))
             m_AudioListener.SetNewPositionDirection(newTransform);
     }
 
-    void MiniAudioEngine::UpdateListenerVelocity(const glm::vec3& newVelocity)
+    void MiniAudioEngine::UpdateListenerVelocity(const glm::vec3 &newVelocity)
     {
-        auto isVelocityValid = [](const glm::vec3& velocity)
+        auto isVelocityValid = [](const glm::vec3 &velocity)
         {
             auto inRange = [](auto x, auto low, auto high)
             {
@@ -1133,11 +1158,11 @@ namespace Almond
     {
         AL_PROFILE_FUNC();
 
-        choc::SmallVector<SourceID, 32> sourcesFinished;
+        choc::SmallVector<Audio::SourceID, 32> sourcesFinished;
         sourcesFinished.reserve(m_ActiveSounds.size());
 
         // Collect finished sources
-        for (const auto& source : m_ActiveSounds)
+        for (const auto &source : m_ActiveSounds)
         {
             if (source->IsFinished())
                 sourcesFinished.push_back(source->m_SoundSourceID);
@@ -1147,11 +1172,11 @@ namespace Almond
         {
             m_UpdateState.Set(UpdateState::Stats_ActiveSounds);
 
-            for (const SourceID sourceID : sourcesFinished)
+            for (const Audio::SourceID sourceID : sourcesFinished)
             {
                 VoiceInterface::ReleaseVoiceHandle(sourceID);
 
-                Utils::RemoveIf(m_ActiveSounds, [sourceID](const auto& source)
+                Utils::RemoveIf(m_ActiveSounds, [sourceID](const auto &source)
                 {
                     return source->m_SoundSourceID == sourceID;
                 });
@@ -1169,7 +1194,7 @@ namespace Almond
         // TODO: JP. could use managed stack allocator
         choc::SmallVector<UUID, 32> inactiveEntitites;
 
-        for (const auto& [entityID, data] : m_ObjectData)
+        for (const auto &[entityID, data] : m_ObjectData)
         {
             // TODO: JP. currently this gives false positive for Audio Components that are not yet playing.
             //		And those that don't have AutoDestroy set, this can be wasteful.
@@ -1221,7 +1246,7 @@ namespace Almond
                 m_UpdateState.Set(UpdateState::Stats_ActiveSounds);
 
             // Start sounds requested to start
-            for (auto* sound : m_SoundsToStart)
+            for (auto *sound : m_SoundsToStart)
             {
                 sound->Play();
                 m_ActiveSounds.push_back(sound);
@@ -1231,13 +1256,14 @@ namespace Almond
             // At this stage we should have UpdatedSources for SoundsToStart as well,
             // even if they weren't in ActiveSounds pool yet, because we update VoiceData
             // for initialized Voices, not ActiveSounds.
-            for (auto* sound : m_ActiveSounds)
+            for (auto *sound : m_ActiveSounds)
                 sound->Update(ts);
+
         }
         else if (m_PlaybackState == EPlaybackState::Paused)
         {
             const bool pausingOrStopping = std::any_of(m_ActiveSounds.begin(), m_ActiveSounds.end(),
-                                                       [](const SoundObject* sound)
+                                                       [](const SoundObject *sound)
                                                        {
                                                            return (sound->GetPlayState() == ESoundPlayState::Pausing)
                                                                || (sound->GetPlayState() == ESoundPlayState::Stopping);
@@ -1246,7 +1272,7 @@ namespace Almond
             // If any sound is still stopping, or pausing, continue to Update
             if (pausingOrStopping)
             {
-                for (auto* sound : m_ActiveSounds)
+                for (auto *sound : m_ActiveSounds)
                     sound->Update(ts);
             }
         }
@@ -1264,13 +1290,13 @@ namespace Almond
 
         if (m_UpdateState.Has(UpdateState::Stats_AudioObjects))
         {
-            updatedObjectCount = static_cast<uint32_t>(m_ObjectData.size());
+            updatedObjectCount = (uint32_t)m_ObjectData.size();
         }
 
         if (m_UpdateState.HasAny())
         {
             std::scoped_lock lock{s_Stats.mutex};
-            s_Stats.NumActiveSounds = static_cast<uint32_t>(m_ActiveSounds.size());
+            s_Stats.NumActiveSounds = (uint32_t)m_ActiveSounds.size();
             s_Stats.ActiveEvents = m_EventsManager->GetNumberOfActiveEvents();
             //? this may not be correct, this only returns number of 'registered" events
 
@@ -1281,18 +1307,18 @@ namespace Almond
         m_UpdateState.Clear();
     }
 
-    void MiniAudioEngine::RegisterNewListener(AudioListenerComponent& listenerComponent)
+    void MiniAudioEngine::RegisterNewListener(AudioListenerComponent &listenerComponent)
     {
         // TODO
     }
 
     //==================================================================================
 
-    SoundObject* MiniAudioEngine::InitiateNewVoice(UUID entityID, EventID eventID, const Ref<SoundConfig>& sourceConfig)
+    SoundObject *MiniAudioEngine::InitiateNewVoice(UUID entityID, EventID eventID, const Ref<SoundConfig> &sourceConfig)
     {
         AL_CORE_ASSERT(AudioThread::IsAudioThread());
 
-        SoundObject* sound = nullptr;
+        SoundObject *sound = nullptr;
 
         int freeID;
         if (!m_SourceManager->GetFreeSourceId(freeID))
@@ -1345,11 +1371,11 @@ namespace Almond
         if (!AudioCommandRegistry::DoesCommandExist<TriggerCommand>(triggerCommandID))
         {
             AL_CONSOLE_LOG_ERROR("[Audio] PostTrigger. Audio command with ID {0} does not exist!",
-                                 static_cast<uint32_t>(triggerCommandID));
+                                 (uint32_t)triggerCommandID);
             return EventID::INVALID;
         }
 
-        auto& command = AudioCommandRegistry::GetCommand<TriggerCommand>(triggerCommandID);
+        auto &command = AudioCommandRegistry::GetCommand<TriggerCommand>(triggerCommandID);
         LOG_EVENTS("Posting audio trigger event: {0}", command.DebugName);
 
         // TODO: if entityID is invalid, this was intended to play as a global trigger, or a 2D sound?
@@ -1379,122 +1405,132 @@ namespace Almond
                 m_UpdateState.Set(UpdateState::Stats_ActiveEvents);
             };
 
-            ExecuteOnAudioThread(ExecuteNow, postTrigger, "Post Trigger");
+            ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, postTrigger, "Post Trigger");
         }
 
         return eventID;
     }
 
-    void MiniAudioEngine::SetParameterFloat(CommandID parameterID, uint64_t objectID, float value)
+    void MiniAudioEngine::SetParameterFloat(Audio::CommandID parameterID, uint64_t objectID, float value)
     {
         const auto setParameter = [=]
         {
-            InvokeOnActiveSounds(objectID, [=](SoundObject* sound) { sound->SetParameter(parameterID, value); });
+            InvokeOnActiveSounds(objectID, [=](SoundObject *sound) { sound->SetParameter(parameterID, value); });
         };
-        ExecuteOnAudioThread(ExecuteNow, setParameter, "Set Sound Parameter"); //? might overflow the queue
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, setParameter, "Set Sound Parameter");
+        //? might overflow the queue
     }
 
-    void MiniAudioEngine::SetParameterInt(CommandID parameterID, uint64_t objectID, int value)
+    void MiniAudioEngine::SetParameterInt(Audio::CommandID parameterID, uint64_t objectID, int value)
     {
         const auto setParameter = [=]
         {
-            InvokeOnActiveSounds(objectID, [=](SoundObject* sound) { sound->SetParameter(parameterID, value); });
+            InvokeOnActiveSounds(objectID, [=](SoundObject *sound) { sound->SetParameter(parameterID, value); });
         };
-        ExecuteOnAudioThread(ExecuteNow, setParameter, "Set Sound Parameter"); //? might overflow the queue
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, setParameter, "Set Sound Parameter");
+        //? might overflow the queue
     }
 
-    void MiniAudioEngine::SetParameterBool(CommandID parameterID, uint64_t objectID, bool value)
+    void MiniAudioEngine::SetParameterBool(Audio::CommandID parameterID, uint64_t objectID, bool value)
     {
         const auto setParameter = [=]
         {
-            InvokeOnActiveSounds(objectID, [=](SoundObject* sound) { sound->SetParameter(parameterID, value); });
+            InvokeOnActiveSounds(objectID, [=](SoundObject *sound) { sound->SetParameter(parameterID, value); });
         };
-        ExecuteOnAudioThread(ExecuteNow, setParameter, "Set Sound Parameter"); //? might overflow the queue
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, setParameter, "Set Sound Parameter");
+        //? might overflow the queue
     }
 
-    void MiniAudioEngine::SetParameterFloat(CommandID parameterID, EventID playingEvent, float value)
+    void MiniAudioEngine::SetParameterFloat(Audio::CommandID parameterID, Audio::EventID playingEvent, float value)
     {
         auto setParameter = [=]
         {
-            InvokeOnActiveSources(playingEvent, [=](SoundObject* source)
+            InvokeOnActiveSources(playingEvent, [=](SoundObject *source)
             {
                 source->SetParameter(parameterID, value);
             });
         };
 
-        ExecuteOnAudioThread(ExecuteNow, setParameter, "Set Sound Parameter"); //? might overflow the queue
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, setParameter, "Set Sound Parameter");
+        //? might overflow the queue
     }
 
-    void MiniAudioEngine::SetParameterInt(CommandID parameterID, EventID playingEvent, int value)
+    void MiniAudioEngine::SetParameterInt(Audio::CommandID parameterID, Audio::EventID playingEvent, int value)
     {
         auto setParameter = [=]
         {
-            InvokeOnActiveSources(playingEvent, [=](SoundObject* source)
+            InvokeOnActiveSources(playingEvent, [=](SoundObject *source)
             {
                 source->SetParameter(parameterID, value);
             });
         };
 
-        ExecuteOnAudioThread(ExecuteNow, setParameter, "Set Sound Parameter"); //? might overflow the queue
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, setParameter, "Set Sound Parameter");
+        //? might overflow the queue
     }
 
-    void MiniAudioEngine::SetParameterBool(CommandID parameterID, EventID playingEvent, bool value)
+    void MiniAudioEngine::SetParameterBool(Audio::CommandID parameterID, Audio::EventID playingEvent, bool value)
     {
         auto setParameter = [=]
         {
-            InvokeOnActiveSources(playingEvent, [=](SoundObject* source)
+            InvokeOnActiveSources(playingEvent, [=](SoundObject *source)
             {
                 source->SetParameter(parameterID, value);
             });
         };
 
-        ExecuteOnAudioThread(ExecuteNow, setParameter, "Set Sound Parameter"); //? might overflow the queue
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, setParameter, "Set Sound Parameter");
+        //? might overflow the queue
     }
 
     void MiniAudioEngine::SetLowPassFilterValueObj(uint64_t objectID, float value)
     {
         auto setLowPassFilter = [=]
         {
-            InvokeOnActiveSounds(objectID, [=](SoundObject* sound) { sound->SetLowPassFilter(value); });
+            InvokeOnActiveSounds(objectID, [=](SoundObject *sound) { sound->SetLowPassFilter(value); });
         };
 
-        ExecuteOnAudioThread(ExecuteNow, setLowPassFilter, "Set Low Pass Filter"); //? might overflow the queue
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, setLowPassFilter, "Set Low Pass Filter");
+        //? might overflow the queue
     }
 
     void MiniAudioEngine::SetHighPassFilterValueObj(uint64_t objectID, float value)
     {
         auto setHighPassFilter = [=]
         {
-            InvokeOnActiveSounds(objectID, [=](SoundObject* sound) { sound->SetHighPassFilter(value); });
+            InvokeOnActiveSounds(objectID, [=](SoundObject *sound) { sound->SetHighPassFilter(value); });
         };
 
-        ExecuteOnAudioThread(ExecuteNow, setHighPassFilter, "Set High Pass Filter"); //? might overflow the queue
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, setHighPassFilter, "Set High Pass Filter");
+        //? might overflow the queue
     }
 
-    void MiniAudioEngine::SetLowPassFilterValue(EventID playingEvent, float value)
+    void MiniAudioEngine::SetLowPassFilterValue(Audio::EventID playingEvent, float value)
     {
         auto setLowPassFilter = [=]
         {
-            InvokeOnActiveSources(playingEvent, [=](SoundObject* source)
+            InvokeOnActiveSources(playingEvent, [=](SoundObject *source)
             {
                 source->SetLowPassFilter(value);
             });
         };
 
-        ExecuteOnAudioThread(ExecuteNow, setLowPassFilter, "Set Low Pass Filter"); //? might overflow the queue
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, setLowPassFilter, "Set Low Pass Filter");
+        //? might overflow the queue
     }
 
-    void MiniAudioEngine::SetHighPassFilterValue(EventID playingEvent, float value)
+    void MiniAudioEngine::SetHighPassFilterValue(Audio::EventID playingEvent, float value)
     {
         auto setHighPassFilter = [=]
         {
-            InvokeOnActiveSources(playingEvent, [=](SoundObject* source)
+            InvokeOnActiveSources(playingEvent, [=](SoundObject *source)
             {
                 source->SetHighPassFilter(value);
             });
         };
 
-        ExecuteOnAudioThread(ExecuteNow, setHighPassFilter, "Set High Pass Filter"); //? might overflow the queue
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, setHighPassFilter, "Set High Pass Filter");
+        //? might overflow the queue
     }
 
     //==================================================================================
@@ -1503,7 +1539,7 @@ namespace Almond
     {
         std::scoped_lock lock{s_Stats.mutex};
         s_Stats.FrameTime = AudioThread::GetFrameTime();
-        return s_Stats;
+        return MiniAudioEngine::s_Stats;
     }
 
     void MiniAudioEngine::StopAll(bool stopNow /*= false*/)
@@ -1512,11 +1548,11 @@ namespace Almond
         {
             m_SoundsToStart.clear();
 
-            for (auto* sound : m_ActiveSounds)
+            for (auto *sound : m_ActiveSounds)
             {
                 if (stopNow)
                 {
-                    if (auto* simpleSound = dynamic_cast<Sound*>(sound))
+                    if (auto *simpleSound = dynamic_cast<Sound *>(sound))
                         simpleSound->StopNow(true, true);
                 }
                 else
@@ -1529,7 +1565,7 @@ namespace Almond
                 StopActiveAudioFilePreview();
         };
 
-        ExecuteOnAudioThread(ExecuteNow, stopAll, "StopAll");
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, stopAll, "StopAll");
     }
 
     void MiniAudioEngine::PauseAll()
@@ -1544,13 +1580,13 @@ namespace Almond
         {
             m_PlaybackState = EPlaybackState::Paused;
 
-            for (auto* sound : m_ActiveSounds)
+            for (auto *sound : m_ActiveSounds)
             {
                 sound->Pause();
             }
         };
 
-        ExecuteOnAudioThread(ExecuteNow, pauseAll, "PauseAudioEngine");
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, pauseAll, "PauseAudioEngine");
     }
 
     void MiniAudioEngine::ResumeAll()
@@ -1565,7 +1601,7 @@ namespace Almond
         {
             m_PlaybackState = EPlaybackState::Playing;
 
-            for (auto* sound : m_ActiveSounds)
+            for (auto *sound : m_ActiveSounds)
             {
                 ESoundPlayState soundPlayState = sound->GetPlayState();
                 // Making sure we only re-start sound if it wasn explicitly paused
@@ -1580,16 +1616,16 @@ namespace Almond
             }
         };
 
-        ExecuteOnAudioThread(ExecuteNow, resumeAll, "ResumeAudioEngine");
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, resumeAll, "ResumeAudioEngine");
     }
 
-    void MiniAudioEngine::SetSceneContext(const Ref<Scene>& scene)
+    void MiniAudioEngine::SetSceneContext(const Ref<Scene> &scene)
     {
         //! Game Thread
 
         // This function is called at the beginning of Scene::OnRuntimeStart.
 
-        auto& audioEngine = Get();
+        auto &audioEngine = Get();
 
         audioEngine.StopAll();
 
@@ -1600,7 +1636,7 @@ namespace Almond
         audioEngine.m_SceneContext = scene;
         if (scene)
         {
-            auto* newScene = audioEngine.m_SceneContext.Raw();
+            auto *newScene = audioEngine.m_SceneContext.Raw();
             const auto newSceneID = newScene->GetUUID();
             audioEngine.m_CurrentSceneID = newSceneID;
 
@@ -1617,7 +1653,7 @@ namespace Almond
 
         // This function is called at the end of Scene::OnRuntimeStart.
 
-        auto& audioEngine = Get();
+        auto &audioEngine = Get();
 
         const auto currentSceneID = audioEngine.m_CurrentSceneID;
         AL_CORE_ASSERT(currentSceneID == sceneID)
@@ -1629,7 +1665,7 @@ namespace Almond
         {
             Entity audioEntity = {entity, newScene.Raw()};
 
-            auto& ac = audioEntity.GetComponent<AudioComponent>();
+            auto &ac = audioEntity.GetComponent<AudioComponent>();
             if (ac.bPlayOnAwake)
             {
                 auto newScene = Scene::GetScene(currentSceneID);
@@ -1650,7 +1686,7 @@ namespace Almond
     {
         ExecuteOnAudioThread([]
         {
-            auto& instance = Get();
+            auto &instance = Get();
             instance.m_ObjectData.clear();
             instance.m_VoiceHandles.clear();
             instance.m_UpdateState.Set(UpdateState::Stats_AudioObjects);
@@ -1659,7 +1695,7 @@ namespace Almond
         //AL_CORE_INFO_TAG("Audio", "ON SCENE DESTRUCT");
     }
 
-    Ref<Scene>& MiniAudioEngine::GetCurrentSceneContext()
+    Ref<Scene> &MiniAudioEngine::GetCurrentSceneContext()
     {
         return Get().m_SceneContext;
     }
@@ -1672,7 +1708,7 @@ namespace Almond
 
         // Handle Play on Awake
 
-        const auto& audioComponent = audioEntity.GetComponent<AudioComponent>();
+        const auto &audioComponent = audioEntity.GetComponent<AudioComponent>();
 
         if (audioComponent.bPlayOnAwake)
         {
@@ -1694,14 +1730,14 @@ namespace Almond
     {
         //! Game Thread
 
-        const auto& audioComponent = entity.GetComponent<AudioComponent>();
+        const auto &audioComponent = entity.GetComponent<AudioComponent>();
 
         // TODO: JP. handle orphan Voices when this flag is not set for a component
         if (audioComponent.bStopWhenEntityDestroyed)
             StopActiveSoundSource(entity.GetUUID());
     }
 
-    void MiniAudioEngine::SerializeSceneAudio(YAML::Emitter& out, const Ref<Scene>& scene)
+    void MiniAudioEngine::SerializeSceneAudio(YAML::Emitter &out, const Ref<Scene> &scene)
     {
         out << YAML::Key << "SceneAudio";
         out << YAML::BeginMap; // SceneAudio
@@ -1725,7 +1761,7 @@ namespace Almond
         out << YAML::EndMap; // SceneAudio
     }
 
-    void MiniAudioEngine::DeserializeSceneAudio(YAML::Node& data)
+    void MiniAudioEngine::DeserializeSceneAudio(YAML::Node &data)
     {
         auto masterReverb = data["MasterReverb"];
 
@@ -1740,6 +1776,7 @@ namespace Almond
             setParam(DSP::EReverbParameters::RoomSize);
             setParam(DSP::EReverbParameters::Damp);
             setParam(DSP::EReverbParameters::Width);
+
         }
     }
 
@@ -1767,14 +1804,14 @@ namespace Almond
 
                 // For now we attach straight to the endpoint,
                 // in the future we may want to have a special "editor audio" bus
-                ma_node_base* attachment = &m_Engine.nodeGraph.endpoint;
+                ma_node_base *attachment = &m_Engine.nodeGraph.endpoint;
                 ma_node_attach_output_bus(&m_PreviewSound, 0, attachment, 0);
 
                 ma_sound_start(&m_PreviewSound);
             }
         };
 
-        ExecuteOnAudioThread(ExecuteNow, playAudioFile, "PreviewAudioFile");
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, playAudioFile, "PreviewAudioFile");
     }
 
     void MiniAudioEngine::StopActiveAudioFilePreview()
@@ -1788,11 +1825,11 @@ namespace Almond
             }
         };
 
-        ExecuteOnAudioThread(ExecuteNow, stopPreviewPlayback, "PreviewAudioFile");
+        ExecuteOnAudioThread(EIfThisIsAudioThread::ExecuteNow, stopPreviewPlayback, "PreviewAudioFile");
     }
 
     //==================================================================================
-    bool MiniAudioEngine::BuildSoundBank(const std::filesystem::path& path)
+    bool MiniAudioEngine::BuildSoundBank(const std::filesystem::path &path)
     {
         if (Get().GetCurrentSceneContext()->IsPlaying())
         {
@@ -1830,4 +1867,5 @@ namespace Almond
         }, "Release SoundBank");
         return true;
     }
+
 } // namespace Almond

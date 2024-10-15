@@ -140,7 +140,7 @@ namespace Almond {
 		return header.LastWriteTime;
 	}
 
-	void ThumbnailCache::WriteThumbnailFile(const AssetHandle& assetHandle, const Ref<Image2D> image&, uint64_t lastWriteTime)
+	void ThumbnailCache::WriteThumbnailFile(const AssetHandle& assetHandle, const Ref<Image2D>& image, uint64_t lastWriteTime)
 	{
 		Renderer::Submit([assetHandle, image, lastWriteTime]()
 		{

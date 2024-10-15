@@ -44,4 +44,4 @@ namespace Almond::Utils
         v.erase(found);
         return true;
     }
-} // Hazel::Utils
+} // Almond::Utils

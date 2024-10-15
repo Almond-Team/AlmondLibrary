@@ -8,7 +8,7 @@ namespace Almond
         bool ContentBrowserShowAssetTypes = true;
         int ContentBrowserThumbnailSize = 128;
 
-        //---------- Hazelnut ------------
+        //---------- Almond Library ------------
         bool AdvancedMode = false;
         bool HighlightUnsetMeshes = true;
         float TranslationSnapValue = 0.5f;

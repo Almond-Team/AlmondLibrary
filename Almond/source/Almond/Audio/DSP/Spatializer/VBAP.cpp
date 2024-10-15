@@ -6,92 +6,93 @@
 namespace Almond::Audio::DSP
 {
     constexpr glm::vec3 g_maChannelDirections[MA_CHANNEL_POSITION_COUNT] = {
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_NONE */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_MONO */
-        {-0.7071f, 0.0f, -0.7071f}, /* MA_CHANNEL_FRONT_LEFT */
-        {+0.7071f, 0.0f, -0.7071f}, /* MA_CHANNEL_FRONT_RIGHT */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_FRONT_CENTER */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_LFE */
-        {-0.7071f, 0.0f, +0.7071f}, /* MA_CHANNEL_BACK_LEFT */
-        {+0.7071f, 0.0f, +0.7071f}, /* MA_CHANNEL_BACK_RIGHT */
-        {-0.3162f, 0.0f, -0.9487f}, /* MA_CHANNEL_FRONT_LEFT_CENTER */
-        {+0.3162f, 0.0f, -0.9487f}, /* MA_CHANNEL_FRONT_RIGHT_CENTER */
-        {0.0f, 0.0f, +1.0f}, /* MA_CHANNEL_BACK_CENTER */
-        {-1.0f, 0.0f, 0.0f}, /* MA_CHANNEL_SIDE_LEFT */
-        {+1.0f, 0.0f, 0.0f}, /* MA_CHANNEL_SIDE_RIGHT */
-        {0.0f, +1.0f, 0.0f}, /* MA_CHANNEL_TOP_CENTER */
-        {-0.5774f, +0.5774f, -0.5774f}, /* MA_CHANNEL_TOP_FRONT_LEFT */
-        {0.0f, +0.7071f, -0.7071f}, /* MA_CHANNEL_TOP_FRONT_CENTER */
-        {+0.5774f, +0.5774f, -0.5774f}, /* MA_CHANNEL_TOP_FRONT_RIGHT */
-        {-0.5774f, +0.5774f, +0.5774f}, /* MA_CHANNEL_TOP_BACK_LEFT */
-        {0.0f, +0.7071f, +0.7071f}, /* MA_CHANNEL_TOP_BACK_CENTER */
-        {+0.5774f, +0.5774f, +0.5774f}, /* MA_CHANNEL_TOP_BACK_RIGHT */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_0 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_1 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_2 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_3 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_4 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_5 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_6 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_7 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_8 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_9 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_10 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_11 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_12 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_13 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_14 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_15 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_16 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_17 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_18 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_19 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_20 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_21 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_22 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_23 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_24 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_25 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_26 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_27 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_28 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_29 */
-        {0.0f, 0.0f, -1.0f}, /* MA_CHANNEL_AUX_30 */
-        {0.0f, 0.0f, -1.0f} /* MA_CHANNEL_AUX_31 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_NONE */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_MONO */
+                        {-0.7071f,  0.0f,    -0.7071f },  /* MA_CHANNEL_FRONT_LEFT */
+                        {+0.7071f,  0.0f,    -0.7071f },  /* MA_CHANNEL_FRONT_RIGHT */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_FRONT_CENTER */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_LFE */
+                        {-0.7071f,  0.0f,    +0.7071f },  /* MA_CHANNEL_BACK_LEFT */
+                        {+0.7071f,  0.0f,    +0.7071f },  /* MA_CHANNEL_BACK_RIGHT */
+                        {-0.3162f,  0.0f,    -0.9487f },  /* MA_CHANNEL_FRONT_LEFT_CENTER */
+                        {+0.3162f,  0.0f,    -0.9487f },  /* MA_CHANNEL_FRONT_RIGHT_CENTER */
+                        { 0.0f,     0.0f,    +1.0f    },  /* MA_CHANNEL_BACK_CENTER */
+                        {-1.0f,     0.0f,     0.0f    },  /* MA_CHANNEL_SIDE_LEFT */
+                        {+1.0f,     0.0f,     0.0f    },  /* MA_CHANNEL_SIDE_RIGHT */
+                        { 0.0f,    +1.0f,     0.0f    },  /* MA_CHANNEL_TOP_CENTER */
+                        {-0.5774f, +0.5774f, -0.5774f },  /* MA_CHANNEL_TOP_FRONT_LEFT */
+                        { 0.0f,    +0.7071f, -0.7071f },  /* MA_CHANNEL_TOP_FRONT_CENTER */
+                        {+0.5774f, +0.5774f, -0.5774f },  /* MA_CHANNEL_TOP_FRONT_RIGHT */
+                        {-0.5774f, +0.5774f, +0.5774f },  /* MA_CHANNEL_TOP_BACK_LEFT */
+                        { 0.0f,    +0.7071f, +0.7071f },  /* MA_CHANNEL_TOP_BACK_CENTER */
+                        {+0.5774f, +0.5774f, +0.5774f },  /* MA_CHANNEL_TOP_BACK_RIGHT */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_0 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_1 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_2 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_3 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_4 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_5 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_6 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_7 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_8 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_9 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_10 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_11 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_12 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_13 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_14 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_15 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_16 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_17 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_18 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_19 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_20 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_21 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_22 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_23 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_24 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_25 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_26 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_27 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_28 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_29 */
+                        { 0.0f,     0.0f,    -1.0f    },  /* MA_CHANNEL_AUX_30 */
+                        { 0.0f,     0.0f,    -1.0f    }   /* MA_CHANNEL_AUX_31 */
     };
 
-    //==============================================================================
+//==============================================================================
 #pragma region VBAP_STRUCTURE_CONSTRUCTORS
 
     VBAP::VirtualSource::VirtualSource()
         : Angle(0.0f)
-          , Channel(0)
-          , NumOutputChannels(0)
-          , Gains{0.0f}
+        , Channel(0)
+        , NumOutputChannels(0)
+        , Gains{ 0.0f }
     {
     }
 
     VBAP::VirtualSource::VirtualSource(uint32_t numberOfOutputChannels, float angle)
         : Angle(angle)
-          , Channel(0)
-          , NumOutputChannels(numberOfOutputChannels)
-          , Gains{0.0f}
+        , Channel(0)
+        , NumOutputChannels(numberOfOutputChannels)
+        , Gains{ 0.0f }
     {
     }
 
     VBAP::ChannelGroup::ChannelGroup()
         : Angle(0.0f)
-          , Channel(0)
+        , Channel(0)
     {
     }
 
     VBAP::ChannelGroup::ChannelGroup(uint32_t numberOfOutputChannels, uint32_t channel, float angle)
         : Angle(angle)
-          , Channel(channel)
+        , Channel(channel)
     {
+        ma_result result;
         uint32_t gainSmoothTimeInFrames = 360; // ~7ms with 48kHz sampling rate
         ma_gainer_config gainerConfig = ma_gainer_config_init(numberOfOutputChannels, gainSmoothTimeInFrames);
-        ma_result result = ma_gainer_init(&gainerConfig, nullptr, &Gainer);
+        result = ma_gainer_init(&gainerConfig, NULL, &Gainer);
         AL_CORE_ASSERT(result == MA_SUCCESS);
 
         // Setting gains to 0.0 to prevent loud volume jump in case initial position was not set.
@@ -103,8 +104,7 @@ namespace Almond::Audio::DSP
             Gainer.pNewGains[iChannel] = 0.0f;
         }
     }
-
-    VBAP::ChannelGroup::ChannelGroup(const ChannelGroup& other)
+    VBAP::ChannelGroup::ChannelGroup(const VBAP::ChannelGroup& other)
     {
         Angle = other.Angle;
         Channel = other.Channel;
@@ -112,7 +112,7 @@ namespace Almond::Audio::DSP
         Gainer = other.Gainer;
     }
 
-    VBAP::ChannelGroup& VBAP::ChannelGroup::operator=(const ChannelGroup& other)
+    VBAP::ChannelGroup& VBAP::ChannelGroup::operator=(const VBAP::ChannelGroup& other)
     {
         Angle = other.Angle;
         Channel = other.Channel;
@@ -127,8 +127,7 @@ namespace Almond::Audio::DSP
 
     //==============================================================================
 
-    bool VBAP::InitVBAP(VBAPData* vbap, const uint32_t numOfInputs, const uint32_t numOfOutputs,
-                        const ma_channel* sourceChannelMap, const ma_channel* outPutChannelMap)
+    bool VBAP::InitVBAP(VBAPData* vbap, const uint32_t numOfInputs, const uint32_t numOfOutputs, const ma_channel* sourceChannelMap, const ma_channel* outPutChannelMap)
     {
         AL_CORE_ASSERT(numOfInputs > 0 && numOfOutputs > 0);
 
@@ -140,7 +139,7 @@ namespace Almond::Audio::DSP
         vbap->spPos.resize(numOfOutputs); // this might have to be indices
 
         // Store speaker vectors
-        for (int i = 0; i < static_cast<int>(numOfOutputs); i++)
+        for (int i = 0; i < (int)numOfOutputs; i++)
         {
             const auto vector = g_maChannelDirections[outPutChannelMap[i]];
 
@@ -148,7 +147,7 @@ namespace Almond::Audio::DSP
             angles[i] = angle;
             //AL_CORE_TRACE("Angle degrees: {}", glm::degrees(angle));
 
-            vbap->spPos[i] = glm::vec2{vector.x, vector.z};
+            vbap->spPos[i] = glm::vec2{ vector.x, vector.z };
         }
 
         // Create sorted list of speaker vectors
@@ -163,7 +162,7 @@ namespace Almond::Audio::DSP
             //AL_CORE_TRACE("Sorted degrees: {}", glm::degrees(VectorAngle({ p.x, 0.0f, p.y })));
 
             const glm::mat2 L(glm::vec2(p.x, p.y), glm::vec2(p2.x, p2.y));
-            vbap->InverseMats.push_back(inverse(L));
+            vbap->InverseMats.push_back(glm::inverse(L));
         }
 
         //----------- Virtual Sources ------------
@@ -172,8 +171,8 @@ namespace Almond::Audio::DSP
         const uint32_t numOfVirtualSources = numOfOutputs * 2u;
         const uint32_t vsPerChannel = numOfVirtualSources / numOfInputs;
 
-        const float vsAngle = 360.0f / static_cast<float>(numOfVirtualSources);
-        const float inputPlaneSection = 360.0f / static_cast<float>(numOfInputs);
+        const float vsAngle = 360.0f / (float)numOfVirtualSources;
+        const float inputPlaneSection = 360.0f / (float)numOfInputs;
 
         vbap->ChannelGroups.resize(numOfInputs);
         vbap->VirtualSources.reserve(numOfVirtualSources);
@@ -186,7 +185,7 @@ namespace Almond::Audio::DSP
         for (uint32_t i = 0; i < numOfInputs; i++)
         {
             const auto vec = g_maChannelDirections[sourceChannelMap[i]];
-            inputChannelsUnsorted.push_back(glm::vec2{vec.x, vec.z});
+            inputChannelsUnsorted.push_back(glm::vec2{ vec.x, vec.z });
         }
 
         std::vector<std::pair<glm::vec2, uint32_t>> inputChannelsSorted;
@@ -248,6 +247,7 @@ namespace Almond::Audio::DSP
                         AL_CORE_TRACE("Left Channel VS: channelAngle {0}, vsAngle {1}", channelAngle, sa);
                     else
                         AL_CORE_TRACE("Right Channel VS: channelAngle {0}, vsAngle {1}", channelAngle, sa);*/
+
             }
 
             vbap->ChannelGroups[id] = channelGroup;
@@ -268,8 +268,7 @@ namespace Almond::Audio::DSP
         //vbap.ChannelGroups.clear();
     }
 
-    void VBAP::UpdateVBAP(VBAPData* vbap, const PositionUpdateData& positionData, const ma_channel_converter& converter,
-                          bool isInitialPosition /*= false*/)
+    void VBAP::UpdateVBAP(VBAPData* vbap, const PositionUpdateData& positionData, const ma_channel_converter& converter, bool isInitialPosition /*= false*/)
     {
         AL_CORE_ASSERT(!vbap->VirtualSources.empty());
 
@@ -277,7 +276,7 @@ namespace Almond::Audio::DSP
         const float spread = positionData.Spread;
         const float focus = positionData.Focus;
         const float gainAttenuation = positionData.GainAttenuation;
-
+        
 
         //===== Calculate Channel Panning Gains ======
 
@@ -300,7 +299,7 @@ namespace Almond::Audio::DSP
 
         for (auto& chg : vbap->ChannelGroups)
         {
-            ChannelGains gainsLocal; //
+            ChannelGains gainsLocal;//
             ma_silence_pcm_frames(gainsLocal.data(), MA_MAX_CHANNELS, ma_format_f32, 1);
 
             for (auto& vsID : chg.VirtualSourceIDs)
@@ -316,17 +315,13 @@ namespace Almond::Audio::DSP
             }
 
             // Applying gain compensation for the number of contributing virtual sources
-            const uint32_t numVirtualSources = static_cast<uint32_t>(chg.VirtualSourceIDs.size());
-            std::ranges::for_each(gainsLocal,
-                                  [numVirtualSources, gainAttenuation](float& g)
-                                  {
-                                      g = std::sqrt(g / numVirtualSources) * gainAttenuation;
-                                  });
+            const uint32_t numVirtualSources = (uint32_t)chg.VirtualSourceIDs.size();
+            std::for_each(gainsLocal.begin(), gainsLocal.end(),
+                [numVirtualSources, gainAttenuation](float& g) { g = std::sqrt(g / numVirtualSources) * gainAttenuation; });
 
             // Convert intermediate Surround channel gains to Stereo output
             ChannelGains gainsOut = ConvertChannelGains(gainsLocal, converter);
-            farbot::RealtimeObject<ChannelGains, farbot::RealtimeObjectOptions::nonRealtimeMutatable>::ScopedAccess<
-                farbot::ThreadType::nonRealtime> gains(chg.Gains);
+            farbot::RealtimeObject<ChannelGains, farbot::RealtimeObjectOptions::nonRealtimeMutatable>::ScopedAccess<farbot::ThreadType::nonRealtime> gains(chg.Gains);
             *gains = gainsOut;
 
             // If initial position hasn't been set yet, no need for interpolation, set "old" gains to the current ones
@@ -337,29 +332,28 @@ namespace Almond::Audio::DSP
         }
     }
 
-    void VBAP::SortChannelLayout(const std::vector<glm::vec2>& speakerVectors,
-                                 std::vector<std::pair<glm::vec2, uint32_t>>& sorted)
+    void VBAP::SortChannelLayout(const std::vector<glm::vec2>& speakerVectors, std::vector<std::pair<glm::vec2, uint32_t>>& sorted)
     {
         for (int i = 0; i < speakerVectors.size(); i++)
         {
-            sorted.push_back({speakerVectors.at(i), i});
+            sorted.push_back({ speakerVectors.at(i), i });
         }
 
-        std::ranges::sort(sorted, [](const auto& p1, const auto& p2)
-        {
-            float ang1 = VectorAngle({p1.first.x, p1.first.y});
-            float ang2 = VectorAngle({p2.first.x, p2.first.y});
-            constexpr float circle = glm::radians(360.0f);
-            if (ang1 < 0.0f) ang1 = circle + ang1;
-            if (ang2 < 0.0f) ang2 = circle + ang2;
+        std::sort(sorted.begin(), sorted.end(), [](const auto& p1, const auto& p2)
+            {
+                float ang1 = VectorAngle({ p1.first.x, p1.first.y });
+                float ang2 = VectorAngle({ p2.first.x, p2.first.y });
+                constexpr float circle = glm::radians(360.0f);
+                if (ang1 < 0.0f) ang1 = circle + ang1;
+                if (ang2 < 0.0f) ang2 = circle + ang2;
 
-            return ang1 < ang2;
-        });
+                return ang1 < ang2;
+            });
     }
 
     ChannelGains VBAP::ConvertChannelGains(const ChannelGains& channelGainsIn, const ma_channel_converter& converter)
     {
-        ChannelGains channelGainsOut{0.0f};
+        ChannelGains channelGainsOut{ 0.0f };
 
         float* pFramesOutF32 = channelGainsOut.data();
         const float* pFramesInF32 = channelGainsIn.data();
@@ -373,8 +367,7 @@ namespace Almond::Audio::DSP
             for (ma_uint32 iChannelIn = 0; iChannelIn < converter.channelsIn; ++iChannelIn)
                 pFramesOutF32[converter.shuffleTable[iChannelIn]] = pFramesInF32[iChannelIn];
         }
-        else if (converter.isSimpleMonoExpansion)
-        {
+        else if (converter.isSimpleMonoExpansion) {
             if (converter.channelsOut == 2)
             {
                 pFramesOutF32[0] = pFramesInF32[0];
@@ -411,7 +404,7 @@ namespace Almond::Audio::DSP
         std::pair<float, float> speakerGains;
         if (FindActiveArch(vbap, azimuthRadians, speakers, speakerGains))
         {
-            std::ranges::fill(gains, 0.0f);
+            std::fill(gains.begin(), gains.end(), 0.0f);
             gains[speakers.first] = speakerGains.first;
             gains[speakers.second] = speakerGains.second;
         }
@@ -421,10 +414,9 @@ namespace Almond::Audio::DSP
         }
     }
 
-    bool VBAP::FindActiveArch(const VBAPData* vbap, const float azimuthRadians, std::pair<int, int>& outSpekerIndexes,
-                              std::pair<float, float>& outGains)
+    bool VBAP::FindActiveArch(const VBAPData* vbap, const float azimuthRadians, std::pair<int, int>& outSpekerIndexes, std::pair<float, float>& outGains)
     {
-        float ref = 0.0f;
+        float powr, ref = 0.0f;
         float g1 = 0.0f, g2 = 0.0f;
         int idx1 = -1, idx2 = -1;
 
@@ -455,7 +447,8 @@ namespace Almond::Audio::DSP
             // Check if all gains are positive -> that's the speaker pair we need
             if (gi1 > -1e-6f && gi2 > -1e-6f)
             {
-                if (const float powr = sqrtf(gi1 * gi1 + gi2 * gi2); powr > ref)
+                powr = sqrtf(gi1 * gi1 + gi2 * gi2);
+                if (powr > ref)
                 {
                     ref = powr;
                     idx1 = ind;
@@ -471,9 +464,10 @@ namespace Almond::Audio::DSP
             }
         }
 
-        outSpekerIndexes = {idx1, idx2};
-        outGains = {g1, g2};
+        outSpekerIndexes = { idx1, idx2 };
+        outGains = { g1, g2 };
 
         return ref != 0.0f;
     }
+
 } // namespace Almond::Audio::DSP

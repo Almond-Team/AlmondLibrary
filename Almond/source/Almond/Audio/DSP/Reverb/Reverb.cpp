@@ -26,9 +26,11 @@ void reverb_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma
     const float* pFramesIn_0 = ppFramesIn[0];   // Input bus @ index 0.
     const float* pFramesIn_1 = ppFramesIn[1];   // Input bus @ index 1.
     float* pFramesOut_0 = ppFramesOut[0];       // Output bus @ index 0.
+ 
+    ma_uint32 channels;
 
     /*? NOTE: This assumes the same number of channels for all inputs and outputs. */
-    ma_uint32 channels = ma_node_get_input_channels(pNodeBase, 0);
+    channels = ma_node_get_input_channels(pNodeBase, 0);
     AL_CORE_ASSERT(channels == 2);
 
     // 1. Feed Pre-Delay
@@ -40,14 +42,14 @@ void reverb_node_process_pcm_frames(ma_node* pNode, const float** ppFramesIn, ma
     float* outputL = &pFramesOut_0[0];
     float* outputR = &pFramesOut_0[1];
 
-    constexpr float wetMix = 1.0f;
-    constexpr float dryMix = 1.0f - wetMix;
+    const float wetMix = 1.0f;
+    const float dryMix = 1.0f - wetMix;
+    const float feedback = 0.0f;
 
     int numsamples = *pFrameCountIn;
 
     while (numsamples-- > 0)
     {
-        constexpr float feedback = 0.0f;
         float delayedSampleL = delay->PopSample(0);
         float delayedSampleR = delay->PopSample(1);
         float outputSampleL = (*channelDataL * dryMix + (wetMix * delayedSampleL));
@@ -91,7 +93,7 @@ void Reverb::Uninitialize()
 {
     if (m_Initialized)
     {
-        if (reinterpret_cast<ma_node_base*>(&m_Node)->vtable != nullptr)
+        if (((ma_node_base*)&m_Node)->vtable != nullptr)
             ma_node_uninit(&m_Node, &allocation_callbacks);
     }
     m_Initialized = false;
@@ -117,7 +119,7 @@ bool Reverb::Initialize(ma_engine* engine, ma_node_base* nodeToAttachTo)
     uint8_t numChannels = ma_node_get_output_channels(nodeToAttachTo, 0);
 
     // Setting max pre-delay time to 1 second
-    m_DelayLine = std::make_unique<DelayLine>(static_cast<int>(sampleRate) + 1);
+    m_DelayLine = std::make_unique<DelayLine>((int)sampleRate + 1);
     m_RevModel = std::make_unique<revmodel>(sampleRate);
 
     ma_uint32 inChannels[2]{ numChannels, numChannels };
@@ -128,9 +130,11 @@ bool Reverb::Initialize(ma_engine* engine, ma_node_base* nodeToAttachTo)
     nodeConfig.pOutputChannels = outChannels;
     nodeConfig.initialState = ma_node_state_started;
 
+    ma_result result;
+
     allocation_callbacks = engine->pResourceManager->config.allocationCallbacks;
 
-    ma_result result = ma_node_init(&engine->nodeGraph, &nodeConfig, &allocation_callbacks, &m_Node);
+    result = ma_node_init(&engine->nodeGraph, &nodeConfig, &allocation_callbacks, &m_Node);
     if (abortIfFailed(result, "Node Init failed"))
         return false;
 
@@ -168,7 +172,7 @@ void Reverb::SetParameter(EReverbParameters parameter, float value)
     {
     case PreDelay:
         AL_CORE_ASSERT(value <= m_MaxPreDelay);
-        m_DelayLine->SetDelayMs(static_cast<uint32_t>(value));
+        m_DelayLine->SetDelayMs((uint32_t)value);
         break;
     case Mode:
         m_RevModel->setmode(value);
@@ -198,7 +202,7 @@ float Reverb::GetParameter(EReverbParameters parameter) const
     switch (parameter)
     {
     case PreDelay:
-        ret = static_cast<float>(m_DelayLine->GetDelayMs());
+        ret = (float)m_DelayLine->GetDelayMs();
         break;
     case Mode:
         ret = m_RevModel->getmode();
@@ -269,7 +273,7 @@ std::string Reverb::GetParameterDisplay(EReverbParameters parameter) const
         return std::to_string(m_RevModel->getroomsize() * scaleroom + offsetroom);
         break;
     case Damp:
-        return std::to_string(static_cast<long>(m_RevModel->getdamp() * 100));
+        return std::to_string((long)(m_RevModel->getdamp() * 100));
         break;
     case Wet:
         return std::to_string(m_RevModel->getwet() * scalewet);
@@ -278,7 +282,7 @@ std::string Reverb::GetParameterDisplay(EReverbParameters parameter) const
         return std::to_string(m_RevModel->getdry() * scaledry);
         break;
     case Width:
-        return std::to_string(static_cast<long>(m_RevModel->getwidth() * 100));
+        return std::to_string((long)(m_RevModel->getwidth() * 100));
         break;
     default:
         return "";

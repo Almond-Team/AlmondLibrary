@@ -82,7 +82,7 @@ namespace ImGuizmo
     ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     // utility and math
 
-    void FPU_MatrixF_x_MatrixF(const float* a, const float* b, float* r)
+    void FPU_MatrixF_x_MatrixF(const float *a, const float *b, float *r)
     {
         r[0] = a[0] * b[0] + a[1] * b[4] + a[2] * b[8] + a[3] * b[12];
         r[1] = a[0] * b[1] + a[1] * b[5] + a[2] * b[9] + a[3] * b[13];
@@ -105,7 +105,7 @@ namespace ImGuizmo
         r[15] = a[12] * b[3] + a[13] * b[7] + a[14] * b[11] + a[15] * b[15];
     }
 
-    void Frustum(float left, float right, float bottom, float top, float znear, float zfar, float* m16)
+    void Frustum(float left, float right, float bottom, float top, float znear, float zfar, float *m16)
     {
         float temp = 2.0f * znear;
         float temp2 = right - left;
@@ -129,26 +129,26 @@ namespace ImGuizmo
         m16[15] = 0.0;
     }
 
-    void Perspective(float fovyInDegrees, float aspectRatio, float znear, float zfar, float* m16)
+    void Perspective(float fovyInDegrees, float aspectRatio, float znear, float zfar, float *m16)
     {
         float ymax = znear * tanf(fovyInDegrees * DEG2RAD);
         float xmax = ymax * aspectRatio;
         Frustum(-xmax, xmax, -ymax, ymax, znear, zfar, m16);
     }
 
-    void Cross(const float* a, const float* b, float* r)
+    void Cross(const float *a, const float *b, float *r)
     {
         r[0] = a[1] * b[2] - a[2] * b[1];
         r[1] = a[2] * b[0] - a[0] * b[2];
         r[2] = a[0] * b[1] - a[1] * b[0];
     }
 
-    float Dot(const float* a, const float* b)
+    float Dot(const float *a, const float *b)
     {
         return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     }
 
-    void Normalize(const float* a, float* r)
+    void Normalize(const float *a, float *r)
     {
         float il = 1.f / (sqrtf(Dot(a, a)) + FLT_EPSILON);
         r[0] = a[0] * il;
@@ -156,7 +156,7 @@ namespace ImGuizmo
         r[2] = a[2] * il;
     }
 
-    void LookAt(const float* eye, const float* at, const float* up, float* m16)
+    void LookAt(const float *eye, const float *at, const float *up, float *m16)
     {
         float X[3], Y[3], Z[3], tmp[3];
 
@@ -204,9 +204,10 @@ namespace ImGuizmo
 
     struct vec_t
     {
+    public:
         float x, y, z, w;
 
-        void Lerp(const vec_t& v, float t)
+        void Lerp(const vec_t &v, float t)
         {
             x += (v.x - x) * t;
             y += (v.y - y) * t;
@@ -224,7 +225,7 @@ namespace ImGuizmo
             w = _w;
         }
 
-        vec_t& operator -=(const vec_t& v)
+        vec_t &operator -=(const vec_t &v)
         {
             x -= v.x;
             y -= v.y;
@@ -233,7 +234,7 @@ namespace ImGuizmo
             return *this;
         }
 
-        vec_t& operator +=(const vec_t& v)
+        vec_t &operator +=(const vec_t &v)
         {
             x += v.x;
             y += v.y;
@@ -242,7 +243,7 @@ namespace ImGuizmo
             return *this;
         }
 
-        vec_t& operator *=(const vec_t& v)
+        vec_t &operator *=(const vec_t &v)
         {
             x *= v.x;
             y *= v.y;
@@ -251,7 +252,7 @@ namespace ImGuizmo
             return *this;
         }
 
-        vec_t& operator *=(float v)
+        vec_t &operator *=(float v)
         {
             x *= v;
             y *= v;
@@ -262,11 +263,11 @@ namespace ImGuizmo
 
         vec_t operator *(float f) const;
         vec_t operator -() const;
-        vec_t operator -(const vec_t& v) const;
-        vec_t operator +(const vec_t& v) const;
-        vec_t operator *(const vec_t& v) const;
+        vec_t operator -(const vec_t &v) const;
+        vec_t operator +(const vec_t &v) const;
+        vec_t operator *(const vec_t &v) const;
 
-        const vec_t& operator +() const { return (*this); }
+        const vec_t &operator +() const { return (*this); }
         float Length() const { return sqrtf(x * x + y * y + z * z); };
         float LengthSq() const { return (x * x + y * y + z * z); };
 
@@ -276,7 +277,7 @@ namespace ImGuizmo
             return (*this);
         }
 
-        vec_t Normalize(const vec_t& v)
+        vec_t Normalize(const vec_t &v)
         {
             this->Set(v.x, v.y, v.z, v.w);
             this->Normalize();
@@ -285,7 +286,7 @@ namespace ImGuizmo
 
         vec_t Abs() const;
 
-        void Cross(const vec_t& v)
+        void Cross(const vec_t &v)
         {
             vec_t res;
             res.x = y * v.z - z * v.y;
@@ -298,7 +299,7 @@ namespace ImGuizmo
             w = 0.f;
         }
 
-        void Cross(const vec_t& v1, const vec_t& v2)
+        void Cross(const vec_t &v1, const vec_t &v2)
         {
             x = v1.y * v2.z - v1.z * v2.y;
             y = v1.z * v2.x - v1.x * v2.z;
@@ -306,38 +307,38 @@ namespace ImGuizmo
             w = 0.f;
         }
 
-        float Dot(const vec_t& v) const
+        float Dot(const vec_t &v) const
         {
             return (x * v.x) + (y * v.y) + (z * v.z) + (w * v.w);
         }
 
-        float Dot3(const vec_t& v) const
+        float Dot3(const vec_t &v) const
         {
             return (x * v.x) + (y * v.y) + (z * v.z);
         }
 
-        void Transform(const matrix_t& matrix);
-        void Transform(const vec_t& s, const matrix_t& matrix);
+        void Transform(const matrix_t &matrix);
+        void Transform(const vec_t &s, const matrix_t &matrix);
 
-        void TransformVector(const matrix_t& matrix);
-        void TransformPoint(const matrix_t& matrix);
+        void TransformVector(const matrix_t &matrix);
+        void TransformPoint(const matrix_t &matrix);
 
-        void TransformVector(const vec_t& v, const matrix_t& matrix)
+        void TransformVector(const vec_t &v, const matrix_t &matrix)
         {
             (*this) = v;
             this->TransformVector(matrix);
         }
 
-        void TransformPoint(const vec_t& v, const matrix_t& matrix)
+        void TransformPoint(const vec_t &v, const matrix_t &matrix)
         {
             (*this) = v;
             this->TransformPoint(matrix);
         }
 
-        float& operator [](size_t index) { return (&x)[index]; }
-        const float& operator [](size_t index) const { return const_cast<float*>(&x)[index]; }
+        float &operator [](size_t index) { return ((float *)&x)[index]; }
+        const float &operator [](size_t index) const { return const_cast<float *>(&x)[index]; }
         //bool operator!=(const vec_t& other) const { return memcmp(this, &other, sizeof(vec_t)); }
-        bool operator!=(const vec_t& other) const
+        bool operator!=(const vec_t &other) const
         {
             // allow some tolerance.  exact equality is too strict and results in stupidly small "deltas" counting as a manipulation
             return (fabs(other.x - x) > 0.000001f) || (fabs(other.y - y) > 0.000001f) || (fabs(other.z - z) > 0.000001f)
@@ -367,19 +368,19 @@ namespace ImGuizmo
 
     vec_t vec_t::operator *(float f) const { return makeVect(x * f, y * f, z * f, w * f); }
     vec_t vec_t::operator -() const { return makeVect(-x, -y, -z, -w); }
-    vec_t vec_t::operator -(const vec_t& v) const { return makeVect(x - v.x, y - v.y, z - v.z, w - v.w); }
-    vec_t vec_t::operator +(const vec_t& v) const { return makeVect(x + v.x, y + v.y, z + v.z, w + v.w); }
-    vec_t vec_t::operator *(const vec_t& v) const { return makeVect(x * v.x, y * v.y, z * v.z, w * v.w); }
+    vec_t vec_t::operator -(const vec_t &v) const { return makeVect(x - v.x, y - v.y, z - v.z, w - v.w); }
+    vec_t vec_t::operator +(const vec_t &v) const { return makeVect(x + v.x, y + v.y, z + v.z, w + v.w); }
+    vec_t vec_t::operator *(const vec_t &v) const { return makeVect(x * v.x, y * v.y, z * v.z, w * v.w); }
     vec_t vec_t::Abs() const { return makeVect(fabsf(x), fabsf(y), fabsf(z)); }
 
-    vec_t Normalized(const vec_t& v)
+    vec_t Normalized(const vec_t &v)
     {
         vec_t res = v;
         res.Normalize();
         return res;
     }
 
-    vec_t Cross(const vec_t& v1, const vec_t& v2)
+    vec_t Cross(const vec_t &v1, const vec_t &v2)
     {
         vec_t res;
         res.x = v1.y * v2.z - v1.z * v2.y;
@@ -389,12 +390,12 @@ namespace ImGuizmo
         return res;
     }
 
-    float Dot(const vec_t& v1, const vec_t& v2)
+    float Dot(const vec_t &v1, const vec_t &v2)
     {
         return (v1.x * v2.x) + (v1.y * v2.y) + (v1.z * v2.z);
     }
 
-    vec_t BuildPlan(const vec_t& p_point1, const vec_t& p_normal)
+    vec_t BuildPlan(const vec_t &p_point1, const vec_t &p_normal)
     {
         vec_t normal, res;
         normal.Normalize(p_normal);
@@ -407,6 +408,7 @@ namespace ImGuizmo
 
     struct matrix_t
     {
+    public:
         union
         {
             float m[4][4];
@@ -420,17 +422,15 @@ namespace ImGuizmo
             vec_t component[4];
         };
 
-        matrix_t(const matrix_t& other) { memcpy(&m16[0], &other.m16[0], sizeof(float) * 16); }
+        matrix_t(const matrix_t &other) { memcpy(&m16[0], &other.m16[0], sizeof(float) * 16); }
 
-        matrix_t()
-        {
-        }
+        matrix_t() = default;
 
-        operator float*() { return m16; }
-        operator const float*() const { return m16; }
+        operator float *() { return m16; }
+        operator const float *() const { return m16; }
         void Translation(float _x, float _y, float _z) { this->Translation(makeVect(_x, _y, _z)); }
 
-        void Translation(const vec_t& vt)
+        void Translation(const vec_t &vt)
         {
             v.right.Set(1.f, 0.f, 0.f, 0.f);
             v.up.Set(0.f, 1.f, 0.f, 0.f);
@@ -446,9 +446,9 @@ namespace ImGuizmo
             v.position.Set(0.f, 0.f, 0.f, 1.f);
         }
 
-        void Scale(const vec_t& s) { Scale(s.x, s.y, s.z); }
+        void Scale(const vec_t &s) { Scale(s.x, s.y, s.z); }
 
-        matrix_t& operator *=(const matrix_t& mat)
+        matrix_t &operator *=(const matrix_t &mat)
         {
             matrix_t tmpMat = *this;
             tmpMat.Multiply(mat);
@@ -456,24 +456,24 @@ namespace ImGuizmo
             return *this;
         }
 
-        matrix_t operator *(const matrix_t& mat) const
+        matrix_t operator *(const matrix_t &mat) const
         {
             matrix_t matT;
             matT.Multiply(*this, mat);
             return matT;
         }
 
-        void Multiply(const matrix_t& matrix)
+        void Multiply(const matrix_t &matrix)
         {
             matrix_t tmp;
             tmp = *this;
 
-            FPU_MatrixF_x_MatrixF(reinterpret_cast<float*>(&tmp), (float*)&matrix, reinterpret_cast<float*>(this));
+            FPU_MatrixF_x_MatrixF(reinterpret_cast<float *>(&tmp), (float *)&matrix, reinterpret_cast<float *>(this));
         }
 
-        void Multiply(const matrix_t& m1, const matrix_t& m2)
+        void Multiply(const matrix_t &m1, const matrix_t &m2)
         {
-            FPU_MatrixF_x_MatrixF((float*)&m1, (float*)&m2, reinterpret_cast<float*>(this));
+            FPU_MatrixF_x_MatrixF((float *)&m1, (float *)&m2, reinterpret_cast<float *>(this));
         }
 
         float GetDeterminant() const
@@ -482,7 +482,7 @@ namespace ImGuizmo
                 m[0][2] * m[1][1] * m[2][0] - m[0][1] * m[1][0] * m[2][2] - m[0][0] * m[1][2] * m[2][1];
         }
 
-        float Inverse(const matrix_t& srcMatrix, bool affine = false);
+        float Inverse(const matrix_t &srcMatrix, bool affine = false);
 
         void SetToIdentity()
         {
@@ -505,7 +505,7 @@ namespace ImGuizmo
             (*this) = tmpm;
         }
 
-        void RotationAxis(const vec_t& axis, float angle);
+        void RotationAxis(const vec_t &axis, float angle);
 
         void OrthoNormalize()
         {
@@ -515,7 +515,7 @@ namespace ImGuizmo
         }
     };
 
-    void vec_t::Transform(const matrix_t& matrix)
+    void vec_t::Transform(const matrix_t &matrix)
     {
         vec_t out;
 
@@ -530,13 +530,13 @@ namespace ImGuizmo
         w = out.w;
     }
 
-    void vec_t::Transform(const vec_t& s, const matrix_t& matrix)
+    void vec_t::Transform(const vec_t &s, const matrix_t &matrix)
     {
         *this = s;
         Transform(matrix);
     }
 
-    void vec_t::TransformPoint(const matrix_t& matrix)
+    void vec_t::TransformPoint(const matrix_t &matrix)
     {
         vec_t out;
 
@@ -551,7 +551,7 @@ namespace ImGuizmo
         w = out.w;
     }
 
-    void vec_t::TransformVector(const matrix_t& matrix)
+    void vec_t::TransformVector(const matrix_t &matrix)
     {
         vec_t out;
 
@@ -566,7 +566,7 @@ namespace ImGuizmo
         w = out.w;
     }
 
-    float matrix_t::Inverse(const matrix_t& srcMatrix, bool affine)
+    float matrix_t::Inverse(const matrix_t &srcMatrix, bool affine)
     {
         float det = 0;
 
@@ -669,16 +669,16 @@ namespace ImGuizmo
 
             // calculate matrix inverse
             float invdet = 1 / det;
-            for (float& j : m16)
+            for (int j = 0; j < 16; ++j)
             {
-                j *= invdet;
+                m16[j] *= invdet;
             }
         }
 
         return det;
     }
 
-    void matrix_t::RotationAxis(const vec_t& axis, float angle)
+    void matrix_t::RotationAxis(const vec_t &axis, float angle)
     {
         float length2 = axis.LengthSq();
         if (length2 < FLT_EPSILON)
@@ -759,17 +759,17 @@ namespace ImGuizmo
     }
 
     // Matches MT_MOVE_AB order
-    static const OPERATION TRANSLATE_PLANS[3] = {
-        TRANSLATE_Y | TRANSLATE_Z, TRANSLATE_X | TRANSLATE_Z, TRANSLATE_X | TRANSLATE_Y
-    };
+    static const OPERATION TRANSLATE_PLANS[3] = {TRANSLATE_Y | TRANSLATE_Z, TRANSLATE_X | TRANSLATE_Z,
+                                                 TRANSLATE_X | TRANSLATE_Y};
 
     struct Context
     {
-        Context() : mbUsing(false), mbEnable(true), mbUsingBounds(false)
+        Context() :
+            mbUsing(false), mbEnable(true), mbUsingBounds(false)
         {
         }
 
-        ImDrawList* mDrawList;
+        ImDrawList *mDrawList;
 
         MODE mMode;
         matrix_t mViewMat;
@@ -820,7 +820,7 @@ namespace ImGuizmo
         vec_t mScaleLast;
         float mSaveMousePosx;
 
-        // save axis factor when using gizmo
+        // save an axis factor when using gizmo
         bool mBelowAxisLimit[3];
         bool mBelowPlaneLimit[3];
         float mAxisFactor[3];
@@ -867,29 +867,26 @@ namespace ImGuizmo
     static constexpr ImU32 selectionColor = 0xFF20AACC;
     static constexpr ImU32 inactiveColor = IM_COL32(0x99, 0x99, 0x99, 0x99);
     static constexpr ImU32 translationLineColor = IM_COL32(0xAA, 0xAA, 0xAA, 0xAA);
-    static const char* translationInfoMask[] = {
-        "X : %5.3f", "Y : %5.3f", "Z : %5.3f",
-        "Y : %5.3f Z : %5.3f", "X : %5.3f Z : %5.3f", "X : %5.3f Y : %5.3f",
-        "X : %5.3f Y : %5.3f Z : %5.3f"
-    };
-    static const char* scaleInfoMask[] = {"X : %5.2f", "Y : %5.2f", "Z : %5.2f", "XYZ : %5.2f"};
-    static const char* rotationInfoMask[] = {
-        "X : %5.2f deg %5.2f rad", "Y : %5.2f deg %5.2f rad", "Z : %5.2f deg %5.2f rad", "Screen : %5.2f deg %5.2f rad"
-    };
+    static const char *translationInfoMask[] = {"X : %5.3f", "Y : %5.3f", "Z : %5.3f",
+                                                "Y : %5.3f Z : %5.3f", "X : %5.3f Z : %5.3f", "X : %5.3f Y : %5.3f",
+                                                "X : %5.3f Y : %5.3f Z : %5.3f"};
+    static const char *scaleInfoMask[] = {"X : %5.2f", "Y : %5.2f", "Z : %5.2f", "XYZ : %5.2f"};
+    static const char *rotationInfoMask[] = {"X : %5.2f deg %5.2f rad", "Y : %5.2f deg %5.2f rad",
+                                             "Z : %5.2f deg %5.2f rad", "Screen : %5.2f deg %5.2f rad"};
     static const int translationInfoIndex[] = {0, 0, 0, 1, 0, 0, 2, 0, 0, 1, 2, 0, 0, 2, 0, 0, 1, 0, 0, 1, 2};
     static constexpr float quadMin = 0.5f;
     static constexpr float quadMax = 0.8f;
-    static constexpr float quadUV[8] = {quadMin, quadMin, quadMin, quadMax, quadMax, quadMax, quadMax, quadMin};
+    static const float quadUV[8] = {quadMin, quadMin, quadMin, quadMax, quadMax, quadMax, quadMax, quadMin};
     static constexpr int halfCircleSegmentCount = 64;
     static constexpr float snapTension = 0.5f;
 
     ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
     //
-    static int GetMoveType(OPERATION op, vec_t* gizmoHitProportion);
+    static int GetMoveType(OPERATION op, vec_t *gizmoHitProportion);
     static int GetRotateType(OPERATION op);
     static int GetScaleType(OPERATION op);
 
-    static ImVec2 worldToPos(const vec_t& worldPos, const matrix_t& mat,
+    static ImVec2 worldToPos(const vec_t &worldPos, const matrix_t &mat,
                              ImVec2 position = ImVec2(gContext.mX, gContext.mY),
                              ImVec2 size = ImVec2(gContext.mWidth, gContext.mHeight))
     {
@@ -902,13 +899,13 @@ namespace ImGuizmo
         trans.y *= size.y;
         trans.x += position.x;
         trans.y += position.y;
-        return {trans.x, trans.y};
+        return ImVec2(trans.x, trans.y);
     }
 
-    static void ComputeCameraRay(vec_t& rayOrigin, vec_t& rayDir, ImVec2 position = ImVec2(gContext.mX, gContext.mY),
+    static void ComputeCameraRay(vec_t &rayOrigin, vec_t &rayDir, ImVec2 position = ImVec2(gContext.mX, gContext.mY),
                                  ImVec2 size = ImVec2(gContext.mWidth, gContext.mHeight))
     {
-        ImGuiIO& io = ImGui::GetIO();
+        ImGuiIO &io = ImGui::GetIO();
 
         matrix_t mViewProjInverse;
         mViewProjInverse.Inverse(gContext.mViewMat * gContext.mProjectionMat);
@@ -927,7 +924,7 @@ namespace ImGuizmo
         rayDir = Normalized(rayEnd - rayOrigin);
     }
 
-    static float GetSegmentLengthClipSpace(const vec_t& start, const vec_t& end)
+    static float GetSegmentLengthClipSpace(const vec_t &start, const vec_t &end)
     {
         vec_t startOfSegment = start;
         startOfSegment.TransformPoint(gContext.mMVP);
@@ -949,15 +946,15 @@ namespace ImGuizmo
         return segmentLengthInClipSpace;
     }
 
-    static float GetParallelogram(const vec_t& ptO, const vec_t& ptA, const vec_t& ptB)
+    static float GetParallelogram(const vec_t &ptO, const vec_t &ptA, const vec_t &ptB)
     {
         vec_t pts[] = {ptO, ptA, ptB};
-        for (auto& pt : pts)
+        for (unsigned int i = 0; i < 3; i++)
         {
-            pt.TransformPoint(gContext.mMVP);
-            if (fabsf(pt.w) > FLT_EPSILON) // check for axis aligned with camera direction
+            pts[i].TransformPoint(gContext.mMVP);
+            if (fabsf(pts[i].w) > FLT_EPSILON) // check for axis aligned with camera direction
             {
-                pt *= 1.f / pt.w;
+                pts[i] *= 1.f / pts[i].w;
             }
         }
         vec_t segA = pts[1] - pts[0];
@@ -971,7 +968,7 @@ namespace ImGuizmo
         return surface;
     }
 
-    inline vec_t PointOnSegment(const vec_t& point, const vec_t& vertPos1, const vec_t& vertPos2)
+    inline vec_t PointOnSegment(const vec_t &point, const vec_t &vertPos1, const vec_t &vertPos2)
     {
         vec_t c = point - vertPos1;
         vec_t V;
@@ -993,7 +990,7 @@ namespace ImGuizmo
         return vertPos1 + V * t;
     }
 
-    static float IntersectRayPlane(const vec_t& rOrigin, const vec_t& rVector, const vec_t& plan)
+    static float IntersectRayPlane(const vec_t &rOrigin, const vec_t &rVector, const vec_t &plan)
     {
         float numer = plan.Dot3(rOrigin) - plan.w;
         float denom = plan.Dot3(rVector);
@@ -1006,7 +1003,7 @@ namespace ImGuizmo
         return -(numer / denom);
     }
 
-    static float DistanceToPlane(const vec_t& point, const vec_t& plan)
+    static float DistanceToPlane(const vec_t &point, const vec_t &plan)
     {
         return plan.Dot3(point) + plan.w;
     }
@@ -1032,12 +1029,12 @@ namespace ImGuizmo
         gContext.mIsOrthographic = isOrthographic;
     }
 
-    void SetDrawlist(ImDrawList* drawlist)
+    void SetDrawlist(ImDrawList *drawlist)
     {
         gContext.mDrawList = drawlist ? drawlist : ImGui::GetWindowDrawList();
     }
 
-    void SetImGuiContext(ImGuiContext* ctx)
+    void SetImGuiContext(ImGuiContext *ctx)
     {
         ImGui::SetCurrentContext(ctx);
     }
@@ -1094,7 +1091,7 @@ namespace ImGuizmo
         {
             return true;
         }
-        if (Intersects(op, TRANSLATE) && GetMoveType(op, nullptr) != MT_NONE)
+        if (Intersects(op, TRANSLATE) && GetMoveType(op, NULL) != MT_NONE)
         {
             return true;
         }
@@ -1111,22 +1108,22 @@ namespace ImGuizmo
         }
     }
 
-    static void ComputeContext(const float* view, const float* projection, float* matrix, MODE mode)
+    static void ComputeContext(const float *view, const float *projection, float *matrix, MODE mode)
     {
         gContext.mMode = mode;
-        gContext.mViewMat = *(matrix_t*)view;
-        gContext.mProjectionMat = *(matrix_t*)projection;
+        gContext.mViewMat = *(matrix_t *)view;
+        gContext.mProjectionMat = *(matrix_t *)projection;
 
         if (mode == LOCAL)
         {
-            gContext.mModel = *reinterpret_cast<matrix_t*>(matrix);
+            gContext.mModel = *reinterpret_cast<matrix_t *>(matrix);
             gContext.mModel.OrthoNormalize();
         }
         else
         {
-            gContext.mModel.Translation(reinterpret_cast<matrix_t*>(matrix)->v.position);
+            gContext.mModel.Translation(reinterpret_cast<matrix_t *>(matrix)->v.position);
         }
-        gContext.mModelSource = *reinterpret_cast<matrix_t*>(matrix);
+        gContext.mModelSource = *reinterpret_cast<matrix_t *>(matrix);
         gContext.mModelScaleOrigin.Set(gContext.mModelSource.v.right.Length(), gContext.mModelSource.v.up.Length(),
                                        gContext.mModelSource.v.dir.Length());
 
@@ -1168,38 +1165,38 @@ namespace ImGuizmo
         ComputeCameraRay(gContext.mRayOrigin, gContext.mRayVector);
     }
 
-    static void ComputeColors(ImU32* colors, int type, OPERATION operation)
+    static void ComputeColors(ImU32 *colors, int type, OPERATION operation)
     {
         if (gContext.mbEnable)
         {
             switch (operation)
             {
-                case TRANSLATE:
-                    colors[0] = (type == MT_MOVE_SCREEN) ? selectionColor : IM_COL32_WHITE;
-                    for (int i = 0; i < 3; i++)
-                    {
-                        colors[i + 1] = (type == MT_MOVE_X + i) ? selectionColor : directionColor[i];
-                        colors[i + 4] = (type == MT_MOVE_YZ + i) ? selectionColor : planeColor[i];
-                        colors[i + 4] = (type == MT_MOVE_SCREEN) ? selectionColor : colors[i + 4];
-                    }
-                    break;
-                case ROTATE:
-                    colors[0] = (type == MT_ROTATE_SCREEN) ? selectionColor : IM_COL32_WHITE;
-                    for (int i = 0; i < 3; i++)
-                    {
-                        colors[i + 1] = (type == MT_ROTATE_X + i) ? selectionColor : directionColor[i];
-                    }
-                    break;
-                case SCALE:
-                    colors[0] = (type == MT_SCALE_XYZ) ? selectionColor : IM_COL32_WHITE;
-                    for (int i = 0; i < 3; i++)
-                    {
-                        colors[i + 1] = (type == MT_SCALE_X + i) ? selectionColor : directionColor[i];
-                    }
-                    break;
-                // note: this internal function is only called with three possible values for operation
-                default:
-                    break;
+            case TRANSLATE:
+                colors[0] = (type == MT_MOVE_SCREEN) ? selectionColor : IM_COL32_WHITE;
+                for (int i = 0; i < 3; i++)
+                {
+                    colors[i + 1] = (type == MT_MOVE_X + i) ? selectionColor : directionColor[i];
+                    colors[i + 4] = (type == MT_MOVE_YZ + i) ? selectionColor : planeColor[i];
+                    colors[i + 4] = (type == MT_MOVE_SCREEN) ? selectionColor : colors[i + 4];
+                }
+                break;
+            case ROTATE:
+                colors[0] = (type == MT_ROTATE_SCREEN) ? selectionColor : IM_COL32_WHITE;
+                for (int i = 0; i < 3; i++)
+                {
+                    colors[i + 1] = (type == MT_ROTATE_X + i) ? selectionColor : directionColor[i];
+                }
+                break;
+            case SCALE:
+                colors[0] = (type == MT_SCALE_XYZ) ? selectionColor : IM_COL32_WHITE;
+                for (int i = 0; i < 3; i++)
+                {
+                    colors[i + 1] = (type == MT_SCALE_X + i) ? selectionColor : directionColor[i];
+                }
+                break;
+            // note: this internal function is only called with three possible values for operation
+            default:
+                break;
             }
         }
         else
@@ -1211,8 +1208,8 @@ namespace ImGuizmo
         }
     }
 
-    static void ComputeTripodAxisAndVisibility(int axisIndex, vec_t& dirAxis, vec_t& dirPlaneX, vec_t& dirPlaneY,
-                                               bool& belowAxisLimit, bool& belowPlaneLimit)
+    static void ComputeTripodAxisAndVisibility(int axisIndex, vec_t &dirAxis, vec_t &dirPlaneX, vec_t &dirPlaneY,
+                                               bool &belowAxisLimit, bool &belowPlaneLimit)
     {
         dirAxis = directionUnary[axisIndex];
         dirPlaneX = directionUnary[(axisIndex + 1) % 3];
@@ -1241,18 +1238,18 @@ namespace ImGuizmo
             float lenDirMinusPlaneY = GetSegmentLengthClipSpace(makeVect(0.f, 0.f, 0.f), -dirPlaneY);
 
             // For readability
-            bool& allowFlip = gContext.mAllowAxisFlip;
+            bool &allowFlip = gContext.mAllowAxisFlip;
             float mulAxis = (allowFlip && lenDir < lenDirMinus && fabsf(lenDir - lenDirMinus) > FLT_EPSILON)
-                                ? -1.f
-                                : 1.f;
+                ? -1.f
+                : 1.f;
             float mulAxisX = (allowFlip && lenDirPlaneX < lenDirMinusPlaneX && fabsf(lenDirPlaneX - lenDirMinusPlaneX) >
-                                 FLT_EPSILON)
-                                 ? -1.f
-                                 : 1.f;
+                    FLT_EPSILON)
+                ? -1.f
+                : 1.f;
             float mulAxisY = (allowFlip && lenDirPlaneY < lenDirMinusPlaneY && fabsf(lenDirPlaneY - lenDirMinusPlaneY) >
-                                 FLT_EPSILON)
-                                 ? -1.f
-                                 : 1.f;
+                    FLT_EPSILON)
+                ? -1.f
+                : 1.f;
             dirAxis *= mulAxis;
             dirPlaneX *= mulAxisX;
             dirPlaneY *= mulAxisY;
@@ -1275,7 +1272,7 @@ namespace ImGuizmo
         }
     }
 
-    static void ComputeSnap(float* value, float snap)
+    static void ComputeSnap(float *value, float snap)
     {
         if (snap <= FLT_EPSILON)
         {
@@ -1294,7 +1291,7 @@ namespace ImGuizmo
         }
     }
 
-    static void ComputeSnap(vec_t& value, const float* snap)
+    static void ComputeSnap(vec_t &value, const float *snap)
     {
         for (int i = 0; i < 3; i++)
         {
@@ -1322,7 +1319,7 @@ namespace ImGuizmo
         {
             return;
         }
-        ImDrawList* drawList = gContext.mDrawList;
+        ImDrawList *drawList = gContext.mDrawList;
 
         // colors
         ImU32 colors[7];
@@ -1346,22 +1343,22 @@ namespace ImGuizmo
 
         bool hasRSC = Intersects(op, ROTATE_SCREEN);
         int circleMul = hasRSC ? 1 : 2;
+        constexpr float circleLineThickness = 6.0f;
+        constexpr float lineThickness = 6.0f;
         for (int axis = 0; axis < 3; axis++)
         {
-            constexpr float lineThickness = 6.0f;
             if (!Intersects(op, static_cast<OPERATION>(ROTATE_Z >> axis)))
             {
                 continue;
             }
-            auto circlePos = static_cast<ImVec2*>(alloca(sizeof(ImVec2) * (circleMul * halfCircleSegmentCount + 1)));
+            ImVec2 *circlePos = static_cast<ImVec2 *>(alloca(sizeof(ImVec2) * (circleMul * halfCircleSegmentCount + 1)));
 
             float angleStart = atan2f(cameraToModelNormalized[(4 - axis) % 3], cameraToModelNormalized[(3 - axis) % 3])
                 + ZPI * 0.5f;
 
             for (int i = 0; i < circleMul * halfCircleSegmentCount + 1; i++)
             {
-                float ng = angleStart + circleMul * ZPI * (static_cast<float>(i) / static_cast<float>(
-                    halfCircleSegmentCount));
+                float ng = angleStart + circleMul * ZPI * (static_cast<float>(i) / static_cast<float>(halfCircleSegmentCount));
                 vec_t axisPos = makeVect(cosf(ng), sinf(ng), 0.f);
                 vec_t pos = makeVect(axisPos[axis], axisPos[(axis + 1) % 3], axisPos[(axis + 2) % 3]) * gContext.
                     mScreenFactor;
@@ -1380,7 +1377,6 @@ namespace ImGuizmo
         }
         if (hasRSC)
         {
-            constexpr float circleLineThickness = 6.0f;
             drawList->AddCircle(worldToPos(gContext.mModel.v.position, gContext.mViewProjection),
                                 gContext.mRadiusSquareCenter, colors[0], 64, circleLineThickness);
         }
@@ -1393,8 +1389,7 @@ namespace ImGuizmo
             circlePos[0] = worldToPos(gContext.mModel.v.position, gContext.mViewProjection);
             for (unsigned int i = 1; i < halfCircleSegmentCount; i++)
             {
-                float ng = gContext.mRotationAngle * (static_cast<float>(i - 1) / static_cast<float>(
-                    halfCircleSegmentCount - 1));
+                float ng = gContext.mRotationAngle * (static_cast<float>(i - 1) / static_cast<float>(halfCircleSegmentCount - 1));
                 matrix_t rotateVectorMatrix;
                 rotateVectorMatrix.RotationAxis(gContext.mTranslationPlan, ng);
                 vec_t pos;
@@ -1416,12 +1411,11 @@ namespace ImGuizmo
         }
     }
 
-    static void DrawHatchedAxis(const vec_t& axis)
+    static void DrawHatchedAxis(const vec_t &axis)
     {
         for (int j = 1; j < 10; j++)
         {
-            ImVec2 baseSSpace2 = worldToPos(axis * 0.05f * static_cast<float>(j * 2) * gContext.mScreenFactor,
-                                            gContext.mMVP);
+            ImVec2 baseSSpace2 = worldToPos(axis * 0.05f * static_cast<float>(j * 2) * gContext.mScreenFactor, gContext.mMVP);
             ImVec2 worldDirSSpace2 = worldToPos(axis * 0.05f * static_cast<float>(j * 2 + 1) * gContext.mScreenFactor,
                                                 gContext.mMVP);
             gContext.mDrawList->AddLine(baseSSpace2, worldDirSSpace2, IM_COL32(0, 0, 0, 0x80), 6.f);
@@ -1430,7 +1424,7 @@ namespace ImGuizmo
 
     static void DrawScaleGizmo(OPERATION op, int type)
     {
-        ImDrawList* drawList = gContext.mDrawList;
+        ImDrawList *drawList = gContext.mDrawList;
 
         if (!Intersects(op, SCALE))
         {
@@ -1449,6 +1443,8 @@ namespace ImGuizmo
             scaleDisplay = gContext.mScale;
         }
 
+        constexpr float lineThickness = 6.0f;
+        constexpr float circleSize = 12.0f;
         for (unsigned int i = 0; i < 3; i++)
         {
             if (!Intersects(op, static_cast<OPERATION>(SCALE_X << i)))
@@ -1462,8 +1458,6 @@ namespace ImGuizmo
             // draw axis
             if (belowAxisLimit)
             {
-                constexpr float circleSize = 12.0f;
-                constexpr float lineThickness = 6.0f;
                 bool hasTranslateOnAxis = Contains(op, static_cast<OPERATION>(TRANSLATE_X << i));
                 float markerScale = hasTranslateOnAxis ? 1.4f : 1.0f;
                 ImVec2 baseSSpace = worldToPos(dirAxis * 0.1f * gContext.mScreenFactor, gContext.mMVP);
@@ -1522,7 +1516,7 @@ namespace ImGuizmo
 
     static void DrawTranslationGizmo(OPERATION op, int type)
     {
-        ImDrawList* drawList = gContext.mDrawList;
+        ImDrawList *drawList = gContext.mDrawList;
         if (!drawList)
         {
             return;
@@ -1542,6 +1536,8 @@ namespace ImGuizmo
         // draw
         bool belowAxisLimit = false;
         bool belowPlaneLimit = false;
+        constexpr float arrowSize = 12.0f;
+        constexpr float lineThickness = 6.0f;
         for (unsigned int i = 0; i < 3; ++i)
         {
             vec_t dirPlaneX, dirPlaneY, dirAxis;
@@ -1550,8 +1546,6 @@ namespace ImGuizmo
             // draw axis
             if (belowAxisLimit && Intersects(op, static_cast<OPERATION>(TRANSLATE_X << i)))
             {
-                constexpr float lineThickness = 6.0f;
-                constexpr float arrowSize = 12.0f;
                 ImVec2 baseSSpace = worldToPos(dirAxis * 0.1f * gContext.mScreenFactor, gContext.mMVP);
                 ImVec2 worldDirSSpace = worldToPos(dirAxis * gContext.mScreenFactor, gContext.mMVP);
 
@@ -1597,9 +1591,8 @@ namespace ImGuizmo
         {
             ImVec2 sourcePosOnScreen = worldToPos(gContext.mMatrixOrigin, gContext.mViewProjection);
             ImVec2 destinationPosOnScreen = worldToPos(gContext.mModel.v.position, gContext.mViewProjection);
-            vec_t dif = {
-                destinationPosOnScreen.x - sourcePosOnScreen.x, destinationPosOnScreen.y - sourcePosOnScreen.y, 0.f, 0.f
-            };
+            vec_t dif = {destinationPosOnScreen.x - sourcePosOnScreen.x, destinationPosOnScreen.y - sourcePosOnScreen.y,
+                         0.f, 0.f};
             dif.Normalize();
             dif *= 5.f;
             drawList->AddCircle(sourcePosOnScreen, 6.f, translationLineColor);
@@ -1636,11 +1629,11 @@ namespace ImGuizmo
         return false;
     }
 
-    static void HandleAndDrawLocalBounds(const float* bounds, matrix_t* matrix, const float* snapValues,
+    static void HandleAndDrawLocalBounds(const float *bounds, matrix_t *matrix, const float *snapValues,
                                          OPERATION operation)
     {
-        ImGuiIO& io = ImGui::GetIO();
-        ImDrawList* drawList = gContext.mDrawList;
+        ImGuiIO &io = ImGui::GetIO();
+        ImDrawList *drawList = gContext.mDrawList;
 
         // compute best projection axis
         vec_t axesWorldDirections[3];
@@ -1776,11 +1769,11 @@ namespace ImGuizmo
                 }
 
                 unsigned int bigAnchorColor = overBigAnchor
-                                                  ? selectionColor
-                                                  : (IM_COL32(0xAA, 0xAA, 0xAA, 0) + anchorAlpha);
+                    ? selectionColor
+                    : (IM_COL32(0xAA, 0xAA, 0xAA, 0) + anchorAlpha);
                 unsigned int smallAnchorColor = overSmallAnchor
-                                                    ? selectionColor
-                                                    : (IM_COL32(0xAA, 0xAA, 0xAA, 0) + anchorAlpha);
+                    ? selectionColor
+                    : (IM_COL32(0xAA, 0xAA, 0xAA, 0) + anchorAlpha);
 
                 drawList->AddCircleFilled(worldBound1, AnchorBigRadius, IM_COL32_BLACK);
                 drawList->AddCircleFilled(worldBound1, AnchorBigRadius - 1.2f, bigAnchorColor);
@@ -1842,8 +1835,9 @@ namespace ImGuizmo
                 vec_t referenceVector = (gContext.mBoundsAnchor - gContext.mBoundsPivot).Abs();
 
                 // for 1 or 2 axes, compute a ratio that's used for scale and snap it based on resulting length
-                for (int axisIndex1 : gContext.mBoundsAxis)
+                for (int i = 0; i < 2; i++)
                 {
+                    int axisIndex1 = gContext.mBoundsAxis[i];
                     if (axisIndex1 == -1)
                     {
                         continue;
@@ -1888,7 +1882,7 @@ namespace ImGuizmo
                                component[1].Length()
                                , (bounds[5] - bounds[2]) * gContext.mBoundsMatrix.component[2].Length() * scale.
                                component[2].Length()
-                );
+                    );
                 drawList->AddText(ImVec2(destinationPosOnScreen.x + 15, destinationPosOnScreen.y + 15), IM_COL32_BLACK,
                                   tmps);
                 drawList->AddText(ImVec2(destinationPosOnScreen.x + 14, destinationPosOnScreen.y + 14), IM_COL32_WHITE,
@@ -1912,7 +1906,7 @@ namespace ImGuizmo
 
     static int GetScaleType(OPERATION op)
     {
-        ImGuiIO& io = ImGui::GetIO();
+        ImGuiIO &io = ImGui::GetIO();
         int type = MT_NONE;
 
         // screen
@@ -1962,12 +1956,11 @@ namespace ImGuizmo
 
     static int GetRotateType(OPERATION op)
     {
-        ImGuiIO& io = ImGui::GetIO();
+        ImGuiIO &io = ImGui::GetIO();
         int type = MT_NONE;
 
-        vec_t deltaScreen = {
-            io.MousePos.x - gContext.mScreenSquareCenter.x, io.MousePos.y - gContext.mScreenSquareCenter.y, 0.f, 0.f
-        };
+        vec_t deltaScreen = {io.MousePos.x - gContext.mScreenSquareCenter.x,
+                             io.MousePos.y - gContext.mScreenSquareCenter.y, 0.f, 0.f};
         float dist = deltaScreen.Length();
         if (Intersects(op, ROTATE_SCREEN) && dist >= (gContext.mRadiusSquareCenter - 1.0f) && dist < (gContext.
             mRadiusSquareCenter + 1.0f))
@@ -2017,13 +2010,13 @@ namespace ImGuizmo
         return type;
     }
 
-    static int GetMoveType(OPERATION op, vec_t* gizmoHitProportion)
+    static int GetMoveType(OPERATION op, vec_t *gizmoHitProportion)
     {
         if (!Intersects(op, TRANSLATE))
         {
             return MT_NONE;
         }
-        ImGuiIO& io = ImGui::GetIO();
+        ImGuiIO &io = ImGui::GetIO();
         int type = MT_NONE;
 
         // screen
@@ -2080,13 +2073,13 @@ namespace ImGuizmo
         return type;
     }
 
-    static bool HandleTranslation(float* matrix, float* deltaMatrix, OPERATION op, int& type, const float* snap)
+    static bool HandleTranslation(float *matrix, float *deltaMatrix, OPERATION op, int &type, const float *snap)
     {
         if (!Intersects(op, TRANSLATE) || type != MT_NONE)
         {
             return false;
         }
-        ImGuiIO& io = ImGui::GetIO();
+        ImGuiIO &io = ImGui::GetIO();
         bool applyRotationLocaly = gContext.mMode == LOCAL || type == MT_MOVE_SCREEN;
         bool modified = false;
 
@@ -2107,7 +2100,7 @@ namespace ImGuizmo
             if (gContext.mCurrentOperation >= MT_MOVE_X && gContext.mCurrentOperation <= MT_MOVE_Z)
             {
                 int axisIndex = gContext.mCurrentOperation - MT_MOVE_X;
-                const vec_t& axisValue = *reinterpret_cast<vec_t*>(&gContext.mModel.m[axisIndex]);
+                const vec_t &axisValue = *reinterpret_cast<vec_t *>(&gContext.mModel.m[axisIndex]);
                 float lengthOnAxis = Dot(axisValue, delta);
                 delta = axisValue * lengthOnAxis;
             }
@@ -2131,6 +2124,7 @@ namespace ImGuizmo
                     ComputeSnap(cumulativeDelta, snap);
                 }
                 delta = gContext.mMatrixOrigin + cumulativeDelta - gContext.mModel.v.position;
+
             }
 
             if (delta != gContext.mTranslationLastDelta)
@@ -2148,7 +2142,7 @@ namespace ImGuizmo
             }
 
             matrix_t res = gContext.mModelSource * deltaMatrixTranslation;
-            *reinterpret_cast<matrix_t*>(matrix) = res;
+            *reinterpret_cast<matrix_t *>(matrix) = res;
 
             if (!io.MouseDown[0])
             {
@@ -2171,11 +2165,9 @@ namespace ImGuizmo
                 gContext.mbUsing = true;
                 gContext.mEditingID = gContext.mActualID;
                 gContext.mCurrentOperation = type;
-                vec_t movePlanNormal[] = {
-                    gContext.mModel.v.right, gContext.mModel.v.up, gContext.mModel.v.dir,
-                    gContext.mModel.v.right, gContext.mModel.v.up, gContext.mModel.v.dir,
-                    -gContext.mCameraDir
-                };
+                vec_t movePlanNormal[] = {gContext.mModel.v.right, gContext.mModel.v.up, gContext.mModel.v.dir,
+                                          gContext.mModel.v.right, gContext.mModel.v.up, gContext.mModel.v.dir,
+                                          -gContext.mCameraDir};
 
                 vec_t cameraToModelNormalized = Normalized(gContext.mModel.v.position - gContext.mCameraEye);
                 for (unsigned int i = 0; i < 3; i++)
@@ -2198,13 +2190,13 @@ namespace ImGuizmo
         return modified;
     }
 
-    static bool HandleScale(float* matrix, float* deltaMatrix, OPERATION op, int& type, const float* snap)
+    static bool HandleScale(float *matrix, float *deltaMatrix, OPERATION op, int &type, const float *snap)
     {
         if (!Intersects(op, SCALE) || type != MT_NONE)
         {
             return false;
         }
-        ImGuiIO& io = ImGui::GetIO();
+        ImGuiIO &io = ImGui::GetIO();
         bool modified = false;
 
         if (!gContext.mbUsing)
@@ -2220,10 +2212,9 @@ namespace ImGuizmo
                 gContext.mbUsing = true;
                 gContext.mEditingID = gContext.mActualID;
                 gContext.mCurrentOperation = type;
-                const vec_t movePlanNormal[] = {
-                    gContext.mModel.v.up, gContext.mModel.v.dir, gContext.mModel.v.right, gContext.mModel.v.dir,
-                    gContext.mModel.v.up, gContext.mModel.v.right, -gContext.mCameraDir
-                };
+                const vec_t movePlanNormal[] = {gContext.mModel.v.up, gContext.mModel.v.dir, gContext.mModel.v.right,
+                                                gContext.mModel.v.dir, gContext.mModel.v.up, gContext.mModel.v.right,
+                                                -gContext.mCameraDir};
                 // pickup plan
 
                 gContext.mTranslationPlan = BuildPlan(gContext.mModel.v.position, movePlanNormal[type - MT_SCALE_X]);
@@ -2254,7 +2245,7 @@ namespace ImGuizmo
             if (gContext.mCurrentOperation >= MT_SCALE_X && gContext.mCurrentOperation <= MT_SCALE_Z)
             {
                 int axisIndex = gContext.mCurrentOperation - MT_SCALE_X;
-                const vec_t& axisValue = *reinterpret_cast<vec_t*>(&gContext.mModel.m[axisIndex]);
+                const vec_t &axisValue = *reinterpret_cast<vec_t *>(&gContext.mModel.m[axisIndex]);
                 float lengthOnAxis = Dot(axisValue, delta);
                 delta = axisValue * lengthOnAxis;
 
@@ -2291,7 +2282,7 @@ namespace ImGuizmo
             deltaMatrixScale.Scale(gContext.mScale * gContext.mScaleValueOrigin);
 
             matrix_t res = deltaMatrixScale * gContext.mModel;
-            *reinterpret_cast<matrix_t*>(matrix) = res;
+            *reinterpret_cast<matrix_t *>(matrix) = res;
 
             if (deltaMatrix)
             {
@@ -2319,13 +2310,13 @@ namespace ImGuizmo
         return modified;
     }
 
-    static bool HandleRotation(float* matrix, float* deltaMatrix, OPERATION op, int& type, const float* snap)
+    static bool HandleRotation(float *matrix, float *deltaMatrix, OPERATION op, int &type, const float *snap)
     {
         if (!Intersects(op, ROTATE) || type != MT_NONE)
         {
             return false;
         }
-        ImGuiIO& io = ImGui::GetIO();
+        ImGuiIO &io = ImGui::GetIO();
         bool applyRotationLocaly = gContext.mMode == LOCAL;
         bool modified = false;
 
@@ -2348,9 +2339,8 @@ namespace ImGuizmo
                 gContext.mbUsing = true;
                 gContext.mEditingID = gContext.mActualID;
                 gContext.mCurrentOperation = type;
-                const vec_t rotatePlanNormal[] = {
-                    gContext.mModel.v.right, gContext.mModel.v.up, gContext.mModel.v.dir, -gContext.mCameraDir
-                };
+                const vec_t rotatePlanNormal[] = {gContext.mModel.v.right, gContext.mModel.v.up, gContext.mModel.v.dir,
+                                                  -gContext.mCameraDir};
                 // pickup plan
                 if (applyRotationLocaly)
                 {
@@ -2402,20 +2392,20 @@ namespace ImGuizmo
 
             if (applyRotationLocaly)
             {
-                *reinterpret_cast<matrix_t*>(matrix) = scaleOrigin * deltaRotation * gContext.mModel;
+                *reinterpret_cast<matrix_t *>(matrix) = scaleOrigin * deltaRotation * gContext.mModel;
             }
             else
             {
                 matrix_t res = gContext.mModelSource;
                 res.v.position.Set(0.f);
 
-                *reinterpret_cast<matrix_t*>(matrix) = res * deltaRotation;
-                reinterpret_cast<matrix_t*>(matrix)->v.position = gContext.mModelSource.v.position;
+                *reinterpret_cast<matrix_t *>(matrix) = res * deltaRotation;
+                reinterpret_cast<matrix_t *>(matrix)->v.position = gContext.mModelSource.v.position;
             }
 
             if (deltaMatrix)
             {
-                *reinterpret_cast<matrix_t*>(deltaMatrix) = gContext.mModelInverse * deltaRotation * gContext.mModel;
+                *reinterpret_cast<matrix_t *>(deltaMatrix) = gContext.mModelInverse * deltaRotation * gContext.mModel;
             }
 
             if (!io.MouseDown[0])
@@ -2428,9 +2418,9 @@ namespace ImGuizmo
         return modified;
     }
 
-    void DecomposeMatrixToComponents(const float* matrix, float* translation, float* rotation, float* scale)
+    void DecomposeMatrixToComponents(const float *matrix, float *translation, float *rotation, float *scale)
     {
-        matrix_t mat = *(matrix_t*)matrix;
+        matrix_t mat = *(matrix_t *)matrix;
 
         scale[0] = mat.v.right.Length();
         scale[1] = mat.v.up.Length();
@@ -2447,10 +2437,10 @@ namespace ImGuizmo
         translation[2] = mat.v.position.z;
     }
 
-    void RecomposeMatrixFromComponents(const float* translation, const float* rotation, const float* scale,
-                                       float* matrix)
+    void RecomposeMatrixFromComponents(const float *translation, const float *rotation, const float *scale,
+                                       float *matrix)
     {
-        matrix_t& mat = *reinterpret_cast<matrix_t*>(matrix);
+        matrix_t &mat = *reinterpret_cast<matrix_t *>(matrix);
 
         matrix_t rot[3];
         for (int i = 0; i < 3; i++)
@@ -2488,18 +2478,18 @@ namespace ImGuizmo
         gContext.mAllowAxisFlip = value;
     }
 
-    bool Manipulate(const float* view, const float* projection, OPERATION operation, MODE mode, float* matrix,
-                    float* deltaMatrix, const float* snap, const float* localBounds, const float* boundsSnap)
+    bool Manipulate(const float *view, const float *projection, OPERATION operation, MODE mode, float *matrix,
+                    float *deltaMatrix, const float *snap, const float *localBounds, const float *boundsSnap)
     {
         ComputeContext(view, projection, matrix, mode);
 
         // set delta to identity
         if (deltaMatrix)
         {
-            reinterpret_cast<matrix_t*>(deltaMatrix)->SetToIdentity();
+            reinterpret_cast<matrix_t *>(deltaMatrix)->SetToIdentity();
         }
 
-        // behind camera
+        // behind the camera
         vec_t camSpacePosition;
         camSpacePosition.TransformPoint(makeVect(0.f, 0.f, 0.f), gContext.mMVP);
         if (!gContext.mIsOrthographic && camSpacePosition.z < 0.001f)
@@ -2522,7 +2512,7 @@ namespace ImGuizmo
 
         if (localBounds && !gContext.mbUsing)
         {
-            HandleAndDrawLocalBounds(localBounds, reinterpret_cast<matrix_t*>(matrix), boundsSnap, operation);
+            HandleAndDrawLocalBounds(localBounds, reinterpret_cast<matrix_t *>(matrix), boundsSnap, operation);
         }
 
         gContext.mOperation = operation;
@@ -2541,7 +2531,7 @@ namespace ImGuizmo
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////////////
-    void ComputeFrustumPlanes(vec_t* frustum, const float* clip)
+    void ComputeFrustumPlanes(vec_t *frustum, const float *clip)
     {
         frustum[0].x = clip[3] - clip[0];
         frustum[0].y = clip[7] - clip[4];
@@ -2579,10 +2569,10 @@ namespace ImGuizmo
         }
     }
 
-    void DrawCubes(const float* view, const float* projection, const float* matrices, int matrixCount)
+    void DrawCubes(const float *view, const float *projection, const float *matrices, int matrixCount)
     {
         matrix_t viewInverse;
-        viewInverse.Inverse(*(matrix_t*)view);
+        viewInverse.Inverse(*(matrix_t *)view);
 
         struct CubeFace
         {
@@ -2590,7 +2580,7 @@ namespace ImGuizmo
             ImVec2 faceCoordsScreen[4];
             ImU32 color;
         };
-        auto faces = static_cast<CubeFace*>((nullptr));
+        CubeFace *faces = nullptr;
 
         if (!faces)
         {
@@ -2598,15 +2588,15 @@ namespace ImGuizmo
         }
 
         vec_t frustum[6];
-        matrix_t viewProjection = *(matrix_t*)view * *(matrix_t*)projection;
+        matrix_t viewProjection = *(matrix_t *)view * *(matrix_t *)projection;
         ComputeFrustumPlanes(frustum, viewProjection.m16);
 
         int cubeFaceCount = 0;
         for (int cube = 0; cube < matrixCount; cube++)
         {
-            const float* matrix = &matrices[cube * 16];
+            const float *matrix = &matrices[cube * 16];
 
-            matrix_t res = *(matrix_t*)matrix * *(matrix_t*)view * *(matrix_t*)projection;
+            matrix_t res = *(matrix_t *)matrix * *(matrix_t *)view * *(matrix_t *)projection;
 
             for (int iFace = 0; iFace < 6; iFace++)
             {
@@ -2641,13 +2631,13 @@ namespace ImGuizmo
                 }
                 */
                 vec_t centerPosition, centerPositionVP;
-                centerPosition.TransformPoint(directionUnary[normalIndex] * 0.5f * invert, *(matrix_t*)matrix);
+                centerPosition.TransformPoint(directionUnary[normalIndex] * 0.5f * invert, *(matrix_t *)matrix);
                 centerPositionVP.TransformPoint(directionUnary[normalIndex] * 0.5f * invert, res);
 
                 bool inFrustum = true;
-                for (auto iFrustum : frustum)
+                for (int iFrustum = 0; iFrustum < 6; iFrustum++)
                 {
-                    float dist = DistanceToPlane(centerPosition, iFrustum);
+                    float dist = DistanceToPlane(centerPosition, frustum[iFrustum]);
                     if (dist < 0.f)
                     {
                         inFrustum = false;
@@ -2659,7 +2649,7 @@ namespace ImGuizmo
                 {
                     continue;
                 }
-                CubeFace& cubeFace = faces[cubeFaceCount];
+                CubeFace &cubeFace = faces[cubeFaceCount];
 
                 // 3D->2D
                 //ImVec2 faceCoordsScreen[4];
@@ -2673,10 +2663,10 @@ namespace ImGuizmo
                 cubeFaceCount++;
             }
         }
-        qsort(faces, cubeFaceCount, sizeof(CubeFace), [](const void* _a, const void* _b)
+        qsort(faces, cubeFaceCount, sizeof(CubeFace), [](void const *_a, void const *_b)
         {
-            auto a = (CubeFace*)_a;
-            auto b = (CubeFace*)_b;
+            CubeFace *a = (CubeFace *)_a;
+            CubeFace *b = (CubeFace *)_b;
             if (a->z < b->z)
             {
                 return 1;
@@ -2686,19 +2676,19 @@ namespace ImGuizmo
         // draw face with lighter color
         for (int iFace = 0; iFace < cubeFaceCount; iFace++)
         {
-            const CubeFace& cubeFace = faces[iFace];
+            const CubeFace &cubeFace = faces[iFace];
             gContext.mDrawList->AddConvexPolyFilled(cubeFace.faceCoordsScreen, 4, cubeFace.color);
         }
 
         _freea(faces);
     }
 
-    void DrawGrid(const float* view, const float* projection, const float* matrix, const float gridSize)
+    void DrawGrid(const float *view, const float *projection, const float *matrix, const float gridSize)
     {
-        matrix_t viewProjection = *(matrix_t*)view * *(matrix_t*)projection;
+        matrix_t viewProjection = *(matrix_t *)view * *(matrix_t *)projection;
         vec_t frustum[6];
         ComputeFrustumPlanes(frustum, viewProjection.m16);
-        matrix_t res = *(matrix_t*)matrix * viewProjection;
+        matrix_t res = *(matrix_t *)matrix * viewProjection;
 
         for (float f = -gridSize; f <= gridSize; f += 1.f)
         {
@@ -2707,10 +2697,10 @@ namespace ImGuizmo
                 vec_t ptA = makeVect(dir ? -gridSize : f, 0.f, dir ? f : -gridSize);
                 vec_t ptB = makeVect(dir ? gridSize : f, 0.f, dir ? f : gridSize);
                 bool visible = true;
-                for (auto i : frustum)
+                for (int i = 0; i < 6; i++)
                 {
-                    float dA = DistanceToPlane(ptA, i);
-                    float dB = DistanceToPlane(ptB, i);
+                    float dA = DistanceToPlane(ptA, frustum[i]);
+                    float dB = DistanceToPlane(ptB, frustum[i]);
                     if (dA < 0.f && dB < 0.f)
                     {
                         visible = false;
@@ -2749,7 +2739,7 @@ namespace ImGuizmo
         }
     }
 
-    void ViewManipulate(float* view, float length, ImVec2 position, ImVec2 size, ImU32 backgroundColor)
+    void ViewManipulate(float *view, float length, ImVec2 position, ImVec2 size, ImU32 backgroundColor)
     {
         static bool isDraging = false;
         static bool isClicking = false;
@@ -2763,10 +2753,10 @@ namespace ImGuizmo
         svgView = gContext.mViewMat;
         svgProjection = gContext.mProjectionMat;
 
-        ImGuiIO& io = ImGui::GetIO();
+        ImGuiIO &io = ImGui::GetIO();
         gContext.mDrawList->AddRectFilled(position, position + size, backgroundColor);
         matrix_t viewInverse;
-        viewInverse.Inverse(*reinterpret_cast<matrix_t*>(view));
+        viewInverse.Inverse(*reinterpret_cast<matrix_t *>(view));
 
         const vec_t camTarget = viewInverse.v.position - viewInverse.v.dir * length;
 
@@ -2790,17 +2780,13 @@ namespace ImGuizmo
         const matrix_t res = cubeView * cubeProjection;
 
         // panels
-        static constexpr ImVec2 panelPosition[9] = {
-            ImVec2(0.75f, 0.75f), ImVec2(0.25f, 0.75f), ImVec2(0.f, 0.75f),
-            ImVec2(0.75f, 0.25f), ImVec2(0.25f, 0.25f), ImVec2(0.f, 0.25f),
-            ImVec2(0.75f, 0.f), ImVec2(0.25f, 0.f), ImVec2(0.f, 0.f)
-        };
+        static const ImVec2 panelPosition[9] = {ImVec2(0.75f, 0.75f), ImVec2(0.25f, 0.75f), ImVec2(0.f, 0.75f),
+                                                ImVec2(0.75f, 0.25f), ImVec2(0.25f, 0.25f), ImVec2(0.f, 0.25f),
+                                                ImVec2(0.75f, 0.f), ImVec2(0.25f, 0.f), ImVec2(0.f, 0.f)};
 
-        static constexpr ImVec2 panelSize[9] = {
-            ImVec2(0.25f, 0.25f), ImVec2(0.5f, 0.25f), ImVec2(0.25f, 0.25f),
-            ImVec2(0.25f, 0.5f), ImVec2(0.5f, 0.5f), ImVec2(0.25f, 0.5f),
-            ImVec2(0.25f, 0.25f), ImVec2(0.5f, 0.25f), ImVec2(0.25f, 0.25f)
-        };
+        static const ImVec2 panelSize[9] = {ImVec2(0.25f, 0.25f), ImVec2(0.5f, 0.25f), ImVec2(0.25f, 0.25f),
+                                            ImVec2(0.25f, 0.5f), ImVec2(0.5f, 0.5f), ImVec2(0.25f, 0.5f),
+                                            ImVec2(0.25f, 0.25f), ImVec2(0.5f, 0.25f), ImVec2(0.25f, 0.25f)};
 
         // tag faces
         bool boxes[27]{};
@@ -2845,17 +2831,15 @@ namespace ImGuizmo
                 const vec_t origin = directionUnary[normalIndex] - dx - dy;
                 for (int iPanel = 0; iPanel < 9; iPanel++)
                 {
-                    vec_t boxCoord = boxOrigin + indexVectorX * static_cast<float>(iPanel % 3) + indexVectorY *
-                        static_cast<float>(iPanel / 3) + makeVect(1.f, 1.f, 1.f);
+                    vec_t boxCoord = boxOrigin + indexVectorX * float(iPanel % 3) + indexVectorY * float(iPanel / 3) +
+                        makeVect(1.f, 1.f, 1.f);
                     const ImVec2 p = panelPosition[iPanel] * 2.f;
                     const ImVec2 s = panelSize[iPanel] * 2.f;
                     ImVec2 faceCoordsScreen[4];
-                    vec_t panelPos[4] = {
-                        dx * p.x + dy * p.y,
-                        dx * p.x + dy * (p.y + s.y),
-                        dx * (p.x + s.x) + dy * (p.y + s.y),
-                        dx * (p.x + s.x) + dy * p.y
-                    };
+                    vec_t panelPos[4] = {dx * p.x + dy * p.y,
+                                         dx * p.x + dy * (p.y + s.y),
+                                         dx * (p.x + s.x) + dy * (p.y + s.y),
+                                         dx * (p.x + s.x) + dy * p.y};
 
                     for (unsigned int iCoord = 0; iCoord < 4; iCoord++)
                     {
@@ -2866,7 +2850,7 @@ namespace ImGuizmo
                     const ImVec2 panelCorners[2] = {panelPosition[iPanel], panelPosition[iPanel] + panelSize[iPanel]};
                     bool insidePanel = localx > panelCorners[0].x && localx < panelCorners[1].x && localy > panelCorners
                         [0].y && localy < panelCorners[1].y;
-                    int boxCoordInt = static_cast<int>(boxCoord.x * 9.f + boxCoord.y * 3.f + boxCoord.z);
+                    int boxCoordInt = int(boxCoord.x * 9.f + boxCoord.y * 3.f + boxCoord.z);
                     assert(boxCoordInt < 27);
                     boxes[boxCoordInt] |= insidePanel && (!isDraging);
 
@@ -2876,8 +2860,8 @@ namespace ImGuizmo
                         gContext.mDrawList->AddConvexPolyFilled(faceCoordsScreen, 4,
                                                                 (directionColor[normalIndex] | IM_COL32(
                                                                     0x80, 0x80, 0x80, 0x80)) | (isInside
-                                                                        ? IM_COL32(0x08, 0x08, 0x08, 0)
-                                                                        : 0));
+                                                                    ? IM_COL32(0x08, 0x08, 0x08, 0)
+                                                                    : 0));
                         if (boxes[boxCoordInt])
                         {
                             gContext.mDrawList->AddConvexPolyFilled(faceCoordsScreen, 4,
@@ -2885,7 +2869,7 @@ namespace ImGuizmo
 
                             if (!io.MouseDown[0] && !isDraging && isClicking)
                             {
-                                // apply new view direction
+                                // apply a new view direction
                                 int cx = boxCoordInt / 9;
                                 int cy = (boxCoordInt - cx * 9) / 3;
                                 int cz = boxCoordInt % 3;

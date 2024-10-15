@@ -3,6 +3,7 @@
 // Written by Jezar at Dreampoint, June 2000
 // http://www.dreampoint.co.uk
 // This code is public domain
+#pragma once
 
 #include "Almond/Audio/SourceManager.h"
 

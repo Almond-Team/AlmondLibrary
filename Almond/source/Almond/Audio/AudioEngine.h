@@ -205,7 +205,7 @@ namespace Almond
         void DeserializeSceneAudio(YAML::Node& data);
 
 		//==================================================================================
-		/** Play audio file for the preview. Used in editor only.
+		/** Play an audio file for the preview. Used in editor only.
 		
 		    @param sourceFile - source audio file asset
 		*/
@@ -234,7 +234,7 @@ namespace Almond
 		*/
         bool Uninitialize();
 
-		/** Should be called when a new project is loaded. */
+		/** Should be called when a new library is loaded. */
 		void OnLibraryLoaded();
 
         //==================================================================================
@@ -253,7 +253,7 @@ namespace Almond
         /* Resume paused Audio Engine. E.g. when game window restored from minimized state. */
         static void Resume() { s_Instance->ResumeAll(); }
 
-        // Playback stated used to pause, or resume all of the audio globaly when game minimized.
+        // Playback stated used to pause, or resume all the audio globaly when game minimized.
         enum class EPlaybackState
         {
             Playing,
@@ -391,7 +391,7 @@ namespace Almond
 
 			void Set(int flag) { m_Flags |= flag; }
 			bool Has(EFlags flag) const { return (m_Flags & flag); }
-			bool HasAny() const { return static_cast<bool>(m_Flags); }
+			bool HasAny() const { return (bool)m_Flags; }
 			int GetFlags() const { return m_Flags; }
 			void Clear() { m_Flags = 0; }
 

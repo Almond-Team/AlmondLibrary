@@ -198,4 +198,4 @@ namespace Almond
         uint32_t m_MaxNumFiles;
         std::filesystem::path m_Folder;
     };
-} // namespace Hazel
+} // namespace Almond
