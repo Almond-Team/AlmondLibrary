@@ -8,7 +8,12 @@ project "AlmondLibrary"
 
 	links { "Almond" }
 
-	defines { "GLM_FORCE_DEPTH_ZERO_TO_ONE" }
+	defines {
+	    "GLM_FORCE_DEPTH_ZERO_TO_ONE",
+        "_HAS_CXX17",
+        "_HAS_CXX20",
+        "_HAS_CXX23",
+    }
 
 	files
 	{
@@ -38,29 +43,19 @@ project "AlmondLibrary"
 	
 		defines { "AL_PLATFORM_WINDOWS" }
 	
-		postbuildcommands 
-		{
-			'{COPY} "../Almond/vendor/NvidiaAftermath/lib/x64/GFSDK_Aftermath_Lib.x64.dll" "%{cfg.targetdir}"',
-		}
+		postbuildcommands {
+            '{COPY} "../Almond/vendor/NvidiaAftermath/lib/x64/windows/GFSDK_Aftermath_Lib.x64.dll" "%{cfg.targetdir}"',
+        }
 	
 	filter { "system:windows", "configurations:Debug or configurations:Debug-AS" }
-		postbuildcommands 
-		{
-			'{COPY} "../Almond/vendor/assimp/bin/Debug/assimp-vc143-mtd.dll" "%{cfg.targetdir}"',
-		}
-	
-	filter { "system:windows", "configurations:Release or configurations:Dist" }
-		postbuildcommands 
-		{
-			'{COPY} "../Almond/vendor/assimp/bin/Release/assimp-vc143-mt.dll" "%{cfg.targetdir}"',
-		}
-	
-	filter "system:linux"
-		defines { "AL_PLATFORM_LINUX", "__EMULATE_UUID", "BACKWARD_HAS_DW", "BACKWARD_HAS_LIBUNWIND" }
-		links { "dw", "dl", "unwind", "pthread" }
-		
-		result, err = os.outputof("pkg-config --libs gtk+-3.0")
-		linkoptions { result }
+        postbuildcommands {
+            '{COPY} "../Almond/vendor/Assimp/bin/Debug/assimp-vc143-mtd.dll" "%{cfg.targetdir}"',
+        }
+    
+    filter { "system:windows", "configurations:Release or configurations:Dist" }
+        postbuildcommands {
+            '{COPY} "../Almond/vendor/Assimp/bin/Release/assimp-vc143-mt.dll" "%{cfg.targetdir}"',
+        }
 	
 	filter "configurations:Debug or configurations:Debug-AS"
 		symbols "On"

@@ -1,12 +1,11 @@
 include "./vendor/premake/premake_customization/ordered_pairs.lua"
 
--- Almond Dependencies
-
 -- Utility function for converting the first character to uppercase
 function firstToUpper(str)
     return (str:gsub("^%l", string.upper))
 end
 
+-- Grab Vulkan SDK path
 VULKAN_SDK = os.getenv("VULKAN_SDK")
 
 --[[
@@ -54,13 +53,13 @@ Dependencies = {
     NvidiaAftermath = {
         LibName = "GFSDK_Aftermath_Lib.x64",
         IncludeDir = "%{wks.location}/Almond/vendor/NvidiaAftermath/include",
-        LibDir = "%{wks.location}/Almond/vendor/NvidiaAftermath/lib/x64/"
+        LibDir = "%{wks.location}/Almond/vendor/NvidiaAftermath/lib/x64/windows/",
     },
     Assimp = {
         IncludeDir = "%{wks.location}/Almond/vendor/assimp/include",
         LibName = "assimp-vc143-mt",
         DebugLibName = "assimp-vc143-mtd",
-        LibDir = "%{wks.location}/Almond/vendor/assimp/bin/%{cfg.buildcfg}/",
+        LibDir = "%{wks.location}/Almond/vendor/Assimp/bin/%{cfg.buildcfg}/",
         Configurations = "Debug,Release"
     },
     --[[llvm = {
@@ -185,91 +184,91 @@ Dependencies = {
 
 function LinkDependency(table, is_debug, target)
 
-    -- Setup library directory
-    if table.LibDir ~= nil then
-        libdirs {table.LibDir}
-    end
+	-- Setup library directory
+	if table.LibDir ~= nil then
+		libdirs { table.LibDir }
+	end
 
-    -- Try linking
-    local libraryName = nil
-    if table.LibName ~= nil then
-        libraryName = table.LibName
-    end
+	-- Try linking
+	local libraryName = nil
+	if table.LibName ~= nil then
+		libraryName = table.LibName
+	end
 
-    if table.DebugLibName ~= nil and is_debug and target == "Windows" then
-        libraryName = table.DebugLibName
-    end
+	if table.DebugLibName ~= nil and is_debug and target == "Windows" then
+		libraryName = table.DebugLibName
+	end
 
-    if libraryName ~= nil then
-        links {libraryName}
-        return true
-    end
+	if libraryName ~= nil then
+		links { libraryName }
+		return true
+	end
 
-    return false
+	return false
 end
 
 function AddDependencyIncludes(table)
-    if table.IncludeDir ~= nil then
-        externalincludedirs {table.IncludeDir}
-    end
+	if table.IncludeDir ~= nil then
+		externalincludedirs { table.IncludeDir }
+	end
 end
 
 function ProcessDependencies(config_name)
-    local target = firstToUpper(os.target())
+	local target = firstToUpper(os.target())
 
-    for key, libraryData in orderedPairs(Dependencies) do
+	for key, libraryData in orderedPairs(Dependencies) do
 
-        -- Always match config_name if no Configurations list is specified
-        local matchesConfiguration = true
+		-- Always match config_name if no Configurations list is specified
+		local matchesConfiguration = true
 
-        if config_name ~= nil and libraryData.Configurations ~= nil then
-            matchesConfiguration = string.find(libraryData.Configurations, config_name)
-        end
+		if config_name ~= nil and libraryData.Configurations ~= nil then
+			matchesConfiguration = string.find(libraryData.Configurations, config_name)
+		end
 
-        local isDebug = config_name == "Debug"
+		local isDebug = config_name == "Debug"
 
-        if matchesConfiguration then
-            local continueLink = true
+		if matchesConfiguration then
+			local continueLink = true
 
-            -- Process Platform Scope
-            if libraryData[target] ~= nil then
-                continueLink = not LinkDependency(libraryData[target], isDebug, target)
-                AddDependencyIncludes(libraryData[target])
-            end
+			-- Process Platform Scope
+			if libraryData[target] ~= nil then
+				continueLink = not LinkDependency(libraryData[target], isDebug, target)
+				AddDependencyIncludes(libraryData[target])
+			end
 
-            -- Process Global Scope
-            if continueLink then
-                LinkDependency(libraryData, isDebug, target)
-            end
+			-- Process Global Scope
+			if continueLink then
+				LinkDependency(libraryData, isDebug, target)
+			end
 
-            AddDependencyIncludes(libraryData)
-        end
+			AddDependencyIncludes(libraryData)
+		end
 
-    end
+	end
 end
 
 function IncludeDependencies(config_name)
-    local target = firstToUpper(os.target())
+	local target = firstToUpper(os.target())
 
-    for key, libraryData in orderedPairs(Dependencies) do
+	for key, libraryData in orderedPairs(Dependencies) do
 
-        -- Always match config_name if no Configurations list is specified
-        local matchesConfiguration = true
+		-- Always match config_name if no Configurations list is specified
+		local matchesConfiguration = true
 
-        if config_name ~= nil and libraryData.Configurations ~= nil then
-            matchesConfiguration = string.find(libraryData.Configurations, config_name)
-        end
+		if config_name ~= nil and libraryData.Configurations ~= nil then
+			matchesConfiguration = string.find(libraryData.Configurations, config_name)
+		end
 
-        if matchesConfiguration then
-            -- Process Global Scope
-            AddDependencyIncludes(libraryData)
+		if matchesConfiguration then
+			-- Process Global Scope
+			AddDependencyIncludes(libraryData)
 
-            -- Process Platform Scope
-            if libraryData[target] ~= nil then
-                AddDependencyIncludes(libraryData[target])
-            end
-        end
+			-- Process Platform Scope
+			if libraryData[target] ~= nil then
+				AddDependencyIncludes(libraryData[target])
+			end
+		end
 
-    end
+	end
 end
 

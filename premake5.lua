@@ -2,8 +2,7 @@ include "./vendor/premake/premake_customization/solution_items.lua"
 include "Dependencies.lua"
 
 workspace "AlmondLibrary"
-	configurations { "Debug", "Release", "Dist" }
-	targetdir "build"
+	configurations { "Debug", "Debug-AS", "Release", "Dist" }
 	startproject "AlmondLibrary"
 	conformancemode "On"
 
@@ -17,13 +16,6 @@ workspace "AlmondLibrary"
 	solution_items
 	{
 		".editorconfig"
-	}
-
-	configurations
-	{ 
-		"Debug", 
-		"Release",
-		"Dist"
 	}
 
 	flags
@@ -40,9 +32,6 @@ workspace "AlmondLibrary"
 		"TRACY_ENABLE",
 		"TRACY_ON_DEMAND",
 		"TRACY_CALLSTACK=10",
-		"_HAS_CXX17",
-		"_HAS_CXX20",
-		"_HAS_CXX23",
 	}
 
 	filter "action:vs*"
@@ -55,24 +44,25 @@ workspace "AlmondLibrary"
     filter "language:C++ or language:C"
         architecture "x86_64"
 
-    filter "configurations:Debug or configurations:Debug-AS"
-        optimize "Off"
-        symbols "On"
+	filter "configurations:Debug or configurations:Debug-AS"
+		optimize "Off"
+		symbols "On"
 
-    filter {"system:windows", "configurations:Debug-AS"}
-        sanitize {"Address"}
-        flags {"NoRuntimeChecks", "NoIncrementalLink"}
+	filter { "system:windows", "configurations:Debug-AS" }	
+		sanitize { "Address" }
+		editandcontinue "Off"
+		flags { "NoRuntimeChecks", "NoIncrementalLink" }
 
-    filter "configurations:Release"
-        optimize "On"
-        symbols "Default"
+	filter "configurations:Release"
+		optimize "On"
+		symbols "Default"
 
-    filter "configurations:Dist"
-        optimize "Full"
-        symbols "Off"
+	filter "configurations:Dist"
+		optimize "Full"
+		symbols "Off"
 
-    filter "system:windows"
-        buildoptions {"/EHsc", "/Zc:preprocessor", "/Zc:__cplusplus"}
+	filter "system:windows"
+		buildoptions { "/EHsc", "/Zc:preprocessor", "/Zc:__cplusplus" }
 
 
 outputdir = "%{cfg.buildcfg}-%{cfg.system}-%{cfg.architecture}"

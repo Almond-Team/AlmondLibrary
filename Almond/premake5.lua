@@ -30,8 +30,6 @@ project "Almond"
 
 		"vendor/imgui/misc/cpp/imgui_stdlib.cpp",
 		"vendor/imgui/misc/cpp/imgui_stdlib.h",
-
-		"vendor/llvm/15.0.0/include/**.h",
 	}
 
 	includedirs
@@ -42,7 +40,12 @@ project "Almond"
 
 	IncludeDependencies()
 
-	defines { "GLM_FORCE_DEPTH_ZERO_TO_ONE" }
+	defines { 
+	    "GLM_FORCE_DEPTH_ZERO_TO_ONE",
+        "_HAS_CXX17",
+        "_HAS_CXX20",
+        "_HAS_CXX23",
+    }
 
 	filter "files:vendor/FastNoise/**.cpp or files:vendor/yaml-cpp/src/**.cpp or files:vendor/imgui/misc/cpp/imgui_stdlib.cpp or files:src/Almond/Tiering/TieringSerializer.cpp or files:src/Almond/Core/ApplicationSettings.cpp"
 		flags { "NoPCH" }
@@ -61,6 +64,7 @@ project "Almond"
 
 	filter { "system:windows", "configurations:Debug-AS" }
 		sanitize { "Address" }
+		editandcontinue "Off"
 		flags { "NoRuntimeChecks", "NoIncrementalLink" }
 	
 	filter "configurations:Release"
