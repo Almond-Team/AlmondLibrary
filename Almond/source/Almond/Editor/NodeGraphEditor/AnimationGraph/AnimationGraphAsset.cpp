@@ -25,7 +25,7 @@ namespace Almond
         {
             if (!id) return false;
 
-            for (const auto& [subGraphId, links] : m_Links)
+            for (const auto &links : m_Links | std::views::values)
             {
                 for (const auto& link : links)
                 {
@@ -111,5 +111,25 @@ namespace Almond
             }
         }
         return instance;
+    }
+
+    void AnimationGraphAsset::RegisterDependencies()
+    {
+        AssetManager::DeregisterDependencies(Handle);
+        AssetManager::RegisterDependency(m_SkeletonHandle, Handle);
+        for (const auto &nodes : m_Nodes | std::views::values)
+        {
+            for (const auto& node : nodes)
+            {
+                for (const auto& pin : node->Inputs)
+                {
+                    if (Utils::IsAssetHandle(pin->Value))
+                    {
+                        AssetHandle handle = Utils::GetAssetHandleFromValue(pin->Value);
+                        AssetManager::RegisterDependency(handle, Handle);
+                    }
+                }
+            }
+        }
     }
 }

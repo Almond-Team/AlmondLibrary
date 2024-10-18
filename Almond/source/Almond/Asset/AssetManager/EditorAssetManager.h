@@ -2,9 +2,11 @@
 
 #include "AssetManagerBase.h"
 
+#include "Almond/Core/Application.h"
 #include "Almond/Asset/AssetImporter.h"
 #include "Almond/Asset/AssetRegistry.h"
 #include "Almond/Asset/AssetSystem/EditorAssetSystem.h"
+#include "Almond/Core/Events/EditorEvents.h"
 #include "Almond/Utils/FileSystem.h"
 
 #include <shared_mutex>
@@ -102,16 +104,21 @@ namespace Almond {
 		        metadata = {};
 		    }
 
+		    bool replaceAsset = false;
 		    if (metadata.Handle == 0)
 			{
 		        metadata.Handle = {};
-			}
-		    metadata.FilePath = relativePath;
-		    metadata.Type = T::GetStaticType();
-		    metadata.IsDataLoaded = true;
-			SetMetadata(metadata.Handle, metadata);
 
-			WriteRegistryToFile();
+		        metadata.FilePath = relativePath;
+		        metadata.Type = T::GetStaticType();
+		        metadata.IsDataLoaded = true;
+		        SetMetadata(metadata.Handle, metadata);
+		        WriteRegistryToFile();
+			}
+		    else
+		    {
+		        replaceAsset = true;
+		    }
 
 			Ref<T> asset = Ref<T>::Create(std::forward<Args>(args)...);
 			asset->Handle = metadata.Handle;
@@ -123,6 +130,13 @@ namespace Almond {
 			metadata.FileLastWriteTime = FileSystem::GetLastWriteTime(absolutePath);
 			SetMetadata(metadata.Handle, metadata);
 
+		    if (replaceAsset)
+		    {
+		        AL_CORE_INFO_TAG("AssetManager", "Replaced asset {}", metadata.FilePath.string());
+		        UpdateDependents(metadata.Handle);
+		        Application::Get().DispatchEvent<AssetReloadedEvent, true>(metadata.Handle);
+		    }
+		    
 			return asset;
 		}
 

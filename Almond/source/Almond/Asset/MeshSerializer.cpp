@@ -11,296 +11,333 @@
 
 #include "Almond/Debug/Profiler.h"
 
-namespace YAML
-{
-    template <>
-    struct convert<std::vector<uint32_t>>
-    {
-        static Node encode(const std::vector<uint32_t>& value)
-        {
-            Node node;
-            for (uint32_t element : value)
-                node.push_back(element);
-            return node;
-        }
+namespace YAML {
 
-        static bool decode(const Node& node, std::vector<uint32_t>& result)
-        {
-            if (!node.IsSequence())
-                return false;
+	template<>
+	struct convert<std::vector<uint32_t>>
+	{
+		static Node encode(const std::vector<uint32_t>& value)
+		{
+			Node node;
+			for (uint32_t element : value)
+				node.push_back(element);
+			return node;
+		}
 
-            result.resize(node.size());
-            for (size_t i = 0; i < node.size(); i++)
-                result[i] = node[i].as<uint32_t>();
+		static bool decode(const Node& node, std::vector<uint32_t>& result)
+		{
+			if (!node.IsSequence())
+				return false;
 
-            return true;
-        }
-    };
+			result.resize(node.size());
+			for (size_t i = 0; i < node.size(); i++)
+				result[i] = node[i].as<uint32_t>();
+
+			return true;
+		}
+	};
+
 }
 
-namespace Almond
-{
-    YAML::Emitter& operator<<(YAML::Emitter& out, const std::vector<uint32_t>& value)
-    {
-        out << YAML::Flow;
-        out << YAML::BeginSeq;
-        for (uint32_t element : value)
-            out << element;
-        out << YAML::EndSeq;
-        return out;
-    }
+namespace Almond {
 
-    //////////////////////////////////////////////////////////////////////////////////
-    // MeshSourceSerializer
-    //////////////////////////////////////////////////////////////////////////////////
+	YAML::Emitter& operator<<(YAML::Emitter& out, const std::vector<uint32_t>& value)
+	{
+		out << YAML::Flow;
+		out << YAML::BeginSeq;
+		for (uint32_t element : value)
+			out << element;
+		out << YAML::EndSeq;
+		return out;
+	}
 
-    bool MeshSourceSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
-    {
-        AL_PROFILE_FUNC("MeshSourceSerializer::TryLoadData");
+	static std::string GetYAML(const AssetMetadata& metadata)
+	{
+		std::ifstream stream(Library::GetActiveAssetDirectory() / metadata.FilePath);
+		AL_CORE_ASSERT(stream);
+		std::stringstream strStream;
+		strStream << stream.rdbuf();
+		return strStream.str();
+	}
 
-        AssimpMeshImporter importer(Library::GetEditorAssetManager()->GetFileSystemPathString(metadata));
-        Ref<MeshSource> meshSource = importer.ImportToMeshSource();
-        if (!meshSource)
-            return false;
+	//////////////////////////////////////////////////////////////////////////////////
+	// MeshSourceSerializer
+	//////////////////////////////////////////////////////////////////////////////////
 
-        asset = meshSource;
-        asset->Handle = metadata.Handle;
-        return true;
-    }
+	std::string SerializeToYAML(Ref<Mesh> mesh)
+	{
+		YAML::Emitter out;
+		out << YAML::BeginMap;
+		out << YAML::Key << "Mesh";
+		{
+			out << YAML::BeginMap;
+			out << YAML::Key << "MeshSource";
+			out << YAML::Value << mesh->GetMeshSource();
+			out << YAML::Key << "SubmeshIndices";
+			out << YAML::Flow;
+			if (auto meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()); meshSource && meshSource->GetSubmeshes().size() == mesh->GetSubmeshes().size())
+				out << YAML::Value << std::vector<uint32_t>();
+			else
+				out << YAML::Value << mesh->GetSubmeshes();
+			out << YAML::EndMap;
+		}
+		out << YAML::EndMap;
 
-    bool MeshSourceSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream,
-                                                    AssetSerializationInfo& outInfo) const
-    {
-        MeshRuntimeSerializer serializer;
-        serializer.SerializeToAssetPack(handle, stream, outInfo);
-        return true;
-    }
+		return std::string(out.c_str());
+	}
 
-    Ref<Asset> MeshSourceSerializer::DeserializeFromAssetPack(FileStreamReader& stream,
-                                                              const AssetPackFile::AssetInfo& assetInfo) const
-    {
-        MeshRuntimeSerializer serializer;
-        return serializer.DeserializeFromAssetPack(stream, assetInfo);
-    }
+	bool DeserializeFromYAML(const YAML::Node& data, Ref<Mesh>& targetMesh)
+	{
+		if (!data["Mesh"])
+			return false;
 
-    //////////////////////////////////////////////////////////////////////////////////
-    // MeshSerializer
-    //////////////////////////////////////////////////////////////////////////////////
+		YAML::Node rootNode = data["Mesh"];
+		if (!rootNode["MeshAsset"] && !rootNode["MeshSource"])
+			return false;
 
-    void MeshSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
-    {
-        Ref<Mesh> mesh = asset.As<Mesh>();
+		AssetHandle meshSource = 0;
+		if (rootNode["MeshAsset"]) // DEPRECATED
+			meshSource = rootNode["MeshAsset"].as<uint64_t>();
+		else
+			meshSource = rootNode["MeshSource"].as<uint64_t>();
 
-        std::string yamlString = SerializeToYAML(mesh);
+		if (!AssetManager::GetAsset<MeshSource>(meshSource))
+			return false; // TODO(Yan): feedback to the user
 
-        std::filesystem::path serializePath = Library::GetActive()->GetAssetDirectory() / metadata.FilePath;
-        AL_CORE_WARN("Serializing to {0}", serializePath.string());
-        std::ofstream fout(serializePath);
+		auto submeshIndices = rootNode["SubmeshIndices"].as<std::vector<uint32_t>>();
+		auto generateColliders = rootNode["GenerateColliders"].as<bool>(false);
 
-        if (!fout.is_open())
-        {
-            AL_CORE_ERROR("Failed to serialize mesh to file '{0}'", serializePath);
-            //			AL_CORE_ASSERT(false, "GetLastError() = {0}", GetLastError());
-            return;
-        }
+		targetMesh = Ref<Mesh>::Create(meshSource, submeshIndices, generateColliders);
+		return true;
+	}
 
-        fout << yamlString;
-        fout.flush();
-        fout.close();
-    }
+	void RegisterMeshDependenciesFromYAML(const YAML::Node& data, const AssetHandle &handle)
+	{
+		Library::GetEditorAssetManager()->DeregisterDependencies(handle);
+		AssetHandle meshSourceHandle = 0;
+		if (auto rootNode = data["Mesh"]; rootNode)
+		{
+			meshSourceHandle = rootNode["MeshSource"].as<uint64_t>(0);
+		}
 
-    bool MeshSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
-    {
-        auto filepath = Library::GetActiveAssetDirectory() / metadata.FilePath;
-        std::ifstream stream(filepath);
-        AL_CORE_ASSERT(stream);
-        std::stringstream strStream;
-        strStream << stream.rdbuf();
+		// must always register something, even if it's 0
+		Library::GetEditorAssetManager()->RegisterDependency(meshSourceHandle, handle);
+	}
 
-        Ref<Mesh> mesh;
-        bool success = DeserializeFromYAML(strStream.str(), mesh);
-        if (!success)
-            return false;
+	bool MeshSourceSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
+	{
+		AL_PROFILE_FUNC("MeshSourceSerializer::TryLoadData");
 
-        mesh->Handle = metadata.Handle;
-        AssetManager::RegisterDependency(mesh->GetMeshSource(), mesh->Handle);
-        asset = mesh;
-        return true;
-    }
+		AssimpMeshImporter importer(Library::GetEditorAssetManager()->GetFileSystemPathString(metadata));
+		Ref<MeshSource> meshSource = importer.ImportToMeshSource();
+		if (!meshSource)
+			return false;
 
-    bool MeshSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream,
-                                              AssetSerializationInfo& outInfo) const
-    {
-        Ref<Mesh> mesh = AssetManager::GetAsset<Mesh>(handle);
+		asset = meshSource;
+		asset->Handle = metadata.Handle;
+		return true;
+	}
 
-        std::string yamlString = SerializeToYAML(mesh);
-        outInfo.Offset = stream.GetStreamPosition();
-        stream.WriteString(yamlString);
-        outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
-        return true;
-    }
+	bool MeshSourceSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
+	{
+		MeshRuntimeSerializer serializer;
+		serializer.SerializeToAssetPack(handle, stream, outInfo);
+		return true;
+	}
 
-    Ref<Asset> MeshSerializer::DeserializeFromAssetPack(FileStreamReader& stream,
-                                                        const AssetPackFile::AssetInfo& assetInfo) const
-    {
-        stream.SetStreamPosition(assetInfo.PackedOffset);
-        std::string yamlString;
-        stream.ReadString(yamlString);
+	Ref<Asset> MeshSourceSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		MeshRuntimeSerializer serializer;
+		return serializer.DeserializeFromAssetPack(stream, assetInfo);
+	}
 
-        Ref<Mesh> mesh;
-        bool result = DeserializeFromYAML(yamlString, mesh);
-        if (!result)
-            return nullptr;
+	//////////////////////////////////////////////////////////////////////////////////
+	// MeshSerializer
+	//////////////////////////////////////////////////////////////////////////////////
 
-        return mesh;
-    }
+	void MeshSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
+	{
+		Ref<Mesh> mesh = asset.As<Mesh>();
 
-    std::string MeshSerializer::SerializeToYAML(Ref<Mesh> mesh) const
-    {
-        YAML::Emitter out;
-        out << YAML::BeginMap;
-        out << YAML::Key << "Mesh";
-        {
-            out << YAML::BeginMap;
-            out << YAML::Key << "MeshSource";
-            out << YAML::Value << mesh->GetMeshSource();
-            out << YAML::Key << "SubmeshIndices";
-            out << YAML::Flow;
-            if (auto meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()); meshSource && meshSource->
-                GetSubmeshes().size() == mesh->GetSubmeshes().size())
-                out << YAML::Value << std::vector<uint32_t>();
-            else
-                out << YAML::Value << mesh->GetSubmeshes();
-            out << YAML::EndMap;
-        }
-        out << YAML::EndMap;
+		std::string yamlString = SerializeToYAML(mesh);
 
-        return std::string(out.c_str());
-    }
+		std::filesystem::path serializePath = Library::GetActive()->GetAssetDirectory() / metadata.FilePath;
+		AL_CORE_WARN("Serializing to {0}", serializePath.string());
+		std::ofstream fout(serializePath);
 
-    bool MeshSerializer::DeserializeFromYAML(const std::string& yamlString, Ref<Mesh>& targetMesh) const
-    {
-        YAML::Node data = YAML::Load(yamlString);
-        if (!data["Mesh"])
-            return false;
+		if (!fout.is_open())
+		{
+			AL_CORE_ERROR("Failed to serialize mesh to file '{0}'", serializePath);
+//			AL_CORE_ASSERT(false, "GetLastError() = {0}", GetLastError());
+			return;
+		}
 
-        YAML::Node rootNode = data["Mesh"];
-        if (!rootNode["MeshAsset"] && !rootNode["MeshSource"])
-            return false;
+		fout << yamlString;
+		fout.flush();
+		fout.close();
+	}
 
-        AssetHandle meshSource = 0;
-        if (rootNode["MeshAsset"]) // DEPRECATED
-            meshSource = rootNode["MeshAsset"].as<uint64_t>();
-        else
-            meshSource = rootNode["MeshSource"].as<uint64_t>();
+	bool MeshSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
+	{
+		Ref<Mesh> mesh;
+		std::string yaml = GetYAML(metadata);
+		YAML::Node data = YAML::Load(yaml);
+		bool success = DeserializeFromYAML(data, mesh);
+		if (!success)
+			return false;
 
-        if (!AssetManager::GetAsset<MeshSource>(meshSource))
-            return false; // TODO(Yan): feedback to the user
+		mesh->Handle = metadata.Handle;
+		RegisterMeshDependenciesFromYAML(data, mesh->Handle);
+		asset = mesh;
+		return true;
+	}
 
-        auto submeshIndices = rootNode["SubmeshIndices"].as<std::vector<uint32_t>>();
-        auto generateColliders = rootNode["GenerateColliders"].as<bool>(false);
+	void MeshSerializer::RegisterDependencies(const AssetMetadata& metadata) const
+	{
+		YAML::Node data = YAML::Load(GetYAML(metadata));
+		RegisterMeshDependenciesFromYAML(data, metadata.Handle);
+	}
 
-        targetMesh = Ref<Mesh>::Create(meshSource, submeshIndices, generateColliders);
-        return true;
-    }
+	bool MeshSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
+	{
+		Ref<Mesh> mesh = AssetManager::GetAsset<Mesh>(handle);
 
-    //////////////////////////////////////////////////////////////////////////////////
-    // StaticMeshSerializer
-    //////////////////////////////////////////////////////////////////////////////////
+		std::string yamlString = SerializeToYAML(mesh);
+		outInfo.Offset = stream.GetStreamPosition();
+		stream.WriteString(yamlString);
+		outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
+		return true;
+	}
 
-    void StaticMeshSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
-    {
-        Ref<StaticMesh> staticMesh = asset.As<StaticMesh>();
+	Ref<Asset> MeshSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		stream.SetStreamPosition(assetInfo.PackedOffset);
+		std::string yamlString;
+		stream.ReadString(yamlString);
 
-        std::string yamlString = SerializeToYAML(staticMesh);
+		Ref<Mesh> mesh;
+		YAML::Node data = YAML::Load(yamlString);
+		bool result = DeserializeFromYAML(data, mesh);
+		if (!result)
+			return nullptr;
 
-        auto serializePath = Library::GetActive()->GetAssetDirectory() / metadata.FilePath;
-        std::ofstream fout(serializePath);
-        AL_CORE_ASSERT(fout.good());
-        if (fout.good())
-            fout << yamlString;
-    }
+		return mesh;
+	}
 
-    bool StaticMeshSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
-    {
-        auto filepath = Library::GetActiveAssetDirectory() / metadata.FilePath;
-        std::ifstream stream(filepath);
-        AL_CORE_ASSERT(stream);
-        std::stringstream strStream;
-        strStream << stream.rdbuf();
+	//////////////////////////////////////////////////////////////////////////////////
+	// StaticMeshSerializer
+	//////////////////////////////////////////////////////////////////////////////////
 
-        Ref<StaticMesh> staticMesh;
-        bool success = DeserializeFromYAML(strStream.str(), staticMesh);
-        if (!success)
-            return false;
+	std::string SerializeToYAML(Ref<StaticMesh> staticMesh)
+	{
+		YAML::Emitter out;
+		out << YAML::BeginMap;
+		out << YAML::Key << "Mesh";
+		{
+			out << YAML::BeginMap;
+			out << YAML::Key << "MeshSource";
+			out << YAML::Value << staticMesh->GetMeshSource();
+			out << YAML::Key << "SubmeshIndices";
+			out << YAML::Flow << YAML::Value << staticMesh->GetSubmeshes();
+			out << YAML::EndMap;
+		}
+		out << YAML::EndMap;
 
-        staticMesh->Handle = metadata.Handle;
-        AssetManager::RegisterDependency(staticMesh->GetMeshSource(), staticMesh->Handle);
-        asset = staticMesh;
-        return true;
-    }
+		return std::string(out.c_str());
+	}
 
-    bool StaticMeshSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream,
-                                                    AssetSerializationInfo& outInfo) const
-    {
-        Ref<StaticMesh> staticMesh = AssetManager::GetAsset<StaticMesh>(handle);
+	bool DeserializeFromYAML(const YAML::Node& data, Ref<StaticMesh>& targetStaticMesh)
+	{
+		if (!data["Mesh"])
+			return false;
 
-        std::string yamlString = SerializeToYAML(staticMesh);
-        outInfo.Offset = stream.GetStreamPosition();
-        stream.WriteString(yamlString);
-        outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
-        return true;
-    }
+		YAML::Node rootNode = data["Mesh"];
+		if (!rootNode["MeshAsset"] && !rootNode["MeshSource"])
+			return false;
 
-    Ref<Asset> StaticMeshSerializer::DeserializeFromAssetPack(FileStreamReader& stream,
-                                                              const AssetPackFile::AssetInfo& assetInfo) const
-    {
-        stream.SetStreamPosition(assetInfo.PackedOffset);
-        std::string yamlString;
-        stream.ReadString(yamlString);
+		AssetHandle meshSource = 0;
+		if (rootNode["MeshAsset"]) // DEPRECATED
+			meshSource = rootNode["MeshAsset"].as<uint64_t>();
+		else
+			meshSource = rootNode["MeshSource"].as<uint64_t>();
 
-        Ref<StaticMesh> staticMesh;
-        bool result = DeserializeFromYAML(yamlString, staticMesh);
-        if (!result)
-            return nullptr;
+		auto submeshIndices = rootNode["SubmeshIndices"].as<std::vector<uint32_t>>();
+		auto generateColliders = rootNode["GenerateColliders"].as<bool>(true);
 
-        return staticMesh;
-    }
+		targetStaticMesh = Ref<StaticMesh>::Create(meshSource, submeshIndices, generateColliders);
+		return true;
+	}
 
-    std::string StaticMeshSerializer::SerializeToYAML(Ref<StaticMesh> staticMesh) const
-    {
-        YAML::Emitter out;
-        out << YAML::BeginMap;
-        out << YAML::Key << "Mesh";
-        {
-            out << YAML::BeginMap;
-            out << YAML::Key << "MeshSource";
-            out << YAML::Value << staticMesh->GetMeshSource();
-            out << YAML::Key << "SubmeshIndices";
-            out << YAML::Flow << YAML::Value << staticMesh->GetSubmeshes();
-            out << YAML::EndMap;
-        }
-        out << YAML::EndMap;
+	void RegisterStaticMeshDependenciesFromYAML(const YAML::Node& data, const AssetHandle &handle)
+	{
+		Library::GetEditorAssetManager()->DeregisterDependencies(handle);
+		AssetHandle meshSourceHandle = 0;
+		if (auto rootNode = data["Mesh"]; rootNode)
+		{
+			meshSourceHandle = rootNode["MeshSource"].as<uint64_t>(0);
+		}
+		// must always register something, even if it's 0
+		Library::GetEditorAssetManager()->RegisterDependency(meshSourceHandle, handle);
+	}
 
-        return std::string(out.c_str());
-    }
+	void StaticMeshSerializer::Serialize(const AssetMetadata& metadata, const Ref<Asset>& asset) const
+	{
+		Ref<StaticMesh> staticMesh = asset.As<StaticMesh>();
 
-    bool StaticMeshSerializer::DeserializeFromYAML(const std::string& yamlString,
-                                                   Ref<StaticMesh>& targetStaticMesh) const
-    {
-        YAML::Node data = YAML::Load(yamlString);
-        if (!data["Mesh"])
-            return false;
+		std::string yamlString = SerializeToYAML(staticMesh);
 
-        YAML::Node rootNode = data["Mesh"];
-        if (!rootNode["MeshSource"] && !rootNode["MeshAsset"])
-            return false;
+		auto serializePath = Library::GetActive()->GetAssetDirectory() / metadata.FilePath;
+		std::ofstream fout(serializePath);
+		AL_CORE_ASSERT(fout.good());
+		if (fout.good())
+			fout << yamlString;
+	}
 
-        AssetHandle meshSource = rootNode["MeshSource"].as<uint64_t>();
-        auto submeshIndices = rootNode["SubmeshIndices"].as<std::vector<uint32_t>>();
-        auto generateColliders = rootNode["GenerateColliders"].as<bool>(true);
+	bool StaticMeshSerializer::TryLoadData(const AssetMetadata& metadata, Ref<Asset>& asset) const
+	{
+		Ref<StaticMesh> staticMesh;
+		std::string yaml = GetYAML(metadata);
+		YAML::Node data = YAML::Load(yaml);
+		bool success = DeserializeFromYAML(data, staticMesh);
+		if (!success)
+			return false;
 
-        targetStaticMesh = Ref<StaticMesh>::Create(meshSource, submeshIndices, generateColliders);
-        return true;
-    }
+		staticMesh->Handle = metadata.Handle;
+		RegisterStaticMeshDependenciesFromYAML(data, staticMesh->Handle);
+		asset = staticMesh;
+		return true;
+	}
+
+	void StaticMeshSerializer::RegisterDependencies(const AssetMetadata& metadata) const
+	{
+		YAML::Node data = YAML::Load(GetYAML(metadata));
+		RegisterStaticMeshDependenciesFromYAML(data, metadata.Handle);
+	}
+
+	bool StaticMeshSerializer::SerializeToAssetPack(AssetHandle handle, FileStreamWriter& stream, AssetSerializationInfo& outInfo) const
+	{
+		Ref<StaticMesh> staticMesh = AssetManager::GetAsset<StaticMesh>(handle);
+
+		std::string yamlString = SerializeToYAML(staticMesh);
+		outInfo.Offset = stream.GetStreamPosition();
+		stream.WriteString(yamlString);
+		outInfo.Size = stream.GetStreamPosition() - outInfo.Offset;
+		return true;
+	}
+
+	Ref<Asset> StaticMeshSerializer::DeserializeFromAssetPack(FileStreamReader& stream, const AssetPackFile::AssetInfo& assetInfo) const
+	{
+		stream.SetStreamPosition(assetInfo.PackedOffset);
+		std::string yamlString;
+		stream.ReadString(yamlString);
+
+		Ref<StaticMesh> staticMesh;
+		YAML::Node data = YAML::Load(yamlString);
+		bool result = DeserializeFromYAML(data, staticMesh);
+		if (!result)
+			return nullptr;
+
+		return staticMesh;
+	}
+
 }

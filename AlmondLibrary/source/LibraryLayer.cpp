@@ -2114,15 +2114,6 @@ namespace Almond
         }
 
         std::filesystem::copy("Resources/NewLibraryTemplate", libraryPath, std::filesystem::copy_options::recursive);
-        std::filesystem::path almondRootDirectory = std::filesystem::absolute("./Resources").parent_path().string();
-        std::string almondRootDirectoryString = almondRootDirectory.string();
-
-        if (almondRootDirectory.stem().string() == "AlmondLibrary")
-        {
-            almondRootDirectoryString = almondRootDirectory.parent_path().string();
-        }
-
-        std::ranges::replace(almondRootDirectoryString, '\\', '/');
 
         {
             // premake5.lua
@@ -2166,11 +2157,10 @@ namespace Almond
         std::filesystem::create_directories(libraryPath / "Assets" / "Scenes");
         std::filesystem::create_directories(libraryPath / "Assets" / "Textures");
 
-        //NOTE (Tim) : Copying meshes from resources, change this in the future to just a vertex buffer thats built into 
-        //			   the engine since we wouldn't really want to modify these meshes and hence there's no point to have gltf files...
+        //NOTE (Tim): Copying meshes from resources, change this in the future to just a vertex buffer thats built into 
+        //			   the engine since we wouldn't really want to modify these meshes, and hence there's no point to have gltf files...
         {
-            std::filesystem::path originalFilePath = almondRootDirectoryString +
-                "/AlmondLibrary/Resources/Meshes/Default";
+            std::filesystem::path originalFilePath = std::filesystem::current_path() / "Resources" / "Meshes" / "Default";
             std::filesystem::path targetPath = libraryPath / "Assets" / "Meshes" / "Source" / "Default";
             AL_CORE_VERIFY(std::filesystem::exists(originalFilePath));
 

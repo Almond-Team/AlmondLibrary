@@ -408,12 +408,13 @@ namespace Almond {
 
 		if (dependency != 0)
 		{
+		    AL_CORE_ASSERT(handle != 0);
 			m_AssetDependents[dependency].insert(handle);
 			m_AssetDependencies[handle].insert(dependency);
 			return;
 		}
 
-		// otherwise just make sure there is an entry in m_AssetDependencies for handle
+		// otherwise, make sure there is an entry in m_AssetDependencies for a handle
 		if (!m_AssetDependencies.contains(handle))
 		{
 			m_AssetDependencies[handle] = {};

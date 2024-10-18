@@ -17,7 +17,7 @@ namespace Almond
     }
 
 
-    uint32_t Skeleton::AddBone(const std::string& name, uint32_t parentIndex, const glm::mat4& transform)
+    uint32_t Skeleton::AddBone(const std::string &name, uint32_t parentIndex, const glm::mat4 &transform)
     {
         uint32_t index = static_cast<uint32_t>(m_BoneNames.size());
         m_BoneNames.emplace_back(name);
@@ -59,7 +59,8 @@ namespace Almond
     glm::mat4 Skeleton::GetRestPoseTransform(const uint32_t boneIndex) const
     {
         AL_CORE_ASSERT(boneIndex < m_BoneNames.size(), "bone index out of range in Skeleton::GetRestPoseTransform()!");
-        return Math::ComposeTransform(m_BoneTranslations[boneIndex], m_BoneRotations[boneIndex], m_BoneScales[boneIndex]);
+        return Math::ComposeTransform(m_BoneTranslations[boneIndex], m_BoneRotations[boneIndex],
+                                      m_BoneScales[boneIndex]);
     }
 
     void Skeleton::SetBones(std::vector<std::string> boneNames, std::vector<uint32_t> parentBoneIndices,
@@ -78,9 +79,9 @@ namespace Almond
     }
 
 
-    SkeletonAsset::SkeletonAsset(const AssetHandle& meshSource) : m_MeshSource(meshSource)
+    SkeletonAsset::SkeletonAsset(const AssetHandle &meshSource) :
+        m_MeshSource(meshSource)
     {
-        Library::GetAssetManager()->RegisterDependency(meshSource, Handle);
     }
 
 
@@ -94,7 +95,7 @@ namespace Almond
         Library::GetAssetManager()->ReloadDataAsync(Handle);
     }
 
-    const Skeleton& SkeletonAsset::GetSkeleton() const
+    const Skeleton &SkeletonAsset::GetSkeleton() const
     {
         Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(m_MeshSource);
         AL_CORE_ASSERT(meshSource && meshSource->HasSkeleton());

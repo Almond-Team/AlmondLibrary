@@ -123,8 +123,6 @@ namespace Almond
         AL_CORE_ASSERT(rootRotationMask.x == 0.0f || rootRotationMask.x == 1.0f);
         AL_CORE_ASSERT(rootRotationMask.y == 0.0f || rootRotationMask.y == 1.0f);
         AL_CORE_ASSERT(rootRotationMask.z == 0.0f || rootRotationMask.z == 1.0f);
-        Library::GetAssetManager()->RegisterDependency(skeletonSource, Handle);
-        Library::GetAssetManager()->RegisterDependency(animationSource, Handle);
     }
 
     void AnimationAsset::OnDependencyUpdated(AssetHandle handle)

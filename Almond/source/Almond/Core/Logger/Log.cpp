@@ -18,10 +18,10 @@ namespace Almond
     std::map<std::string, Log::TagDetails> Log::s_DefaultTagDetails = {
         { "Animation",         TagDetails{  true, Level::Warn  } },
         { "Asset Pack",        TagDetails{  true, Level::Warn  } },
-        { "AssetManager",      TagDetails{  true, Level::Warn  } },
-        { "AssetSystem",       TagDetails{  true, Level::Warn  } },
+        { "AssetManager",      TagDetails{  true, Level::Info  } },
+        { "AssetSystem",       TagDetails{  true, Level::Info  } },
         { "Assimp",            TagDetails{  true, Level::Error } },
-        { "Audio",             TagDetails{  true, Level::Info  } },
+        { "Audio",             TagDetails{  true, Level::Error  } },
         { "Core",              TagDetails{  true, Level::Trace } },
         { "GLFW",              TagDetails{  true, Level::Error } },
         { "Memory",            TagDetails{  true, Level::Error } },

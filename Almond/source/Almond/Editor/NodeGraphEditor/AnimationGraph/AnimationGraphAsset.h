@@ -14,14 +14,14 @@ namespace Almond
     // This asset can be used to create instances of AnimationGraph (from the Prototype)
     //
     // For now this also contains the editor representation of the animation graph.
-    // Technically only the prototype is needed for the runtime.
+    // Technically, only the prototype is necessary for the runtime.
     class AnimationGraphAsset : public Asset
     {
     public:
-        ~AnimationGraphAsset() override = default;
+        virtual ~AnimationGraphAsset() override = default;
 
         static AssetType GetStaticType() { return AssetType::AnimationGraph; }
-        AssetType GetAssetType() const override { return GetStaticType(); }
+        virtual AssetType GetAssetType() const override { return GetStaticType(); }
 
         // Get the skeleton (asset) that this animation graph animates
         AssetHandle GetSkeletonHandle() const;
@@ -32,6 +32,8 @@ namespace Almond
         Scope<AnimationGraph::Prototype> Prototype;
 
         Ref<AnimationGraph::AnimationGraph> CreateInstance() const;
+
+        void RegisterDependencies();
 
         Utils::PropertySet Inputs;
         Utils::PropertySet Outputs;

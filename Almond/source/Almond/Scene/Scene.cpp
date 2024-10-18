@@ -42,7 +42,7 @@
 
 namespace Almond
 {
-    std::unordered_map<UUID, Scene*> s_ActiveScenes;
+    std::unordered_map<UUID, Scene *> s_ActiveScenes;
 
     struct SceneComponent
     {
@@ -56,12 +56,12 @@ namespace Almond
 
     namespace Utils
     {
-        glm::mat4 Mat4FromAIMatrix4x4(const aiMatrix4x4& matrix);
+        glm::mat4 Mat4FromAIMatrix4x4(const aiMatrix4x4 &matrix);
     }
 
     // If this function becomes needed outside of Scene.cpp, then consider moving it to be a a constructor for AudioTransform.
     // That would couple Audio.h to Comopnents.h though, which is why I haven't done it that way.
-    Audio::Transform GetAudioTransform(const TransformComponent& transformComponent)
+    Audio::Transform GetAudioTransform(const TransformComponent &transformComponent)
     {
         auto rotation = transformComponent.GetRotation();
         return {
@@ -71,8 +71,8 @@ namespace Almond
         };
     }
 
-    Scene::Scene(const std::string& name, bool isEditorScene, bool initalize)
-        : m_Name(name), m_IsEditorScene(isEditorScene)
+    Scene::Scene(const std::string &name, bool isEditorScene, bool initalize) :
+        m_Name(name), m_IsEditorScene(isEditorScene)
     {
         m_SceneEntity = m_Registry.create();
         m_Registry.emplace<SceneComponent>(m_SceneEntity, m_SceneID);
@@ -104,7 +104,7 @@ namespace Almond
     Scene::~Scene()
     {
         AL_CORE_ASSERT(!m_IsPlaying && !m_ShouldSimulate); // stop the scene before destroying it
-        
+
         // NOTE(Peter): **VERY** ugly hack around SkyLight GPU leaks
         auto lights = m_Registry.group<SkyLightComponent>(entt::get<TransformComponent>);
         for (auto entity : lights)
@@ -120,7 +120,7 @@ namespace Almond
         // be destroyed here.
         for (auto entity : GetAllEntitiesWith<IDComponent>())
         {
-            DestroyEntity({ entity, this }, true, false);
+            DestroyEntity({entity, this}, true, false);
         }
 
         // Destroy anything that's left (should be just the scene entity)
@@ -158,7 +158,7 @@ namespace Almond
 
             if (m_IsPlaying)
             {
-                for (auto&& fn : m_PostUpdateQueue)
+                for (auto &&fn : m_PostUpdateQueue)
                     fn();
                 m_PostUpdateQueue.clear();
             }
@@ -182,7 +182,7 @@ namespace Almond
             for (auto entity : view)
             {
                 Entity e = {entity, this};
-                auto& listenerComponent = e.GetComponent<AudioListenerComponent>();
+                auto &listenerComponent = e.GetComponent<AudioListenerComponent>();
                 if (listenerComponent.Active)
                 {
                     listener = e;
@@ -214,7 +214,7 @@ namespace Almond
                     auto transform = GetAudioTransform(GetWorldSpaceTransform(listener));
                     MiniAudioEngine::Get().UpdateListenerPosition(transform);
 
-                    auto& listenerComponent = listener.GetComponent<AudioListenerComponent>();
+                    auto &listenerComponent = listener.GetComponent<AudioListenerComponent>();
                     MiniAudioEngine::Get().UpdateListenerConeAttenuation(listenerComponent.ConeInnerAngleInRadians,
                                                                          listenerComponent.ConeOuterAngleInRadians,
                                                                          listenerComponent.ConeOuterGain);
@@ -251,7 +251,7 @@ namespace Almond
                 if (entity == Entity{} || !entity.HasComponent<AudioComponent>())
                     continue;
 
-                const auto& audioComponent = entity.GetComponent<AudioComponent>();
+                const auto &audioComponent = entity.GetComponent<AudioComponent>();
 
                 // AutoDestroy flag is only set for "one-shot" sounds
                 if (audioComponent.bAutoDestroy)
@@ -266,7 +266,7 @@ namespace Almond
             for (auto entity : view)
             {
                 Entity e = {entity, this};
-                auto& audioComponent = e.GetComponent<AudioComponent>();
+                auto &audioComponent = e.GetComponent<AudioComponent>();
 
                 // 2. Update positions of associated sound sources
                 auto transform = GetAudioTransform(GetWorldSpaceTransform(e));
@@ -297,7 +297,7 @@ namespace Almond
     void Scene::OnUpdateEditor(Timestep ts)
     {
         AL_PROFILE_FUNC();
-        UpdateAnimation(ts, false, [](void*, Identifier id)
+        UpdateAnimation(ts, false, [](void *, Identifier id)
         {
             AL_CONSOLE_LOG_INFO("Received animation event {}", static_cast<uint32_t>(id));
         });
@@ -319,7 +319,7 @@ namespace Almond
 
         glm::mat4 cameraViewMatrix = inverse(GetWorldSpaceTransformMatrix(cameraEntity));
         AL_CORE_ASSERT(cameraEntity, "Scene does not contain any cameras!");
-        SceneCamera& camera = cameraEntity.GetComponent<CameraComponent>();
+        SceneCamera &camera = cameraEntity.GetComponent<CameraComponent>();
         camera.SetViewportBounds(m_ViewportLeft, m_ViewportTop, m_ViewportRight, m_ViewportBottom);
 
         // Process lights
@@ -416,7 +416,8 @@ namespace Almond
                         skyLightComponent.TurbidityAzimuthInclination.x,
                         skyLightComponent.TurbidityAzimuthInclination.y,
                         skyLightComponent.TurbidityAzimuthInclination.z);
-                    skyLightComponent.SceneEnvironment = AssetManager::AddMemoryOnlyAsset(Ref<Environment>::Create(preethamEnv, preethamEnv));
+                    skyLightComponent.SceneEnvironment = AssetManager::AddMemoryOnlyAsset(
+                        Ref<Environment>::Create(preethamEnv, preethamEnv));
                 }
 
                 m_Environment = AssetManager::GetAssetAsync<Environment>(skyLightComponent.SceneEnvironment);
@@ -445,7 +446,7 @@ namespace Almond
             for (auto entity : entities)
             {
                 AL_PROFILE_SCOPE("Scene-SubmitStaticMesh");
-                auto& staticMeshComponent = entities.get<StaticMeshComponent>(entity);
+                auto &staticMeshComponent = entities.get<StaticMeshComponent>(entity);
                 if (!staticMeshComponent.Visible)
                     continue;
 
@@ -508,7 +509,8 @@ namespace Almond
                 for (auto entity : view)
                 {
                     auto e = Entity(entity, this);
-                    auto [transformComponent, spriteRendererComponent] = view.get<TransformComponent, SpriteRendererComponent>(entity);
+                    auto [transformComponent, spriteRendererComponent] = view.get<
+                        TransformComponent, SpriteRendererComponent>(entity);
 
                     // Defer screen space elements to next pass
                     if (spriteRendererComponent.ScreenSpace)
@@ -516,7 +518,7 @@ namespace Almond
                         hasScreenSpaceSpriteEntities = true;
                         continue;
                     }
-                    
+
                     if (spriteRendererComponent.Texture)
                     {
                         if (AssetManager::IsAssetHandleValid(spriteRendererComponent.Texture))
@@ -560,86 +562,101 @@ namespace Almond
             // Debug Renderer
             {
                 Ref<DebugRenderer> debugRenderer = renderer->GetDebugRenderer();
-                auto& renderQueue = debugRenderer->GetRenderQueue();
-                for (auto&& func : renderQueue)
+                auto &renderQueue = debugRenderer->GetRenderQueue();
+                for (auto &&func : renderQueue)
                     func(renderer2D);
 
                 debugRenderer->ClearRenderQueue();
             }
-            
+
             renderer2D->EndScene();
 
             if (hasScreenSpaceTextEntities || hasScreenSpaceSpriteEntities)
-			{
-				// Render screen space elements
-				screenSpaceRenderer2D->ResetStats();
-				screenSpaceRenderer2D->BeginScene(renderer->GetScreenSpaceProjectionMatrix(), glm::mat4(1.0f));
-				screenSpaceRenderer2D->SetTargetFramebuffer(renderer->GetExternalCompositeFramebuffer());
+            {
+                // Render screen space elements
+                screenSpaceRenderer2D->ResetStats();
+                screenSpaceRenderer2D->BeginScene(renderer->GetScreenSpaceProjectionMatrix(), glm::mat4(1.0f));
+                screenSpaceRenderer2D->SetTargetFramebuffer(renderer->GetExternalCompositeFramebuffer());
 
-				if (hasScreenSpaceTextEntities)
-				{
-					auto view = m_Registry.view<TransformComponent, TextComponent>();
-					for (auto entity : view)
-					{
-						auto [transformComponent, textComponent] = view.get<TransformComponent, TextComponent>(entity);
-						// Already rendered non-screenspace elements
-						if (!textComponent.ScreenSpace)
-							continue;
+                if (hasScreenSpaceTextEntities)
+                {
+                    auto view = m_Registry.view<TransformComponent, TextComponent>();
+                    for (auto entity : view)
+                    {
+                        auto [transformComponent, textComponent] = view.get<TransformComponent, TextComponent>(entity);
+                        // Already rendered non-screenspace elements
+                        if (!textComponent.ScreenSpace)
+                            continue;
 
-						Entity e = Entity(entity, this);
-						auto font = Font::GetFontAssetForTextComponent(textComponent);
+                        Entity e = Entity(entity, this);
+                        auto font = Font::GetFontAssetForTextComponent(textComponent);
 
-						if (textComponent.DropShadow)
-						{
-							TransformComponent wsTransform = GetWorldSpaceTransform(e);
-							glm::mat4 scale = glm::scale(glm::mat4(1.0f), wsTransform.Scale);
-							glm::mat4 transformShadow = glm::translate(glm::mat4(1.0f), { wsTransform.Translation.x + textComponent.ShadowDistance, wsTransform.Translation.y - textComponent.ShadowDistance, wsTransform.Translation.z + 0.01f }) * scale;
-							screenSpaceRenderer2D->DrawString(textComponent.TextString, font, transformShadow, textComponent.MaxWidth, textComponent.ShadowColor, textComponent.LineSpacing, textComponent.Kerning);
-						}
-						screenSpaceRenderer2D->DrawString(textComponent.TextString, font, GetWorldSpaceTransformMatrix(e), textComponent.MaxWidth, textComponent.Color, textComponent.LineSpacing, textComponent.Kerning);
-					}
-				}
+                        if (textComponent.DropShadow)
+                        {
+                            TransformComponent wsTransform = GetWorldSpaceTransform(e);
+                            glm::mat4 scale = glm::scale(glm::mat4(1.0f), wsTransform.Scale);
+                            glm::mat4 transformShadow = glm::translate(glm::mat4(1.0f),
+                                                                       {wsTransform.Translation.x + textComponent.ShadowDistance,
+                                                                        wsTransform.Translation.y - textComponent.
+                                                                        ShadowDistance,
+                                                                        wsTransform.Translation.z + 0.01f}) * scale;
+                            screenSpaceRenderer2D->DrawString(textComponent.TextString, font, transformShadow,
+                                                              textComponent.MaxWidth, textComponent.ShadowColor,
+                                                              textComponent.LineSpacing, textComponent.Kerning);
+                        }
+                        screenSpaceRenderer2D->DrawString(textComponent.TextString, font,
+                                                          GetWorldSpaceTransformMatrix(e), textComponent.MaxWidth,
+                                                          textComponent.Color, textComponent.LineSpacing,
+                                                          textComponent.Kerning);
+                    }
+                }
 
-				if (hasScreenSpaceSpriteEntities)
-				{
-					auto view = m_Registry.view<TransformComponent, SpriteRendererComponent>();
-					for (auto entity : view)
-					{
-						auto [transformComponent, spriteRendererComponent] = view.get<TransformComponent, SpriteRendererComponent>(entity);
+                if (hasScreenSpaceSpriteEntities)
+                {
+                    auto view = m_Registry.view<TransformComponent, SpriteRendererComponent>();
+                    for (auto entity : view)
+                    {
+                        auto [transformComponent, spriteRendererComponent] = view.get<
+                            TransformComponent, SpriteRendererComponent>(entity);
 
-						// Already rendered non-screenspace elements
-						if (!spriteRendererComponent.ScreenSpace)
-							continue;
+                        // Already rendered non-screenspace elements
+                        if (!spriteRendererComponent.ScreenSpace)
+                            continue;
 
-						Entity e = Entity(entity, this);
-						if (spriteRendererComponent.Texture)
-						{
-							if (AssetManager::IsAssetHandleValid(spriteRendererComponent.Texture))
-							{
-								Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(spriteRendererComponent.Texture);
-								screenSpaceRenderer2D->DrawQuad(GetWorldSpaceTransformMatrix(e), texture, spriteRendererComponent.TilingFactor,
-									spriteRendererComponent.Color, spriteRendererComponent.UVStart, spriteRendererComponent.UVEnd);
-							}
-						}
-						else
-						{
-							screenSpaceRenderer2D->DrawQuad(GetWorldSpaceTransformMatrix(e), spriteRendererComponent.Color);
-						}
-					}
-				}
+                        Entity e = Entity(entity, this);
+                        if (spriteRendererComponent.Texture)
+                        {
+                            if (AssetManager::IsAssetHandleValid(spriteRendererComponent.Texture))
+                            {
+                                Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(
+                                    spriteRendererComponent.Texture);
+                                screenSpaceRenderer2D->DrawQuad(GetWorldSpaceTransformMatrix(e), texture,
+                                                                spriteRendererComponent.TilingFactor,
+                                                                spriteRendererComponent.Color,
+                                                                spriteRendererComponent.UVStart,
+                                                                spriteRendererComponent.UVEnd);
+                            }
+                        }
+                        else
+                        {
+                            screenSpaceRenderer2D->DrawQuad(GetWorldSpaceTransformMatrix(e),
+                                                            spriteRendererComponent.Color);
+                        }
+                    }
+                }
 
-				screenSpaceRenderer2D->EndScene();
+                screenSpaceRenderer2D->EndScene();
 
-				// Restore line width (in case it was changed)
-				screenSpaceRenderer2D->SetLineWidth(lineWidth);
-			}
+                // Restore line width (in case it was changed)
+                screenSpaceRenderer2D->SetLineWidth(lineWidth);
+            }
 
-			// Restore line width (in case it was changed)
-			renderer2D->SetLineWidth(lineWidth);
-		}
-	}
+            // Restore line width (in case it was changed)
+            renderer2D->SetLineWidth(lineWidth);
+        }
+    }
 
-    void Scene::OnRenderEditor(Ref<SceneRenderer> renderer, const EditorCamera& editorCamera)
+    void Scene::OnRenderEditor(Ref<SceneRenderer> renderer, const EditorCamera &editorCamera)
     {
         AL_PROFILE_FUNC();
 
@@ -706,8 +723,8 @@ namespace Almond
                     auto [transformComponent, lightComponent] = spotLights.get<
                         TransformComponent, SpotLightComponent>(e);
                     auto transform = entity.HasComponent<RigidBodyComponent>()
-                                         ? entity.Transform()
-                                         : GetWorldSpaceTransform(entity);
+                        ? entity.Transform()
+                        : GetWorldSpaceTransform(entity);
                     glm::vec3 direction = normalize(
                         rotate(transform.GetRotation(), glm::vec3(1.0f, 0.0f, 0.0f)));
 
@@ -743,7 +760,8 @@ namespace Almond
                         skyLightComponent.TurbidityAzimuthInclination.x,
                         skyLightComponent.TurbidityAzimuthInclination.y,
                         skyLightComponent.TurbidityAzimuthInclination.z);
-                    skyLightComponent.SceneEnvironment = AssetManager::AddMemoryOnlyAsset(Ref<Environment>::Create(preethamEnv, preethamEnv));
+                    skyLightComponent.SceneEnvironment = AssetManager::AddMemoryOnlyAsset(
+                        Ref<Environment>::Create(preethamEnv, preethamEnv));
                 }
 
                 m_Environment = AssetManager::GetAssetAsync<Environment>(skyLightComponent.SceneEnvironment);
@@ -773,7 +791,7 @@ namespace Almond
             auto entities = GetAllEntitiesWith<StaticMeshComponent>();
             for (auto entity : entities)
             {
-                auto& staticMeshComponent = entities.get<StaticMeshComponent>(entity);
+                auto &staticMeshComponent = entities.get<StaticMeshComponent>(entity);
                 if (!staticMeshComponent.Visible)
                     continue;
 
@@ -804,7 +822,7 @@ namespace Almond
             auto entities = GetAllEntitiesWith<SubmeshComponent>();
             for (auto entity : entities)
             {
-                auto& meshComponent = entities.get<SubmeshComponent>(entity);
+                auto &meshComponent = entities.get<SubmeshComponent>(entity);
                 if (!meshComponent.Visible)
                     continue;
 
@@ -838,7 +856,7 @@ namespace Almond
 
         // TODO: workaround for Scene not being updated if SceneState is Edit (not Play), need to update audio listener position somewhere
         {
-            const auto& camPosition = editorCamera.GetPosition();
+            const auto &camPosition = editorCamera.GetPosition();
             //? can't grab forward direction because of const qualifier, so have to convert manually here
             auto camDirection = rotate(editorCamera.GetOrientation(), glm::vec3(0.0f, 0.0f, -1.0f));
             auto camUp = rotate(editorCamera.GetOrientation(), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -864,7 +882,7 @@ namespace Almond
                 if (entity == Entity{} || !entity.HasComponent<AudioComponent>())
                     continue;
 
-                const auto& audioComponent = entity.GetComponent<AudioComponent>();
+                const auto &audioComponent = entity.GetComponent<AudioComponent>();
 
                 // AutoDestroy flag is only set for "one-shot" sounds
                 if (audioComponent.bAutoDestroy)
@@ -881,7 +899,7 @@ namespace Almond
             for (auto entity : view)
             {
                 Entity e = {entity, this};
-                auto& audioComponent = e.GetComponent<AudioComponent>();
+                auto &audioComponent = e.GetComponent<AudioComponent>();
 
                 auto transform = GetAudioTransform(GetWorldSpaceTransform(e));
 
@@ -960,13 +978,13 @@ namespace Almond
             // Debug Renderer
             {
                 Ref<DebugRenderer> debugRenderer = renderer->GetDebugRenderer();
-                auto& renderQueue = debugRenderer->GetRenderQueue();
-                for (auto&& func : renderQueue)
+                auto &renderQueue = debugRenderer->GetRenderQueue();
+                for (auto &&func : renderQueue)
                     func(renderer2D);
 
                 debugRenderer->ClearRenderQueue();
             }
-            
+
             renderer2D->EndScene();
             // Restore line width (in case it was changed)
             renderer2D->SetLineWidth(lineWidth);
@@ -1019,7 +1037,7 @@ namespace Almond
         }
     }
 
-    void Scene::OnRenderSimulation(Ref<SceneRenderer> renderer, const EditorCamera& editorCamera)
+    void Scene::OnRenderSimulation(Ref<SceneRenderer> renderer, const EditorCamera &editorCamera)
     {
         AL_PROFILE_FUNC();
 
@@ -1061,8 +1079,8 @@ namespace Almond
                     auto [transformComponent, lightComponent] = pointLights.get<
                         TransformComponent, PointLightComponent>(entity);
                     auto transform = entity.HasComponent<RigidBodyComponent>()
-                                         ? entity.Transform()
-                                         : GetWorldSpaceTransform(entity);
+                        ? entity.Transform()
+                        : GetWorldSpaceTransform(entity);
                     m_LightEnvironment.PointLights[pointLightIndex++] = {
                         transform.Translation,
                         lightComponent.Intensity,
@@ -1086,8 +1104,8 @@ namespace Almond
                     auto [transformComponent, lightComponent] = spotLights.get<
                         TransformComponent, SpotLightComponent>(e);
                     auto transform = entity.HasComponent<RigidBodyComponent>()
-                                         ? entity.Transform()
-                                         : GetWorldSpaceTransform(entity);
+                        ? entity.Transform()
+                        : GetWorldSpaceTransform(entity);
                     glm::vec3 direction = normalize(
                         rotate(transform.GetRotation(), glm::vec3(1.0f, 0.0f, 0.0f)));
 
@@ -1125,7 +1143,8 @@ namespace Almond
                         skyLightComponent.TurbidityAzimuthInclination.x,
                         skyLightComponent.TurbidityAzimuthInclination.y,
                         skyLightComponent.TurbidityAzimuthInclination.z);
-                    skyLightComponent.SceneEnvironment = AssetManager::AddMemoryOnlyAsset(Ref<Environment>::Create(preethamEnv, preethamEnv));
+                    skyLightComponent.SceneEnvironment = AssetManager::AddMemoryOnlyAsset(
+                        Ref<Environment>::Create(preethamEnv, preethamEnv));
                 }
                 m_Environment = AssetManager::GetAsset<Environment>(skyLightComponent.SceneEnvironment);
                 m_EnvironmentIntensity = skyLightComponent.Intensity;
@@ -1153,7 +1172,7 @@ namespace Almond
             auto entities = GetAllEntitiesWith<StaticMeshComponent>();
             for (auto entity : entities)
             {
-                auto& staticMeshComponent = entities.get<StaticMeshComponent>(entity);
+                auto &staticMeshComponent = entities.get<StaticMeshComponent>(entity);
                 if (!staticMeshComponent.Visible)
                     continue;
 
@@ -1180,7 +1199,7 @@ namespace Almond
             auto entities = GetAllEntitiesWith<SubmeshComponent>();
             for (auto entity : entities)
             {
-                auto& meshComponent = entities.get<SubmeshComponent>(entity);
+                auto &meshComponent = entities.get<SubmeshComponent>(entity);
                 if (!meshComponent.Visible)
                     continue;
 
@@ -1270,13 +1289,13 @@ namespace Almond
             // Debug Renderer
             {
                 Ref<DebugRenderer> debugRenderer = renderer->GetDebugRenderer();
-                auto& renderQueue = debugRenderer->GetRenderQueue();
-                for (auto&& func : renderQueue)
+                auto &renderQueue = debugRenderer->GetRenderQueue();
+                for (auto &&func : renderQueue)
                     func(renderer2D);
 
                 debugRenderer->ClearRenderQueue();
             }
-            
+
             renderer2D->EndScene();
 
             if (hasScreenSpaceEntities)
@@ -1328,92 +1347,104 @@ namespace Almond
     }
 
     void Scene::RenderAnimationDebug(Ref<SceneRenderer> renderer, bool runtime)
-	{
-		if (!renderer->GetOptions().ShowAnimationDebug) return;
+    {
+        if (!renderer->GetOptions().ShowAnimationDebug)
+            return;
 
-		if (SelectionManager::GetSelections(SelectionContext::Scene).empty()) return;
+        if (SelectionManager::GetSelections(SelectionContext::Scene).empty())
+            return;
 
         Ref<StaticMesh> boneDebugMesh = renderer->GetBoneDebugMesh();
         Ref<MeshSource> boneDebugMeshSource = renderer->GetBoneDebugMeshSource();
-		std::unordered_set<UUID> renderedEntities;
+        std::unordered_set<UUID> renderedEntities;
 
-		for (UUID selectedEntityId : SelectionManager::GetSelections(SelectionContext::Scene))
-		{
-			Entity entity = GetEntityWithUUID(selectedEntityId);
-			bool rendered = RenderSkeletonDebug(renderer, entity, boneDebugMesh, boneDebugMeshSource, renderedEntities, selectedEntityId);
+        for (UUID selectedEntityId : SelectionManager::GetSelections(SelectionContext::Scene))
+        {
+            Entity entity = GetEntityWithUUID(selectedEntityId);
+            bool rendered = RenderSkeletonDebug(renderer, entity, boneDebugMesh, boneDebugMeshSource, renderedEntities,
+                                                selectedEntityId);
 
-			// Step up scene entity hierarchy until we successfully render some animation debug
-			// In this way we will render the whole skeleton if, for example, the selected entity is a bone
-			while (!rendered)
-			{
-				entity = entity.GetParent();
-				if (!entity)
-					break;
+            // Step up scene entity hierarchy until we successfully render some animation debug
+            // In this way we will render the whole skeleton if, for example, the selected entity is a bone
+            while (!rendered)
+            {
+                entity = entity.GetParent();
+                if (!entity)
+                    break;
 
-				rendered = RenderSkeletonDebug(renderer, entity, boneDebugMesh, boneDebugMeshSource, renderedEntities, selectedEntityId);
-			}
-		}
-	}
+                rendered = RenderSkeletonDebug(renderer, entity, boneDebugMesh, boneDebugMeshSource, renderedEntities,
+                                               selectedEntityId);
+            }
+        }
+    }
 
-	bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, Ref<StaticMesh> boneDebugMesh, Ref<MeshSource> boneDebugMeshSource, std::unordered_set<UUID> renderedEntities, UUID selectedEntityId)
-	{
-		if (renderedEntities.find(entity.GetUUID()) != renderedEntities.end())
-			return true;
+    bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, Ref<StaticMesh> boneDebugMesh,
+                                    Ref<MeshSource> boneDebugMeshSource, std::unordered_set<UUID> renderedEntities,
+                                    UUID selectedEntityId)
+    {
+        if (renderedEntities.find(entity.GetUUID()) != renderedEntities.end())
+            return true;
 
-		bool rendered = false;
-		if (entity.HasComponent<SubmeshComponent>())
-		{
-			const auto& mc = entity.GetComponent<SubmeshComponent>();
-			if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
-			{
-				if (auto meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()); meshSource)
-				{
-					rendered = true;
-					const Skeleton* skeleton = meshSource->GetSkeleton();
-					AL_CORE_ASSERT(skeleton->GetNumBones() == mc.BoneEntityIds.size());
+        bool rendered = false;
+        if (entity.HasComponent<SubmeshComponent>())
+        {
+            const auto &mc = entity.GetComponent<SubmeshComponent>();
+            if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
+            {
+                if (auto meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()); meshSource)
+                {
+                    rendered = true;
+                    const Skeleton *skeleton = meshSource->GetSkeleton();
+                    AL_CORE_ASSERT(skeleton->GetNumBones() == mc.BoneEntityIds.size());
 
-					std::vector<bool> renderedBone(skeleton->GetNumBones(), false);
-					for (uint32_t i = 0; i < skeleton->GetNumBones(); i++)
-					{
-						if (renderedBone[i])
-							continue;
+                    std::vector<bool> renderedBone(skeleton->GetNumBones(), false);
+                    for (uint32_t i = 0; i < skeleton->GetNumBones(); i++)
+                    {
+                        if (renderedBone[i])
+                            continue;
 
-						Entity boneEntity = GetEntityWithUUID(mc.BoneEntityIds[i]);
+                        Entity boneEntity = GetEntityWithUUID(mc.BoneEntityIds[i]);
 
-						TransformComponent boneTransform = GetWorldSpaceTransform(boneEntity);
+                        TransformComponent boneTransform = GetWorldSpaceTransform(boneEntity);
 
 #if 1
-					    // Render each bone using the "bone debug mesh"
-					    // (currently a sphere plus three lines representing the bone's transform
-						auto childBones = skeleton->GetChildBoneIndexes(i);
-						if (childBones.empty())
-						{
-							// render leaf bone at same scale as parent bone, or at scale 1 if no parent
-							float scale = 1.0f;
-							uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(i);
-							if (parentBoneIndex != Skeleton::NullIndex)
-							{
-								Entity parentBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[parentBoneIndex]);
-								TransformComponent parentBoneTransform = GetWorldSpaceTransform(parentBoneEntity);
-								glm::vec3 direction = boneTransform.Translation - parentBoneTransform.Translation;
-								scale = glm::length(direction);
-								renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource, glm::scale(boneTransform.GetTransform(), { scale, scale, scale }), (boneEntity.GetUUID() == selectedEntityId));
-							}
-						}
-						else
-						{
-							Entity firstChildBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[childBones[0]]);
-							TransformComponent firstChildBoneTransform = GetWorldSpaceTransform(firstChildBoneEntity);
-							glm::vec3 direction = firstChildBoneTransform.Translation - boneTransform.Translation;
-							float scale = glm::length(direction);
-							if (scale > 0.0f)
-							{
-								renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource, glm::scale(boneTransform.GetTransform(), { scale, scale, scale }), (boneEntity.GetUUID() == selectedEntityId));
-							}
+                        // Render each bone using the "bone debug mesh"
+                        // (currently a sphere plus three lines representing the bone's transform
+                        auto childBones = skeleton->GetChildBoneIndexes(i);
+                        if (childBones.empty())
+                        {
+                            // render leaf bone at same scale as parent bone, or at scale 1 if no parent
+                            float scale = 1.0f;
+                            uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(i);
+                            if (parentBoneIndex != Skeleton::NullIndex)
+                            {
+                                Entity parentBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[parentBoneIndex]);
+                                TransformComponent parentBoneTransform = GetWorldSpaceTransform(parentBoneEntity);
+                                glm::vec3 direction = boneTransform.Translation - parentBoneTransform.Translation;
+                                scale = glm::length(direction);
+                                renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource,
+                                                                   glm::scale(boneTransform.GetTransform(),
+                                                                              {scale, scale, scale}),
+                                                                   (boneEntity.GetUUID() == selectedEntityId));
+                            }
+                        }
+                        else
+                        {
+                            Entity firstChildBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[childBones[0]]);
+                            TransformComponent firstChildBoneTransform = GetWorldSpaceTransform(firstChildBoneEntity);
+                            glm::vec3 direction = firstChildBoneTransform.Translation - boneTransform.Translation;
+                            float scale = glm::length(direction);
+                            if (scale > 0.0f)
+                            {
+                                renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource,
+                                                                   glm::scale(boneTransform.GetTransform(),
+                                                                              {scale, scale, scale}),
+                                                                   (boneEntity.GetUUID() == selectedEntityId));
+                            }
 
-							renderedBone[i] = true;
-						}
-					}
+                            renderedBone[i] = true;
+                        }
+                    }
 #else
 					// Render bones as simple lines (note for this to work, you also need to hack DrawLine to use the "on top" variant of the shader)
 				    uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(i);
@@ -1440,58 +1471,59 @@ namespace Almond
 					}
 					renderedBone[i] = true;
 #endif
-				}
-			}
-		}
+                }
+            }
+        }
 
-		for (UUID childId : entity.Children())
-		{
-			Entity childEntity = GetEntityWithUUID(childId);
-			rendered |= RenderSkeletonDebug(renderer, childEntity, boneDebugMesh, boneDebugMeshSource, renderedEntities, selectedEntityId);
-		}
+        for (UUID childId : entity.Children())
+        {
+            Entity childEntity = GetEntityWithUUID(childId);
+            rendered |= RenderSkeletonDebug(renderer, childEntity, boneDebugMesh, boneDebugMeshSource, renderedEntities,
+                                            selectedEntityId);
+        }
 
-		if (rendered)
-			renderedEntities.insert(entity.GetUUID());
+        if (rendered)
+            renderedEntities.insert(entity.GetUUID());
 
-		return rendered;
-	}
+        return rendered;
+    }
 
     void Scene::RenderPhysicsDebug(Ref<SceneRenderer> renderer, bool runtime)
     {
         if (!renderer->GetOptions().ShowPhysicsColliders)
             return;
 
-        auto submitBoxCollider = [this, &renderer](const Entity& entity, Ref<Mesh> mesh, Ref<MeshSource> meshSource)
+        auto submitBoxCollider = [this, &renderer](const Entity &entity, Ref<Mesh> mesh, Ref<MeshSource> meshSource)
         {
             glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
-            const auto& collider = entity.GetComponent<BoxColliderComponent>();
+            const auto &collider = entity.GetComponent<BoxColliderComponent>();
             glm::mat4 colliderTransform = translate(glm::mat4(1.0), collider.Offset) * scale(
                 glm::mat4(1.0f), collider.HalfSize * 2.0f);
             renderer->SubmitPhysicsStaticDebugMesh(mesh, meshSource, transform * colliderTransform);
         };
 
-        auto submitSphereCollider = [this, &renderer](const Entity& entity, Ref<Mesh> mesh, Ref<MeshSource> meshSource)
+        auto submitSphereCollider = [this, &renderer](const Entity &entity, Ref<Mesh> mesh, Ref<MeshSource> meshSource)
         {
             glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
-            const auto& collider = entity.GetComponent<SphereColliderComponent>();
+            const auto &collider = entity.GetComponent<SphereColliderComponent>();
             glm::mat4 colliderTransform = translate(glm::mat4(1.0), collider.Offset) * scale(
                 glm::mat4(1.0f), glm::vec3(collider.Radius * 2.0f));
             renderer->SubmitPhysicsStaticDebugMesh(mesh, meshSource, transform * colliderTransform);
         };
 
-        auto submitCapsuleCollider = [this, &renderer](const Entity& entity, Ref<Mesh> mesh, Ref<MeshSource> meshSource)
+        auto submitCapsuleCollider = [this, &renderer](const Entity &entity, Ref<Mesh> mesh, Ref<MeshSource> meshSource)
         {
             glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
-            const auto& collider = entity.GetComponent<CapsuleColliderComponent>();
+            const auto &collider = entity.GetComponent<CapsuleColliderComponent>();
             glm::mat4 colliderTransform = translate(glm::mat4(1.0), collider.Offset) * scale(
                 glm::mat4(1.0f), glm::vec3(collider.Radius * 2.0f, collider.HalfHeight * 2.0f, collider.Radius * 2.0f));
             renderer->SubmitPhysicsStaticDebugMesh(mesh, meshSource, transform * colliderTransform);
         };
 
-        auto submitMeshCollider = [this, &renderer](const Entity& entity)
+        auto submitMeshCollider = [this, &renderer](const Entity &entity)
         {
             glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
-            const auto& collider = entity.GetComponent<MeshColliderComponent>();
+            const auto &collider = entity.GetComponent<MeshColliderComponent>();
 
             if (Ref<MeshColliderAsset> colliderAsset = AssetManager::GetAsset<MeshColliderAsset>(collider.ColliderAsset)
                 ; colliderAsset)
@@ -1625,8 +1657,8 @@ namespace Almond
             }
         }
     }
-    
-    void Scene::OnEvent(Event& e)
+
+    void Scene::OnEvent(Event &e)
     {
     }
 
@@ -1643,7 +1675,7 @@ namespace Almond
         Ref _this = this;
         Application::Get().DispatchEvent<ScenePreStartEvent, true>(_this);
 
-        auto& physicsSceneComponent = m_Registry.emplace<PhysicsSceneComponent>(m_SceneEntity);
+        auto &physicsSceneComponent = m_Registry.emplace<PhysicsSceneComponent>(m_SceneEntity);
         physicsSceneComponent.PhysicsWorld = PhysicsSystem::CreatePhysicsScene(_this);
         {
             //--- Make sure we have an audio listener ---
@@ -1691,7 +1723,7 @@ namespace Almond
                 auto transform = GetAudioTransform(GetWorldSpaceTransform(listener));
                 MiniAudioEngine::Get().UpdateListenerPosition(transform);
 
-                auto& listenerComponent = listener.GetComponent<AudioListenerComponent>();
+                auto &listenerComponent = listener.GetComponent<AudioListenerComponent>();
                 MiniAudioEngine::Get().UpdateListenerConeAttenuation(listenerComponent.ConeInnerAngleInRadians,
                                                                      listenerComponent.ConeOuterAngleInRadians,
                                                                      listenerComponent.ConeOuterGain);
@@ -1709,7 +1741,7 @@ namespace Almond
 
             for (auto entity : view)
             {
-                auto& audioComponent = view.get(entity);
+                auto &audioComponent = view.get(entity);
 
                 Entity e = {entity, this};
                 auto transform = GetAudioTransform(GetWorldSpaceTransform(e));
@@ -1748,7 +1780,7 @@ namespace Almond
 
         // TODO: Destroy the entire scene
 
-        auto& physicsSceneComponent = m_Registry.get<PhysicsSceneComponent>(m_SceneEntity);
+        auto &physicsSceneComponent = m_Registry.get<PhysicsSceneComponent>(m_SceneEntity);
         physicsSceneComponent.PhysicsWorld->Destroy();
         physicsSceneComponent.PhysicsWorld = nullptr;
         m_Registry.remove<PhysicsSceneComponent>(m_SceneEntity);
@@ -1765,7 +1797,7 @@ namespace Almond
         Ref _this = this;
         Application::Get().DispatchEvent<ScenePreStartEvent, true>(_this);
 
-        auto& physicsSceneComponent = m_Registry.emplace<PhysicsSceneComponent>(m_SceneEntity);
+        auto &physicsSceneComponent = m_Registry.emplace<PhysicsSceneComponent>(m_SceneEntity);
         physicsSceneComponent.PhysicsWorld = PhysicsSystem::CreatePhysicsScene(_this);
 
         m_ShouldSimulate = true;
@@ -1780,7 +1812,7 @@ namespace Almond
         Ref _this = this;
         Application::Get().DispatchEvent<ScenePreStopEvent, true>(_this);
 
-        auto& physicsSceneComponent = m_Registry.get<PhysicsSceneComponent>(m_SceneEntity);
+        auto &physicsSceneComponent = m_Registry.get<PhysicsSceneComponent>(m_SceneEntity);
         physicsSceneComponent.PhysicsWorld->Destroy();
         physicsSceneComponent.PhysicsWorld = nullptr;
         m_Registry.remove<PhysicsSceneComponent>(m_SceneEntity);
@@ -1790,7 +1822,7 @@ namespace Almond
         Application::Get().DispatchEvent<ScenePostStopEvent, true>(_this);
     }
 
-    void Scene::OnAudioComponentConstruct(entt::registry& registry, entt::entity entity) const
+    void Scene::OnAudioComponentConstruct(entt::registry &registry, entt::entity entity) const
     {
         auto entityID = registry.get<IDComponent>(entity).ID;
         AL_CORE_ASSERT(m_EntityIDMap.contains(entityID));
@@ -1798,7 +1830,7 @@ namespace Almond
         MiniAudioEngine::Get().OnAudibleEntityCreated(m_EntityIDMap.at(entityID));
     }
 
-    void Scene::OnAudioComponentDestroy(entt::registry& registry, entt::entity entity)
+    void Scene::OnAudioComponentDestroy(entt::registry &registry, entt::entity entity)
     {
 #if 0
 		if (registry.has<IDComponent>(entity))
@@ -1809,17 +1841,17 @@ namespace Almond
 #endif
     }
 
-    void Scene::OnMeshColliderComponentConstruct(entt::registry& registry, entt::entity entity)
+    void Scene::OnMeshColliderComponentConstruct(entt::registry &registry, entt::entity entity)
     {
         AL_PROFILE_FUNC();
 
         Entity e = {entity, this};
-        auto& component = e.GetComponent<MeshColliderComponent>();
+        auto &component = e.GetComponent<MeshColliderComponent>();
         if (AssetManager::IsAssetHandleValid(component.ColliderAsset))
             PhysicsSystem::GetOrCreateColliderAsset(e, component);
     }
 
-    std::vector<glm::mat4> Scene::GetModelSpaceBoneTransforms(const std::vector<UUID>& boneEntityIds,
+    std::vector<glm::mat4> Scene::GetModelSpaceBoneTransforms(const std::vector<UUID> &boneEntityIds,
                                                               Ref<MeshSource> meshSource) const
     {
         std::vector<glm::mat4> boneTransforms(boneEntityIds.size());
@@ -1835,12 +1867,12 @@ namespace Almond
                 {
                     auto boneEntity = TryGetEntityWithUUID(boneEntityIds[i]);
                     glm::mat4 localTransform = boneEntity
-                                                   ? boneEntity.GetComponent<TransformComponent>().GetTransform()
-                                                   : skeleton->GetRestPoseTransform(i);
+                        ? boneEntity.GetComponent<TransformComponent>().GetTransform()
+                        : skeleton->GetRestPoseTransform(i);
                     auto parentIndex = skeleton->GetParentBoneIndex(i);
                     boneTransforms[i] = (parentIndex == Skeleton::NullIndex)
-                                            ? localTransform
-                                            : boneTransforms[parentIndex] * localTransform;
+                        ? localTransform
+                        : boneTransforms[parentIndex] * localTransform;
                 }
             }
         }
@@ -1848,7 +1880,7 @@ namespace Almond
     }
 
     void Scene::UpdateAnimation(Timestep ts, bool isRuntime,
-                                AnimationGraph::AnimationGraph::HandleOutgoingEventFn* animationEventHandler)
+                                AnimationGraph::AnimationGraph::HandleOutgoingEventFn *animationEventHandler)
     {
         AL_PROFILE_FUNC();
 
@@ -1856,7 +1888,7 @@ namespace Almond
         for (auto e : view)
         {
             Entity entity = {e, this};
-            auto& anim = entity.GetComponent<AnimationComponent>();
+            auto &anim = entity.GetComponent<AnimationComponent>();
 
             // If animation component has no AnimationGraph, or no bone entities then there is nothing to do
             if (anim.AnimationGraph && anim.BoneEntityIds.size() > 0)
@@ -1867,16 +1899,18 @@ namespace Almond
                 // So there is no need to look up the mapping of mesh -> joint index
                 // index 0 is root motion
                 // index 1 is fake root bone
-                const Pose* pose = anim.AnimationGraph->GetPose();
-                const auto* poseBoneTransforms = pose->GetBoneTransforms();
-                AL_CORE_ASSERT(pose->NumBones >= anim.BoneEntityIds.size() + 1, "Pose has fewer bones than expected! (expected at least: {0}, actual: {1})", anim.BoneEntityIds.size() + 1, pose->NumBones);
-                
+                const Pose *pose = anim.AnimationGraph->GetPose();
+                const auto *poseBoneTransforms = pose->GetBoneTransforms();
+                AL_CORE_ASSERT(pose->NumBones >= anim.BoneEntityIds.size() + 1,
+                               "Pose has fewer bones than expected! (expected at least: {0}, actual: {1})",
+                               anim.BoneEntityIds.size() + 1, pose->NumBones);
+
                 for (size_t i = 0; i < anim.BoneEntityIds.size(); ++i)
                 {
                     if (auto boneTransformEntity = TryGetEntityWithUUID(anim.BoneEntityIds[i]))
                     {
                         // Note: we're assuming there is always a transform component
-                        auto& transform = boneTransformEntity.GetComponent<TransformComponent>();
+                        auto &transform = boneTransformEntity.GetComponent<TransformComponent>();
                         transform.Translation = poseBoneTransforms[i + 1].Translation;
                         transform.SetRotation(poseBoneTransforms[i + 1].Rotation);
                         transform.Scale = poseBoneTransforms[i + 1].Scale;
@@ -1899,7 +1933,7 @@ namespace Almond
                     }
                     else
                     {
-                        auto& tc = entity.Transform();
+                        auto &tc = entity.Transform();
                         // 3. either we aren't simulating physics, or the target entity is not a physics body
                         //    => apply root motion directly to the target entity's transform
                         tc.Translation += anim.RootBoneTransform * pose->RootMotion.Translation;
@@ -1915,7 +1949,7 @@ namespace Almond
         }
     }
 
-    void Scene::OnRigidBodyComponentConstruct(entt::registry& registry, entt::entity entity)
+    void Scene::OnRigidBodyComponentConstruct(entt::registry &registry, entt::entity entity)
     {
         AL_PROFILE_FUNC();
 
@@ -1928,10 +1962,10 @@ namespace Almond
             physicsScene->DestroyBody(e);
     }
 
-    void Scene::OnRigidBodyComponentDestroy(entt::registry& registry, entt::entity entity)
+    void Scene::OnRigidBodyComponentDestroy(entt::registry &registry, entt::entity entity)
     {
         AL_PROFILE_FUNC();
-        AL_CORE_ASSERT(!m_IsEditorScene);   
+        AL_CORE_ASSERT(!m_IsEditorScene);
 
         if (!m_IsPlaying)
         {
@@ -1941,11 +1975,11 @@ namespace Almond
 
         if (auto physicsScene = GetPhysicsScene())
         {
-            physicsScene->DestroyBody({ entity, this });
+            physicsScene->DestroyBody({entity, this});
         }
     }
 
-    void Scene::OnAssetReloaded(const AssetHandle& assetHandle)
+    void Scene::OnAssetReloaded(const AssetHandle &assetHandle)
     {
         // get the asset
         Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
@@ -1956,9 +1990,14 @@ namespace Almond
                 OnAnimationGraphReloaded(assetHandle);
                 break;
             }
-            case AssetType::MeshSource:
+            case AssetType::Skeleton:
             {
-                OnMeshSourceReloaded(assetHandle);
+                OnSkeletonReloaded(assetHandle);
+                break;
+            }
+            case AssetType::Animation:
+            {
+                OnAnimationReloaded(assetHandle);
                 break;
             }
             case AssetType::Mesh:
@@ -1966,11 +2005,16 @@ namespace Almond
                 OnMeshReloaded(assetHandle);
                 break;
             }
+            case AssetType::MeshSource:
+            {
+                OnMeshSourceReloaded(assetHandle);
+                break;
+            }
         }
     }
 
 
-    void InstantiateAnimationGraph(Ref<AnimationGraphAsset> animationGraphAsset, AnimationComponent& anim)
+    void InstantiateAnimationGraph(Ref<AnimationGraphAsset> animationGraphAsset, AnimationComponent &anim)
     {
         auto oldGraph = anim.AnimationGraph;
         anim.AnimationGraph = animationGraphAsset->CreateInstance();
@@ -1990,12 +2034,18 @@ namespace Almond
                     // TODO: array values!
 
                     auto newValue = anim.AnimationGraph->InValue(id);
-                    if (oldValue.isBool() && newValue.isBool()) newValue.set(oldValue.getBool());
-                    else if (oldValue.isInt32() && newValue.isInt32()) newValue.set(oldValue.getInt32());
-                    else if (oldValue.isInt64() && newValue.isInt64()) newValue.set(oldValue.getInt64());
-                    else if (oldValue.isFloat32() && newValue.isFloat32()) newValue.set(oldValue.getFloat32());
-                    else if (oldValue.isFloat64() && newValue.isFloat64()) newValue.set(oldValue.getFloat64());
-                    else if (oldValue.isString() && newValue.isString()) newValue.set(oldValue.getString());
+                    if (oldValue.isBool() && newValue.isBool())
+                        newValue.set(oldValue.getBool());
+                    else if (oldValue.isInt32() && newValue.isInt32())
+                        newValue.set(oldValue.getInt32());
+                    else if (oldValue.isInt64() && newValue.isInt64())
+                        newValue.set(oldValue.getInt64());
+                    else if (oldValue.isFloat32() && newValue.isFloat32())
+                        newValue.set(oldValue.getFloat32());
+                    else if (oldValue.isFloat64() && newValue.isFloat64())
+                        newValue.set(oldValue.getFloat64());
+                    else if (oldValue.isString() && newValue.isString())
+                        newValue.set(oldValue.getString());
                     else if (oldValue.isObjectWithClassName(type::type_name<glm::vec3>()) && newValue.
                         isObjectWithClassName(type::type_name<glm::vec3>()))
                     {
@@ -2004,7 +2054,7 @@ namespace Almond
                         newValue.getObjectMemberAt(2).value.set(oldValue.getObjectMemberAt(2).value.getFloat32());
                     }
                 }
-                catch (const std::out_of_range&)
+                catch (const std::out_of_range &)
                 {
                 }
             }
@@ -2012,14 +2062,14 @@ namespace Almond
     }
 
 
-    void Scene::OnAnimationGraphReloaded(AssetHandle animationGraphHandle)
+    void Scene::OnAnimationGraphReloaded(AssetHandle handle)
     {
         auto view = GetAllEntitiesWith<AnimationComponent>();
         for (auto entity : view)
         {
             Entity e = {entity, this};
-            auto& anim = e.GetComponent<AnimationComponent>();
-            if (anim.AnimationGraphHandle == animationGraphHandle)
+            auto &anim = e.GetComponent<AnimationComponent>();
+            if (anim.AnimationGraphHandle == handle)
             {
                 auto animationGraphAsset = AssetManager::GetAsset<AnimationGraphAsset>(anim.AnimationGraphHandle);
                 if (
@@ -2041,15 +2091,92 @@ namespace Almond
         }
     }
 
+    void Scene::OnSkeletonReloaded(AssetHandle handle)
+	{
+		// Re-instantiate any animation graphs that refer to the reloaded Skeleton
+		auto animatedEntities = GetAllEntitiesWith<AnimationComponent>();
+		for (auto e : animatedEntities)
+		{
+			Entity entity = { e, this };
+			auto& anim = entity.GetComponent<AnimationComponent>();
+            if (auto animationGraphAsset = AssetManager::GetAsset<AnimationGraphAsset>(anim.AnimationGraphHandle))
+			{
+				bool needsReinstantiation = false;
+				bool needsBoneEntityRebuild = false;
+				if(animationGraphAsset->GetSkeletonHandle() == handle)
+				{
+					InstantiateAnimationGraph(animationGraphAsset, anim);
+					if (anim.AnimationGraph)
+					{
+						anim.BoneEntityIds = FindBoneEntityIds(entity, entity, anim.AnimationGraph->GetSkeleton());
+					}
+					anim.RootBoneTransform = FindRootBoneTransform(entity, anim.BoneEntityIds);
+				}
+			}
+		}
+	}
+    
+	void Scene::OnAnimationReloaded(AssetHandle handle)
+	{
+		// Re-instantiate any animation graphs that refer to the reloaded Animation
+		auto animatedEntities = GetAllEntitiesWith<AnimationComponent>();
+		for (auto e : animatedEntities)
+		{
+			Entity entity = { e, this };
+			auto& anim = entity.GetComponent<AnimationComponent>();
+            if (auto animationGraphAsset = AssetManager::GetAsset<AnimationGraphAsset>(anim.AnimationGraphHandle))
+			{
+				bool needsReinstantiation = false;
+				auto animationHandles = animationGraphAsset->GetAnimationHandles();
+				for (auto animationHandle : animationHandles)
+				{
+					if (animationHandle == handle)
+					{
+						InstantiateAnimationGraph(animationGraphAsset, anim);
+						anim.RootBoneTransform = FindRootBoneTransform(entity, anim.BoneEntityIds);
+						break;
+					}
+				}
+			}
+		}
+	}
+    
+	void Scene::OnMeshReloaded(AssetHandle handle)
+	{
+		auto meshEntities = GetAllEntitiesWith<MeshComponent>();
+		for (auto e : meshEntities)
+		{
+			Entity entity = { e, this };
+			auto& mc = entity.GetComponent<MeshComponent>();
+			if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
+			{
+				if (mesh->Handle == handle)
+				{
+					RebuildMeshEntityHierarchy(entity);
+				}
+			}
+		}
+	}
 
     void Scene::OnMeshSourceReloaded(AssetHandle meshSourceHandle)
     {
         // Re-instantiate any animation graphs that refer to the reloaded MeshSource
+        //
+        // Note (0x): Reloading MeshSource will also trigger reload of the skeleton and animation assets,
+        // and then we will re-instantiate the graph _again_ when those are reloaded.
+        // The reloads happen asynchronously though, so we can never be really sure exactly when they are
+        // going to happen, which makes it difficult to avoid re-instantiating the graph multiple times.
+        // We could just set the graph instance to null here (and then rely on the other reloads to re-instantiate it),
+        // but that will destroy any graph input values that the animation component has.
+        // (they will be reset to their default values when the new instance is created).
+        // For now, I think the annoyance of having the inputs reset to default outweighs re-instantiating 
+        // the graph multiple times, so multiple re-instantiation is what we're doing.
+        // Reload is infrequent enough that this is not really a big deal.
         auto animatedEntities = GetAllEntitiesWith<AnimationComponent>();
         for (auto e : animatedEntities)
         {
             Entity entity = {e, this};
-            auto& anim = entity.GetComponent<AnimationComponent>();
+            auto &anim = entity.GetComponent<AnimationComponent>();
             if (auto animationGraphAsset = AssetManager::GetAsset<AnimationGraphAsset>(anim.AnimationGraphHandle))
             {
                 bool needsReinstantiation = false;
@@ -2087,24 +2214,6 @@ namespace Almond
         }
     }
 
-    void Scene::OnMeshReloaded(AssetHandle meshHandle)
-    {
-        auto meshEntities = GetAllEntitiesWith<MeshComponent>();
-        for (auto e : meshEntities)
-        {
-            Entity entity = {e, this};
-            auto& mc = entity.GetComponent<MeshComponent>();
-            if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
-            {
-                if (mesh->Handle == meshHandle)
-                {
-                    RebuildMeshEntityHierarchy(entity);
-                }
-            }
-        }
-    }
-
-
     void Scene::SetViewportBounds(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom)
     {
         m_ViewportLeft = left;
@@ -2120,7 +2229,7 @@ namespace Almond
         auto view = m_Registry.view<CameraComponent>();
         for (auto entity : view)
         {
-            auto& comp = view.get<CameraComponent>(entity);
+            auto &comp = view.get<CameraComponent>(entity);
             if (comp.Primary)
             {
                 AL_CORE_ASSERT(comp.Camera.GetOrthographicSize() || comp.Camera.GetDegPerspectiveVerticalFOV(),
@@ -2132,7 +2241,7 @@ namespace Almond
     }
 
 
-    std::vector<UUID> Scene::GetAllChildren(const Entity& entity) const
+    std::vector<UUID> Scene::GetAllChildren(const Entity &entity) const
     {
         std::vector<UUID> result;
 
@@ -2148,17 +2257,17 @@ namespace Almond
         return result;
     }
 
-    Entity Scene::CreateEntity(const std::string& name)
+    Entity Scene::CreateEntity(const std::string &name)
     {
         return CreateChildEntity({}, name);
     }
 
-    Entity Scene::CreateChildEntity(const Entity& parent, const std::string& name)
+    Entity Scene::CreateChildEntity(const Entity &parent, const std::string &name)
     {
         AL_PROFILE_FUNC();
 
         auto entity = Entity{m_Registry.create(), this};
-        auto& idComponent = entity.AddComponent<IDComponent>();
+        auto &idComponent = entity.AddComponent<IDComponent>();
         idComponent.ID = {};
 
         entity.AddComponent<TransformComponent>();
@@ -2177,12 +2286,12 @@ namespace Almond
         return entity;
     }
 
-    Entity Scene::CreateEntityWithID(const UUID& uuid, const std::string& name, bool shouldSort)
+    Entity Scene::CreateEntityWithID(const UUID &uuid, const std::string &name, bool shouldSort)
     {
         AL_PROFILE_FUNC();
 
         auto entity = Entity{m_Registry.create(), this};
-        auto& idComponent = entity.AddComponent<IDComponent>();
+        auto &idComponent = entity.AddComponent<IDComponent>();
         idComponent.ID = uuid;
 
         entity.AddComponent<TransformComponent>();
@@ -2259,7 +2368,7 @@ namespace Almond
         SortEntities();
     }
 
-    void Scene::DestroyEntity(const UUID& entityID, bool excludeChildren, bool first)
+    void Scene::DestroyEntity(const UUID &entityID, bool excludeChildren, bool first)
     {
         auto it = m_EntityIDMap.find(entityID);
         if (it == m_EntityIDMap.end())
@@ -2272,14 +2381,14 @@ namespace Almond
     {
         if (entity.HasComponent<SubmeshComponent>())
         {
-            auto& mc = entity.GetComponent<SubmeshComponent>();
+            auto &mc = entity.GetComponent<SubmeshComponent>();
             if (AssetManager::IsAssetHandleValid(mc.Mesh))
             {
                 if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
                 {
                     if (auto meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()); meshSource)
                     {
-                        const auto& submeshes = meshSource->GetSubmeshes();
+                        const auto &submeshes = meshSource->GetSubmeshes();
                         if (mc.SubmeshIndex < submeshes.size())
                         {
                             entity.Transform().SetTransform(submeshes[mc.SubmeshIndex].LocalTransform);
@@ -2300,16 +2409,16 @@ namespace Almond
     }
 
     template <typename T>
-    static void CopyComponent(entt::registry& dstRegistry, entt::registry& srcRegistry,
-                              const std::unordered_map<UUID, entt::entity>& enttMap)
+    static void CopyComponent(entt::registry &dstRegistry, entt::registry &srcRegistry,
+                              const std::unordered_map<UUID, entt::entity> &enttMap)
     {
         auto srcEntities = srcRegistry.view<T>();
         for (auto srcEntity : srcEntities)
         {
             entt::entity destEntity = enttMap.at(srcRegistry.get<IDComponent>(srcEntity).ID);
 
-            auto& srcComponent = srcRegistry.get<T>(srcEntity);
-            auto& destComponent = dstRegistry.emplace_or_replace<T>(destEntity, srcComponent);
+            auto &srcComponent = srcRegistry.get<T>(srcEntity);
+            auto &destComponent = dstRegistry.emplace_or_replace<T>(destEntity, srcComponent);
         }
     }
 
@@ -2398,164 +2507,166 @@ namespace Almond
         return newEntity;
     }
 
-    void Scene::BuildMeshEntityHierarchy(const Entity& parent, Ref<Mesh> mesh, const MeshNode& node)
+    void Scene::BuildMeshEntityHierarchy(const Entity &parent, Ref<Mesh> mesh, const MeshNode &node)
     {
         Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource());
 
-		// capture meshSource and nodes, so we don't have to keep getting them as we recurse
-		std::function<void(Entity, const MeshNode&)> recurse = [&](Entity parent, const MeshNode& node)
-		{
-			// Note (0x): Skip "empty" root node where possible.  We do this because:
-			// 1) Assimp forces a single root node and will insert one if the asset has multiple nodes at top level.
-			//    We don't need or want this so remove it.
-			// 2) It simplifies the entity hierarchy in Almond
-			// 3) It's one less matrix multiplication that has to be done every time you
-			//    need to calculate the world transform of an entity.
-			//
-			// "empty" means the node is not itself a mesh.
-			//
-			// Skipping an empty root node can only be done if:
-			// - The root node's transform is identity
-			// - OR neither the root node nor any of its immediate children are part of an animated mesh's skeleton
-			//   (see comment below)
-			//
-			// When we skip the root node, we must still apply its transform to its children so that everything ends up
-			// in the right place and the right size.
-			// However, later on animation will apply its own transforms to the nodes.  The animation system has no way of knowing
-			// that we've secretly fiddled with transforms here.  So animation will undo the application of skipped root node's
-			// transform and will mess everything up.
-			auto canSkipRoot = [meshSource](const MeshNode& node)
-			{
-				if (node.Submeshes.size() > 0)
-				{
-					return false;
-				}
+        // capture meshSource and nodes, so we don't have to keep getting them as we recurse
+        std::function<void(Entity, const MeshNode &)> recurse = [&](Entity parent, const MeshNode &node)
+        {
+            // Note (0x): Skip "empty" root node where possible.  We do this because:
+            // 1) Assimp forces a single root node and will insert one if the asset has multiple nodes at top level.
+            //    We don't need or want this so remove it.
+            // 2) It simplifies the entity hierarchy in Almond
+            // 3) It's one less matrix multiplication that has to be done every time you
+            //    need to calculate the world transform of an entity.
+            //
+            // "empty" means the node is not itself a mesh.
+            //
+            // Skipping an empty root node can only be done if:
+            // - The root node's transform is identity
+            // - OR neither the root node nor any of its immediate children are part of an animated mesh's skeleton
+            //   (see comment below)
+            //
+            // When we skip the root node, we must still apply its transform to its children so that everything ends up
+            // in the right place and the right size.
+            // However, later on animation will apply its own transforms to the nodes.  The animation system has no way of knowing
+            // that we've secretly fiddled with transforms here.  So animation will undo the application of skipped root node's
+            // transform and will mess everything up.
+            auto canSkipRoot = [meshSource](const MeshNode &node)
+            {
+                if (node.Submeshes.size() > 0)
+                {
+                    return false;
+                }
 
-				if (node.LocalTransform == glm::identity<glm::mat4>())
-				{
-					return true;
-				}
+                if (node.LocalTransform == glm::identity<glm::mat4>())
+                {
+                    return true;
+                }
 
-				if (auto* skeleton = meshSource->GetSkeleton(); skeleton && !skeleton->IsEmpty())
-				{
-					if (node.Name == skeleton->GetBoneName(0))
-					{
-						return false;
-					}
-					for (uint32_t child : node.Children)
-					{
-						if (meshSource->GetNodes()[child].Name == skeleton->GetBoneName(0))
-						{
-							return false;
-						}
-					}
-				}
+                if (auto *skeleton = meshSource->GetSkeleton(); skeleton && !skeleton->IsEmpty())
+                {
+                    if (node.Name == skeleton->GetBoneName(0))
+                    {
+                        return false;
+                    }
+                    for (uint32_t child : node.Children)
+                    {
+                        if (meshSource->GetNodes()[child].Name == skeleton->GetBoneName(0))
+                        {
+                            return false;
+                        }
+                    }
+                }
 
-				return true;
-			};
+                return true;
+            };
 
-			// Non-root nodes in the asset can be skipped if:
-			// - They have no meshes attached
-			// - AND they are not animated (i.e. are not part of the skeleton)
-			// - AND they have no children with meshes or bones
-			//
-			// This is mainly useful for removing default "Camera" and "Light" nodes that Blender
-			// may have added to the scene (and the user may have forgotten to exclude during export from Blender)
-			std::function<bool(const MeshNode&)> canSkipNode = [&](const MeshNode& node)
-			{
-				if (node.Submeshes.size() > 0)
-				{
-					return false;
-				}
+            // Non-root nodes in the asset can be skipped if:
+            // - They have no meshes attached
+            // - AND they are not animated (i.e. are not part of the skeleton)
+            // - AND they have no children with meshes or bones
+            //
+            // This is mainly useful for removing default "Camera" and "Light" nodes that Blender
+            // may have added to the scene (and the user may have forgotten to exclude during export from Blender)
+            std::function<bool(const MeshNode &)> canSkipNode = [&](const MeshNode &node)
+            {
+                if (node.Submeshes.size() > 0)
+                {
+                    return false;
+                }
 
-				if (auto* skeleton = meshSource->GetSkeleton(); skeleton && !skeleton->IsEmpty())
-				{
-					if (std::ranges::find(skeleton->GetBoneNames(), node.Name) != skeleton->GetBoneNames().end())
-					{
-						return false;
-					}
-				}
+                if (auto *skeleton = meshSource->GetSkeleton(); skeleton && !skeleton->IsEmpty())
+                {
+                    if (std::ranges::find(skeleton->GetBoneNames(), node.Name) != skeleton->GetBoneNames().end())
+                    {
+                        return false;
+                    }
+                }
 
-				for (uint32_t child : node.Children)
-				{
-					if (!canSkipNode(meshSource->GetNodes()[child]))
-					{
-						return false;
-					}
-				}
+                for (uint32_t child : node.Children)
+                {
+                    if (!canSkipNode(meshSource->GetNodes()[child]))
+                    {
+                        return false;
+                    }
+                }
 
-				return true;
-			};
+                return true;
+            };
 
-			const auto& nodes = meshSource->GetNodes();
-			if (node.IsRoot() && canSkipRoot(node))
-			{
-				for (uint32_t child : node.Children)
-				{
-					MeshNode childNode = nodes[child];
-					childNode.LocalTransform = node.LocalTransform * childNode.LocalTransform;
-					recurse(parent, childNode);
-				}
-				return;
-			}
+            const auto &nodes = meshSource->GetNodes();
+            if (node.IsRoot() && canSkipRoot(node))
+            {
+                for (uint32_t child : node.Children)
+                {
+                    MeshNode childNode = nodes[child];
+                    childNode.LocalTransform = node.LocalTransform * childNode.LocalTransform;
+                    recurse(parent, childNode);
+                }
+                return;
+            }
 
-			if (!canSkipNode(node))
-			{
-				Entity nodeEntity = CreateChildEntity(parent, node.Name);
-				nodeEntity.Transform().SetTransform(node.LocalTransform);
-				nodeEntity.AddComponent<MeshTagComponent>(); // TODO: (0x) Add correct root entity id
+            if (!canSkipNode(node))
+            {
+                Entity nodeEntity = CreateChildEntity(parent, node.Name);
+                nodeEntity.Transform().SetTransform(node.LocalTransform);
+                nodeEntity.AddComponent<MeshTagComponent>(); // TODO: (0x) Add correct root entity id
 
-				if (node.Submeshes.size() == 1)
-				{
-					// Node == Mesh in this case
-					uint32_t submeshIndex = node.Submeshes[0];
-					auto& mc = nodeEntity.AddComponent<SubmeshComponent>(mesh->Handle, submeshIndex);
+                if (node.Submeshes.size() == 1)
+                {
+                    // Node == Mesh in this case
+                    uint32_t submeshIndex = node.Submeshes[0];
+                    auto &mc = nodeEntity.AddComponent<SubmeshComponent>(mesh->Handle, submeshIndex);
 
-					if (mesh->ShouldGenerateColliders())
-					{
-						auto& colliderComponent = nodeEntity.AddComponent<MeshColliderComponent>();
-						Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(nodeEntity, colliderComponent);
-						colliderComponent.ColliderAsset = colliderAsset->Handle;
-						colliderComponent.SubmeshIndex = submeshIndex;
-						colliderComponent.UseSharedShape = colliderAsset->AlwaysShareShape;
-						nodeEntity.AddComponent<RigidBodyComponent>();
-					}
-				}
-				else if (node.Submeshes.size() > 1)
-				{
-					// Create one entity per child mesh, parented under node
-					for (uint32_t i = 0; i < node.Submeshes.size(); i++)
-					{
-						uint32_t submeshIndex = node.Submeshes[i];
+                    if (mesh->ShouldGenerateColliders())
+                    {
+                        auto &colliderComponent = nodeEntity.AddComponent<MeshColliderComponent>();
+                        Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(
+                            nodeEntity, colliderComponent);
+                        colliderComponent.ColliderAsset = colliderAsset->Handle;
+                        colliderComponent.SubmeshIndex = submeshIndex;
+                        colliderComponent.UseSharedShape = colliderAsset->AlwaysShareShape;
+                        nodeEntity.AddComponent<RigidBodyComponent>();
+                    }
+                }
+                else if (node.Submeshes.size() > 1)
+                {
+                    // Create one entity per child mesh, parented under node
+                    for (uint32_t i = 0; i < node.Submeshes.size(); i++)
+                    {
+                        uint32_t submeshIndex = node.Submeshes[i];
 
-						// NOTE(Yan): original implemenation use to use "mesh name" from assimp;
-						//            we don't store that so use node name instead. Maybe we
-						//            should store it?
-						Entity childEntity = CreateChildEntity(nodeEntity, node.Name);
+                        // NOTE(Yan): original implemenation use to use "mesh name" from assimp;
+                        //            we don't store that so use node name instead. Maybe we
+                        //            should store it?
+                        Entity childEntity = CreateChildEntity(nodeEntity, node.Name);
 
-						childEntity.AddComponent<MeshTagComponent>(); // TODO: (0x) Add correct root entity id
-						childEntity.AddComponent<SubmeshComponent>(mesh->Handle, submeshIndex);
+                        childEntity.AddComponent<MeshTagComponent>(); // TODO: (0x) Add correct root entity id
+                        childEntity.AddComponent<SubmeshComponent>(mesh->Handle, submeshIndex);
 
-						if (mesh->ShouldGenerateColliders())
-						{
-							auto& colliderComponent = childEntity.AddComponent<MeshColliderComponent>();
-							Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(childEntity, colliderComponent);
-							colliderComponent.ColliderAsset = colliderAsset->Handle;
-							colliderComponent.SubmeshIndex = submeshIndex;
-							colliderComponent.UseSharedShape = colliderAsset->AlwaysShareShape;
-							childEntity.AddComponent<RigidBodyComponent>();
-						}
-					}
-				}
+                        if (mesh->ShouldGenerateColliders())
+                        {
+                            auto &colliderComponent = childEntity.AddComponent<MeshColliderComponent>();
+                            Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(
+                                childEntity, colliderComponent);
+                            colliderComponent.ColliderAsset = colliderAsset->Handle;
+                            colliderComponent.SubmeshIndex = submeshIndex;
+                            colliderComponent.UseSharedShape = colliderAsset->AlwaysShareShape;
+                            childEntity.AddComponent<RigidBodyComponent>();
+                        }
+                    }
+                }
 
-				for (uint32_t child : node.Children)
-				{
-					recurse(nodeEntity, nodes[child]);
-				}
-			}
-		};
+                for (uint32_t child : node.Children)
+                {
+                    recurse(nodeEntity, nodes[child]);
+                }
+            }
+        };
 
-		recurse(parent, node);
+        recurse(parent, node);
     }
 
 
@@ -2576,7 +2687,7 @@ namespace Almond
     // Reparent any child entities that do not have the MeshTagComponent to the root entity.
     // This is used during mesh asset reload to preserve any non-mesh entities that may have
     // been added in to the scene entity hierarchy.
-    void ReparentNonMeshChildren(Scene& context, Entity entity, Entity rootEntity)
+    void ReparentNonMeshChildren(Scene &context, Entity entity, Entity rootEntity)
     {
         auto childIds = entity.Children();
         for (auto childId : childIds)
@@ -2595,7 +2706,7 @@ namespace Almond
 
     // Destroy any child entities that have the MeshTagComponent.
     // This is used during mesh asset reload to remove the old mesh entity hierarchy.
-    void DestroyMeshChildren(Scene& context, Entity entity)
+    void DestroyMeshChildren(Scene &context, Entity entity)
     {
         auto childIds = entity.Children();
         for (auto childId : childIds)
@@ -2625,7 +2736,7 @@ namespace Almond
         // Destroy and then re-create the mesh entity hierarchy
         DestroyMeshChildren(*this, rootEntity);
 
-        auto& mc = rootEntity.GetComponent<MeshComponent>();
+        auto &mc = rootEntity.GetComponent<MeshComponent>();
         if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
         {
             if (auto meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()); meshSource)
@@ -2642,10 +2753,10 @@ namespace Almond
         auto assetData = Library::GetEditorAssetManager()->GetMetadata(mesh->Handle);
         Entity rootEntity = CreateEntity(assetData.FilePath.stem().string());
         rootEntity.AddComponent<StaticMeshComponent>(mesh->Handle);
-        const auto& meshMetadata = Library::GetEditorAssetManager()->GetMetadata(mesh->Handle);
+        const auto &meshMetadata = Library::GetEditorAssetManager()->GetMetadata(mesh->Handle);
         if (mesh->ShouldGenerateColliders())
         {
-            auto& colliderComponent = rootEntity.AddComponent<MeshColliderComponent>();
+            auto &colliderComponent = rootEntity.AddComponent<MeshColliderComponent>();
             Ref<MeshColliderAsset> colliderAsset = PhysicsSystem::GetOrCreateColliderAsset(
                 rootEntity, colliderComponent);
             colliderComponent.ColliderAsset = colliderAsset->Handle;
@@ -2656,10 +2767,10 @@ namespace Almond
         return rootEntity;
     }
 
-    void Scene::BuildBoneEntityIds(const Entity& entity)
+    void Scene::BuildBoneEntityIds(const Entity &entity)
     {
         BuildMeshBoneEntityIds(entity, entity);
-        
+
         // AnimationComponent may not be a direct child of the entity.
         // We must rebuild the animation component bone entity ids from the oldest ancestor
         Entity animationEntity = entity;
@@ -2711,7 +2822,7 @@ namespace Almond
         }
     }
 
-    std::vector<UUID> Scene::FindBoneEntityIds(Entity entity, Entity rootEntity, const Skeleton* skeleton)
+    std::vector<UUID> Scene::FindBoneEntityIds(Entity entity, Entity rootEntity, const Skeleton *skeleton)
     {
         std::vector<UUID> boneEntityIds;
 
@@ -2723,7 +2834,7 @@ namespace Almond
                 auto boneNames = skeleton->GetBoneNames();
                 boneEntityIds.reserve(boneNames.size());
                 bool foundAtLeastOne = false;
-                for (const auto& boneName : boneNames)
+                for (const auto &boneName : boneNames)
                 {
                     bool found = false;
                     Entity e = entity;
@@ -2749,10 +2860,11 @@ namespace Almond
         return boneEntityIds;
     }
 
-    glm::mat3 Scene::FindRootBoneTransform(const Entity &entity, const std::vector<UUID>& boneEntityIds)
+    glm::mat3 Scene::FindRootBoneTransform(const Entity &entity, const std::vector<UUID> &boneEntityIds)
     {
         // work out transform of animated root bone relative to entity
-        if (boneEntityIds.empty()) {
+        if (boneEntityIds.empty())
+        {
             return glm::identity<glm::mat3>();
         }
         glm::mat4 transform = glm::identity<glm::mat4>();
@@ -2766,10 +2878,10 @@ namespace Almond
             }
         }
         // we only need the rotation and scale
-        return glm::mat3{ transform };
+        return glm::mat3{transform};
     }
 
-    Entity Scene::GetEntityWithUUID(const UUID& id) const
+    Entity Scene::GetEntityWithUUID(const UUID &id) const
     {
         //AL_PROFILE_FUNC();
         AL_CORE_VERIFY(m_EntityIDMap.contains(id),
@@ -2777,7 +2889,7 @@ namespace Almond
         return m_EntityIDMap.at(id);
     }
 
-    Entity Scene::TryGetEntityWithUUID(const UUID& id) const
+    Entity Scene::TryGetEntityWithUUID(const UUID &id) const
     {
         //AL_PROFILE_FUNC();
         if (const auto iter = m_EntityIDMap.find(id); iter != m_EntityIDMap.end())
@@ -2785,7 +2897,7 @@ namespace Almond
         return Entity{};
     }
 
-    Entity Scene::TryGetEntityWithTag(const std::string& tag)
+    Entity Scene::TryGetEntityWithTag(const std::string &tag)
     {
         //AL_PROFILE_FUNC();
         auto entities = GetAllEntitiesWith<TagComponent>();
@@ -2797,12 +2909,12 @@ namespace Almond
         return Entity{};
     }
 
-    Entity Scene::TryGetDescendantEntityWithTag(Entity entity, const std::string& tag)
+    Entity Scene::TryGetDescendantEntityWithTag(Entity entity, const std::string &tag)
     {
         //AL_PROFILE_FUNC();
         if (entity)
         {
-            if (auto* tc = entity.TryGetComponent<TagComponent>(); tc && tc->Tag == tag)
+            if (auto *tc = entity.TryGetComponent<TagComponent>(); tc && tc->Tag == tag)
                 return entity;
 
             for (const auto childId : entity.Children())
@@ -2833,7 +2945,7 @@ namespace Almond
         if (!parent)
             return;
 
-        auto& transform = entity.Transform();
+        auto &transform = entity.Transform();
         glm::mat4 parentTransform = GetWorldSpaceTransformMatrix(parent);
         glm::mat4 localTransform = inverse(parentTransform) * transform.GetTransform();
         transform.SetTransform(localTransform);
@@ -2849,7 +2961,7 @@ namespace Almond
             return;
 
         glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
-        auto& entityTransform = entity.Transform();
+        auto &entityTransform = entity.Transform();
         entityTransform.SetTransform(transform);
     }
 
@@ -2865,7 +2977,7 @@ namespace Almond
         return transform * entity.Transform().GetTransform();
     }
 
-    void Scene::SetWorldSpaceTransformMatrix(Entity entity, const glm::mat4& transform)
+    void Scene::SetWorldSpaceTransformMatrix(Entity entity, const glm::mat4 &transform)
     {
         AL_PROFILE_FUNC();
 
@@ -2874,9 +2986,9 @@ namespace Almond
         glm::mat4 localTransform = glm::inverse(parentTransform) * transform;
         entity.Transform().SetTransform(localTransform);
     }
-    
+
     // TODO: Definitely cache this at some point
-    TransformComponent Scene::GetWorldSpaceTransform(const Entity& entity)
+    TransformComponent Scene::GetWorldSpaceTransform(const Entity &entity)
     {
         AL_PROFILE_FUNC();
 
@@ -2886,7 +2998,7 @@ namespace Almond
         return transformComponent;
     }
 
-    void Scene::SetWorldSpaceTransform(Entity entity, const TransformComponent& transform)
+    void Scene::SetWorldSpaceTransform(Entity entity, const TransformComponent &transform)
     {
         AL_PROFILE_FUNC();
 
@@ -2930,7 +3042,7 @@ namespace Almond
         if (!parent)
             return;
 
-        auto& parentChildren = parent.Children();
+        auto &parentChildren = parent.Children();
         std::erase(parentChildren, entity.GetUUID());
 
         if (convertToWorldSpace)
@@ -2940,10 +3052,10 @@ namespace Almond
     }
 
     // Copy to runtime
-    void Scene::CopyTo(Ref<Scene>& target)
+    void Scene::CopyTo(Ref<Scene> &target)
     {
         AL_PROFILE_FUNC();
-        
+
         target->m_Name = m_Name;
 
         // Environment
@@ -2993,7 +3105,7 @@ namespace Almond
         CopyComponent<MeshColliderComponent>(target->m_Registry, m_Registry, enttMap);
         CopyComponent<AudioComponent>(target->m_Registry, m_Registry, enttMap);
         CopyComponent<AudioListenerComponent>(target->m_Registry, m_Registry, enttMap);
-        
+
         target->m_ViewportLeft = m_ViewportLeft;
         target->m_ViewportTop = m_ViewportTop;
         target->m_ViewportRight = m_ViewportRight;
@@ -3012,12 +3124,12 @@ namespace Almond
             DuplicateAnimationInstance(destEntity, srcEntity);
             //BuildBoneEntityIds(destEntity);  // Note (0x): rebuilding bone entity ids is unnecessary because the ids are the same in the target
 
-            auto& anim = destEntity.GetComponent<AnimationComponent>();
+            auto &anim = destEntity.GetComponent<AnimationComponent>();
             anim.RootBoneTransform = FindRootBoneTransform(destEntity, anim.BoneEntityIds);
         }
     }
 
-    Ref<Scene> Scene::GetScene(const UUID& uuid)
+    Ref<Scene> Scene::GetScene(const UUID &uuid)
     {
         if (s_ActiveScenes.contains(uuid))
             return s_ActiveScenes.at(uuid);
@@ -3032,7 +3144,7 @@ namespace Almond
         return m_Registry.get<PhysicsSceneComponent>(m_SceneEntity).PhysicsWorld;
     }
 
-    void Scene::OnSceneTransition(const AssetHandle& scene)
+    void Scene::OnSceneTransition(const AssetHandle &scene)
     {
         if (m_OnSceneTransitionCallback)
             m_OnSceneTransitionCallback(scene);
@@ -3049,7 +3161,7 @@ namespace Almond
     void Scene::DuplicateAnimationInstance(Entity dest, Entity src)
     {
         AL_CORE_ASSERT(dest.HasComponent<AnimationComponent>(), "Destination entity does not have AnimationComponent!");
-        auto& animDest = dest.GetComponent<AnimationComponent>();
+        auto &animDest = dest.GetComponent<AnimationComponent>();
         if (animDest.AnimationGraph)
         {
             if (auto animGraphAsset = AssetManager::GetAsset<AnimationGraphAsset>(animDest.AnimationGraphHandle);
@@ -3058,19 +3170,25 @@ namespace Almond
                 animDest.AnimationGraph = animGraphAsset->CreateInstance();
             }
 
-            auto& animSrc = src.GetComponent<AnimationComponent>();
+            auto &animSrc = src.GetComponent<AnimationComponent>();
             for (auto [id, srcValue] : animSrc.AnimationGraph->Ins)
             {
                 try
                 {
                     auto dstValue = animDest.AnimationGraph->InValue(id);
-                    if (dstValue.isInt32()) dstValue.set(srcValue.getInt32());
-                    else if (dstValue.isInt64()) dstValue.set(srcValue.getInt64());
-                    else if (dstValue.isFloat32()) dstValue.set(srcValue.getFloat32());
-                    else if (dstValue.isFloat64()) dstValue.set(srcValue.getFloat64());
-                    else if (dstValue.isBool())    dstValue.set(srcValue.getBool());
+                    if (dstValue.isInt32())
+                        dstValue.set(srcValue.getInt32());
+                    else if (dstValue.isInt64())
+                        dstValue.set(srcValue.getInt64());
+                    else if (dstValue.isFloat32())
+                        dstValue.set(srcValue.getFloat32());
+                    else if (dstValue.isFloat64())
+                        dstValue.set(srcValue.getFloat64());
+                    else
+                        if (dstValue.isBool())
+                            dstValue.set(srcValue.getBool());
                 }
-                catch (const std::out_of_range&)
+                catch (const std::out_of_range &)
                 {
                 }
             }
@@ -3083,12 +3201,12 @@ namespace Almond
         return Ref<Scene>::Create("Empty", false, false);
     }
 
-    static void InsertMeshMaterials(const AssetHandle& meshSource, std::unordered_set<AssetHandle>& assetList)
+    static void InsertMeshMaterials(const AssetHandle &meshSource, std::unordered_set<AssetHandle> &assetList)
     {
         if (auto meshSourceAsset = AssetManager::GetAsset<MeshSource>(meshSource); meshSourceAsset)
         {
             // Mesh materials
-            const auto& materials = meshSourceAsset->GetMaterials();
+            const auto &materials = meshSourceAsset->GetMaterials();
             assetList.insert(materials.begin(), materials.end());
 
             for (AssetHandle handle : materials)
@@ -3122,7 +3240,7 @@ namespace Almond
             auto view = m_Registry.view<SubmeshComponent>();
             for (auto entity : view)
             {
-                auto& mc = m_Registry.get<SubmeshComponent>(entity);
+                auto &mc = m_Registry.get<SubmeshComponent>(entity);
                 if (mc.Mesh)
                 {
                     if (AssetManager::GetMemoryAsset(mc.Mesh))
@@ -3155,8 +3273,8 @@ namespace Almond
 
                 if (mc.MaterialTable)
                 {
-                    auto& materialAssets = mc.MaterialTable->GetMaterials();
-                    for (auto& [index, materialAssetHandle] : materialAssets)
+                    auto &materialAssets = mc.MaterialTable->GetMaterials();
+                    for (auto &[index, materialAssetHandle] : materialAssets)
                     {
                         if (AssetManager::IsAssetHandleValid(materialAssetHandle))
                         {
@@ -3193,7 +3311,7 @@ namespace Almond
             auto view = m_Registry.view<StaticMeshComponent>();
             for (auto entity : view)
             {
-                auto& mc = m_Registry.get<StaticMeshComponent>(entity);
+                auto &mc = m_Registry.get<StaticMeshComponent>(entity);
                 if (mc.StaticMesh)
                 {
                     if (AssetManager::GetMemoryAsset(mc.StaticMesh))
@@ -3219,8 +3337,8 @@ namespace Almond
 
                 if (mc.MaterialTable)
                 {
-                    auto& materialAssets = mc.MaterialTable->GetMaterials();
-                    for (auto& [index, materialAssetHandle] : materialAssets)
+                    auto &materialAssets = mc.MaterialTable->GetMaterials();
+                    for (auto &[index, materialAssetHandle] : materialAssets)
                     {
                         if (AssetManager::IsAssetHandleValid(materialAssetHandle))
                         {
@@ -3257,7 +3375,7 @@ namespace Almond
             auto view = m_Registry.view<AnimationComponent>();
             for (auto entity : view)
             {
-                const auto& ac = m_Registry.get<AnimationComponent>(entity);
+                const auto &ac = m_Registry.get<AnimationComponent>(entity);
                 if (AssetManager::GetMemoryAsset(ac.AnimationGraphHandle))
                     continue;
 
@@ -3281,7 +3399,7 @@ namespace Almond
                         }
                     }
 
-                    const auto& animationHandles = animationGraph->GetAnimationHandles();
+                    const auto &animationHandles = animationGraph->GetAnimationHandles();
                     for (auto animationHandle : animationHandles)
                     {
                         if (auto animationAsset = AssetManager::GetAsset<AnimationAsset>(animationHandle);
@@ -3320,7 +3438,7 @@ namespace Almond
             auto view = m_Registry.view<SpriteRendererComponent>();
             for (auto entity : view)
             {
-                const auto& src = m_Registry.get<SpriteRendererComponent>(entity);
+                const auto &src = m_Registry.get<SpriteRendererComponent>(entity);
                 if (src.Texture)
                 {
                     if (AssetManager::GetMemoryAsset(src.Texture))
@@ -3343,7 +3461,7 @@ namespace Almond
             auto view = m_Registry.view<TextComponent>();
             for (auto entity : view)
             {
-                const auto& tc = m_Registry.get<TextComponent>(entity);
+                const auto &tc = m_Registry.get<TextComponent>(entity);
                 if (tc.FontHandle)
                 {
                     if (AssetManager::GetMemoryAsset(tc.FontHandle))
@@ -3366,7 +3484,7 @@ namespace Almond
             auto view = m_Registry.view<BoxColliderComponent>();
             for (auto entity : view)
             {
-                const auto& bcc = m_Registry.get<BoxColliderComponent>(entity);
+                const auto &bcc = m_Registry.get<BoxColliderComponent>(entity);
             }
         }
 
@@ -3375,7 +3493,7 @@ namespace Almond
             auto view = m_Registry.view<SphereColliderComponent>();
             for (auto entity : view)
             {
-                const auto& scc = m_Registry.get<SphereColliderComponent>(entity);
+                const auto &scc = m_Registry.get<SphereColliderComponent>(entity);
             }
         }
 
@@ -3384,7 +3502,7 @@ namespace Almond
             auto view = m_Registry.view<CapsuleColliderComponent>();
             for (auto entity : view)
             {
-                const auto& ccc = m_Registry.get<CapsuleColliderComponent>(entity);
+                const auto &ccc = m_Registry.get<CapsuleColliderComponent>(entity);
             }
         }
 
@@ -3393,7 +3511,7 @@ namespace Almond
             auto view = m_Registry.view<MeshColliderComponent>();
             for (auto entity : view)
             {
-                const auto& mcc = m_Registry.get<MeshColliderComponent>(entity);
+                const auto &mcc = m_Registry.get<MeshColliderComponent>(entity);
                 if (mcc.ColliderAsset)
                 {
                     if (AssetManager::GetMemoryAsset(mcc.ColliderAsset))
@@ -3416,7 +3534,7 @@ namespace Almond
             auto view = m_Registry.view<SkyLightComponent>();
             for (auto entity : view)
             {
-                const auto& slc = m_Registry.get<SkyLightComponent>(entity);
+                const auto &slc = m_Registry.get<SkyLightComponent>(entity);
                 if (slc.SceneEnvironment)
                 {
                     if (AssetManager::GetMemoryAsset(slc.SceneEnvironment))

@@ -41,7 +41,7 @@ namespace Almond
 
     namespace Utils
     {
-        glm::mat4 Mat4FromAIMatrix4x4(const aiMatrix4x4& matrix)
+        glm::mat4 Mat4FromAIMatrix4x4(const aiMatrix4x4 &matrix)
         {
             glm::mat4 result;
             //the a,b,c,d in assimp is the row ; the 1,2,3,4 is the column
@@ -89,8 +89,8 @@ namespace Almond
 #endif
     }
 
-    AssimpMeshImporter::AssimpMeshImporter(const std::filesystem::path& path)
-        : m_Path(path)
+    AssimpMeshImporter::AssimpMeshImporter(const std::filesystem::path &path) :
+        m_Path(path)
     {
         AssimpLogStream::Initialize();
     }
@@ -104,7 +104,7 @@ namespace Almond
         Assimp::Importer importer;
         importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
 
-        const aiScene* scene = importer.ReadFile(m_Path.string(), s_MeshImportFlags);
+        const aiScene *scene = importer.ReadFile(m_Path.string(), s_MeshImportFlags);
         if (!scene /* || !scene->HasMeshes()*/)
         // note: scene can legit contain no meshes (e.g. it could contain an armature, an animation, and no skin (mesh)))
         {
@@ -161,7 +161,8 @@ namespace Almond
 #endif
 
         meshSource->m_Skeleton = AssimpAnimationImporter::ImportSkeleton(scene);
-        AL_CORE_INFO_TAG("Animation", "Skeleton {0} found in mesh file '{1}'", meshSource->HasSkeleton() ? "" : "not", m_Path.string());
+        AL_CORE_INFO_TAG("Animation", "Skeleton {0} found in mesh file '{1}'", meshSource->HasSkeleton() ? "" : "not",
+                         m_Path.string());
 
         // Actual load of the animations is deferred until later.
         // Because:
@@ -184,7 +185,7 @@ namespace Almond
             meshSource->m_Submeshes.reserve(scene->mNumMeshes);
             for (unsigned m = 0; m < scene->mNumMeshes; m++)
             {
-                aiMesh* mesh = scene->mMeshes[m];
+                aiMesh *mesh = scene->mMeshes[m];
 
                 if (!mesh->HasPositions())
                 {
@@ -201,7 +202,7 @@ namespace Almond
                 bool skip = !mesh->HasPositions() || !mesh->HasNormals();
 
                 // still have to create a placeholder submesh even if we are skipping it (otherwise TraverseNodes() does not work)
-                Submesh& submesh = meshSource->m_Submeshes.emplace_back();
+                Submesh &submesh = meshSource->m_Submeshes.emplace_back();
                 submesh.BaseVertex = vertexCount;
                 submesh.BaseIndex = indexCount;
                 submesh.MaterialIndex = mesh->mMaterialIndex;
@@ -209,13 +210,14 @@ namespace Almond
                 submesh.IndexCount = skip ? 0 : mesh->mNumFaces * 3;
                 submesh.MeshName = mesh->mName.C_Str();
 
-                if (skip) continue;
+                if (skip)
+                    continue;
 
                 vertexCount += mesh->mNumVertices;
                 indexCount += submesh.IndexCount;
 
                 // Vertices
-                auto& aabb = submesh.BoundingBox;
+                auto &aabb = submesh.BoundingBox;
                 aabb.Min = {FLT_MAX, FLT_MAX, FLT_MAX};
                 aabb.Max = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
                 for (size_t i = 0; i < mesh->mNumVertices; i++)
@@ -263,10 +265,10 @@ namespace Almond
 			Utils::PrintNode(scene->mRootNode, 0);
 #endif
 
-            MeshNode& rootNode = meshSource->m_Nodes.emplace_back();
+            MeshNode &rootNode = meshSource->m_Nodes.emplace_back();
             TraverseNodes(meshSource, scene->mRootNode, 0);
 
-            for (const auto& submesh : meshSource->m_Submeshes)
+            for (const auto &submesh : meshSource->m_Submeshes)
             {
                 AABB transformedSubmeshAABB = submesh.BoundingBox;
                 auto min = glm::vec3(submesh.Transform * glm::vec4(transformedSubmeshAABB.Min, 1.0f));
@@ -287,15 +289,15 @@ namespace Almond
             meshSource->m_BoneInfluences.resize(meshSource->m_Vertices.size());
             for (uint32_t m = 0; m < scene->mNumMeshes; m++)
             {
-                aiMesh* mesh = scene->mMeshes[m];
-                Submesh& submesh = meshSource->m_Submeshes[m];
+                aiMesh *mesh = scene->mMeshes[m];
+                Submesh &submesh = meshSource->m_Submeshes[m];
 
                 if (mesh->mNumBones > 0)
                 {
                     submesh.IsRigged = true;
                     for (uint32_t i = 0; i < mesh->mNumBones; i++)
                     {
-                        aiBone* bone = mesh->mBones[i];
+                        aiBone *bone = mesh->mBones[i];
                         bool hasNonZeroWeight = false;
                         for (size_t j = 0; j < bone->mNumWeights; j++)
                         {
@@ -313,7 +315,7 @@ namespace Almond
                         {
                             AL_CORE_ERROR_TAG("Animation", "Could not find mesh bone '{}' in skeleton!",
                                               bone->mName.C_Str());
-                        	continue;
+                            continue;
                         }
 
                         uint32_t boneInfoIndex = ~0;
@@ -328,7 +330,7 @@ namespace Almond
                         if (boneInfoIndex == ~0)
                         {
                             boneInfoIndex = static_cast<uint32_t>(meshSource->m_BoneInfo.size());
-                            const auto& boneInfo = meshSource->m_BoneInfo.emplace_back(
+                            const auto &boneInfo = meshSource->m_BoneInfo.emplace_back(
                                 Utils::Mat4FromAIMatrix4x4(bone->mOffsetMatrix), boneIndex);
 #if MESH_DEBUG_LOG
 							AL_CORE_INFO_TAG("Mesh", "BoneInfo for bone '{0}'", bone->mName.C_Str());
@@ -359,7 +361,7 @@ namespace Almond
                 }
             }
 
-            for (auto& boneInfluence : meshSource->m_BoneInfluences)
+            for (auto &boneInfluence : meshSource->m_BoneInfluences)
             {
                 boneInfluence.NormalizeWeights();
             }
@@ -379,7 +381,7 @@ namespace Almond
                 auto aiMaterialName = aiMaterial->GetName();
                 Ref<Material> material = Material::Create(Renderer::GetShaderLibrary()->Get("AlmondPBR_Static"),
                                                           aiMaterialName.data);
-            	auto ma = Ref<MaterialAsset>::Create(material);
+                auto ma = Ref<MaterialAsset>::Create(material);
 
                 AL_MESH_LOG("  {0} (Index = {1})", aiMaterialName.data, i);
 
@@ -447,13 +449,13 @@ namespace Almond
                 aiColor3D aiColor, aiEmission;
                 if (aiMaterial->Get(AI_MATKEY_COLOR_DIFFUSE, aiColor) == AI_SUCCESS)
                 {
-                	auto sRGBFromLinear = [](float theLinearValue)
-                	{
-                		return theLinearValue <= 0.0031308f
-							? theLinearValue * 12.92f
-							: powf(theLinearValue, 1.0f / 2.2f) * 1.055f - 0.055f;
-                	};
-                	albedoColor = { sRGBFromLinear(aiColor.r), sRGBFromLinear(aiColor.g), sRGBFromLinear(aiColor.b) };
+                    auto sRGBFromLinear = [](float theLinearValue)
+                    {
+                        return theLinearValue <= 0.0031308f
+                            ? theLinearValue * 12.92f
+                            : powf(theLinearValue, 1.0f / 2.2f) * 1.055f - 0.055f;
+                    };
+                    albedoColor = {sRGBFromLinear(aiColor.r), sRGBFromLinear(aiColor.g), sRGBFromLinear(aiColor.b)};
                 }
 
                 if (aiMaterial->Get(AI_MATKEY_COLOR_EMISSIVE, aiEmission) == AI_SUCCESS)
@@ -470,15 +472,15 @@ namespace Almond
                     metalness = 0.0f;
 
                 // Physically realistic materials are either metal (1.0) or not (0.0)
-            	// Some models seem to come in with 0.5 which seems wrong - materials are either metal or they are not.
-            	// (maybe these are specular workflow, and what we're seeing is specular = 0.5 in AI_MATKEY_REFLECTIVITY (?))
+                // Some models seem to come in with 0.5 which seems wrong - materials are either metal or they are not.
+                // (maybe these are specular workflow, and what we're seeing is specular = 0.5 in AI_MATKEY_REFLECTIVITY (?))
                 if (metalness < 0.9f)
                     metalness = 0.0f;
                 else
                     metalness = 1.0f;
 
-            	ma->SetRoughness(roughness);
-            	ma->SetMetalness(metalness);
+                ma->SetRoughness(roughness);
+                ma->SetMetalness(metalness);
 
                 AL_MESH_LOG("    COLOR = {0}, {1}, {2}", aiColor.r, aiColor.g, aiColor.b);
                 AL_MESH_LOG("    ROUGHNESS = {0}", roughness);
@@ -499,7 +501,8 @@ namespace Almond
                     {
                         spec.Width = aiTexEmbedded->mWidth;
                         spec.Height = aiTexEmbedded->mHeight;
-                    	textureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, Buffer(aiTexEmbedded->pcData, 1)));
+                        textureHandle = AssetManager::AddMemoryOnlyAsset(
+                            Texture2D::Create(spec, Buffer(aiTexEmbedded->pcData, 1)));
                     }
                     else
                     {
@@ -508,14 +511,14 @@ namespace Almond
                         //            should already exist within the asset registry as a texture asset
                         auto parentPath = m_Path.parent_path();
                         auto texturePath = parentPath / aiTexPath.C_Str();
-                        if (!exists(texturePath))
+                        if (!FileSystem::Exists(texturePath))
                         {
                             AL_MESH_LOG("    Albedo map path = {0} --> NOT FOUND", texturePath);
                             texturePath = parentPath / texturePath.filename();
                         }
                         AL_MESH_LOG("    Albedo map path = {0}{1}", texturePath,
-                                    std::filesystem::exists(texturePath)? "" : " --> NOT FOUND");
-                    	textureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, texturePath));
+                                    FileSystem::Exists(texturePath)? "" : " --> NOT FOUND");
+                        textureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, texturePath));
                     }
 
                     ma->SetAlbedoMap(textureHandle);
@@ -534,21 +537,22 @@ namespace Almond
                         spec.Format = ImageFormat::RGBA;
                         spec.Width = aiTexEmbedded->mWidth;
                         spec.Height = aiTexEmbedded->mHeight;
-                    	textureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, Buffer(aiTexEmbedded->pcData, 1)));
+                        textureHandle = AssetManager::AddMemoryOnlyAsset(
+                            Texture2D::Create(spec, Buffer(aiTexEmbedded->pcData, 1)));
                     }
                     else
                     {
                         // TODO: Temp - this should be handled by Almond's filesystem
                         auto parentPath = m_Path.parent_path();
                         auto texturePath = parentPath / aiTexPath.C_Str();
-                        if (!exists(texturePath))
+                        if (!FileSystem::Exists(texturePath))
                         {
                             AL_MESH_LOG("    Normal map path = {0} --> NOT FOUND", texturePath);
                             texturePath = parentPath / texturePath.filename();
                         }
                         AL_MESH_LOG("    Normal map path = {0}{1}", texturePath,
-                                    std::filesystem::exists(texturePath) ? "" : " --> NOT FOUND");
-                    	textureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, texturePath));
+                                    FileSystem::Exists(texturePath) ? "" : " --> NOT FOUND");
+                        textureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, texturePath));
                     }
 
                     ma->SetNormalMap(textureHandle);
@@ -577,51 +581,52 @@ namespace Almond
                         spec.Format = ImageFormat::RGBA;
                         spec.Width = aiTexEmbedded->mWidth;
                         spec.Height = aiTexEmbedded->mHeight;
-                        aiTexel* texels = aiTexEmbedded->pcData;
+                        aiTexel *texels = aiTexEmbedded->pcData;
                         if (invertRoughness && texels)
                         {
                             if (spec.Height == 0)
                             {
                                 auto buffer = TextureImporter::ToBufferFromMemory(
                                     Buffer(aiTexEmbedded->pcData, spec.Width), spec.Format, spec.Width, spec.Height);
-                                texels = static_cast<aiTexel*>(buffer.Data);
+                                texels = static_cast<aiTexel *>(buffer.Data);
                             }
                             for (uint32_t i = 0; i < spec.Width * spec.Height; ++i)
                             {
-                                auto& texel = texels[i];
+                                auto &texel = texels[i];
                                 texel.r = 255 - texel.r;
                                 texel.g = 255 - texel.g;
                                 texel.b = 255 - texel.b;
                             }
                         }
-                    	roughnessTextureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, Buffer(texels, 1)));
+                        roughnessTextureHandle = AssetManager::AddMemoryOnlyAsset(
+                            Texture2D::Create(spec, Buffer(texels, 1)));
                     }
                     else
                     {
                         // TODO: Temp - this should be handled by Almond's filesystem
                         auto parentPath = m_Path.parent_path();
                         auto texturePath = parentPath / aiTexPath.C_Str();
-                        if (!exists(texturePath))
+                        if (!FileSystem::Exists(texturePath))
                         {
                             AL_MESH_LOG("    Roughness map path = {0} --> NOT FOUND", texturePath);
                             texturePath = parentPath / texturePath.filename();
                         }
                         AL_MESH_LOG("    Roughness map path = {0}{1}", texturePath,
-                                    std::filesystem::exists(texturePath) ? "" : " --> NOT FOUND");
+                                    FileSystem::Exists(texturePath) ? "" : " --> NOT FOUND");
                         auto buffer = TextureImporter::ToBufferFromFile(texturePath, spec.Format, spec.Width,
                                                                         spec.Height);
-                        auto texels = static_cast<aiTexel*>(buffer.Data);
-                    	if (invertRoughness && texels)
+                        auto texels = static_cast<aiTexel *>(buffer.Data);
+                        if (invertRoughness && texels)
                         {
                             for (uint32_t i = 0; i < spec.Width * spec.Height; i += 4)
                             {
-                                aiTexel& texel = texels[i];
+                                aiTexel &texel = texels[i];
                                 texel.r = 255 - texel.r;
                                 texel.g = 255 - texel.g;
                                 texel.b = 255 - texel.b;
                             }
                         }
-                    	roughnessTextureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, buffer));
+                        roughnessTextureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, buffer));
                     }
 
                     ma->SetRoughnessMap(roughnessTextureHandle);
@@ -635,12 +640,12 @@ namespace Almond
 					// TODO: Temp - this should be handled by Almond's filesystem
 					auto parentPath = m_Path.parent_path();
 					auto texturePath = parentPath / aiTexPath.C_Str();
-					if (!std::filesystem::exists(texturePath))
+					if (!FileSystem::Exists(texturePath))
 					{
 						AL_MESH_LOG("    Metalness map path = {0} --> NOT FOUND", texturePath);
 						texturePath = parentPath / texturePath.filename();
 					}
-					AL_MESH_LOG("    Metalness map path = {0}{1}", texturePath, std::filesystem::exists(texturePath) ? "" : " --> NOT FOUND");
+					AL_MESH_LOG("    Metalness map path = {0}{1}", texturePath, FileSystem::Exists(texturePath) ? "" : " --> NOT FOUND");
 					auto texture = Texture2D::Create(texturePath);
 					if (texture->Loaded())
 					{
@@ -740,12 +745,12 @@ namespace Almond
 								// TODO: Temp - this should be handled by Almond's filesystem
 								auto parentPath = m_Path.parent_path();
 								auto texturePath = parentPath / aiTexPath.C_Str();
-								if (!std::filesystem::exists(texturePath))
+								if (!FileSystem::Exists(texturePath))
 								{
 									AL_MESH_LOG("    Metalness map path = {0} --> NOT FOUND", texturePath);
 									texturePath = parentPath / texturePath.filename();
 								}
-								AL_MESH_LOG("    Metalness map path = {0}{1}", texturePath, std::filesystem::exists(texturePath) ? "" : " --> NOT FOUND");
+								AL_MESH_LOG("    Metalness map path = {0}{1}", texturePath, FileSystem::Exists(texturePath) ? "" : " --> NOT FOUND");
 								textureHandle = AssetManager::CreateMemoryOnlyRendererAsset<Texture2D>(spec, texturePath);
 							}
 
@@ -797,29 +802,30 @@ namespace Almond
                         spec.Format = ImageFormat::RGB;
                         spec.Width = aiTexEmbedded->mWidth;
                         spec.Height = aiTexEmbedded->mHeight;
-                    	metalnessTextureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, Buffer(aiTexEmbedded->pcData, 1)));
+                        metalnessTextureHandle = AssetManager::AddMemoryOnlyAsset(
+                            Texture2D::Create(spec, Buffer(aiTexEmbedded->pcData, 1)));
                     }
                     else
                     {
                         // TODO: Temp - this should be handled by Almond's filesystem
                         auto parentPath = m_Path.parent_path();
                         auto texturePath = parentPath / aiTexPath.C_Str();
-                        if (!exists(texturePath))
+                        if (!FileSystem::Exists(texturePath))
                         {
                             AL_MESH_LOG("    Roughness map path = {0} --> NOT FOUND", texturePath);
                             texturePath = parentPath / texturePath.filename();
                         }
                         AL_MESH_LOG("    Roughness map path = {0}{1}", texturePath,
-                                    std::filesystem::exists(texturePath) ? "" : " --> NOT FOUND");
-                    	metalnessTextureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, texturePath));
+                                    FileSystem::Exists(texturePath) ? "" : " --> NOT FOUND");
+                        metalnessTextureHandle = AssetManager::AddMemoryOnlyAsset(Texture2D::Create(spec, texturePath));
                     }
 
                     ma->SetMetalnessMap(metalnessTextureHandle);
                     ma->SetMetalness(1.0f);
                 }
 
-            	AssetHandle maHandle = AssetManager::AddMemoryOnlyAsset(ma);
-            	meshSource->m_Materials[i] = maHandle;
+                AssetHandle maHandle = AssetManager::AddMemoryOnlyAsset(ma);
+                meshSource->m_Materials[i] = maHandle;
             }
             AL_MESH_LOG("------------------------");
         }
@@ -829,7 +835,7 @@ namespace Almond
             {
                 Ref<Material> material = Material::Create(Renderer::GetShaderLibrary()->Get("AlmondPBR_Static"),
                                                           "Almond-Default");
-            	AssetHandle maHandle = AssetManager::AddMemoryOnlyAsset(Ref<MaterialAsset>::Create(material));
+                AssetHandle maHandle = AssetManager::AddMemoryOnlyAsset(Ref<MaterialAsset>::Create(material));
                 meshSource->m_Materials.push_back(maHandle);
             }
         }
@@ -839,7 +845,7 @@ namespace Almond
                                                               static_cast<uint32_t>(meshSource->m_Vertices.size() *
                                                                   sizeof(Vertex)));
 
-    	if (meshSource->m_BoneInfluences.size() > 0)
+        if (meshSource->m_BoneInfluences.size() > 0)
         {
             meshSource->m_BoneInfluenceBuffer = VertexBuffer::Create(meshSource->m_BoneInfluences.data(),
                                                                      static_cast<uint32_t>(meshSource->m_BoneInfluences.
@@ -854,12 +860,15 @@ namespace Almond
         return meshSource;
     }
 
-    bool AssimpMeshImporter::ImportAnimation(const std::string_view animationName, const Skeleton& skeleton, const bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3& rootTranslationMask, const glm::vec3& rootRotationMask, bool discardRootMotion, Scope<Animation>& animation)
+    bool AssimpMeshImporter::ImportAnimation(const std::string_view animationName, const Skeleton &skeleton,
+                                             const bool extractRootMotion, uint32_t rootBoneIndex,
+                                             const glm::vec3 &rootTranslationMask, const glm::vec3 &rootRotationMask,
+                                             bool discardRootMotion, Scope<Animation> &animation)
     {
         Assimp::Importer importer;
         importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
 
-        const aiScene* scene = importer.ReadFile(m_Path.string(), s_MeshImportFlags);
+        const aiScene *scene = importer.ReadFile(m_Path.string(), s_MeshImportFlags);
         if (!scene)
         {
             AL_CORE_ERROR_TAG("Animation", "Failed to load mesh source file: {0}", m_Path.string());
@@ -875,16 +884,18 @@ namespace Almond
             return false;
         }
 
-        animation = AssimpAnimationImporter::ImportAnimation(scene, animationIndex, skeleton, extractRootMotion, rootBoneIndex, rootTranslationMask, rootRotationMask, discardRootMotion);
+        animation = AssimpAnimationImporter::ImportAnimation(scene, animationIndex, skeleton, extractRootMotion,
+                                                             rootBoneIndex, rootTranslationMask, rootRotationMask,
+                                                             discardRootMotion);
         return true;
     }
 
-    bool AssimpMeshImporter::IsCompatibleSkeleton(std::string_view animationName, const Skeleton& skeleton) const
+    bool AssimpMeshImporter::IsCompatibleSkeleton(std::string_view animationName, const Skeleton &skeleton) const
     {
         Assimp::Importer importer;
         importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
 
-        const aiScene* scene = importer.ReadFile(m_Path.string(), s_MeshImportFlags);
+        const aiScene *scene = importer.ReadFile(m_Path.string(), s_MeshImportFlags);
         if (!scene)
         {
             AL_CORE_ERROR_TAG("Mesh", "Failed to load mesh file: {0}", m_Path.string());
@@ -905,11 +916,11 @@ namespace Almond
             boneIndices.emplace(skeleton.GetBoneName(i), i);
         }
 
-        std::set<std::tuple<uint32_t, aiNodeAnim*>> validChannels;
-        const aiAnimation* anim = scene->mAnimations[animationIndex];
+        std::set<std::tuple<uint32_t, aiNodeAnim *>> validChannels;
+        const aiAnimation *anim = scene->mAnimations[animationIndex];
         for (uint32_t channelIndex = 0; channelIndex < anim->mNumChannels; ++channelIndex)
         {
-            aiNodeAnim* nodeAnim = anim->mChannels[channelIndex];
+            aiNodeAnim *nodeAnim = anim->mChannels[channelIndex];
             auto it = boneIndices.find(nodeAnim->mNodeName.C_Str());
             if (it != boneIndices.end())
             {
@@ -931,7 +942,7 @@ namespace Almond
         Assimp::Importer importer;
         importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
 
-        const aiScene* scene = importer.ReadFile(m_Path.string(), s_MeshImportFlags);
+        const aiScene *scene = importer.ReadFile(m_Path.string(), s_MeshImportFlags);
         if (!scene)
         {
             AL_CORE_ERROR_TAG("Mesh", "Failed to load mesh file: {0}", m_Path.string());
@@ -941,12 +952,12 @@ namespace Almond
         return scene->mNumAnimations;
     }
 
-    void AssimpMeshImporter::TraverseNodes(Ref<MeshSource> meshSource, void* assimpNode, uint32_t nodeIndex,
-                                           const glm::mat4& parentTransform, uint32_t level)
+    void AssimpMeshImporter::TraverseNodes(Ref<MeshSource> meshSource, void *assimpNode, uint32_t nodeIndex,
+                                           const glm::mat4 &parentTransform, uint32_t level)
     {
-        auto aNode = static_cast<aiNode*>(assimpNode);
+        auto aNode = static_cast<aiNode *>(assimpNode);
 
-        MeshNode& node = meshSource->m_Nodes[nodeIndex];
+        MeshNode &node = meshSource->m_Nodes[nodeIndex];
         node.Name = aNode->mName.C_Str();
         node.LocalTransform = Utils::Mat4FromAIMatrix4x4(aNode->mTransformation);
 
@@ -954,7 +965,7 @@ namespace Almond
         for (uint32_t i = 0; i < aNode->mNumMeshes; i++)
         {
             uint32_t submeshIndex = aNode->mMeshes[i];
-            auto& submesh = meshSource->m_Submeshes[submeshIndex];
+            auto &submesh = meshSource->m_Submeshes[submeshIndex];
             submesh.NodeName = aNode->mName.C_Str();
             submesh.Transform = transform;
             submesh.LocalTransform = node.LocalTransform;
@@ -968,7 +979,7 @@ namespace Almond
         node.Children.resize(aNode->mNumChildren);
         for (uint32_t i = 0; i < aNode->mNumChildren; i++)
         {
-            MeshNode& child = meshSource->m_Nodes.emplace_back();
+            MeshNode &child = meshSource->m_Nodes.emplace_back();
             uint32_t childIndex = static_cast<uint32_t>(meshSource->m_Nodes.size()) - 1;
             child.Parent = parentNodeIndex;
             meshSource->m_Nodes[nodeIndex].Children[i] = childIndex;

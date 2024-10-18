@@ -121,10 +121,12 @@ namespace Almond
         void OnRenderEditor(Ref<SceneRenderer> renderer, const EditorCamera& editorCamera);
         void OnRenderSimulation(Ref<SceneRenderer> renderer, const EditorCamera& editorCamera);
 
-        void OnAssetReloaded(const AssetHandle& assetHandle);
-        void OnAnimationGraphReloaded(AssetHandle animationGraphHandle);
-        void OnMeshSourceReloaded(AssetHandle meshSourceHandle);
-        void OnMeshReloaded(AssetHandle meshHandle);
+        void OnAssetReloaded(const AssetHandle& handle);
+        void OnAnimationGraphReloaded(AssetHandle handle);
+        void OnSkeletonReloaded(AssetHandle handle);
+        void OnAnimationReloaded(AssetHandle handle);
+        void OnMeshReloaded(AssetHandle handle);
+        void OnMeshSourceReloaded(AssetHandle handle);
 
         void RenderAnimationDebug(Ref<SceneRenderer> renderer, bool runtime);
         void RenderPhysicsDebug(Ref<SceneRenderer> renderer, bool runtime);
