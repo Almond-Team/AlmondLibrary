@@ -23,19 +23,33 @@ namespace Almond
         virtual void OnUpdate(Timestep ts) override;
         virtual void Render() override;
 
-        bool OnKeyPressedEvent(const KeyPressedEvent &e);
+        bool OnKeyPressedEvent(KeyPressedEvent &e);
+
+        void DrawAnimationPane();
+        void DrawSkeletonPane(const Skeleton& skeleton);
+        void DrawPropertiesPane(const Skeleton& skeleton);
 
     private:
+        EditorCamera m_Camera{ 45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f };
+        std::unordered_map<ImGuiID, ImGuiID> m_DockIDs;
+        ImGuiWindowClass m_WindowClass;
+        ImGuiID m_MainDockID = 0;
         Ref<AnimationAsset> m_AnimationAsset;
 
         Ref<Scene> m_Scene;
         Ref<SceneRenderer> m_SceneRenderer;
-        EditorCamera m_Camera{45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f};
 
         AssetHandle m_AnimationGraphHandle = 0;
 
+        AssetHandle m_SkeletonSource = 0;
+        int m_RootBoneIndex = 0;
+        glm::bvec3 m_RootTranslationMask = glm::bvec3(true);
+        glm::bvec3 m_RootRotationMask = glm::bvec3(true);
+        bool m_ExtractRootMotion = false;
+        bool m_DiscardRootMotion = false;
         bool m_ViewportMouseOver = false;
         bool m_ViewportFocused = false;
 
+        bool m_NeedsImport = false;
     };
 }

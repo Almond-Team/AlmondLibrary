@@ -20,6 +20,13 @@ namespace Almond
     {
         m_AnimationAsset = asset.As<AnimationAsset>();
 
+        m_SkeletonSource = m_AnimationAsset->GetSkeletonSource();
+        m_RootBoneIndex = m_AnimationAsset->RootBoneIndex();
+        m_RootTranslationMask = m_AnimationAsset->GetRootTranslationMask();
+        m_RootRotationMask = m_AnimationAsset->GetRootRotationMask();
+        m_ExtractRootMotion = m_AnimationAsset->ExtractRootMotion();
+        m_DiscardRootMotion = m_AnimationAsset->DiscardRootMotion();
+
         // create the scene
         m_Scene = Ref<Scene>::Create("AnimationEditor", true);
 
@@ -148,7 +155,7 @@ namespace Almond
 
                 // Add animation graph to entity
                 auto &anim = character.AddComponent<AnimationComponent>();
-                anim.AnimationGraphHandle = 0;
+                anim.AnimationGraphHandle = m_AnimationGraphHandle;
                 anim.AnimationGraph = model.GetAnimationGraph()->CreateInstance();
                 AL_CORE_ASSERT(anim.AnimationGraph);
                 // this is Almond's internal animation graph for playing a simple asset. It should not fail to instantiate
@@ -173,10 +180,16 @@ namespace Almond
     {
         m_Scene = nullptr;
         m_AnimationAsset = nullptr;
+        AssetManager::RemoveAsset(m_AnimationGraphHandle);
     }
 
     void AnimationEditor::OnEvent(Event &e)
     {
+        if (!IsOpen())
+        {
+            return;
+        }
+
         if (m_ViewportMouseOver)
         {
             m_Camera.OnEvent(e);
@@ -188,7 +201,14 @@ namespace Almond
         }
 
         EventDispatcher dispatcher(e);
-        dispatcher.Dispatch<KeyPressedEvent>([this](const KeyPressedEvent &event) { return OnKeyPressedEvent(event); });
+
+        if (m_ViewportMouseOver)
+        {
+            dispatcher.Dispatch<KeyPressedEvent>([this](KeyPressedEvent &event)
+            {
+                return OnKeyPressedEvent(event);
+            });
+        }
 
         dispatcher.Dispatch<AssetReloadedEvent>([this](const AssetReloadedEvent &event)
         {
@@ -202,6 +222,18 @@ namespace Almond
 
     void AnimationEditor::OnUpdate(Timestep ts)
     {
+        if (m_NeedsImport)
+        {
+            // re-import the asset
+            m_NeedsImport = false;
+            auto metaData = Library::GetEditorAssetManager()->GetMetadata(m_AnimationAsset->Handle);
+            auto animationSource = m_AnimationAsset->GetAnimationSource();
+            const auto &animationName = m_AnimationAsset->GetAnimationName();
+            m_AnimationAsset = Library::GetEditorAssetManager()->CreateOrReplaceAsset<AnimationAsset>(
+                metaData.FilePath, animationSource, m_SkeletonSource, animationName, m_ExtractRootMotion,
+                m_RootBoneIndex, m_RootTranslationMask, m_RootRotationMask, m_DiscardRootMotion);
+        }
+
         if (m_Scene)
         {
             m_Camera.SetActive(m_ViewportMouseOver);
@@ -213,34 +245,24 @@ namespace Almond
 
     void AnimationEditor::Render()
     {
-        m_ViewportMouseOver = ImGui::IsWindowHovered();
-        m_ViewportFocused = ImGui::IsWindowFocused();
+        m_MainDockID = ImGui::DockSpace(ImGui::GetID(m_Id.c_str()), ImVec2(0, 0), ImGuiDockNodeFlags_AutoHideTabBar);
 
-        auto minBound = ImGui::GetWindowPos();
-        auto windowSize = ImGui::GetWindowSize();
-        ImVec2 maxBound = {minBound.x + windowSize.x, minBound.y + windowSize.y};
-        ImVec2 viewportSize = {maxBound.x - minBound.x, maxBound.y - minBound.y};
+        UI::ScopedStyle stylePadding(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 2.0f));
 
-        if ((viewportSize.x > 0.0f) && (viewportSize.y > 0.0f))
+        m_WindowClass.ClassId = ImGui::GetID(m_Id.c_str());
+        m_WindowClass.DockingAllowUnclassed = false;
+        ImGui::SetNextWindowDockID(m_MainDockID);
+        DrawAnimationPane();
+        auto skeletonSource = AssetManager::GetAsset<MeshSource>(m_AnimationAsset->GetSkeletonSource());
+        if (auto *skeleton = skeletonSource->GetSkeleton(); skeleton)
         {
-            m_SceneRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x),
-                                             static_cast<uint32_t>(viewportSize.y));
-            m_Scene->SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y),
-                                       static_cast<uint32_t>(maxBound.x),
-                                       static_cast<uint32_t>(maxBound.y));
-            m_Camera.SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y),
-                                       static_cast<uint32_t>(maxBound.x),
-                                       static_cast<uint32_t>(maxBound.y));
-
-            if (auto image = m_SceneRenderer->GetFinalPassImage(); image)
-            {
-                UI::Image(image, ImGui::GetContentRegionAvail(), {0, 1}, {1, 0});
-            }
+            DrawSkeletonPane(*skeleton);
+            DrawPropertiesPane(*skeleton);
         }
     }
 
 
-    bool AnimationEditor::OnKeyPressedEvent(const KeyPressedEvent &e)
+    bool AnimationEditor::OnKeyPressedEvent(KeyPressedEvent &e)
     {
         if (Input::IsKeyDown(AL_KEY_LEFT_CONTROL) && !Input::IsMouseButtonDown(MouseButton::Right))
         {
@@ -253,13 +275,91 @@ namespace Almond
             case KeyCode::G:
                 // Toggle grid
                 m_SceneRenderer->GetOptions().ShowGrid = !m_SceneRenderer->GetOptions().ShowGrid;
+                e.Handled = true;
                 break;
             }
 
         }
 
         return false;
-
     }
 
+    void AnimationEditor::DrawAnimationPane()
+    {
+        ImGui::SetNextWindowClass(&m_WindowClass);
+        if (ImGui::Begin("AnimationEditor", nullptr, ImGuiWindowFlags_NoCollapse))
+        {
+            m_ViewportMouseOver = ImGui::IsWindowHovered();
+            m_ViewportFocused = ImGui::IsWindowFocused();
+            auto minBound = ImGui::GetWindowPos();
+            auto windowSize = ImGui::GetWindowSize();
+            ImVec2 maxBound = { minBound.x + windowSize.x, minBound.y + windowSize.y };
+            ImVec2 viewportSize = { maxBound.x - minBound.x, maxBound.y - minBound.y };
+            if ((viewportSize.x > 0.0f) && (viewportSize.y > 0.0f))
+            {
+                m_SceneRenderer->SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
+                m_Scene->SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
+                m_Camera.SetViewportBounds(static_cast<uint32_t>(minBound.x), static_cast<uint32_t>(minBound.y), static_cast<uint32_t>(maxBound.x), static_cast<uint32_t>(maxBound.y));
+
+                if (auto image = m_SceneRenderer->GetFinalPassImage(); image)
+                {
+                    UI::Image(image, ImGui::GetContentRegionAvail(), { 0, 1 }, { 1, 0 });
+                }
+            }
+        }
+        ImGui::End();
+    }
+
+    void AnimationEditor::DrawSkeletonPane(const Skeleton& skeleton)
+    {
+        ImGui::SetNextWindowClass(&m_WindowClass);
+        if (ImGui::Begin("Skeleton", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollWithMouse))
+        {
+        }
+        ImGui::End();
+    }
+
+    void AnimationEditor::DrawPropertiesPane(const Skeleton& skeleton)
+	{
+		ImGui::SetNextWindowClass(&m_WindowClass);
+		if (ImGui::Begin("Properties##Animation", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollWithMouse))
+		{
+			UI::BeginPropertyGrid();
+			auto skeletonAssetHandle = m_AnimationAsset->GetSkeletonSource();
+			UI::PropertyAssetReferenceError error;
+			if (UI::PropertyAssetReference<SkeletonAsset>("Skeleton", skeletonAssetHandle, "", &error))
+			{
+				m_NeedsImport = true;
+			}
+			if (UI::Property("Extract Motion", m_ExtractRootMotion, "If left unticked, the asset is used as-is without a root motion track.  If ticked, motion will be extracted per the following settings."))
+			{
+				m_NeedsImport = true;
+			}
+			{
+				UI::ScopedDisable disable(!m_ExtractRootMotion);
+				if (UI::PropertyDropdown("From Bone", skeleton.GetBoneNames(), skeleton.GetNumBones(), &m_RootBoneIndex, "Which bone will motion be extracted from."))
+				{
+					m_NeedsImport = true;
+				}
+				if (UI::Property("Root Translation Mask", m_RootTranslationMask, "These components of the selected bone's translation (in model-space) will be extracted."))
+				{
+					m_NeedsImport = true;
+				}
+				if (UI::Property("Root Rotation Mask", m_RootRotationMask, "These components of the selected bone's rotation (in model-space) will be extracted."))
+				{
+					m_NeedsImport = true;
+				}
+				std::map<int, const std::string_view> options = { {0, "Use as root motion"}, {1, "Discard (animation will play in-place)"} };
+				std::map<int, const std::string_view> optionsHelp = { {0, "The extracted motion will be used as the asset's root motion track."}, {1, "The extracted motion will be discarded.  This is useful to convert assets where the root bone moves to play 'in-place'."} };
+				int rootMotionChosenOption = m_DiscardRootMotion ? 1 : 0;
+				if (UI::PropertyRadio("", rootMotionChosenOption, options, "", optionsHelp))
+				{
+					m_DiscardRootMotion = (rootMotionChosenOption == 1);
+					m_NeedsImport = true;
+				}
+			}
+			UI::EndPropertyGrid();
+		}
+		ImGui::End();
+	}
 }

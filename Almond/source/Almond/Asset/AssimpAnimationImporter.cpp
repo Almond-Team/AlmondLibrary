@@ -247,7 +247,7 @@ namespace Almond
         }
 
         // Import all the channels from anim that refer to bones in skeleton
-        static auto ImportChannels(aiAnimation* anim, const Skeleton& skeleton, bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3& rootTranslationMask, const glm::vec3& rootRotationMask, bool discardRootMotion)
+        static auto ImportChannels(aiAnimation* anim, const Skeleton& skeleton, bool extractRootMotion, uint32_t rootBoneIndex, const glm::bvec3& rootTranslationMask, const glm::bvec3& rootRotationMask, bool discardRootMotion)
         {
             std::vector<Channel> channels;
 
@@ -473,18 +473,22 @@ namespace Almond
                 root.Translations.reserve(channels[rootBoneIndex].Translations.size());
                 for (size_t i = 0; i < channels[rootBoneIndex].Translations.size(); ++i) {
                     float frameTime = channels[rootBoneIndex].Translations[i].FrameTime;
-                    root.Translations.emplace_back(frameTime, modelSpaceTranslations[i] * rootTranslationMask);
+                    glm::vec3 translation = modelSpaceTranslations[i];
+                    translation.x *= rootTranslationMask.x ? 1.0f : 0.0f;
+                    translation.y *= rootTranslationMask.y ? 1.0f : 0.0f;
+                    translation.z *= rootTranslationMask.z ? 1.0f : 0.0f;
+                    root.Translations.emplace_back(frameTime, translation);
                 }
                 root.Rotations.reserve(channels[1].Rotations.size());
                 for (size_t i = 0; i < channels[rootBoneIndex].Rotations.size(); ++i)
                 {
                     float frameTime = channels[rootBoneIndex].Rotations[i].FrameTime;
-                    glm::quat q = modelSpaceRotations[i];
-                    q.x *= rootRotationMask.x;
-                    q.y *= rootRotationMask.y;
-                    q.z *= rootRotationMask.z;
-                    q = glm::normalize(q);
-                    root.Rotations.emplace_back(frameTime, q);
+                    glm::quat rotation = modelSpaceRotations[i];
+                    rotation.x *= rootRotationMask.x ? 1.0f : 0.0f;
+                    rotation.y *= rootRotationMask.y ? 1.0f : 0.0f;
+                    rotation.z *= rootRotationMask.z ? 1.0f : 0.0f;
+                    rotation = glm::normalize(rotation);
+                    root.Rotations.emplace_back(frameTime, rotation);
                 }
 
                 // The root channel is further adjusted so that the root transform at time 0 is identity.
@@ -667,7 +671,7 @@ namespace Almond
         }
 
 
-        Scope<Animation> ImportAnimation(const aiScene* scene, const uint32_t animationIndex, const Skeleton& skeleton, const bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3& rootTranslationMask, const glm::vec3& rootRotationMask, bool discardRootMotion)
+        Scope<Animation> ImportAnimation(const aiScene* scene, const uint32_t animationIndex, const Skeleton& skeleton, const bool extractRootMotion, uint32_t rootBoneIndex, const glm::bvec3& rootTranslationMask, const glm::bvec3& rootRotationMask, bool discardRootMotion)
         {
             if (!scene)
             {

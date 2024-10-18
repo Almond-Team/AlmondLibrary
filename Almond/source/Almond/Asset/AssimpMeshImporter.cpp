@@ -171,7 +171,6 @@ namespace Almond
         // 2. Loading the animation requires some extra parameters to control how to import the root motion
         //    This constructor has no way of knowing what those parameters are.
         meshSource->m_AnimationNames = AssimpAnimationImporter::GetAnimationNames(scene);
-        meshSource->m_Animations = std::vector<Scope<Animation>>(meshSource->m_AnimationNames.size());
 
         // If no meshes in the scene, there's nothing more for us to do
         if (scene->HasMeshes())
@@ -862,7 +861,7 @@ namespace Almond
 
     bool AssimpMeshImporter::ImportAnimation(const std::string_view animationName, const Skeleton &skeleton,
                                              const bool extractRootMotion, uint32_t rootBoneIndex,
-                                             const glm::vec3 &rootTranslationMask, const glm::vec3 &rootRotationMask,
+                                             const glm::bvec3 &rootTranslationMask, const glm::bvec3 &rootRotationMask,
                                              bool discardRootMotion, Scope<Animation> &animation)
     {
         Assimp::Importer importer;

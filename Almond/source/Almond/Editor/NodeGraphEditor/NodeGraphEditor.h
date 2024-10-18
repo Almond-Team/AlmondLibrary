@@ -210,7 +210,6 @@ namespace Almond
         bool m_ShowSortIndices = false;
 
     private:
-        std::string m_DockSpaceName = "NodeEditor";
         std::string m_CanvasName;
         ImGuiWindowClass m_WindowClass;
         ImGuiID m_MainDockID = 0;

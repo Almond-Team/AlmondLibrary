@@ -14,9 +14,9 @@
 namespace YAML
 {
     template <>
-    struct convert<glm::vec2>
+    struct convert<glm::ivec2>
     {
-        static Node encode(const glm::vec2& rhs)
+        static Node encode(const glm::ivec2 &rhs)
         {
             Node node;
             node.push_back(rhs.x);
@@ -24,7 +24,145 @@ namespace YAML
             return node;
         }
 
-        static bool decode(const Node& node, glm::vec2& rhs)
+        static bool decode(const Node &node, glm::ivec2 &rhs)
+        {
+            if (!node.IsSequence() || node.size() != 2)
+                return false;
+            rhs.x = node[0].as<int>();
+            rhs.y = node[1].as<int>();
+            return true;
+        }
+    };
+
+    template <>
+    struct convert<glm::ivec3>
+    {
+        static Node encode(const glm::ivec3 &rhs)
+        {
+            Node node;
+            node.push_back(rhs.x);
+            node.push_back(rhs.y);
+            node.push_back(rhs.z);
+            return node;
+        }
+
+        static bool decode(const Node &node, glm::ivec3 &rhs)
+        {
+            if (!node.IsSequence() || node.size() != 3)
+                return false;
+            rhs.x = node[0].as<int>();
+            rhs.y = node[1].as<int>();
+            rhs.z = node[2].as<int>();
+            return true;
+        }
+    };
+
+    template <>
+    struct convert<glm::ivec4>
+    {
+        static Node encode(const glm::ivec4 &rhs)
+        {
+            Node node;
+            node.push_back(rhs.x);
+            node.push_back(rhs.y);
+            node.push_back(rhs.z);
+            node.push_back(rhs.w);
+            return node;
+        }
+
+        static bool decode(const Node &node, glm::ivec4 &rhs)
+        {
+            if (!node.IsSequence() || node.size() != 4)
+                return false;
+            rhs.x = node[0].as<int>();
+            rhs.y = node[1].as<int>();
+            rhs.z = node[2].as<int>();
+            rhs.w = node[3].as<int>();
+            return true;
+        }
+    };
+
+    template <>
+    struct convert<glm::bvec2>
+    {
+        static Node encode(const glm::bvec2 &rhs)
+        {
+            Node node;
+            node.push_back(rhs.x);
+            node.push_back(rhs.y);
+            return node;
+        }
+
+        static bool decode(const Node &node, glm::bvec2 &rhs)
+        {
+            if (!node.IsSequence() || node.size() != 2)
+                return false;
+            rhs.x = node[0].as<bool>();
+            rhs.y = node[1].as<bool>();
+            return true;
+        }
+    };
+
+    template <>
+    struct convert<glm::bvec3>
+    {
+        static Node encode(const glm::bvec3 &rhs)
+        {
+            Node node;
+            node.push_back(rhs.x);
+            node.push_back(rhs.y);
+            node.push_back(rhs.z);
+            return node;
+        }
+
+        static bool decode(const Node &node, glm::bvec3 &rhs)
+        {
+            if (!node.IsSequence() || node.size() != 3)
+                return false;
+            rhs.x = node[0].as<bool>();
+            rhs.y = node[1].as<bool>();
+            rhs.z = node[2].as<bool>();
+            return true;
+        }
+    };
+
+    template <>
+    struct convert<glm::bvec4>
+    {
+        static Node encode(const glm::bvec4 &rhs)
+        {
+            Node node;
+            node.push_back(rhs.x);
+            node.push_back(rhs.y);
+            node.push_back(rhs.z);
+            node.push_back(rhs.w);
+            return node;
+        }
+
+        static bool decode(const Node &node, glm::bvec4 &rhs)
+        {
+            if (!node.IsSequence() || node.size() != 4)
+                return false;
+            rhs.x = node[0].as<bool>();
+            rhs.y = node[1].as<bool>();
+            rhs.z = node[2].as<bool>();
+            rhs.w = node[3].as<bool>();
+            return true;
+        }
+    };
+
+    template <>
+    struct convert<glm::vec2>
+    {
+        static Node encode(const glm::vec2 &rhs)
+        {
+            Node node;
+            node.push_back(rhs.x);
+            node.push_back(rhs.y);
+            return node;
+        }
+
+        static bool decode(const Node &node, glm::vec2 &rhs)
         {
             if (!node.IsSequence() || node.size() != 2)
                 return false;
@@ -38,7 +176,7 @@ namespace YAML
     template <>
     struct convert<glm::vec3>
     {
-        static Node encode(const glm::vec3& rhs)
+        static Node encode(const glm::vec3 &rhs)
         {
             Node node;
             node.push_back(rhs.x);
@@ -47,7 +185,7 @@ namespace YAML
             return node;
         }
 
-        static bool decode(const Node& node, glm::vec3& rhs)
+        static bool decode(const Node &node, glm::vec3 &rhs)
         {
             if (!node.IsSequence() || node.size() != 3)
                 return false;
@@ -62,7 +200,7 @@ namespace YAML
     template <>
     struct convert<glm::vec4>
     {
-        static Node encode(const glm::vec4& rhs)
+        static Node encode(const glm::vec4 &rhs)
         {
             Node node;
             node.push_back(rhs.x);
@@ -72,7 +210,7 @@ namespace YAML
             return node;
         }
 
-        static bool decode(const Node& node, glm::vec4& rhs)
+        static bool decode(const Node &node, glm::vec4 &rhs)
         {
             if (!node.IsSequence() || node.size() != 4)
                 return false;
@@ -88,7 +226,7 @@ namespace YAML
     template <>
     struct convert<glm::quat>
     {
-        static Node encode(const glm::quat& rhs)
+        static Node encode(const glm::quat &rhs)
         {
             Node node;
             node.push_back(rhs.w);
@@ -98,7 +236,7 @@ namespace YAML
             return node;
         }
 
-        static bool decode(const Node& node, glm::quat& rhs)
+        static bool decode(const Node &node, glm::quat &rhs)
         {
             if (!node.IsSequence() || node.size() != 4)
                 return false;
@@ -114,14 +252,14 @@ namespace YAML
     template <>
     struct convert<Almond::AssetHandle>
     {
-        static Node encode(const Almond::AssetHandle& rhs)
+        static Node encode(const Almond::AssetHandle &rhs)
         {
             Node node;
             node.push_back(static_cast<uint64_t>(rhs));
             return node;
         }
 
-        static bool decode(const Node& node, Almond::AssetHandle& rhs)
+        static bool decode(const Node &node, Almond::AssetHandle &rhs)
         {
             if (!node.IsScalar())
                 return false;
@@ -134,7 +272,7 @@ namespace YAML
     template <>
     struct convert<choc::value::Value>
     {
-        static Node encode(const choc::value::ValueView& rhs)
+        static Node encode(const choc::value::ValueView &rhs)
         {
             Node out;
             out.SetStyle(EmitterStyle::Flow);
@@ -192,7 +330,7 @@ namespace YAML
         }
 
     private:
-        static Node encodeArrayOrVector(const choc::value::ValueView& v)
+        static Node encodeArrayOrVector(const choc::value::ValueView &v)
         {
             Node out;
 
@@ -206,7 +344,7 @@ namespace YAML
             return out;
         }
 
-        static Node encodeObject(const choc::value::ValueView& object)
+        static Node encodeObject(const choc::value::ValueView &object)
         {
             Node out;
             out["ClassName"] = std::string(object.getObjectClassName());
@@ -216,7 +354,7 @@ namespace YAML
             // while for choc::Value it's casted to int64_t
             if (const bool isUUID = Almond::Utils::IsAssetHandle(object))
             {
-                const auto& value = object["Value"];
+                const auto &value = object["Value"];
                 AL_CORE_ASSERT(value.isInt64());
 
                 out["Value"] = static_cast<uint64_t>(value.get<int64_t>());
@@ -240,7 +378,7 @@ namespace YAML
         }
 
     public:
-        static bool decode(const Node& node, choc::value::Value& rhs)
+        static bool decode(const Node &node, choc::value::Value &rhs)
         {
             if (!node.IsMap() || !node["Type"] || !node["Value"])
                 return false;
@@ -251,15 +389,24 @@ namespace YAML
 
             // TODO: JP. perhaps we should assign 'void' Value as a fallback?
 
-            if (type == "void") rhs = choc::value::Value();
-            else if (type == "string") rhs = choc::value::Value(node["Value"].as<std::string>());
-            else if (type == "bool") rhs = choc::value::Value(node["Value"].as<bool>());
-            else if (type == "int") rhs = choc::value::Value(node["Value"].as<int>());
-            else if (type == "int64") rhs = choc::value::Value(node["Value"].as<int64_t>());
-            else if (type == "float") rhs = choc::value::Value(node["Value"].as<float>());
-            else if (type == "double") rhs = choc::value::Value(node["Value"].as<double>());
-            else if (type == "Object") return decodeObject(node["Value"], rhs);
-            else if (type == "Array") return decodeArrayOrVector(node["Value"], rhs);
+            if (type == "void")
+                rhs = choc::value::Value();
+            else if (type == "string")
+                rhs = choc::value::Value(node["Value"].as<std::string>());
+            else if (type == "bool")
+                rhs = choc::value::Value(node["Value"].as<bool>());
+            else if (type == "int")
+                rhs = choc::value::Value(node["Value"].as<int>());
+            else if (type == "int64")
+                rhs = choc::value::Value(node["Value"].as<int64_t>());
+            else if (type == "float")
+                rhs = choc::value::Value(node["Value"].as<float>());
+            else if (type == "double")
+                rhs = choc::value::Value(node["Value"].as<double>());
+            else if (type == "Object")
+                return decodeObject(node["Value"], rhs);
+            else if (type == "Array")
+                return decodeArrayOrVector(node["Value"], rhs);
             else
             {
                 AL_CORE_ASSERT(false);
@@ -270,7 +417,7 @@ namespace YAML
         }
 
     private:
-        static bool decodeArrayOrVector(const Node& node, choc::value::Value& rhs)
+        static bool decodeArrayOrVector(const Node &node, choc::value::Value &rhs)
         {
             Node out;
             Node elements;
@@ -298,7 +445,7 @@ namespace YAML
             return success;
         }
 
-        static bool decodeObject(const Node& node, choc::value::Value& rhs)
+        static bool decodeObject(const Node &node, choc::value::Value &rhs)
         {
             if (!node.IsMap() || !node["ClassName"])
                 return false;
@@ -335,14 +482,56 @@ namespace YAML
 
 namespace Almond
 {
-    inline YAML::Emitter& operator<<(YAML::Emitter& out, const glm::vec2& v)
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const glm::ivec2 &v)
     {
         out << YAML::Flow;
         out << YAML::BeginSeq << v.x << v.y << YAML::EndSeq;
         return out;
     }
 
-    inline YAML::Emitter& operator<<(YAML::Emitter& out, const glm::vec3& v)
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const glm::ivec3 &v)
+    {
+        out << YAML::Flow;
+        out << YAML::BeginSeq << v.x << v.y << v.z << YAML::EndSeq;
+        return out;
+    }
+
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const glm::ivec4 &v)
+    {
+        out << YAML::Flow;
+        out << YAML::BeginSeq << v.x << v.y << v.z << v.w << YAML::EndSeq;
+        return out;
+    }
+
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const glm::bvec2 &v)
+    {
+        out << YAML::Flow;
+        out << YAML::BeginSeq << v.x << v.y << YAML::EndSeq;
+        return out;
+    }
+
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const glm::bvec3 &v)
+    {
+        out << YAML::Flow;
+        out << YAML::BeginSeq << v.x << v.y << v.z << YAML::EndSeq;
+        return out;
+    }
+
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const glm::bvec4 &v)
+    {
+        out << YAML::Flow;
+        out << YAML::BeginSeq << v.x << v.y << v.z << v.w << YAML::EndSeq;
+        return out;
+    }
+
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const glm::vec2 &v)
+    {
+        out << YAML::Flow;
+        out << YAML::BeginSeq << v.x << v.y << YAML::EndSeq;
+        return out;
+    }
+
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const glm::vec3 &v)
     {
         out << YAML::Flow;
         out << YAML::BeginSeq << v.x << v.y << v.z << YAML::EndSeq;
@@ -350,14 +539,14 @@ namespace Almond
     }
 
 
-    inline YAML::Emitter& operator<<(YAML::Emitter& out, const glm::vec4& v)
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const glm::vec4 &v)
     {
         out << YAML::Flow;
         out << YAML::BeginSeq << v.x << v.y << v.z << v.w << YAML::EndSeq;
         return out;
     }
 
-    inline YAML::Emitter& operator<<(YAML::Emitter& out, const glm::quat& v)
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const glm::quat &v)
     {
         out << YAML::Flow;
         out << YAML::BeginSeq << v.w << v.x << v.y << v.z << YAML::EndSeq;
@@ -365,13 +554,13 @@ namespace Almond
     }
 
 
-    inline YAML::Emitter& operator<<(YAML::Emitter& out, const choc::value::Value& v)
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const choc::value::Value &v)
     {
         out << YAML::convert<choc::value::Value>::encode(v);
         return out;
     }
 
-    inline YAML::Emitter& operator<<(YAML::Emitter& out, const choc::value::ValueView& v)
+    inline YAML::Emitter &operator<<(YAML::Emitter &out, const choc::value::ValueView &v)
     {
         out << YAML::convert<choc::value::Value>::encode(v);
         return out;

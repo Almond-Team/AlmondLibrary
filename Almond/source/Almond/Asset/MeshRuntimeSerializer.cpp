@@ -143,12 +143,9 @@ namespace Almond
 
         bool hasMaterials = !meshSource->GetMaterials().empty();
 
-        // The meshSource might contain some animations.  However, unless they are actually used in a scene they will not have been loaded (animation pointer is null)
-        // In this case we are not interested in serializing them for runtime.
-        size_t animationCount = std::ranges::count_if(meshSource->m_Animations, [](const auto& animation)
-        {
-            return animation != nullptr;
-        });
+        // The meshSource might contain some animations.  However, unless they are actually used in a scene, they will not have been loaded (an animation pointer is null)
+        // In this case, we are not interested in serializing them for runtime.
+        size_t animationCount = std::ranges::count_if(meshSource->m_Animations, [](const auto& animation) { return animation.second != nullptr; });
         bool hasAnimation = animationCount != 0;
 
         bool hasSkeleton = meshSource->HasSkeleton();
@@ -247,12 +244,12 @@ namespace Almond
             // note: not all animations in the mesh source are actually in use
             //       only serialize the ones that are.
             stream.WriteRaw(static_cast<uint32_t>(animationCount));
-            for (uint32_t i = 0; i < meshSource->m_AnimationNames.size(); ++i)
+            for (const auto& [hash, animation] : meshSource->m_Animations)
             {
-                if (meshSource->m_Animations[i])
+                if (animation)
                 {
-                    stream.WriteString(meshSource->m_AnimationNames[i]);
-                    Serialize(&stream, *meshSource->m_Animations[i]);
+                    stream.WriteRaw(hash);
+                    Serialize(&stream, *animation);
                 }
             }
 
@@ -354,13 +351,12 @@ namespace Almond
 
             uint32_t animationCount;
             stream.ReadRaw(animationCount);
-            meshSource->m_AnimationNames.resize(animationCount);
-            meshSource->m_Animations.resize(animationCount);
             for (uint32_t i = 0; i < animationCount; i++)
             {
-                stream.ReadString(meshSource->m_AnimationNames[i]);
-                meshSource->m_Animations[i] = CreateScope<Animation>();
-                Deserialize(&stream, *meshSource->m_Animations[i]);
+                size_t hash;
+                stream.ReadRaw<size_t>(hash);
+                meshSource->m_Animations.emplace(hash, CreateScope<Animation>());
+                Deserialize(&stream, *meshSource->m_Animations[hash]);
             }
         }
 

@@ -69,8 +69,8 @@ namespace Almond
         // Extract motion from the specified bone.
         bool ExtractRootMotion() const;
         uint32_t RootBoneIndex() const;
-        const glm::vec3 &GetRootTranslationMask() const;
-        const glm::vec3& GetRootRotationMask() const;
+        const glm::bvec3 &GetRootTranslationMask() const;
+        const glm::bvec3& GetRootRotationMask() const;
         // Discard the root motion after extracting it from specified bone.
         // This converts an animation to "in place".
         // If false, extracted root motion will be used to create the
@@ -83,8 +83,8 @@ namespace Almond
         virtual void OnDependencyUpdated(AssetHandle handle) override;
 
     private:
-        glm::vec3 m_RootTranslationMask;
-        glm::vec3 m_RootRotationMask;
+        glm::bvec3 m_RootTranslationMask;
+        glm::bvec3 m_RootRotationMask;
         AssetHandle m_AnimationSource;
         // Animation clips don't necessarily have to come from the same DCC file as the skeleton they are animating.
         AssetHandle m_SkeletonSource;

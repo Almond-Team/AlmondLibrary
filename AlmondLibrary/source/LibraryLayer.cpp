@@ -2160,7 +2160,8 @@ namespace Almond
         //NOTE (Tim): Copying meshes from resources, change this in the future to just a vertex buffer thats built into 
         //			   the engine since we wouldn't really want to modify these meshes, and hence there's no point to have gltf files...
         {
-            std::filesystem::path originalFilePath = std::filesystem::current_path() / "Resources" / "Meshes" / "Default";
+            std::filesystem::path originalFilePath = std::filesystem::current_path() / "Resources" / "Meshes" /
+                "Default";
             std::filesystem::path targetPath = libraryPath / "Assets" / "Meshes" / "Source" / "Default";
             AL_CORE_VERIFY(std::filesystem::exists(originalFilePath));
 
@@ -4002,17 +4003,10 @@ namespace Almond
                                     AL_CORE_ASSERT(skeletonAsset);
                                     skeletonAssets[i] = skeletonAsset->GetMeshSource();
                                 }
-                                glm::vec3 rootTranslationMask = {
-                                    rootTranslationMasks[i].x ? 1.0f : 0.0f, rootTranslationMasks[i].y ? 1.0f : 0.0f,
-                                    rootTranslationMasks[i].z ? 1.0f : 0.0f
-                                };
-                                glm::vec3 rootRotationMask = {rootRotationMasks[i].x ? 1.0f : 0.0f,
-                                                              rootRotationMasks[i].y ? 1.0f : 0.0f,
-                                                              rootRotationMasks[i].z ? 1.0f : 0.0f};
                                 animationAssets.emplace_back(
                                     Library::GetEditorAssetManager()->CreateOrReplaceAsset<AnimationAsset>(
                                         path, assetData.Handle, skeletonAssets[i], animationNames[i],
-                                        rootMotionMasks[i], rootBones[i], rootTranslationMask, rootRotationMask,
+                                        rootMotionMasks[i], rootBones[i], rootTranslationMasks[i], rootRotationMasks[i],
                                         rootMotionDiscards[i]));
                             }
                         }

@@ -158,13 +158,13 @@ namespace Almond
         return m_RootBoneIndex;
     }
 
-    const glm::vec3 &AnimationAsset::GetRootTranslationMask() const
+    const glm::bvec3 &AnimationAsset::GetRootTranslationMask() const
     {
         return m_RootTranslationMask;
     }
 
 
-    const glm::vec3 &AnimationAsset::GetRootRotationMask() const
+    const glm::bvec3 &AnimationAsset::GetRootRotationMask() const
     {
         return m_RootRotationMask;
     }

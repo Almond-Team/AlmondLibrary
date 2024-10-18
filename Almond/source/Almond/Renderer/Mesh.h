@@ -210,7 +210,7 @@ namespace Almond
         MeshSource(const std::vector<Vertex>& vertices, const std::vector<Index>& indices, const glm::mat4& transform);
         MeshSource(const std::vector<Vertex>& vertices, const std::vector<Index>& indices,
                    const std::vector<Submesh>& submeshes);
-        ~MeshSource() override;
+        virtual ~MeshSource() override;
 
         void DumpVertexBuffer() const;
 
@@ -226,8 +226,8 @@ namespace Almond
         bool IsCompatibleSkeleton(std::string_view animationName, const Skeleton& skeleton) const;
 
         std::vector<std::string> GetAnimationNames() const;
-        // note: can return nullptr (e.g. if named animation does not exist, or something goes wrong retrieving the animation)
-        const Animation* GetAnimation(const std::string& animationName, const Skeleton& skeleton, bool extractRootMotion, uint32_t rootBoneIndex, const glm::vec3& rootTranslationMask, const glm::vec3& rootRotationMask, bool discardRootMotion) const;
+        // note: can return nullptr (e.g., if named animation does not exist, or something goes wrong retrieving the animation)
+        const Animation* GetAnimation(const std::string& animationName, const Skeleton& skeleton, bool extractRootMotion, uint32_t rootBoneIndex, const glm::bvec3& rootTranslationMask, const glm::bvec3& rootRotationMask, bool discardRootMotion) const;
         const std::vector<BoneInfluence>& GetBoneInfluences() const { return m_BoneInfluences; }
 
         std::vector<AssetHandle>& GetMaterials() { return m_Materials; }
@@ -241,7 +241,7 @@ namespace Almond
         Ref<IndexBuffer> GetIndexBuffer() { return m_IndexBuffer; }
 
         static AssetType GetStaticType() { return AssetType::MeshSource; }
-        AssetType GetAssetType() const override { return GetStaticType(); }
+        virtual AssetType GetAssetType() const override { return GetStaticType(); }
 
         const AABB& GetBoundingBox() const { return m_BoundingBox; }
 
@@ -262,7 +262,7 @@ namespace Almond
         std::vector<BoneInfo> m_BoneInfo;
         mutable Scope<Skeleton> m_Skeleton;
         std::vector<std::string> m_AnimationNames;
-        mutable std::vector<Scope<Animation>> m_Animations;
+        mutable std::unordered_map<size_t, Scope<Animation>> m_Animations;
 
         std::vector<AssetHandle> m_Materials;
 
@@ -295,7 +295,7 @@ namespace Almond
     public:
         explicit Mesh(const AssetHandle& meshSource, bool generateColliders);
         Mesh(const AssetHandle& meshSource, const std::vector<uint32_t>& submeshes, bool generateColliders);
-        ~Mesh() override = default;
+        virtual ~Mesh() override = default;
 
         const std::vector<uint32_t>& GetSubmeshes() const { return m_Submeshes; }
 
@@ -312,7 +312,7 @@ namespace Almond
         bool ShouldGenerateColliders() const { return m_GenerateColliders; }
 
         static AssetType GetStaticType() { return AssetType::Mesh; }
-        AssetType GetAssetType() const override { return GetStaticType(); }
+        virtual AssetType GetAssetType() const override { return GetStaticType(); }
 
     private:
         AssetHandle m_MeshSource;
@@ -337,7 +337,7 @@ namespace Almond
     public:
         explicit StaticMesh(const AssetHandle& meshSource, bool generateColliders);
         StaticMesh(const AssetHandle& meshSource, const std::vector<uint32_t>& submeshes, bool generateColliders);
-        ~StaticMesh() override = default;
+        virtual ~StaticMesh() override = default;
 
         const std::vector<uint32_t>& GetSubmeshes() const { return m_Submeshes; }
 
@@ -354,7 +354,7 @@ namespace Almond
         bool ShouldGenerateColliders() const { return m_GenerateColliders; }
 
         static AssetType GetStaticType() { return AssetType::StaticMesh; }
-        AssetType GetAssetType() const override { return GetStaticType(); }
+        virtual AssetType GetAssetType() const override { return GetStaticType(); }
 
     private:
         AssetHandle m_MeshSource;
