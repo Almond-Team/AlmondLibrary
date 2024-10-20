@@ -55,7 +55,7 @@ namespace Almond
         const LibraryConfig& GetConfig() const { return m_Config; }
 
         static Ref<Library> GetActive() { return s_ActiveLibrary; }
-        static void SetActive(const Ref<Library>& Library);
+        static void SetActive(const Ref<Library>& library);
         static void SetActiveRuntime(const Ref<Library>& Library, const Ref<AssetPack>& assetPack);
 
         static Ref<AssetManagerBase> GetAssetManager() { return s_AssetManager; }

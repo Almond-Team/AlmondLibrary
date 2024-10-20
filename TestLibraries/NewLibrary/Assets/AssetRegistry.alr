@@ -66,8 +66,8 @@ Assets:
     FilePath: Materials/GreenEmission.amaterial
     Type: Material
   - Handle: 1175348891944810378
-     FilePath: Meshes/Source/Default/octahedron.glb
-     Type: MeshSource
+    FilePath: Meshes/Source/Default/octahedron.glb
+    Type: MeshSource
   - Handle: 1339293093445584609
     FilePath: Audio/AudioDemo/random one-shots/st/Machine one-shot-06.wav
     Type: Audio
@@ -750,8 +750,8 @@ Assets:
     FilePath: Audio/AudioDemo/footsteps/footstep-03.wav
     Type: Audio
   - Handle: 16403606213343766999
-     FilePath: Meshes/Source/Default/Octahedron.glb
-     Type: MeshSource
+    FilePath: Meshes/Source/Default/Octahedron.glb
+    Type: MeshSource
   - Handle: 16406712956626846946
     FilePath: Meshes/Source/mosin/mat1_r.jpg
     Type: Texture
@@ -792,8 +792,8 @@ Assets:
     FilePath: SoundGraph Config.asoundc
     Type: SoundConfig
   - Handle: 17208743138535354822
-     FilePath: Meshes/Default/Octahedron.asmesh
-     Type: StaticMesh
+    FilePath: Meshes/Default/Octahedron.asmesh
+    Type: StaticMesh
   - Handle: 17232021335644421545
     FilePath: Meshes/Source/mosin/mat0_c.jpg
     Type: Texture

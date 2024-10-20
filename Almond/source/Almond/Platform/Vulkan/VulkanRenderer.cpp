@@ -423,8 +423,11 @@ namespace Almond
 
         if (additionalUniforms.Size || isRigged)
         {
-            pushConstantBuffer.Allocate(additionalUniforms.Size + (isRigged ? sizeof(uint32_t) : 0));
+            pushConstantBuffer.Allocate(additionalUniforms.Size + (isRigged ? sizeof(uint32_t) * 2 : 0));
             if (additionalUniforms.Size)
+                pushConstantBuffer.Write(additionalUniforms.Data, additionalUniforms.Size);
+
+            if (isRigged)
             {
                 uint32_t boneTransformsOffsetStride[2] = { boneTransformsOffset, boneTransformsStride };
                 pushConstantBuffer.Write(boneTransformsOffsetStride, sizeof(uint32_t) * 2, additionalUniforms.Size);

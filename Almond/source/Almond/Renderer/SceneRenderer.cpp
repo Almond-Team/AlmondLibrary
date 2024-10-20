@@ -109,7 +109,8 @@ namespace Almond
             StorageBufferSpecification spec;
             spec.DebugName = "BoneTransforms";
             spec.GPUOnly = false;
-            constexpr size_t BoneTransformBufferCount = 1024 * 50; // This provides enough for 1024 animated entities at an average of 50 bones each
+            constexpr size_t BoneTransformBufferCount = 1024 * 50;
+            // This provides enough for 1024 animated entities at an average of 50 bones each
             m_SBSBoneTransforms = StorageBufferSet::Create(spec, sizeof(glm::mat4) * BoneTransformBufferCount);
             m_BoneTransformsData = hnew glm::mat4[BoneTransformBufferCount];
         }
@@ -1107,7 +1108,8 @@ namespace Almond
                 AL_CORE_VERIFY(m_JumpFloodPass[i]->Validate());
                 m_JumpFloodPass[i]->Bake();
 
-                m_JumpFloodPassMaterial[i] = Material::Create(pipelineSpecification.Shader, pipelineSpecification.DebugName);
+                m_JumpFloodPassMaterial[i] = Material::Create(pipelineSpecification.Shader,
+                                                              pipelineSpecification.DebugName);
             }
 
             // Outline compositing
@@ -1168,7 +1170,8 @@ namespace Almond
         m_SelectedBoneMaterial->Set("u_MaterialUniforms.Color", m_Options.SelectedBoneColor);
         m_BoneMaterial = Material::Create(Renderer::GetShaderLibrary()->Get("Wireframe"), "Bone");
         m_BoneMaterial->Set("u_MaterialUniforms.Color", m_Options.BoneColor);
-        m_BoneMesh = AssetManager::GetAsset<StaticMesh>(MeshFactory::CreateSphere(0.1f)); // must hold a Ref<Mesh> here, not an asset handle (so that if project is reloaded (and asset manager destroyed) we still hold a ref to the bone mesh, so bone mesh is not destroyed)
+        m_BoneMesh = AssetManager::GetAsset<StaticMesh>(MeshFactory::CreateSphere(0.1f));
+        // must hold a Ref<Mesh> here, not an asset handle (so that if project is reloaded (and asset manager destroyed) we still hold a ref to the bone mesh, so bone mesh is not destroyed)
         m_BoneMeshSource = AssetManager::GetAsset<MeshSource>(m_BoneMesh->GetMeshSource());
         m_SimpleColliderMaterial = Material::Create(Renderer::GetShaderLibrary()->Get("Wireframe"), "SimpleCollider");
         m_SimpleColliderMaterial->Set("u_MaterialUniforms.Color", m_Options.SimplePhysicsCollidersColor);
@@ -1736,7 +1739,9 @@ namespace Almond
         const auto lightEnvironment = m_SceneData.SceneLightEnvironment;
         const std::vector<PointLight>& pointLightsVec = lightEnvironment.PointLights;
         pointLightData.Count = static_cast<int>(pointLightsVec.size());
-        if(pointLightsVec.data()) std::memcpy(pointLightData.PointLights, pointLightsVec.data(), lightEnvironment.GetPointLightsSize()); //(Karim) Do we really have to copy that?
+        if (pointLightsVec.data()) std::memcpy(pointLightData.PointLights, pointLightsVec.data(),
+                                               lightEnvironment.GetPointLightsSize());
+        //(Karim) Do we really have to copy that?
         Renderer::Submit([instance, &pointLightData]() mutable
         {
             Ref<UniformBuffer> uniformBuffer = instance->m_UBSPointLights->RT_Get();
@@ -1745,7 +1750,9 @@ namespace Almond
 
         const std::vector<SpotLight>& spotLightsVec = lightEnvironment.SpotLights;
         spotLightData.Count = static_cast<int>(spotLightsVec.size());
-        if(spotLightsVec.data()) std::memcpy(spotLightData.SpotLights, spotLightsVec.data(), lightEnvironment.GetSpotLightsSize()); //(Karim) Do we really have to copy that?
+        if (spotLightsVec.data()) std::memcpy(spotLightData.SpotLights, spotLightsVec.data(),
+                                              lightEnvironment.GetSpotLightsSize());
+        //(Karim) Do we really have to copy that?
         Renderer::Submit([instance, &spotLightData]() mutable
         {
             Ref<UniformBuffer> uniformBuffer = instance->m_UBSSpotLights->RT_Get();
@@ -2138,19 +2145,25 @@ namespace Almond
         }
     }
 
-    void SceneRenderer::SubmitAnimationDebugMesh(Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource, const glm::mat4& transform, const bool isSelected)
+    void SceneRenderer::SubmitAnimationDebugMesh(Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource,
+                                                 const glm::mat4& transform, const bool isSelected)
     {
-        SubmitStaticDebugMesh(m_AnimationDebugDrawList, staticMesh, meshSource, transform, isSelected ? m_SelectedBoneMaterial : m_BoneMaterial);
+        SubmitStaticDebugMesh(m_AnimationDebugDrawList, staticMesh, meshSource, transform,
+                              isSelected ? m_SelectedBoneMaterial : m_BoneMaterial);
         GetDebugRenderer()->DrawTransform(transform);
     }
 
-    void SceneRenderer::SubmitPhysicsStaticDebugMesh(Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource, const glm::mat4& transform, const bool isSimpleCollider)
+    void SceneRenderer::SubmitPhysicsStaticDebugMesh(Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource,
+                                                     const glm::mat4& transform, const bool isSimpleCollider)
     {
-        SubmitStaticDebugMesh(m_StaticColliderDrawList, staticMesh, meshSource, transform, isSimpleCollider ? m_SimpleColliderMaterial : m_ComplexColliderMaterial);
+        SubmitStaticDebugMesh(m_StaticColliderDrawList, staticMesh, meshSource, transform,
+                              isSimpleCollider ? m_SimpleColliderMaterial : m_ComplexColliderMaterial);
     }
 
 
-    void SceneRenderer::SubmitStaticDebugMesh(std::map<SceneRenderer::MeshKey, SceneRenderer::StaticDrawCommand>& drawList, Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource, const glm::mat4& transform, Ref<Material> material)
+    void SceneRenderer::SubmitStaticDebugMesh(
+        std::map<SceneRenderer::MeshKey, SceneRenderer::StaticDrawCommand>& drawList, Ref<StaticMesh> staticMesh,
+        Ref<MeshSource> meshSource, const glm::mat4& transform, Ref<Material> material)
     {
         AL_CORE_VERIFY(staticMesh);
         AL_CORE_VERIFY(meshSource);
@@ -2166,8 +2179,8 @@ namespace Almond
             //       We fake a handle from the Material object's address.
             AssetHandle fakeHandle = (uint64_t)material.Raw();
 
-            MeshKey meshKey = { staticMesh->Handle, fakeHandle, submeshIndex, false };
-            
+            MeshKey meshKey = {staticMesh->Handle, fakeHandle, submeshIndex, false};
+
             auto& transformStorage = m_MeshTransformMap[meshKey].Transforms.emplace_back();
 
             transformStorage.MRow[0] = {
@@ -2262,7 +2275,8 @@ namespace Almond
                                                      dc.MeshSource, dc.SubmeshIndex,
                                                      m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                      transformData.TransformOffset,
-                                                     boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount,
+                                                     boneTransformsData.BoneTransformsBaseIndex,
+                                                     boneTransformsData.BoneTransformsStride, dc.InstanceCount,
                                                      m_ShadowPassMaterial, cascade);
                 }
             }
@@ -2306,7 +2320,8 @@ namespace Almond
                                                      dc.MeshSource, dc.SubmeshIndex,
                                                      m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                      transformData.TransformOffset,
-                                                     boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount,
+                                                     boneTransformsData.BoneTransformsBaseIndex,
+                                                     boneTransformsData.BoneTransformsStride, dc.InstanceCount,
                                                      m_SpotShadowPassMaterial, lightIndex);
                 }
                 else
@@ -2359,7 +2374,8 @@ namespace Almond
                 Renderer::RenderMeshWithMaterial(m_CommandBuffer, m_PreDepthPipelineAnim, dc.Mesh, dc.MeshSource,
                                                  dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                  transformData.TransformOffset,
-                                                 boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount,
+                                                 boneTransformsData.BoneTransformsBaseIndex,
+                                                 boneTransformsData.BoneTransformsStride, dc.InstanceCount,
                                                  m_PreDepthMaterial);
             }
         }
@@ -2628,8 +2644,10 @@ namespace Almond
                                                  m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                  transformData.TransformOffset + dc.InstanceOffset * sizeof(
                                                      TransformVertexData),
-                                                 boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset * boneTransformsData.BoneTransformsStride,
-                                                 boneTransformsData.BoneTransformsStride, dc.InstanceCount, m_SelectedGeometryMaterial);
+                                                 boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset *
+                                                 boneTransformsData.BoneTransformsStride,
+                                                 boneTransformsData.BoneTransformsStride, dc.InstanceCount,
+                                                 m_SelectedGeometryMaterial);
             }
         }
         Renderer::EndRenderPass(m_CommandBuffer);
@@ -2698,7 +2716,8 @@ namespace Almond
                                                  dc.MaterialTable ? dc.MaterialTable : dc.Mesh->GetMaterials(),
                                                  m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                  transformData.TransformOffset,
-                                                 boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount);
+                                                 boneTransformsData.BoneTransformsBaseIndex,
+                                                 boneTransformsData.BoneTransformsStride, dc.InstanceCount);
             }
         }
         Renderer::EndRenderPass(m_CommandBuffer);
@@ -3166,8 +3185,10 @@ namespace Almond
                                                      m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                      transformData.TransformOffset + dc.InstanceOffset * sizeof(
                                                          TransformVertexData),
-                                                     boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset * boneTransformsData.BoneTransformsStride,
-                                                     boneTransformsData.BoneTransformsStride, dc.InstanceCount, m_WireframeMaterial);
+                                                     boneTransformsData.BoneTransformsBaseIndex + dc.InstanceOffset *
+                                                     boneTransformsData.BoneTransformsStride,
+                                                     boneTransformsData.BoneTransformsStride, dc.InstanceCount,
+                                                     m_WireframeMaterial);
                 }
             }
             EndGPUPerfMarker(m_CommandBuffer);
@@ -3227,7 +3248,8 @@ namespace Almond
                     Renderer::RenderMeshWithMaterial(m_CommandBuffer, animPass->GetPipeline(), dc.Mesh, dc.MeshSource,
                                                      dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer,
                                                      transformData.TransformOffset,
-                                                     boneTransformsData.BoneTransformsBaseIndex, boneTransformsData.BoneTransformsStride, dc.InstanceCount,
+                                                     boneTransformsData.BoneTransformsBaseIndex,
+                                                     boneTransformsData.BoneTransformsStride, dc.InstanceCount,
                                                      m_SimpleColliderMaterial);
                 }
                 else
@@ -3250,7 +3272,11 @@ namespace Almond
             for (auto& [mk, dc] : m_AnimationDebugDrawList)
             {
                 const auto& transformData = m_MeshTransformMap.at(mk);
-                Renderer::RenderStaticMeshWithMaterial(m_CommandBuffer, m_GeometryWireframeOnTopPass->GetPipeline(), dc.StaticMesh, dc.MeshSource, dc.SubmeshIndex, m_SubmeshTransformBuffers[frameIndex].Buffer, transformData.TransformOffset, dc.InstanceCount, dc.OverrideMaterial);
+                Renderer::RenderStaticMeshWithMaterial(m_CommandBuffer, m_GeometryWireframeOnTopPass->GetPipeline(),
+                                                       dc.StaticMesh, dc.MeshSource, dc.SubmeshIndex,
+                                                       m_SubmeshTransformBuffers[frameIndex].Buffer,
+                                                       transformData.TransformOffset, dc.InstanceCount,
+                                                       dc.OverrideMaterial);
             }
             Renderer::EndRenderPass(m_CommandBuffer);
             SceneRenderer::EndGPUPerfMarker(m_CommandBuffer);
@@ -3367,7 +3393,8 @@ namespace Almond
         for (auto& [key, boneTransformsData] : m_MeshBoneTransformsMap)
         {
             boneTransformsData.BoneTransformsBaseIndex = index;
-            memcpy(&m_BoneTransformsData[index], boneTransformsData.BoneTransformsData.data(), boneTransformsData.BoneTransformsData.size() * sizeof(glm::mat4));
+            memcpy(&m_BoneTransformsData[index], boneTransformsData.BoneTransformsData.data(),
+                   boneTransformsData.BoneTransformsData.size() * sizeof(glm::mat4));
             index += static_cast<uint32_t>(boneTransformsData.BoneTransformsData.size());
         }
 
@@ -3376,7 +3403,8 @@ namespace Almond
             Ref<SceneRenderer> instance = this;
             Renderer::Submit([instance, index]() mutable
             {
-                instance->m_SBSBoneTransforms->RT_Get()->RT_SetData(instance->m_BoneTransformsData, static_cast<uint32_t>(index * sizeof(glm::mat4)));
+                instance->m_SBSBoneTransforms->RT_Get()->RT_SetData(instance->m_BoneTransformsData,
+                                                                    static_cast<uint32_t>(index * sizeof(glm::mat4)));
             });
         }
     }
@@ -3390,7 +3418,7 @@ namespace Almond
 
         boneTransformsMap.BoneTransformsStride = static_cast<uint32_t>(stride);
         boneTransformsMap.BoneTransformsData.reserve(boneCount + stride);
-        
+
         if (boneTransforms.empty())
         {
             std::fill_n(std::back_inserter(boneTransformsMap.BoneTransformsData), stride, glm::identity<glm::mat4>());
@@ -3399,7 +3427,8 @@ namespace Almond
         {
             for (size_t i = 0; i < stride; ++i)
             {
-                boneTransformsMap.BoneTransformsData.push_back(boneTransforms[meshSource->m_BoneInfo[i].BoneIndex] * meshSource->m_BoneInfo[i].InverseBindPose);
+                boneTransformsMap.BoneTransformsData.push_back(
+                    boneTransforms[meshSource->m_BoneInfo[i].BoneIndex] * meshSource->m_BoneInfo[i].InverseBindPose);
             }
         }
     }

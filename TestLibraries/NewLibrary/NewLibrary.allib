@@ -58,6 +58,9 @@ Library:
     Physics:
       Enabled: true
       LevelFilter: Trace
+    Library:
+      Enabled: true
+      LevelFilter: Warn
     Renderer:
       Enabled: true
       LevelFilter: Error

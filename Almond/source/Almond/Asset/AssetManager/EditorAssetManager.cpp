@@ -631,7 +631,7 @@ namespace Almond {
 			AssetMetadata metadata;
 			metadata.Handle = entry["Handle"].as<uint64_t>();
 			metadata.FilePath = filepath;
-			metadata.Type = (AssetType)Utils::AssetTypeFromString(entry["Type"].as<std::string>());
+			metadata.Type = Utils::AssetTypeFromString(entry["Type"].as<std::string>());
 
 			if (metadata.Type == AssetType::None)
 				continue;

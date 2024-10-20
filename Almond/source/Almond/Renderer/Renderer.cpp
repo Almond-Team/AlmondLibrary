@@ -47,7 +47,8 @@ namespace Almond
     };
 
     static std::unordered_map<size_t, ShaderDependencies> s_ShaderDependencies;
-    static std::shared_mutex s_ShaderDependenciesMutex; // ShaderDependencies can be accessed (and modified) from multiple threads, hence require synchronization
+    static std::shared_mutex s_ShaderDependenciesMutex;
+    // ShaderDependencies can be accessed (and modified) from multiple threads, hence require synchronization
 
     struct GlobalShaderInfo
     {
@@ -84,7 +85,8 @@ namespace Almond
             std::shared_lock lock(s_ShaderDependenciesMutex);
             if (const auto it = s_ShaderDependencies.find(hash); it != s_ShaderDependencies.end())
             {
-                dependencies = it->second; // expensive to copy, but we need to release the lock (in particular to avoid potential deadlock if things like material->OnShaderReloaded() happen to ask for the lock)
+                dependencies = it->second;
+                // expensive to copy, but we need to release the lock (in particular to avoid potential deadlock if things like material->OnShaderReloaded() happen to ask for the lock)
             }
         }
         for (auto& pipeline : dependencies.Pipelines)
@@ -256,7 +258,8 @@ namespace Almond
         constexpr uint32_t blackCubeTextureData[6] = {
             0xff000000, 0xff000000, 0xff000000, 0xff000000, 0xff000000, 0xff000000
         };
-        s_Data->BlackCubeTexture = TextureCube::Create(spec, Buffer(blackCubeTextureData, sizeof(blackCubeTextureData)));
+        s_Data->BlackCubeTexture =
+            TextureCube::Create(spec, Buffer(blackCubeTextureData, sizeof(blackCubeTextureData)));
 
         s_Data->EmptyEnvironment = Ref<Environment>::Create(s_Data->BlackCubeTexture, s_Data->BlackCubeTexture);
 
@@ -500,9 +503,13 @@ namespace Almond
 	}
 #endif
 
-    void Renderer::RenderSubmeshInstanced(const Ref<RenderCommandBuffer>& renderCommandBuffer, const Ref<Pipeline>& pipeline, const Ref<Mesh>& mesh, const Ref<MeshSource>& meshSource,
-                                          uint32_t submeshIndex, const Ref<MaterialTable>& materialTable, const Ref<VertexBuffer>& transformBuffer, uint32_t transformOffset,
-                                          uint32_t boneTransformsOffset, uint32_t boneTransformsStride, uint32_t instanceCount)
+    void Renderer::RenderSubmeshInstanced(const Ref<RenderCommandBuffer>& renderCommandBuffer,
+                                          const Ref<Pipeline>& pipeline, const Ref<Mesh>& mesh,
+                                          const Ref<MeshSource>& meshSource,
+                                          uint32_t submeshIndex, const Ref<MaterialTable>& materialTable,
+                                          const Ref<VertexBuffer>& transformBuffer, uint32_t transformOffset,
+                                          uint32_t boneTransformsOffset, uint32_t boneTransformsStride,
+                                          uint32_t instanceCount)
     {
         s_RendererAPI->RenderSubmeshInstanced(renderCommandBuffer, pipeline, mesh, meshSource, submeshIndex,
                                               materialTable, transformBuffer, transformOffset, boneTransformsOffset,
@@ -515,11 +522,12 @@ namespace Almond
                                           uint32_t submeshIndex,
                                           const Ref<VertexBuffer>& transformBuffer, uint32_t transformOffset,
                                           uint32_t boneTransformsOffset, uint32_t boneTransformsStride,
-                                          uint32_t instanceCount, const Ref<Material>& material, Buffer additionalUniforms)
+                                          uint32_t instanceCount, const Ref<Material>& material,
+                                          Buffer additionalUniforms)
     {
         s_RendererAPI->RenderMeshWithMaterial(renderCommandBuffer, pipeline, mesh, meshSource, submeshIndex, material,
-                                              transformBuffer, transformOffset, boneTransformsOffset, boneTransformsStride,
-                                              instanceCount, additionalUniforms);
+                                              transformBuffer, transformOffset, boneTransformsOffset,
+                                              boneTransformsStride, instanceCount, additionalUniforms);
     }
 
     void Renderer::RenderStaticMeshWithMaterial(const Ref<RenderCommandBuffer>& renderCommandBuffer,
