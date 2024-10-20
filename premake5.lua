@@ -15,7 +15,16 @@ workspace "AlmondLibrary"
 
 	solution_items
 	{
-		".editorconfig"
+		".gitignore",
+		".editorconfig",
+		"README.md",
+		".clang-format",
+		".clang-tidy",
+		"Dependencies.lua",
+		"premake5.lua",
+		"premake5.lua",
+		"Almond/premake5.lua",
+		"AlmondLibrary/premake5.lua",
 	}
 
 	flags
