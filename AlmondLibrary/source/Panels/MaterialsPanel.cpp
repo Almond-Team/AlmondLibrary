@@ -26,10 +26,10 @@ namespace Almond
 
     void MaterialsPanel::OnImGuiRender(bool& isOpen)
     {
-        if (SelectionManager::GetSelectionCount(SelectionContext::Scene) > 0)
+        if (SelectionManager::GetSelectionCount(m_Context->GetUUID()) > 0)
         {
             m_SelectedEntity = m_Context->GetEntityWithUUID(
-                SelectionManager::GetSelections(SelectionContext::Scene).front());
+                SelectionManager::GetSelections(m_Context->GetUUID()).front());
         }
         else
         {

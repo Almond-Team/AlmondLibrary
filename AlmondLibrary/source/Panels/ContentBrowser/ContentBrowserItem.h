@@ -60,7 +60,7 @@ namespace Almond
 
         ContentBrowserItem(ItemType type, AssetHandle id, const std::string& name, const Ref<Texture2D>& icon);
 
-        ~ContentBrowserItem() override
+        virtual ~ContentBrowserItem() override
         {
         }
 
@@ -94,11 +94,11 @@ namespace Almond
         {
         }
 
-        virtual void UpdateDrop(CBItemActionResult& actionResult)
+        virtual void UpdateDrop(Ref<ContentBrowserPanel> context, CBItemActionResult& actionResult)
         {
         }
 
-        void OnContextMenuOpen(CBItemActionResult& actionResult);
+        void OnContextMenuOpen(Ref<ContentBrowserPanel> context, CBItemActionResult& actionResult);
 
     protected:
         ItemType m_Type;
@@ -131,16 +131,16 @@ namespace Almond
     {
     public:
         ContentBrowserDirectory(const Ref<DirectoryInfo>& directoryInfo);
-        ~ContentBrowserDirectory() override;
+        virtual ~ContentBrowserDirectory() override;
 
         Ref<DirectoryInfo>& GetDirectoryInfo() { return m_DirectoryInfo; }
 
-        void Delete() override;
-        bool Move(const std::filesystem::path& destination) override;
+        virtual void Delete() override;
+        virtual bool Move(const std::filesystem::path& destination) override;
 
     private:
-        void OnRenamed(const std::string& newName) override;
-        void UpdateDrop(CBItemActionResult& actionResult) override;
+        virtual void OnRenamed(const std::string& newName) override;
+        virtual void UpdateDrop(Ref<ContentBrowserPanel> context, CBItemActionResult& actionResult) override;
 
         void UpdateDirectoryPath(Ref<DirectoryInfo> directoryInfo, const std::filesystem::path& newParentPath,
                                  const std::filesystem::path& newName);
@@ -152,15 +152,15 @@ namespace Almond
     {
     public:
         ContentBrowserAsset(const AssetMetadata& assetInfo, const Ref<Texture2D>& icon);
-        ~ContentBrowserAsset() override;
+        virtual ~ContentBrowserAsset() override;
 
         const AssetMetadata& GetAssetInfo() const { return m_AssetInfo; }
 
-        void Delete() override;
-        bool Move(const std::filesystem::path& destination) override;
+        virtual void Delete() override;
+        virtual bool Move(const std::filesystem::path& destination) override;
 
     private:
-        void OnRenamed(const std::string& newName) override;
+        virtual void OnRenamed(const std::string& newName) override;
 
         AssetMetadata m_AssetInfo;
     };

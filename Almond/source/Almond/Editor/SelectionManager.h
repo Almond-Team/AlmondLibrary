@@ -1,34 +1,30 @@
 ﻿#pragma once
 
-#include "Almond/Scene/Scene.h"
+#include "Almond/Core/UUID.h"
+#include "Almond/Scene/Entity.h"
 
 #include <unordered_map>
 
 namespace Almond
 {
-    enum class SelectionContext
-    {
-        Global = 0, Scene, ContentBrowser, PrefabEditor
-    };
-
     class SelectionManager
     {
     public:
-        static void Select(SelectionContext context, UUID selectionID);
+        static void Select(UUID contextID, UUID selectionID);
         static bool IsSelected(const UUID& selectionID);
-        static bool IsSelected(SelectionContext context, const UUID& selectionID);
+        static bool IsSelected(UUID contextID, const UUID& selectionID);
         static bool IsEntityOrAncestorSelected(const Entity& entity);
-        static bool IsEntityOrAncestorSelected(SelectionContext context, Entity entity);
+        static bool IsEntityOrAncestorSelected(const UUID& contextID, const Entity& entity);
         static void Deselect(UUID selectionID);
-        static void Deselect(SelectionContext context, const UUID& selectionID);
+        static void Deselect(UUID contextID, const UUID& selectionID);
         static void DeselectAll();
-        static void DeselectAll(SelectionContext context);
-        static UUID GetSelection(SelectionContext context, size_t index);
+        static void DeselectAll(UUID context);
+        static UUID GetSelection(const UUID &contextID, size_t index);
 
-        static size_t GetSelectionCount(SelectionContext contextID);
-        static const std::vector<UUID>& GetSelections(SelectionContext context) { return s_Contexts[context]; }
+        static size_t GetSelectionCount(const UUID& contextID);
+        static const std::vector<UUID>& GetSelections(const UUID &contextID) { return s_Contexts[contextID]; }
 
     private:
-        inline static std::unordered_map<SelectionContext, std::vector<UUID>> s_Contexts;
+        inline static std::unordered_map<UUID, std::vector<UUID>> s_Contexts;
     };
 }

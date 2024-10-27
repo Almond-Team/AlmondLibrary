@@ -5,7 +5,7 @@
 
 namespace Almond
 {
-    void SelectionManager::Select(SelectionContext contextID, UUID selectionID)
+    void SelectionManager::Select(UUID contextID, UUID selectionID)
     {
         auto& contextSelections = s_Contexts[contextID];
         if (std::ranges::find(contextSelections, selectionID) != contextSelections.end())
@@ -30,7 +30,7 @@ namespace Almond
         return false;
     }
 
-    bool SelectionManager::IsSelected(SelectionContext contextID, const UUID& selectionID)
+    bool SelectionManager::IsSelected(UUID contextID, const UUID& selectionID)
     {
         const auto& contextSelections = s_Contexts[contextID];
         return std::ranges::find(contextSelections, selectionID) != contextSelections.end();
@@ -50,7 +50,7 @@ namespace Almond
         return false;
     }
 
-    bool SelectionManager::IsEntityOrAncestorSelected(SelectionContext contextID, const Entity entity)
+    bool SelectionManager::IsEntityOrAncestorSelected(const UUID& contextID, const Entity& entity)
     {
         Entity e = entity;
         while (e)
@@ -78,7 +78,7 @@ namespace Almond
         }
     }
 
-    void SelectionManager::Deselect(SelectionContext contextID, const UUID& selectionID)
+    void SelectionManager::Deselect(UUID contextID, const UUID& selectionID)
     {
         auto& contextSelections = s_Contexts[contextID];
         auto it = std::find(contextSelections.begin(), contextSelections.end(), selectionID);
@@ -98,7 +98,7 @@ namespace Almond
         }
     }
 
-    void SelectionManager::DeselectAll(SelectionContext contextID)
+    void SelectionManager::DeselectAll(UUID contextID)
     {
         auto& contextSelections = s_Contexts[contextID];
 
@@ -108,14 +108,14 @@ namespace Almond
         contextSelections.clear();
     }
 
-    UUID SelectionManager::GetSelection(SelectionContext context, size_t index)
+    UUID SelectionManager::GetSelection(const UUID &context, size_t index)
     {
         auto& contextSelections = s_Contexts[context];
         AL_CORE_VERIFY(index >= 0 && index < contextSelections.size());
         return contextSelections[index];
     }
 
-    size_t SelectionManager::GetSelectionCount(SelectionContext contextID)
+    size_t SelectionManager::GetSelectionCount(const UUID& contextID)
     {
         return s_Contexts[contextID].size();
     }

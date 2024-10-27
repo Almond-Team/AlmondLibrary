@@ -101,19 +101,19 @@ namespace Almond
     class SelectionChangedEvent : public Event
     {
     public:
-        SelectionChangedEvent(SelectionContext contextID, const UUID& selectionID, bool selected)
-            : m_Context(contextID), m_SelectionID(selectionID), m_Selected(selected)
+        SelectionChangedEvent(UUID contextID, const UUID& selectionID, bool selected)
+            : m_ContextID(contextID), m_SelectionID(selectionID), m_Selected(selected)
         {
         }
 
-        SelectionContext GetContextID() const { return m_Context; }
+        UUID GetContextID() const { return m_ContextID; }
         UUID GetSelectionID() const { return m_SelectionID; }
         bool IsSelected() const { return m_Selected; }
 
         std::string ToString() const override
         {
             std::stringstream ss;
-            ss << "EntitySelectionChangedEvent: Context(" << static_cast<int32_t>(m_Context) << "), Selection(" <<
+            ss << "EntitySelectionChangedEvent: Context(" << m_ContextID << "), Selection(" <<
                 m_SelectionID << "), " << m_Selected;
             return ss.str();
         }
@@ -122,7 +122,7 @@ namespace Almond
         EVENT_CLASS_TYPE(SelectionChanged)
 
     private:
-        SelectionContext m_Context;
+        UUID m_ContextID;
         UUID m_SelectionID;
         bool m_Selected;
     };

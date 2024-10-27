@@ -290,8 +290,8 @@ namespace Almond
                                         size_t index = m_CurrentItems.FindItem(directoryInfo->Handle);
                                         if (index != ContentBrowserItemList::InvalidItem)
                                         {
-                                            SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
-                                            SelectionManager::Select(SelectionContext::ContentBrowser,
+                                            SelectionManager::DeselectAll(GetUUID());
+                                            SelectionManager::Select(GetUUID(),
                                                                      directoryInfo->Handle);
                                             m_CurrentItems[index]->StartRenaming();
                                         }
@@ -355,20 +355,20 @@ namespace Almond
                                 Refresh();
 
                             if (ImGui::MenuItem("Copy", "Ctrl+C", nullptr,
-                                                SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser) >
+                                                SelectionManager::GetSelectionCount(GetUUID()) >
                                                 0))
                                 m_CopiedAssets.CopyFrom(
-                                    SelectionManager::GetSelections(SelectionContext::ContentBrowser));
+                                    SelectionManager::GetSelections(GetUUID()));
 
                             if (ImGui::MenuItem("Paste", "Ctrl+V", nullptr, m_CopiedAssets.SelectionCount() > 0))
                                 PasteCopiedAssets();
 
                             if (ImGui::MenuItem("Duplicate", "Ctrl+D", nullptr,
-                                                SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser) >
+                                                SelectionManager::GetSelectionCount(GetUUID()) >
                                                 0))
                             {
                                 m_CopiedAssets.CopyFrom(
-                                    SelectionManager::GetSelections(SelectionContext::ContentBrowser));
+                                    SelectionManager::GetSelections(GetUUID()));
                                 PasteCopiedAssets();
                             }
 
@@ -493,7 +493,7 @@ namespace Almond
             {
                 case KeyCode::C:
                 {
-                    m_CopiedAssets.CopyFrom(SelectionManager::GetSelections(SelectionContext::ContentBrowser));
+                    m_CopiedAssets.CopyFrom(SelectionManager::GetSelections(GetUUID()));
                     handled = true;
                     break;
                 }
@@ -505,7 +505,7 @@ namespace Almond
                 }
                 case KeyCode::D:
                 {
-                    m_CopiedAssets.CopyFrom(SelectionManager::GetSelections(SelectionContext::ContentBrowser));
+                    m_CopiedAssets.CopyFrom(SelectionManager::GetSelections(GetUUID()));
                     PasteCopiedAssets();
                     handled = true;
                     break;
@@ -536,8 +536,8 @@ namespace Almond
                             size_t index = m_CurrentItems.FindItem(directoryInfo->Handle);
                             if (index != ContentBrowserItemList::InvalidItem)
                             {
-                                SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
-                                SelectionManager::Select(SelectionContext::ContentBrowser, directoryInfo->Handle);
+                                SelectionManager::DeselectAll(GetUUID());
+                                SelectionManager::Select(GetUUID(), directoryInfo->Handle);
                                 m_CurrentItems[index]->StartRenaming();
                             }
                         }
@@ -567,7 +567,7 @@ namespace Almond
             }
         }
 
-        if (e.GetKeyCode() == KeyCode::Delete && SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser) >
+        if (e.GetKeyCode() == KeyCode::Delete && SelectionManager::GetSelectionCount(GetUUID()) >
             0)
         {
             for (const auto& item : m_CurrentItems)
@@ -957,7 +957,7 @@ namespace Almond
                 if (ImGui::Selectable(assetsDirectoryName.c_str(), false, 0,
                                       ImVec2(textSize.x, textSize.y + textPadding)))
                 {
-                    SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
+                    SelectionManager::DeselectAll(GetUUID());
                     ChangeDirectory(m_BaseDirectory);
                 }
                 UpdateDropArea(m_BaseDirectory);
@@ -971,7 +971,7 @@ namespace Almond
                     if (ImGui::Selectable(directoryName.c_str(), false, 0,
                                           ImVec2(textSize.x, textSize.y + textPadding)))
                     {
-                        SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
+                        SelectionManager::DeselectAll(GetUUID());
                         ChangeDirectory(directory);
                     }
 
@@ -1023,16 +1023,16 @@ namespace Almond
                 ClearSelections();
 
             if (result.IsSet(ContentBrowserAction::Deselected))
-                SelectionManager::Deselect(SelectionContext::ContentBrowser, item->GetID());
+                SelectionManager::Deselect(GetUUID(), item->GetID());
 
             if (result.IsSet(ContentBrowserAction::Selected))
-                SelectionManager::Select(SelectionContext::ContentBrowser, item->GetID());
+                SelectionManager::Select(GetUUID(), item->GetID());
 
             if (result.IsSet(ContentBrowserAction::SelectToHere) && SelectionManager::GetSelectionCount(
-                SelectionContext::ContentBrowser) == 2)
+                GetUUID()) == 2)
             {
                 size_t firstIndex = m_CurrentItems.FindItem(
-                    SelectionManager::GetSelection(SelectionContext::ContentBrowser, 0));
+                    SelectionManager::GetSelection(GetUUID(), 0));
                 size_t lastIndex = m_CurrentItems.FindItem(item->GetID());
 
                 if (firstIndex > lastIndex)
@@ -1043,7 +1043,7 @@ namespace Almond
                 }
 
                 for (size_t i = firstIndex; i <= lastIndex; i++)
-                    SelectionManager::Select(SelectionContext::ContentBrowser, m_CurrentItems[i]->GetID());
+                    SelectionManager::Select(GetUUID(), m_CurrentItems[i]->GetID());
             }
 
             if (result.IsSet(ContentBrowserAction::StartRenaming))
@@ -1096,13 +1096,13 @@ namespace Almond
 
             if (result.IsSet(ContentBrowserAction::Renamed))
             {
-                SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
+                SelectionManager::DeselectAll(GetUUID());
                 Refresh();
                 SortItemList();
 
                 // NOTE (Tim): Calling the next line of code will cause the folder before the renaming to be selected as well, 
                 // and so you will have a selection count of 2 whereas only one will be valid, so we will simply not have any selected after a rename.
-                //SelectionManager::Select(SelectionContext::ContentBrowser, item->GetID()); 
+                //SelectionManager::Select(GetUUID(), item->GetID()); 
                 break;
             }
 
@@ -1110,7 +1110,7 @@ namespace Almond
             {
                 if (item->GetType() == ContentBrowserItem::ItemType::Directory)
                 {
-                    SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
+                    SelectionManager::DeselectAll(GetUUID());
                     ChangeDirectory(item.As<ContentBrowserDirectory>()->GetDirectoryInfo());
                     break;
                 }
@@ -1158,10 +1158,10 @@ namespace Almond
         ImGui::BeginChild("##bottom_bar", ImVec2(0.0f, height));
         ImGui::BeginHorizontal("##bottom_bar");
         {
-            size_t selectionCount = SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser);
+            size_t selectionCount = SelectionManager::GetSelectionCount(GetUUID());
             if (selectionCount == 1)
             {
-                AssetHandle firstSelection = SelectionManager::GetSelection(SelectionContext::ContentBrowser, 0);
+                AssetHandle firstSelection = SelectionManager::GetSelection(GetUUID(), 0);
                 const auto& assetMetadata = Library::GetEditorAssetManager()->GetMetadata(firstSelection);
 
                 std::string filepath;
@@ -1210,7 +1210,7 @@ namespace Almond
         if ((!m_IsAnyItemHovered && ImGui::IsMouseDown(ImGuiMouseButton_Left)) || Input::IsKeyDown(KeyCode::Escape))
             ClearSelections();
 
-        //if (Input::IsKeyDown(KeyCode::Delete) && SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser) > 0)
+        //if (Input::IsKeyDown(KeyCode::Delete) && SelectionManager::GetSelectionCount(GetUUID()) > 0)
         //	ImGui::OpenPopup("Delete");
 
         if (Input::IsKeyDown(KeyCode::F5))
@@ -1219,10 +1219,10 @@ namespace Almond
 
     void ContentBrowserPanel::ClearSelections()
     {
-        std::vector<AssetHandle> selectedItems = SelectionManager::GetSelections(SelectionContext::ContentBrowser);
+        std::vector<AssetHandle> selectedItems = SelectionManager::GetSelections(GetUUID());
         for (const AssetHandle& itemHandle : selectedItems)
         {
-            SelectionManager::Deselect(SelectionContext::ContentBrowser, itemHandle);
+            SelectionManager::Deselect(GetUUID(), itemHandle);
             if (size_t index = m_CurrentItems.FindItem(itemHandle); index != ContentBrowserItemList::InvalidItem)
             {
                 if (m_CurrentItems[index]->IsRenaming())
@@ -1239,11 +1239,11 @@ namespace Almond
     {
         if (ImGui::BeginPopupModal("Delete", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         {
-            if (SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser) == 0)
+            if (SelectionManager::GetSelectionCount(GetUUID()) == 0)
                 ImGui::CloseCurrentPopup();
 
             ImGui::Text("Are you sure you want to delete %d items?",
-                        SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser));
+                        SelectionManager::GetSelectionCount(GetUUID()));
 
             const float contentRegionWidth = ImGui::GetContentRegionAvail().x;
             constexpr float buttonWidth = 60.0f;
@@ -1267,7 +1267,7 @@ namespace Almond
 
                 std::vector<AssetMetadata> deletedAssetMetadata;
 
-                auto selectedItems = SelectionManager::GetSelections(SelectionContext::ContentBrowser);
+                auto selectedItems = SelectionManager::GetSelections(GetUUID());
                 for (const AssetHandle& handle : selectedItems)
                 {
                     size_t index = m_CurrentItems.FindItem(handle);
@@ -1292,7 +1292,7 @@ namespace Almond
                         RemoveDirectory(m_Directories[handle]);
                 }
 
-                SelectionManager::DeselectAll(SelectionContext::ContentBrowser);
+                SelectionManager::DeselectAll(GetUUID());
                 Refresh();
 
                 s_IsDeletingItems = false;

@@ -34,12 +34,9 @@ namespace Almond
 {
     static ImRect s_WindowBounds;
     static bool s_ActivateSearchWidget = false;
-
-    SelectionContext SceneHierarchyPanel::s_ActiveSelectionContext = SelectionContext::Scene;
-
-    SceneHierarchyPanel::SceneHierarchyPanel(const Ref<Scene> &context, SelectionContext selectionContext,
-                                             bool isWindow) :
-        m_Context(context), m_IsWindow(isWindow), m_SelectionContext(selectionContext)
+    
+    SceneHierarchyPanel::SceneHierarchyPanel(const Ref<Scene> &context, bool isWindow) :
+        m_Context(context), m_IsWindow(isWindow)
     {
         if (m_Context)
             m_Context->SetEntityDestroyedCallback([this](const Entity &entity) { OnExternalEntityDestroyed(entity); });
@@ -63,9 +60,7 @@ namespace Almond
             UI::ScopedStyle padding(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
             ImGui::Begin("Scene Hierarchy", &isOpen);
         }
-
-        s_ActiveSelectionContext = m_SelectionContext;
-
+        
         m_IsWindowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
         ImRect windowRect = {ImGui::GetWindowContentRegionMin(), ImGui::GetWindowContentRegionMax()};
@@ -213,7 +208,7 @@ namespace Almond
             ImGui::Begin("Properties");
             m_IsHierarchyOrPropertiesFocused = m_IsWindowFocused || ImGui::IsWindowFocused(
                 ImGuiFocusedFlags_RootAndChildWindows);
-            DrawComponents(SelectionManager::GetSelections(s_ActiveSelectionContext));
+            DrawComponents(SelectionManager::GetSelections(m_Context->GetUUID()));
             ImGui::End();
         }
 
@@ -446,7 +441,7 @@ namespace Almond
             }
 
             SelectionManager::DeselectAll();
-            SelectionManager::Select(s_ActiveSelectionContext, newEntity.GetUUID());
+            SelectionManager::Select(m_Context->GetUUID(), newEntity.GetUUID());
         }
 
         ImGui::EndMenu();
@@ -508,7 +503,7 @@ namespace Almond
             rowAreaMin.y + rowHeight
         };
 
-        const bool isSelected = SelectionManager::IsSelected(s_ActiveSelectionContext, entity.GetUUID());
+        const bool isSelected = SelectionManager::IsSelected(m_Context->GetUUID(), entity.GetUUID());
 
         ImGuiTreeNodeFlags flags = (isSelected ? ImGuiTreeNodeFlags_Selected : 0) | ImGuiTreeNodeFlags_OpenOnArrow;
         flags |= ImGuiTreeNodeFlags_SpanAvailWidth;
@@ -544,7 +539,7 @@ namespace Almond
         // Fill with light selection colour if any of the child entities selected
         auto isAnyDescendantSelected = [&](const Entity &ent, auto isAnyDescendantSelected) -> bool
         {
-            if (SelectionManager::IsSelected(s_ActiveSelectionContext, ent.GetUUID()))
+            if (SelectionManager::IsSelected(m_Context->GetUUID(), ent.GetUUID()))
                 return true;
 
             if (!ent.Children().empty())
@@ -640,9 +635,9 @@ namespace Almond
         if (rowIndex >= m_FirstSelectedRow && rowIndex <= m_LastSelectedRow && !
             SelectionManager::IsSelected(entity.GetUUID()) && m_ShiftSelectionRunning)
         {
-            SelectionManager::Select(s_ActiveSelectionContext, entity.GetUUID());
+            SelectionManager::Select(m_Context->GetUUID(), entity.GetUUID());
 
-            if (SelectionManager::GetSelectionCount(s_ActiveSelectionContext) == (m_LastSelectedRow -
+            if (SelectionManager::GetSelectionCount(m_Context->GetUUID()) == (m_LastSelectedRow -
                 m_FirstSelectedRow) + 1)
             {
                 m_ShiftSelectionRunning = false;
@@ -666,7 +661,7 @@ namespace Almond
                     if (!Input::IsKeyDown(KeyCode::LeftControl))
                         SelectionManager::DeselectAll();
 
-                    SelectionManager::Select(s_ActiveSelectionContext, entity.GetUUID());
+                    SelectionManager::Select(m_Context->GetUUID(), entity.GetUUID());
                 }
 
                 {
@@ -721,9 +716,9 @@ namespace Almond
             {
                 bool ctrlDown = Input::IsKeyDown(KeyCode::LeftControl) || Input::IsKeyDown(KeyCode::RightControl);
                 bool shiftDown = Input::IsKeyDown(KeyCode::LeftShift) || Input::IsKeyDown(KeyCode::RightShift);
-                if (shiftDown && SelectionManager::GetSelectionCount(s_ActiveSelectionContext) > 0)
+                if (shiftDown && SelectionManager::GetSelectionCount(m_Context->GetUUID()) > 0)
                 {
-                    SelectionManager::DeselectAll(s_ActiveSelectionContext);
+                    SelectionManager::DeselectAll(m_Context->GetUUID());
 
                     if (rowIndex < m_FirstSelectedRow)
                     {
@@ -740,16 +735,16 @@ namespace Almond
                 else if (!ctrlDown || shiftDown)
                 {
                     SelectionManager::DeselectAll();
-                    SelectionManager::Select(s_ActiveSelectionContext, entity.GetUUID());
+                    SelectionManager::Select(m_Context->GetUUID(), entity.GetUUID());
                     m_FirstSelectedRow = rowIndex;
                     m_LastSelectedRow = -1;
                 }
                 else
                 {
                     if (isSelected)
-                        SelectionManager::Deselect(s_ActiveSelectionContext, entity.GetUUID());
+                        SelectionManager::Deselect(m_Context->GetUUID(), entity.GetUUID());
                     else
-                        SelectionManager::Select(s_ActiveSelectionContext, entity.GetUUID());
+                        SelectionManager::Select(m_Context->GetUUID(), entity.GetUUID());
                 }
             }
 
@@ -763,10 +758,10 @@ namespace Almond
         //------------
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
         {
-            const auto &selectedEntities = SelectionManager::GetSelections(s_ActiveSelectionContext);
+            const auto &selectedEntities = SelectionManager::GetSelections(m_Context->GetUUID());
             UUID entityID = entity.GetUUID();
 
-            if (!SelectionManager::IsSelected(s_ActiveSelectionContext, entityID))
+            if (!SelectionManager::IsSelected(m_Context->GetUUID(), entityID))
             {
                 const char *name = entity.Name().c_str();
                 ImGui::TextUnformatted(name);
@@ -864,7 +859,7 @@ namespace Almond
         if (entityDeleted)
         {
             // NOTE(Peter): Intentional copy since DestroyEntity would call EditorLayer::OnEntityDeleted which deselects the entity
-            auto selectedEntities = SelectionManager::GetSelections(s_ActiveSelectionContext);
+            auto selectedEntities = SelectionManager::GetSelections(m_Context->GetUUID());
             for (auto entityID : selectedEntities)
                 m_Context->DestroyEntity(m_Context->GetEntityWithUUID(entityID));
         }
@@ -1058,7 +1053,7 @@ namespace Almond
     {
         bool canAddComponent = false;
 
-        for (const auto &entityID : SelectionManager::GetSelections(SceneHierarchyPanel::GetActiveSelectionContext()))
+        for (const auto &entityID : SelectionManager::GetSelections(_this->GetSceneContext()->GetUUID()))
         {
             Entity entity = _this->GetSceneContext()->GetEntityWithUUID(entityID);
             if (!entity.HasComponent<TComponent>())
@@ -1114,7 +1109,7 @@ namespace Almond
         if (isRowClicked)
         {
             for (const auto &entityID : SelectionManager::GetSelections(
-                     SceneHierarchyPanel::GetActiveSelectionContext()))
+                     _this->GetSceneContext()->GetUUID()))
             {
                 Entity entity = _this->GetSceneContext()->GetEntityWithUUID(entityID);
 
@@ -1135,7 +1130,7 @@ namespace Almond
     {
         bool canAddComponent = false;
 
-        for (const auto &entityID : SelectionManager::GetSelections(SceneHierarchyPanel::GetActiveSelectionContext()))
+        for (const auto &entityID : SelectionManager::GetSelections(_this->GetSceneContext()->GetUUID()))
         {
             Entity entity = _this->GetSceneContext()->GetEntityWithUUID(entityID);
             if (!entity.HasComponent<TComponent>())
@@ -1191,7 +1186,7 @@ namespace Almond
         if (isRowClicked)
         {
             for (const auto &entityID : SelectionManager::GetSelections(
-                     SceneHierarchyPanel::GetActiveSelectionContext()))
+                     _this->GetSceneContext()->GetUUID()))
             {
                 Entity entity = _this->GetSceneContext()->GetEntityWithUUID(entityID);
 

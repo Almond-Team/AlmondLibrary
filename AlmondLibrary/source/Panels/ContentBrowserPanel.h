@@ -1,17 +1,17 @@
 #pragma once
 
-#include "Almond/Asset/AssetManager.h"
-#include "Almond/Renderer/Texture.h"
-#include "Almond/ImGui/ImGui.h"
-#include "Almond/Library/Library.h"
-#include "Almond/Core/Events/KeyEvent.h"
-
-#include "ContentBrowser/ContentBrowserItem.h"
-
-#include "Almond/Editor/EditorPanel.h"
-
 #include "ThumbnailCache.h"
 #include "ThumbnailGenerator.h"
+#include "ContentBrowser/ContentBrowserItem.h"
+
+#include "Almond/Asset/AssetManager.h"
+#include "Almond/Core/Events/KeyEvent.h"
+#include "Almond/Editor/EditorPanel.h"
+
+#include "Almond/Editor/SelectionManager.h"
+#include "Almond/ImGui/ImGui.h"
+#include "Almond/Library/Library.h"
+#include "Almond/Renderer/Texture.h"
 
 #include <map>
 #include <mutex>
@@ -158,11 +158,13 @@ namespace Almond
     public:
         ContentBrowserPanel();
 
-        void OnImGuiRender(bool& isOpen) override;
+        UUID GetUUID() const { return m_ContextID; }
 
-        void OnEvent(Event& e) override;
-        void OnLibraryChanged(const Ref<Library>& library) override;
-        void SetSceneContext(const Ref<Scene>& context) override { m_SceneContext = context; }
+        virtual void OnImGuiRender(bool& isOpen) override;
+
+        virtual void OnEvent(Event& e) override;
+        virtual void OnLibraryChanged(const Ref<Library>& library) override;
+        virtual void SetSceneContext(const Ref<Scene>& context) override { m_SceneContext = context; }
 
         ContentBrowserItemList& GetCurrentItems() { return m_CurrentItems; }
 
@@ -254,6 +256,7 @@ namespace Almond
             return asset;
         }
 
+        UUID m_ContextID = {}; // for selection manager.  Could also hard-code this to a known value
         Ref<Library> m_Library;
         Ref<Scene> m_SceneContext;
         Ref<ThumbnailCache> m_ThumbnailCache;

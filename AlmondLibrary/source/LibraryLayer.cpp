@@ -109,8 +109,7 @@ namespace Almond
         m_PanelManager = CreateScope<PanelManager>();
 
         Ref<SceneHierarchyPanel> sceneHierarchyPanel = m_PanelManager->AddPanel<SceneHierarchyPanel>(
-            PanelCategory::View, SCENE_HIERARCHY_PANEL_ID, "Scene Hierarchy", true, m_EditorScene,
-            SelectionContext::Scene);
+            PanelCategory::View, SCENE_HIERARCHY_PANEL_ID, "Scene Hierarchy", true, m_EditorScene);
         sceneHierarchyPanel->SetEntityDeletedCallback([this](const Entity &entity) { OnEntityDeleted(entity); });
         sceneHierarchyPanel->SetMeshAssetConvertCallback([this](const Entity &entity, const Ref<MeshSource> &meshSource)
         {
@@ -1448,7 +1447,7 @@ namespace Almond
         if (m_SelectionMode != SelectionMode::Entity || m_GizmoType == -1)
             return;
 
-        const auto &selections = SelectionManager::GetSelections(SelectionContext::Scene);
+        const auto &selections = SelectionManager::GetSelections(m_EditorScene->GetUUID());
 
         if (selections.empty())
             return;
@@ -1676,14 +1675,14 @@ namespace Almond
                         auto mesh = asset.As<Mesh>();
                         auto rootEntity = m_EditorScene->InstantiateMesh(mesh);
                         SelectionManager::DeselectAll();
-                        SelectionManager::Select(SelectionContext::Scene, rootEntity.GetUUID());
+                        SelectionManager::Select(m_EditorScene->GetUUID(), rootEntity.GetUUID());
                     }
                     else if (asset->GetAssetType() == AssetType::StaticMesh)
                     {
                         auto staticMesh = asset.As<StaticMesh>();
                         auto rootEntity = m_EditorScene->InstantiateStaticMesh(staticMesh);
                         SelectionManager::DeselectAll();
-                        SelectionManager::Select(SelectionContext::Scene, rootEntity.GetUUID());
+                        SelectionManager::Select(m_EditorScene->GetUUID(), rootEntity.GetUUID());
                     }
                 }
                 else
@@ -1919,7 +1918,7 @@ namespace Almond
 
     void LibraryLayer::OnEntityDeleted(const Entity &e)
     {
-        SelectionManager::Deselect(SelectionContext::Scene, e.GetUUID());
+        SelectionManager::Deselect(m_EditorScene->GetUUID(), e.GetUUID());
     }
 
     void LibraryLayer::OnRender2D()
@@ -1934,7 +1933,7 @@ namespace Almond
         {
             if (m_ShowBoundingBoxSelectedMeshOnly)
             {
-                const auto &selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
+                const auto &selectedEntities = SelectionManager::GetSelections(m_EditorScene->GetUUID());
                 for (const auto &entityID : selectedEntities)
                 {
                     Entity entity = m_CurrentScene->GetEntityWithUUID(entityID);
@@ -2075,7 +2074,7 @@ namespace Almond
             }
         }
 
-        const auto &selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
+        const auto &selectedEntities = SelectionManager::GetSelections(m_EditorScene->GetUUID());
         for (const auto &entityID : selectedEntities)
         {
             Entity entity = m_CurrentScene->GetEntityWithUUID(entityID);
@@ -3894,7 +3893,7 @@ namespace Almond
 
                     if (ImGui::Button("Create") && isSomethingToImport && !isError)
                     {
-                        SelectionManager::DeselectAll(SelectionContext::Scene);
+                        SelectionManager::DeselectAll(m_EditorScene->GetUUID());
                         Entity entity;
 
                         if (doImportStaticMesh)
@@ -3926,7 +3925,7 @@ namespace Almond
                             else
                             {
                                 entity = m_EditorScene->InstantiateStaticMesh(mesh);
-                                SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
+                                SelectionManager::Select(m_EditorScene->GetUUID(), entity.GetUUID());
                             }
                         }
 
@@ -3957,7 +3956,7 @@ namespace Almond
                             else
                             {
                                 entity = m_EditorScene->InstantiateMesh(mesh);
-                                SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
+                                SelectionManager::Select(m_EditorScene->GetUUID(), entity.GetUUID());
                             }
                         }
 
@@ -4700,11 +4699,11 @@ namespace Almond
                     break;
                 case KeyCode::F:
                 {
-                    if (SelectionManager::GetSelectionCount(SelectionContext::Scene) == 0)
+                    if (SelectionManager::GetSelectionCount(m_EditorScene->GetUUID()) == 0)
                         break;
 
                     // TODO(Peter): Maybe compute average location to focus on? Or maybe cycle through all the selected entities?
-                    UUID selectedEntityID = SelectionManager::GetSelections(SelectionContext::Scene).front();
+                    UUID selectedEntityID = SelectionManager::GetSelections(m_EditorScene->GetUUID()).front();
                     Entity selectedEntity = m_CurrentScene->GetEntityWithUUID(selectedEntityID);
                     m_EditorCamera.Focus(m_CurrentScene->GetWorldSpaceTransform(selectedEntity).Translation);
                     break;
@@ -4731,7 +4730,7 @@ namespace Almond
             case KeyCode::Delete:
             {
                 // NOTE(Peter): Intentional copy since DeleteEntity modifies the selection map
-                auto selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
+                auto selectedEntities = SelectionManager::GetSelections(m_EditorScene->GetUUID());
                 for (auto entityID : selectedEntities)
                 {
                     // Can only delete entities that are not child of (dynamic) mesh
@@ -4756,14 +4755,14 @@ namespace Almond
                 break;
             case KeyCode::D:
             {
-                auto selectedEntities = SelectionManager::GetSelections(SelectionContext::Scene);
+                auto selectedEntities = SelectionManager::GetSelections(m_EditorScene->GetUUID());
                 for (const auto &entityID : selectedEntities)
                 {
                     Entity entity = m_CurrentScene->GetEntityWithUUID(entityID);
 
                     Entity duplicate = m_CurrentScene->DuplicateEntity(entity);
-                    SelectionManager::Deselect(SelectionContext::Scene, entity.GetUUID());
-                    SelectionManager::Select(SelectionContext::Scene, duplicate.GetUUID());
+                    SelectionManager::Deselect(m_EditorScene->GetUUID(), entity.GetUUID());
+                    SelectionManager::Select(m_EditorScene->GetUUID(), duplicate.GetUUID());
                 }
                 break;
             }
@@ -4932,10 +4931,10 @@ namespace Almond
                         entity = entity.GetParent();
                     }
                 }
-                if (SelectionManager::IsSelected(SelectionContext::Scene, entity.GetUUID()) && ctrlDown)
-                    SelectionManager::Deselect(SelectionContext::Scene, entity.GetUUID());
+                if (SelectionManager::IsSelected(m_EditorScene->GetUUID(), entity.GetUUID()) && ctrlDown)
+                    SelectionManager::Deselect(m_EditorScene->GetUUID(), entity.GetUUID());
                 else
-                    SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
+                    SelectionManager::Select(m_EditorScene->GetUUID(), entity.GetUUID());
             }
         }
 

@@ -27,9 +27,9 @@ namespace Almond
 
                 std::string label = std::format("{0} - {1}", name, entity.GetUUID());
 
-                bool selected = SelectionManager::IsSelected(SelectionContext::Scene, entity.GetUUID());
+                bool selected = SelectionManager::IsSelected(m_Context->GetUUID(), entity.GetUUID());
                 if (ImGui::Selectable(label.c_str(), &selected, 0))
-                    SelectionManager::Select(SelectionContext::Scene, entity.GetUUID());
+                    SelectionManager::Select(m_Context->GetUUID(), entity.GetUUID());
             }
         }
 

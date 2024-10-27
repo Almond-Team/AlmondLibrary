@@ -1351,14 +1351,14 @@ namespace Almond
         if (!renderer->GetOptions().ShowAnimationDebug)
             return;
 
-        if (SelectionManager::GetSelections(SelectionContext::Scene).empty())
+        if (SelectionManager::GetSelections(GetUUID()).empty())
             return;
 
         Ref<StaticMesh> boneDebugMesh = renderer->GetBoneDebugMesh();
         Ref<MeshSource> boneDebugMeshSource = renderer->GetBoneDebugMeshSource();
         std::unordered_set<UUID> renderedEntities;
 
-        for (UUID selectedEntityId : SelectionManager::GetSelections(SelectionContext::Scene))
+        for (UUID selectedEntityId : SelectionManager::GetSelections(GetUUID()))
         {
             Entity entity = GetEntityWithUUID(selectedEntityId);
             bool rendered = RenderSkeletonDebug(renderer, entity, boneDebugMesh, boneDebugMeshSource, renderedEntities,
@@ -1554,10 +1554,10 @@ namespace Almond
         SceneRendererOptions::PhysicsColliderView colliderView = renderer->GetOptions().PhysicsColliderMode;
         if (colliderView == SceneRendererOptions::PhysicsColliderView::SelectedEntity)
         {
-            if (SelectionManager::GetSelectionCount(SelectionContext::Scene) == 0)
+            if (SelectionManager::GetSelectionCount(GetUUID()) == 0)
                 return;
 
-            for (auto entityID : SelectionManager::GetSelections(SelectionContext::Scene))
+            for (auto entityID : SelectionManager::GetSelections(GetUUID()))
             {
                 Entity entity = GetEntityWithUUID(entityID);
 

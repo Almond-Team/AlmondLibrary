@@ -26,9 +26,9 @@ namespace Almond
     {
     public:
         SceneHierarchyPanel() = default;
-        SceneHierarchyPanel(const Ref<Scene>& scene, SelectionContext selectionContext, bool isWindow = true);
+        SceneHierarchyPanel(const Ref<Scene>& scene, bool isWindow = true);
 
-        void SetSceneContext(const Ref<Scene>& scene) override;
+        virtual void SetSceneContext(const Ref<Scene>& scene) override;
         Ref<Scene> GetSceneContext() const { return m_Context; }
 
         void SetEntityDeletedCallback(const std::function<void(Entity)>& func) { m_EntityDeletedCallback = func; }
@@ -48,17 +48,15 @@ namespace Almond
             m_EntityContextMenuPlugins.push_back(func);
         }
 
-        void OnImGuiRender(bool& isOpen) override;
-        void OnEvent(Event& event) override;
-
-        static SelectionContext GetActiveSelectionContext() { return s_ActiveSelectionContext; }
-
+        virtual void OnImGuiRender(bool& isOpen) override;
+        virtual void OnEvent(Event& event) override;
+        
         template <typename TVectorType, typename TComponent, typename GetOtherFunc>
         UI::VectorAxis GetInconsistentVectorAxis(GetOtherFunc func)
         {
             auto axes = UI::VectorAxis::None;
 
-            const auto& entities = SelectionManager::GetSelections(m_SelectionContext);
+            const auto& entities = SelectionManager::GetSelections(m_Context->GetUUID());
 
             if (entities.size() < 2)
                 return axes;
@@ -122,7 +120,7 @@ namespace Almond
         template <typename TRefType, typename TComponent, typename GetOtherFunc>
         bool IsInconsistentRef(GetOtherFunc func)
         {
-            const auto& entities = SelectionManager::GetSelections(m_SelectionContext);
+            const auto& entities = SelectionManager::GetSelections(m_Context->GetUUID());
 
             if (entities.size() < 2)
                 return false;
@@ -145,7 +143,7 @@ namespace Almond
         template <typename TPrimitive, typename TComponent, typename GetOtherFunc>
         bool IsInconsistentPrimitive(GetOtherFunc func)
         {
-            const auto& entities = SelectionManager::GetSelections(m_SelectionContext);
+            const auto& entities = SelectionManager::GetSelections(m_Context->GetUUID());
 
             if (entities.size() < 2)
                 return false;
@@ -179,7 +177,7 @@ namespace Almond
         {
             bool shouldDraw = true;
 
-            auto& entities = SelectionManager::GetSelections(s_ActiveSelectionContext);
+            auto& entities = SelectionManager::GetSelections(m_Context->GetUUID());
             for (const auto& entityID : entities)
             {
                 Entity entity = m_Context->GetEntityWithUUID(entityID);
@@ -239,7 +237,7 @@ namespace Almond
                     UI::ShiftCursorX(itemPadding);
                     if (ImGui::MenuItem("Paste"))
                     {
-                        for (auto entityID : SelectionManager::GetSelections(s_ActiveSelectionContext))
+                        for (auto entityID : SelectionManager::GetSelections(m_Context->GetUUID()))
                         {
                             Entity selectedEntity = m_Context->GetEntityWithUUID(entityID);
                             Scene::CopyComponentFromScene<TComponent>(selectedEntity, m_Context, m_ComponentCopyEntity,
@@ -386,16 +384,12 @@ namespace Almond
         std::function<void(Entity, Ref<MeshSource>)> m_MeshAssetConvertCallback;
         std::function<void(Entity, AssetHandle)> m_InvalidMetadataCallback;
         std::vector<std::function<void(Entity)>> m_EntityContextMenuPlugins;
-
-        SelectionContext m_SelectionContext;
-
+        
         int32_t m_FirstSelectedRow = -1;
         int32_t m_LastSelectedRow = -1;
 
         Ref<Scene> m_ComponentCopyScene;
         Entity m_ComponentCopyEntity;
-
-        static SelectionContext s_ActiveSelectionContext;
     };
 
 

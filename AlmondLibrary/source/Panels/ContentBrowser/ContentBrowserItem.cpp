@@ -70,7 +70,7 @@ namespace Almond
 
         const bool isFocused = ImGui::IsWindowFocused();
 
-        const bool isSelected = SelectionManager::IsSelected(SelectionContext::ContentBrowser, m_ID);
+        const bool isSelected = SelectionManager::IsSelected(context->GetUUID(), m_ID);
 
         // Fill background
         //----------------
@@ -304,15 +304,15 @@ namespace Almond
         // Mouse Events handling
         //======================
 
-        UpdateDrop(result);
+        UpdateDrop(context, result);
 
         bool dragging = false;
         if (dragging = ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
         {
             m_IsDragging = true;
 
-            const auto& selectionStack = SelectionManager::GetSelections(SelectionContext::ContentBrowser);
-            if (!SelectionManager::IsSelected(SelectionContext::ContentBrowser, m_ID))
+            const auto& selectionStack = SelectionManager::GetSelections(context->GetUUID());
+            if (!SelectionManager::IsSelected(context->GetUUID(), m_ID))
                 result.Set(ContentBrowserAction::ClearSelections, true);
 
             auto& currentItems = ContentBrowserPanel::Get().GetCurrentItems();
@@ -351,7 +351,7 @@ namespace Almond
             else
             {
                 bool action = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-                const bool isSelected = SelectionManager::IsSelected(SelectionContext::ContentBrowser, m_ID);
+                const bool isSelected = SelectionManager::IsSelected(context->GetUUID(), m_ID);
                 bool skipBecauseDragging = m_IsDragging && isSelected;
                 if (action && !skipBecauseDragging)
                 {
@@ -383,7 +383,7 @@ namespace Almond
         if (ImGui::BeginPopupContextItem("CBItemContextMenu"))
         {
             result.Set(ContentBrowserAction::Selected, true);
-            OnContextMenuOpen(result);
+            OnContextMenuOpen(context, result);
             ImGui::EndPopup();
         }
         ImGui::PopStyleVar();
@@ -424,9 +424,9 @@ namespace Almond
     void ContentBrowserItem::SetDisplayNameFromFileName()
     {
         const auto& editorSettings = EditorApplicationSettings::Get();
-        const float thumbnailSize = editorSettings.ContentBrowserThumbnailSize;
+        const float thumbnailSize = static_cast<float>(editorSettings.ContentBrowserThumbnailSize);
 
-        int maxCharacters = 0.00152587f * (thumbnailSize * thumbnailSize);
+        int maxCharacters = static_cast<int>(0.00152587f * (thumbnailSize * thumbnailSize));
         // 0.00152587f is a magic number that is gained from graphing this equation in desmos and setting the y=25 at x=128
 
         if (m_FileName.size() > maxCharacters)
@@ -435,12 +435,12 @@ namespace Almond
             m_DisplayName = m_FileName;
     }
 
-    void ContentBrowserItem::OnContextMenuOpen(CBItemActionResult& actionResult)
+    void ContentBrowserItem::OnContextMenuOpen(Ref<ContentBrowserPanel> context, CBItemActionResult& actionResult)
     {
         if (ImGui::MenuItem("Reload"))
             actionResult.Set(ContentBrowserAction::Reload, true);
 
-        if (SelectionManager::GetSelectionCount(SelectionContext::ContentBrowser) == 1 && ImGui::MenuItem("Rename"))
+        if (SelectionManager::GetSelectionCount(context->GetUUID()) == 1 && ImGui::MenuItem("Rename"))
             actionResult.Set(ContentBrowserAction::StartRenaming, true);
 
         if (ImGui::MenuItem("Copy"))
@@ -492,9 +492,9 @@ namespace Almond
         }
     }
 
-    void ContentBrowserDirectory::UpdateDrop(CBItemActionResult& actionResult)
+    void ContentBrowserDirectory::UpdateDrop(Ref<ContentBrowserPanel> context, CBItemActionResult& actionResult)
     {
-        if (SelectionManager::IsSelected(SelectionContext::ContentBrowser, m_ID))
+        if (SelectionManager::IsSelected(context->GetUUID(), m_ID))
             return;
 
         if (ImGui::BeginDragDropTarget())
