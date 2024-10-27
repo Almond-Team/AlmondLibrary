@@ -29,9 +29,18 @@ namespace Almond
         void DrawSkeletonPane(const Skeleton& skeleton);
         void DrawPropertiesPane(const Skeleton& skeleton);
 
+        void DrawBoneNode(const Skeleton& skeleton, uint32_t boneIndex, const std::string& searchFilter);
+        void SelectBone(uint32_t boneIndex);
+        void DeselectBone(uint32_t boneIndex);
+        void DeselectAllBones();
+        bool IsBoneSelected(uint32_t boneIndex) const;
+        uint32_t GetSelectedBoneCount() const;
+
     private:
         EditorCamera m_Camera{ 45.0f, 1280.0f, 720.0f, 0.1f, 1000.0f };
         std::unordered_map<ImGuiID, ImGuiID> m_DockIDs;
+        std::unordered_map<uint32_t, UUID> m_BoneEntityMap;
+        std::unordered_set<uint32_t> m_SelectedBones;
         ImGuiWindowClass m_WindowClass;
         ImGuiID m_MainDockID = 0;
         Ref<AnimationAsset> m_AnimationAsset;
@@ -43,13 +52,15 @@ namespace Almond
 
         AssetHandle m_SkeletonSource = 0;
         int m_RootBoneIndex = 0;
+        int32_t m_FirstSelectedRow = -1;
+        int32_t m_LastSelectedRow = -1;
         glm::bvec3 m_RootTranslationMask = glm::bvec3(true);
         glm::bvec3 m_RootRotationMask = glm::bvec3(true);
         bool m_ExtractRootMotion = false;
         bool m_DiscardRootMotion = false;
         bool m_ViewportMouseOver = false;
         bool m_ViewportFocused = false;
-
         bool m_NeedsImport = false;
+        bool m_ShiftSelectionRunning = false;
     };
 }
