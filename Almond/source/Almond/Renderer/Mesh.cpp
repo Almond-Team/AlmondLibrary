@@ -42,16 +42,20 @@ namespace Almond
         // Generate a new asset handle
         Handle = {};
 
-        Submesh submesh;
+        Submesh& submesh = m_Submeshes.emplace_back();
         submesh.BaseVertex = 0;
         submesh.BaseIndex = 0;
+        submesh.VertexCount = static_cast<uint32_t>(m_Vertices.size());
         submesh.IndexCount = static_cast<uint32_t>(indices.size()) * 3u;
         submesh.Transform = transform;
-        m_Submeshes.push_back(submesh);
 
         m_VertexBuffer = VertexBuffer::Create(m_Vertices.data(),
                                               static_cast<uint32_t>(m_Vertices.size() * sizeof(Vertex)));
         m_IndexBuffer = IndexBuffer::Create(m_Indices.data(), static_cast<uint32_t>(m_Indices.size() * sizeof(Index)));
+
+        m_TriangleCache[0].reserve(indices.size());
+        for (const auto&[V1, V2, V3] : indices)
+            m_TriangleCache[0].emplace_back(vertices[V1], vertices[V2], vertices[V3]);
 
         // Calculate bounding box
         m_BoundingBox.Min = {FLT_MAX, FLT_MAX, FLT_MAX};
@@ -66,6 +70,8 @@ namespace Almond
             m_BoundingBox.Max.y = glm::max(vertex.Position.y, m_BoundingBox.Max.y);
             m_BoundingBox.Max.z = glm::max(vertex.Position.z, m_BoundingBox.Max.z);
         }
+
+        submesh.BoundingBox = m_BoundingBox;
     }
 
     MeshSource::MeshSource(const std::vector<Vertex>& vertices, const std::vector<Index>& indices,

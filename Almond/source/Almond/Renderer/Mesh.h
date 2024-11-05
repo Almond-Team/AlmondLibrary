@@ -125,11 +125,11 @@ namespace Almond
     class Submesh
     {
     public:
-        uint32_t BaseVertex;
-        uint32_t BaseIndex;
-        uint32_t MaterialIndex;
-        uint32_t IndexCount;
-        uint32_t VertexCount;
+        uint32_t BaseVertex = 0;
+        uint32_t BaseIndex = 0;
+        uint32_t MaterialIndex = 0;
+        uint32_t IndexCount = 0;
+        uint32_t VertexCount = 0;
 
         glm::mat4 Transform{1.0f}; // World transform
         glm::mat4 LocalTransform{1.0f};
