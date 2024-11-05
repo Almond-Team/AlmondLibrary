@@ -262,14 +262,15 @@ namespace Almond {
 			}
 			else
 			{
-				rootTranslationMask = rootNode["RootTranslationMask"].as<glm::bvec3>(rootTranslationMask);
+			    glm::vec3 rootTranslationMaskFloat = rootNode["RootTranslationMask"].as<glm::vec3>(rootTranslationMask);
+			    rootTranslationMask = glm::bvec3{ rootTranslationMaskFloat.x != 0.0f,  rootTranslationMaskFloat.y != 0.0f,  rootTranslationMaskFloat.z != 0.0f };
 
 				// If RootRotationMask is a vector, this particular asset is bugged, and the RootRotationMask was not serialized correctly.
 				// We will just assume RootRotationMask is zero in that case.
 				// If RootRotationMask is a scalar, it's the Y-component of the mask.
 				if (auto node = rootNode["RootRotationMask"]; node.IsScalar())
 				{
-					rootRotationMask = glm::bvec3{ false, node.as<float>(0.0f) == 0.0f ? false : true, false };
+					rootRotationMask = glm::bvec3{ false, node.as<float>(0.0f) != 0.0f, false };
 				}
 			}
 		}
