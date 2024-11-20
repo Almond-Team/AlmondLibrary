@@ -19,7 +19,7 @@ namespace Almond
         };
 
         VulkanPhysicalDevice();
-        ~VulkanPhysicalDevice() override;
+        virtual ~VulkanPhysicalDevice() override;
 
         bool IsExtensionSupported(const std::string& extensionName) const;
         uint32_t GetMemoryTypeIndex(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
@@ -58,7 +58,7 @@ namespace Almond
     {
     public:
         VulkanCommandPool();
-        ~VulkanCommandPool() override;
+        virtual ~VulkanCommandPool() override;
 
         VkCommandBuffer AllocateCommandBuffer(bool begin, bool compute = false) const;
         void FlushCommandBuffer(VkCommandBuffer commandBuffer) const;
@@ -76,7 +76,7 @@ namespace Almond
     {
     public:
         VulkanDevice(const Ref<VulkanPhysicalDevice>& physicalDevice, VkPhysicalDeviceFeatures enabledFeatures);
-        ~VulkanDevice() override;
+        virtual ~VulkanDevice() override;
 
         void Destroy();
 

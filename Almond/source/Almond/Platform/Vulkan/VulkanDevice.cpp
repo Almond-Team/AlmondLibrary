@@ -23,7 +23,7 @@ namespace Almond
         uint32_t gpuCount = 0;
         // Get number of available physical devices
         vkEnumeratePhysicalDevices(vkInstance, &gpuCount, nullptr);
-        AL_CORE_ASSERT(gpuCount > 0, "");
+        AL_CORE_ASSERT(gpuCount > 0, "Your device does not have a GPU");
         // Enumerate devices
         std::vector<VkPhysicalDevice> physicalDevices(gpuCount);
         VK_CHECK_RESULT(vkEnumeratePhysicalDevices(vkInstance, &gpuCount, physicalDevices.data()));
@@ -66,7 +66,7 @@ namespace Almond
                 VK_SUCCESS)
             {
                 AL_CORE_INFO_TAG("Renderer", "Selected physical device has {0} extensions", extensions.size());
-                for (const auto& ext : extensions)
+                for (const auto &ext : extensions)
                 {
                     m_SupportedExtensions.emplace(ext.extensionName);
                     AL_CORE_INFO_TAG("Renderer", "  {0}", ext.extensionName);
@@ -149,7 +149,7 @@ namespace Almond
         };
 
         // TODO: Move to VulkanPhysicalDevice
-        for (auto& format : depthFormats)
+        for (auto &format : depthFormats)
         {
             VkFormatProperties formatProps;
             vkGetPhysicalDeviceFormatProperties(m_PhysicalDevice, format, &formatProps);
@@ -160,7 +160,7 @@ namespace Almond
         return VK_FORMAT_UNDEFINED;
     }
 
-    bool VulkanPhysicalDevice::IsExtensionSupported(const std::string& extensionName) const
+    bool VulkanPhysicalDevice::IsExtensionSupported(const std::string &extensionName) const
     {
         return m_SupportedExtensions.contains(extensionName);
     }
@@ -175,7 +175,7 @@ namespace Almond
         {
             for (uint32_t i = 0; i < m_QueueFamilyProperties.size(); i++)
             {
-                auto& queueFamilyProperties = m_QueueFamilyProperties[i];
+                auto &queueFamilyProperties = m_QueueFamilyProperties[i];
                 if ((queueFamilyProperties.queueFlags & VK_QUEUE_COMPUTE_BIT) && ((queueFamilyProperties.queueFlags &
                     VK_QUEUE_GRAPHICS_BIT) == 0))
                 {
@@ -191,7 +191,7 @@ namespace Almond
         {
             for (uint32_t i = 0; i < m_QueueFamilyProperties.size(); i++)
             {
-                auto& queueFamilyProperties = m_QueueFamilyProperties[i];
+                auto &queueFamilyProperties = m_QueueFamilyProperties[i];
                 if ((queueFamilyProperties.queueFlags & VK_QUEUE_TRANSFER_BIT) && ((queueFamilyProperties.queueFlags &
                     VK_QUEUE_GRAPHICS_BIT) == 0) && ((queueFamilyProperties.queueFlags & VK_QUEUE_COMPUTE_BIT) == 0))
                 {
@@ -252,14 +252,89 @@ namespace Almond
     // Vulkan Device
     ////////////////////////////////////////////////////////////////////////////////////
 
-    VulkanDevice::VulkanDevice(const Ref<VulkanPhysicalDevice>& physicalDevice,
-                               VkPhysicalDeviceFeatures enabledFeatures)
-        : m_PhysicalDevice(physicalDevice), m_EnabledFeatures(enabledFeatures)
+    VulkanDevice::VulkanDevice(const Ref<VulkanPhysicalDevice> &physicalDevice,
+                               VkPhysicalDeviceFeatures enabledFeatures) :
+        m_PhysicalDevice(physicalDevice), m_EnabledFeatures(enabledFeatures)
     {
+        // Check GPU features
+        std::vector<std::string> unsupportedFeature;
+
+#define CHECK_FEATURE(Name) \
+    if (m_EnabledFeatures.Name && !m_PhysicalDevice->m_Features.Name) \
+    { \
+        unsupportedFeature.push_back(#Name); \
+    }
+        
+        CHECK_FEATURE(fullDrawIndexUint32)
+        CHECK_FEATURE(imageCubeArray)
+        CHECK_FEATURE(independentBlend)
+        CHECK_FEATURE(geometryShader)
+        CHECK_FEATURE(tessellationShader)
+        CHECK_FEATURE(sampleRateShading)
+        CHECK_FEATURE(dualSrcBlend)
+        CHECK_FEATURE(logicOp)
+        CHECK_FEATURE(multiDrawIndirect)
+        CHECK_FEATURE(drawIndirectFirstInstance)
+        CHECK_FEATURE(depthClamp)
+        CHECK_FEATURE(depthBiasClamp)
+        CHECK_FEATURE(fillModeNonSolid)
+        CHECK_FEATURE(depthBounds)
+        CHECK_FEATURE(wideLines)
+        CHECK_FEATURE(largePoints)
+        CHECK_FEATURE(alphaToOne)
+        CHECK_FEATURE(multiViewport)
+        CHECK_FEATURE(samplerAnisotropy)
+        CHECK_FEATURE(textureCompressionETC2)
+        CHECK_FEATURE(textureCompressionASTC_LDR)
+        CHECK_FEATURE(textureCompressionBC)
+        CHECK_FEATURE(occlusionQueryPrecise)
+        CHECK_FEATURE(pipelineStatisticsQuery)
+        CHECK_FEATURE(vertexPipelineStoresAndAtomics)
+        CHECK_FEATURE(fragmentStoresAndAtomics)
+        CHECK_FEATURE(shaderTessellationAndGeometryPointSize)
+        CHECK_FEATURE(shaderImageGatherExtended)
+        CHECK_FEATURE(shaderStorageImageExtendedFormats)
+        CHECK_FEATURE(shaderStorageImageMultisample)
+        CHECK_FEATURE(shaderStorageImageReadWithoutFormat)
+        CHECK_FEATURE(shaderStorageImageWriteWithoutFormat)
+        CHECK_FEATURE(shaderUniformBufferArrayDynamicIndexing)
+        CHECK_FEATURE(shaderSampledImageArrayDynamicIndexing)
+        CHECK_FEATURE(shaderStorageBufferArrayDynamicIndexing)
+        CHECK_FEATURE(shaderStorageImageArrayDynamicIndexing)
+        CHECK_FEATURE(shaderClipDistance)
+        CHECK_FEATURE(shaderCullDistance)
+        CHECK_FEATURE(shaderFloat64)
+        CHECK_FEATURE(shaderInt64)
+        CHECK_FEATURE(shaderInt16)
+        CHECK_FEATURE(shaderResourceResidency)
+        CHECK_FEATURE(shaderResourceMinLod)
+        CHECK_FEATURE(sparseBinding)
+        CHECK_FEATURE(sparseResidencyBuffer)
+        CHECK_FEATURE(sparseResidencyImage2D)
+        CHECK_FEATURE(sparseResidencyImage3D)
+        CHECK_FEATURE(sparseResidency2Samples)
+        CHECK_FEATURE(sparseResidency4Samples)
+        CHECK_FEATURE(sparseResidency8Samples)
+        CHECK_FEATURE(sparseResidency16Samples)
+        CHECK_FEATURE(sparseResidencyAliased)
+        CHECK_FEATURE(variableMultisampleRate)
+        CHECK_FEATURE(inheritedQueries)
+        CHECK_FEATURE(robustBufferAccess)
+        
+        if (unsupportedFeature.size() > 0)
+        {
+            std::ostringstream ss;
+            std::ranges::copy(unsupportedFeature.begin(), unsupportedFeature.end() - 1,
+                              std::ostream_iterator<std::string>(ss, ", "));
+            ss << unsupportedFeature.back();
+            AL_CORE_FATAL_TAG("Render", "Your GPU unsupports the next features: {}", ss.str());
+            AL_CORE_ASSERT(false, "Your GPU unsupports the next features: {}", ss.str());
+        }
+
         constexpr bool enableAftermath = true;
 
         // Do we need to enable any other extensions (eg. NV_RAYTRACING?)
-        std::vector<const char*> deviceExtensions;
+        std::vector<const char *> deviceExtensions;
         // If the device will be used for presenting to a display via a swapchain we need to request the swapchain extension
         AL_CORE_ASSERT(m_PhysicalDevice->IsExtensionSupported(VK_KHR_SWAPCHAIN_EXTENSION_NAME));
         deviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
@@ -318,6 +393,7 @@ namespace Almond
 
         VkResult result = vkCreateDevice(m_PhysicalDevice->GetVulkanPhysicalDevice(), &deviceCreateInfo, nullptr,
                                          &m_LogicalDevice);
+
         AL_CORE_ASSERT(result == VK_SUCCESS);
 
         // Get a graphics queue from the device
@@ -367,7 +443,7 @@ namespace Almond
         GetThreadLocalCommandPool()->FlushCommandBuffer(commandBuffer);
     }
 
-    VkCommandBuffer VulkanDevice::CreateSecondaryCommandBuffer(const char* debugName)
+    VkCommandBuffer VulkanDevice::CreateSecondaryCommandBuffer(const char *debugName)
     {
         VkCommandBuffer cmdBuffer;
 

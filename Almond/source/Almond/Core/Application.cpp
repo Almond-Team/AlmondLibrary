@@ -169,7 +169,7 @@ namespace Almond
     void Application::SyncEvents()
     {
         std::scoped_lock lock(m_EventQueueMutex);
-        for (auto& [synced, _] : m_EventQueue)
+        for (auto &synced : m_EventQueue | std::views::keys)
         {
             synced = true;
         }

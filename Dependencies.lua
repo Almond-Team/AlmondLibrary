@@ -133,9 +133,9 @@ Dependencies = {
         IncludeDir = "%{wks.location}/Almond/vendor/magic_enum/include"
     },
     Tracy = {
-        LibName = "Tracy",
-        IncludeDir = "%{wks.location}/Almond/vendor/tracy/tracy/public"
-    },
+		LibName = "Tracy",
+		IncludeDir = "%{wks.location}/Almond/vendor/tracy/tracy/public",
+	},
     JoltPhysics = {
         LibName = "JoltPhysics",
         IncludeDir = "%{wks.location}/Almond/vendor/JoltPhysics/JoltPhysics"
@@ -271,4 +271,3 @@ function IncludeDependencies(config_name)
 
 	end
 end
-
