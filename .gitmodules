@@ -2,23 +2,17 @@
 	path = Almond/vendor/GLFW
 	url = https://github.com/TheCherno/GLFW
 	ignore = dirty
-    shallow = true
-[submodule "Almond/vendor/imgui"]
-	path = Almond/vendor/imgui
-	url = https://github.com/TheCherno/imgui.git
-    branch = docking
-	ignore = dirty
-	shallow = true
+    	shallow = true
 [submodule "Almond/vendor/glm"]
 	path = Almond/vendor/glm
 	url = https://github.com/g-truc/glm
 	ignore = dirty
-    shallow = true
+    	shallow = true
 [submodule "Almond/vendor/FastNoise"]
 	path = Almond/vendor/FastNoise
 	url = https://github.com/Auburns/FastNoise
 	ignore = dirty
-    shallow = true
+    	shallow = true
 [submodule "Almond/vendor/msdf-atlas-gen"]
 	path = Almond/vendor/msdf-atlas-gen
 	url = https://github.com/TheCherno/msdf-atlas-gen
@@ -28,19 +22,25 @@
 	path = Almond/vendor/JoltPhysics/JoltPhysics
 	url = https://github.com/jrouwe/JoltPhysics
 	ignore = dirty
-    shallow = true
+    	shallow = true
 [submodule "Almond/vendor/NFD-Extended/NFD-Extended"]
 	path = Almond/vendor/NFD-Extended/NFD-Extended
 	url = https://github.com/btzy/nativefiledialog-extended
 	ignore = dirty
-    shallow = true
+    	shallow = true
 [submodule "Almond/vendor/tracy/tracy"]
 	path = Almond/vendor/tracy/tracy
 	url = https://github.com/wolfpld/tracy
 	ignore = dirty
-    shallow = true
+    	shallow = true
 [submodule "Almond/vendor/backward-cpp"]
 	path = Almond/vendor/backward-cpp
 	url = https://github.com/bombela/backward-cpp.git
 	ignore = dirty
-    shallow = true
+    	shallow = true
+[submodule "Almond/vendor/imgui"]
+	path = Almond/vendor/imgui
+	url = https://github.com/VlaydDetect/imgui.git
+	branch = docking
+	ignore = dirty
+	shallow = true
