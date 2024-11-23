@@ -730,10 +730,10 @@ namespace Almond::UI
             if (fmt_start == fmt && fmt_end[0] == 0)
                 return "%d";
             ImGuiContext& g = *GImGui;
-            ImFormatString(g.TempBuffer, IM_ARRAYSIZE(g.TempBuffer), "%.*s%%d%s",
+            ImFormatString(g.TempBuffer.Data, IM_ARRAYSIZE(g.TempBuffer.Data), "%.*s%%d%s",
                            static_cast<int>(fmt_start - fmt),
                            fmt, fmt_end); // Honor leading and trailing decorations, but lose alignment/precision.
-            return g.TempBuffer;
+            return g.TempBuffer.Data;
 #else
 			IM_ASSERT(0 && "DragInt(): Invalid format string!"); // Old versions used a default parameter of "%.0f", please replace with e.g. "%d"
 #endif
@@ -793,15 +793,14 @@ namespace Almond::UI
             format = PatchFormatStringFloatToInt(format);
 
         // Tabbing or CTRL-clicking on Drag turns it into an InputText
-        const bool hovered = ImGui::ItemHoverable(frame_bb, id);
+        const bool hovered = ImGui::ItemHoverable(frame_bb, id, ImGuiItemFlags_None);
         bool temp_input_is_active = temp_input_allowed && ImGui::TempInputIsActive(id);
         if (!temp_input_is_active)
         {
-            const bool input_requested_by_tabbing = temp_input_allowed && (g.LastItemData.StatusFlags &
-                ImGuiItemStatusFlags_FocusedByTabbing) != 0;
+            const bool input_requested_by_tabbing = temp_input_allowed && (g.NavActivateFlags & ImGuiActivateFlags_FromTabbing) != 0;
             const bool clicked = (hovered && g.IO.MouseClicked[0]);
             const bool double_clicked = (hovered && g.IO.MouseClickedCount[0] == 2);
-            if (input_requested_by_tabbing || clicked || double_clicked || g.NavActivateId == id || g.NavActivateInputId
+            if (input_requested_by_tabbing || clicked || double_clicked || g.NavActivateId == id || g.NavActivatePressedId
                 == id)
             {
                 ImGui::SetActiveID(id, window);
@@ -810,7 +809,7 @@ namespace Almond::UI
                 g.ActiveIdUsingNavDirMask = (1 << ImGuiDir_Left) | (1 << ImGuiDir_Right);
                 if (temp_input_allowed)
                     if (input_requested_by_tabbing || (clicked && g.IO.KeyCtrl) || double_clicked || g.
-                        NavActivateInputId == id)
+                        NavActivatePressedId == id)
                         temp_input_is_active = true;
             }
 
@@ -819,7 +818,7 @@ namespace Almond::UI
                 if (g.ActiveId == id && hovered && g.IO.MouseReleased[0] && !ImGui::IsMouseDragPastThreshold(
                     0, g.IO.MouseDragThreshold * 0.5f))
                 {
-                    g.NavActivateId = g.NavActivateInputId = id;
+                    g.NavActivateId = g.NavActivatePressedId = id;
                     g.NavActivateFlags = ImGuiActivateFlags_PreferInput;
                     temp_input_is_active = true;
                 }

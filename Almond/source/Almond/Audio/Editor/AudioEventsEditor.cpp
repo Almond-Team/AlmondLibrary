@@ -442,7 +442,7 @@ namespace Almond
                 window->WorkRect.Max.x, window->DC.CursorPos.y + window->DC.CurrLineSize.y
             };
 
-            const bool isHovering = ImGui::ItemHoverable(itemRect, ImGui::GetID(name));
+            const bool isHovering = ImGui::ItemHoverable(itemRect, ImGui::GetID(name), 0);
             const bool isItemClicked = [&itemRect, &name, isHovering]
             {
                 if (isHovering)

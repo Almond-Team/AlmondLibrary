@@ -376,7 +376,7 @@ namespace Almond
             ImGui::GetID(strID.c_str()),
             &isRowHovered,
             &held,
-            ImGuiButtonFlags_AllowItemOverlap | ImGuiButtonFlags_PressedOnClickRelease |
+            ImGuiButtonFlags_AllowOverlap | ImGuiButtonFlags_PressedOnClickRelease |
             ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight
             );
         bool wasRowRightClicked = ImGui::IsMouseReleased(ImGuiMouseButton_Right);
@@ -448,7 +448,7 @@ namespace Almond
         const float arrow_hit_x2 = (text_pos.x - text_offset_x) + (g.FontSize + padding.x * 2.0f) + style.
             TouchExtraPadding.x;
         const bool is_mouse_x_over_arrow = (g.IO.MousePos.x >= arrow_hit_x1 && g.IO.MousePos.x < arrow_hit_x2);
-        bool previousState = ImGui::TreeNodeBehaviorIsOpen(ImGui::GetID(strID.c_str()));
+        bool previousState = ImGui::TreeNodeUpdateNextOpen(ImGui::GetID(strID.c_str()), 0);
         if (is_mouse_x_over_arrow && isRowClicked)
         {
             ImGui::SetNextItemOpen(!previousState);

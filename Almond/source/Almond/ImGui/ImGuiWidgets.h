@@ -80,12 +80,13 @@ namespace Almond::UI
 
             ShiftCursorY(1.0f);
 
-            const bool layoutSuspended = []
+            ImVec2 cursorPosBackup;
+            const bool layoutAdjusted = [&cursorPosBackup]
             {
                 ImGuiWindow* window = ImGui::GetCurrentWindow();
-                if (window->DC.CurrentLayout)
+                if (window->DC.LayoutType == ImGuiLayoutType_Horizontal || window->DC.LayoutType == ImGuiLayoutType_Vertical)
                 {
-                    ImGui::SuspendLayout();
+                    cursorPosBackup = ImGui::GetCursorPos();
                     return true;
                 }
                 return false;
@@ -152,10 +153,11 @@ namespace Almond::UI
 
             ImGui::SameLine(areaPosX + 5.0f);
 
-            if (layoutSuspended)
-                ImGui::ResumeLayout();
+            if (layoutAdjusted)
+                ImGui::SetCursorPos(cursorPosBackup);
 
-            ImGui::BeginHorizontal(GenerateID(), ImGui::GetItemRectSize());
+            // ImGui::BeginHorizontal(GenerateID(), ImGui::GetItemRectSize());
+            ImGui::BeginGroup();
 
             // Search icon
             {
@@ -178,6 +180,7 @@ namespace Almond::UI
             }
 
             ImGui::Spring();
+            ImGui::SameLine();
 
             // Clear icon
             if (searching)
@@ -206,7 +209,7 @@ namespace Almond::UI
                 ImGui::Spring(-1.0f, spacingX * 2.0f);
             }
 
-            ImGui::EndHorizontal();
+            ImGui::EndGroup();
             ShiftCursorY(-1.0f);
             PopID();
             return modified;

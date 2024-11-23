@@ -42,6 +42,7 @@ project "Almond"
 
 	defines { 
 	    "GLM_FORCE_DEPTH_ZERO_TO_ONE",
+		"IMGUI_DEFINE_MATH_OPERATORS",
         "_HAS_CXX17",
         "_HAS_CXX20",
         "_HAS_CXX23",
