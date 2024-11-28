@@ -243,6 +243,10 @@ namespace Almond
             else
             {
                 AL_CONSOLE_LOG_ERROR("Failed to deserialize Scene: {} ({})", metadata.FilePath, sceneHandle);
+                
+                // If you want this to be fatal, you need to throw here.
+                // The exception will terminate the asset pack build.
+                //throw std::runtime_error(std::format("Failed to deserialize Scene: {} ({})", metadata.FilePath, sceneHandle));
             }
             progress = progress + progressIncrement;
         }

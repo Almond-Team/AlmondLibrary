@@ -22,15 +22,11 @@
 #include "Almond/Audio/AudioEngine.h"
 #include "Almond/Audio/AudioComponent.h"
 
-#include "Almond/Math/Math.h"
 #include "Almond/Renderer/Renderer.h"
-#include "Almond/Renderer/SceneRenderer.h"
 
 #include "Almond/Editor/SelectionManager.h"
 
 #include "Almond/Debug/Profiler.h"
-
-#include "SceneSerializer.h"
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/quaternion.hpp>
@@ -436,7 +432,7 @@ namespace Almond
 
         renderer->SetScene(this);
         renderer->BeginScene({
-            camera, cameraViewMatrix, camera.GetPerspectiveNearClip(), camera.GetPerspectiveFarClip(),
+            static_cast<Camera>(camera), cameraViewMatrix, camera.GetPerspectiveNearClip(), camera.GetPerspectiveFarClip(),
             camera.GetRadPerspectiveVerticalFOV()
         });
 
@@ -1160,10 +1156,9 @@ namespace Almond
             }
         }
 
-        auto group = m_Registry.group<SubmeshComponent>(entt::get<TransformComponent>);
         renderer->SetScene(this);
         renderer->BeginScene({
-            editorCamera, editorCamera.GetViewMatrix(), editorCamera.GetNearClip(), editorCamera.GetFarClip(),
+            static_cast<Camera>(editorCamera), editorCamera.GetViewMatrix(), editorCamera.GetNearClip(), editorCamera.GetFarClip(),
             editorCamera.GetVerticalFOV()
         });
 
@@ -1356,10 +1351,10 @@ namespace Almond
 
         Ref<StaticMesh> boneDebugMesh = renderer->GetBoneDebugMesh();
         Ref<MeshSource> boneDebugMeshSource = renderer->GetBoneDebugMeshSource();
-        std::unordered_set<UUID> renderedEntities;
 
         for (UUID selectedEntityId : SelectionManager::GetSelections(GetUUID()))
         {
+            const std::unordered_set<UUID> renderedEntities;
             Entity entity = GetEntityWithUUID(selectedEntityId);
             bool rendered = RenderSkeletonDebug(renderer, entity, boneDebugMesh, boneDebugMeshSource, renderedEntities,
                                                 selectedEntityId);
@@ -1382,7 +1377,7 @@ namespace Almond
                                     Ref<MeshSource> boneDebugMeshSource, std::unordered_set<UUID> renderedEntities,
                                     UUID selectedEntityId)
     {
-        if (renderedEntities.find(entity.GetUUID()) != renderedEntities.end())
+        if (renderedEntities.contains(entity.GetUUID()))
             return true;
 
         bool rendered = false;
@@ -1397,7 +1392,7 @@ namespace Almond
                     const Skeleton *skeleton = meshSource->GetSkeleton();
                     AL_CORE_ASSERT(skeleton->GetNumBones() == mc.BoneEntityIds.size());
 
-                    std::vector<bool> renderedBone(skeleton->GetNumBones(), false);
+                    std::vector renderedBone(skeleton->GetNumBones(), false);
                     for (uint32_t i = 0; i < skeleton->GetNumBones(); i++)
                     {
                         if (renderedBone[i])
@@ -1413,7 +1408,7 @@ namespace Almond
                         auto childBones = skeleton->GetChildBoneIndexes(i);
                         if (childBones.empty())
                         {
-                            // render leaf bone at same scale as parent bone, or at scale 1 if no parent
+                            // render leaf bone at the same scale as parent bone, or at scale 1 if no parent
                             float scale = 1.0f;
                             uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(i);
                             if (parentBoneIndex != Skeleton::NullIndex)
@@ -1493,7 +1488,7 @@ namespace Almond
         if (!renderer->GetOptions().ShowPhysicsColliders)
             return;
 
-        auto submitBoxCollider = [this, &renderer](const Entity &entity, Ref<Mesh> mesh, Ref<MeshSource> meshSource)
+        auto submitBoxCollider = [this, &renderer](const Entity &entity, const Ref<Mesh> &mesh, const Ref<MeshSource> &meshSource)
         {
             glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
             const auto &collider = entity.GetComponent<BoxColliderComponent>();
@@ -1502,7 +1497,7 @@ namespace Almond
             renderer->SubmitPhysicsStaticDebugMesh(mesh, meshSource, transform * colliderTransform);
         };
 
-        auto submitSphereCollider = [this, &renderer](const Entity &entity, Ref<Mesh> mesh, Ref<MeshSource> meshSource)
+        auto submitSphereCollider = [this, &renderer](const Entity &entity, const Ref<Mesh> &mesh, const Ref<MeshSource> &meshSource)
         {
             glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
             const auto &collider = entity.GetComponent<SphereColliderComponent>();
@@ -1511,7 +1506,7 @@ namespace Almond
             renderer->SubmitPhysicsStaticDebugMesh(mesh, meshSource, transform * colliderTransform);
         };
 
-        auto submitCapsuleCollider = [this, &renderer](const Entity &entity, Ref<Mesh> mesh, Ref<MeshSource> meshSource)
+        auto submitCapsuleCollider = [this, &renderer](const Entity &entity, const Ref<Mesh> &mesh, const Ref<MeshSource> &meshSource)
         {
             glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
             const auto &collider = entity.GetComponent<CapsuleColliderComponent>();
@@ -1969,7 +1964,7 @@ namespace Almond
 
         if (!m_IsPlaying)
         {
-            // If the scene isn't playing then there aren't any physics bodies to destroy
+            // If the scene isn't playing, then there aren't any physics bodies to destroy
             return;
         }
 
@@ -1985,31 +1980,31 @@ namespace Almond
         Ref<Asset> asset = AssetManager::GetAsset<Asset>(assetHandle);
         switch (asset->GetAssetType())
         {
-            case AssetType::AnimationGraph:
-            {
-                OnAnimationGraphReloaded(assetHandle);
-                break;
-            }
-            case AssetType::Skeleton:
-            {
-                OnSkeletonReloaded(assetHandle);
-                break;
-            }
-            case AssetType::Animation:
-            {
-                OnAnimationReloaded(assetHandle);
-                break;
-            }
-            case AssetType::Mesh:
-            {
-                OnMeshReloaded(assetHandle);
-                break;
-            }
-            case AssetType::MeshSource:
-            {
-                OnMeshSourceReloaded(assetHandle);
-                break;
-            }
+        case AssetType::AnimationGraph:
+        {
+            OnAnimationGraphReloaded(assetHandle);
+            break;
+        }
+        case AssetType::Skeleton:
+        {
+            OnSkeletonReloaded(assetHandle);
+            break;
+        }
+        case AssetType::Animation:
+        {
+            OnAnimationReloaded(assetHandle);
+            break;
+        }
+        case AssetType::Mesh:
+        {
+            OnMeshReloaded(assetHandle);
+            break;
+        }
+        case AssetType::MeshSource:
+        {
+            OnMeshSourceReloaded(assetHandle);
+            break;
+        }
         }
     }
 
@@ -2092,71 +2087,68 @@ namespace Almond
     }
 
     void Scene::OnSkeletonReloaded(AssetHandle handle)
-	{
-		// Re-instantiate any animation graphs that refer to the reloaded Skeleton
-		auto animatedEntities = GetAllEntitiesWith<AnimationComponent>();
-		for (auto e : animatedEntities)
-		{
-			Entity entity = { e, this };
-			auto& anim = entity.GetComponent<AnimationComponent>();
+    {
+        // Re-instantiate any animation graphs that refer to the reloaded Skeleton
+        auto animatedEntities = GetAllEntitiesWith<AnimationComponent>();
+        for (auto e : animatedEntities)
+        {
+            Entity entity = {e, this};
+            auto &anim = entity.GetComponent<AnimationComponent>();
             if (auto animationGraphAsset = AssetManager::GetAsset<AnimationGraphAsset>(anim.AnimationGraphHandle))
-			{
-				bool needsReinstantiation = false;
-				bool needsBoneEntityRebuild = false;
-				if(animationGraphAsset->GetSkeletonHandle() == handle)
-				{
-					InstantiateAnimationGraph(animationGraphAsset, anim);
-					if (anim.AnimationGraph)
-					{
-						anim.BoneEntityIds = FindBoneEntityIds(entity, entity, anim.AnimationGraph->GetSkeleton());
-					}
-					anim.RootBoneTransform = FindRootBoneTransform(entity, anim.BoneEntityIds);
-				}
-			}
-		}
-	}
-    
-	void Scene::OnAnimationReloaded(AssetHandle handle)
-	{
-		// Re-instantiate any animation graphs that refer to the reloaded Animation
-		auto animatedEntities = GetAllEntitiesWith<AnimationComponent>();
-		for (auto e : animatedEntities)
-		{
-			Entity entity = { e, this };
-			auto& anim = entity.GetComponent<AnimationComponent>();
+            {
+                if (animationGraphAsset->GetSkeletonHandle() == handle)
+                {
+                    InstantiateAnimationGraph(animationGraphAsset, anim);
+                    if (anim.AnimationGraph)
+                    {
+                        anim.BoneEntityIds = FindBoneEntityIds(entity, entity, anim.AnimationGraph->GetSkeleton());
+                    }
+                    anim.RootBoneTransform = FindRootBoneTransform(entity, anim.BoneEntityIds);
+                }
+            }
+        }
+    }
+
+    void Scene::OnAnimationReloaded(AssetHandle handle)
+    {
+        // Re-instantiate any animation graphs that refer to the reloaded Animation
+        auto animatedEntities = GetAllEntitiesWith<AnimationComponent>();
+        for (auto e : animatedEntities)
+        {
+            Entity entity = {e, this};
+            auto &anim = entity.GetComponent<AnimationComponent>();
             if (auto animationGraphAsset = AssetManager::GetAsset<AnimationGraphAsset>(anim.AnimationGraphHandle))
-			{
-				bool needsReinstantiation = false;
-				auto animationHandles = animationGraphAsset->GetAnimationHandles();
-				for (auto animationHandle : animationHandles)
-				{
-					if (animationHandle == handle)
-					{
-						InstantiateAnimationGraph(animationGraphAsset, anim);
-						anim.RootBoneTransform = FindRootBoneTransform(entity, anim.BoneEntityIds);
-						break;
-					}
-				}
-			}
-		}
-	}
-    
-	void Scene::OnMeshReloaded(AssetHandle handle)
-	{
-		auto meshEntities = GetAllEntitiesWith<MeshComponent>();
-		for (auto e : meshEntities)
-		{
-			Entity entity = { e, this };
-			auto& mc = entity.GetComponent<MeshComponent>();
-			if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
-			{
-				if (mesh->Handle == handle)
-				{
-					RebuildMeshEntityHierarchy(entity);
-				}
-			}
-		}
-	}
+            {
+                auto animationHandles = animationGraphAsset->GetAnimationHandles();
+                for (auto animationHandle : animationHandles)
+                {
+                    if (animationHandle == handle)
+                    {
+                        InstantiateAnimationGraph(animationGraphAsset, anim);
+                        anim.RootBoneTransform = FindRootBoneTransform(entity, anim.BoneEntityIds);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    void Scene::OnMeshReloaded(AssetHandle handle)
+    {
+        auto meshEntities = GetAllEntitiesWith<MeshComponent>();
+        for (auto e : meshEntities)
+        {
+            Entity entity = {e, this};
+            auto &mc = entity.GetComponent<MeshComponent>();
+            if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
+            {
+                if (mesh->Handle == handle)
+                {
+                    RebuildMeshEntityHierarchy(entity);
+                }
+            }
+        }
+    }
 
     void Scene::OnMeshSourceReloaded(AssetHandle meshSourceHandle)
     {
@@ -2426,7 +2418,7 @@ namespace Almond
     {
         AL_PROFILE_FUNC();
 
-        auto parentNewEntity = [&entity, scene = this](Entity newEntity)
+        auto parentNewEntity = [&entity](Entity newEntity)
         {
             if (auto parent = entity.GetParent(); parent)
             {
@@ -3184,9 +3176,8 @@ namespace Almond
                         dstValue.set(srcValue.getFloat32());
                     else if (dstValue.isFloat64())
                         dstValue.set(srcValue.getFloat64());
-                    else
-                        if (dstValue.isBool())
-                            dstValue.set(srcValue.getBool());
+                    else if (dstValue.isBool())
+                        dstValue.set(srcValue.getBool());
                 }
                 catch (const std::out_of_range &)
                 {
@@ -3381,54 +3372,60 @@ namespace Almond
 
                 if (AssetManager::IsAssetHandleValid(ac.AnimationGraphHandle) && ac.AnimationGraph)
                 {
-                    assetList.insert(ac.AnimationGraphHandle);
-
-                    auto animationGraph = AssetManager::GetAsset<AnimationGraphAsset>(ac.AnimationGraphHandle);
-                    auto skeletonHandle = animationGraph->GetSkeletonHandle();
-                    if (auto skeletonAsset = AssetManager::GetAsset<SkeletonAsset>(skeletonHandle))
+                    if (auto animationGraph = AssetManager::GetAsset<AnimationGraphAsset>(ac.AnimationGraphHandle);
+                        animationGraph)
                     {
-                        Ref<MeshSource> meshSource = AssetManager::GetAsset<MeshSource>(skeletonAsset->GetMeshSource());
-                        if (meshSource && meshSource->HasSkeleton())
+                        assetList.insert(ac.AnimationGraphHandle);
+
+                        auto skeletonHandle = animationGraph->GetSkeletonHandle();
+                        if (auto skeletonAsset = AssetManager::GetAsset<SkeletonAsset>(skeletonHandle); skeletonAsset)
                         {
                             assetList.insert(skeletonAsset->Handle);
-                            assetList.insert(meshSource->Handle);
-                        }
-                        else
-                        {
-                            missingAssets.insert(skeletonAsset->Handle);
-                        }
-                    }
-
-                    const auto &animationHandles = animationGraph->GetAnimationHandles();
-                    for (auto animationHandle : animationHandles)
-                    {
-                        if (auto animationAsset = AssetManager::GetAsset<AnimationAsset>(animationHandle);
-                            animationAsset->GetAnimation())
-                        {
-                            assetList.insert(animationAsset->Handle);
-
-                            // MeshSources are required also
-                            for (auto meshSource : {
-                                     animationAsset->GetAnimationSource(), animationAsset->GetSkeletonSource()
-                                 })
+                            if (auto meshSource = AssetManager::GetAsset<MeshSource>(skeletonAsset->GetMeshSource());
+                                meshSource && meshSource->HasSkeleton())
                             {
-                                if (meshSource && AssetManager::IsAssetHandleValid(meshSource))
-                                {
-                                    assetList.insert(meshSource);
-                                    // Don't need materials for skeleton or animations
-                                    //InsertMeshMaterials(source, assetList);
-                                }
+                                assetList.insert(meshSource->Handle);
+                            }
+                            else
+                            {
+                                missingAssets.insert(skeletonAsset->GetMeshSource());
                             }
                         }
-                        else
+
+                        const auto &animationHandles = animationGraph->GetAnimationHandles();
+                        for (auto animationHandle : animationHandles)
                         {
-                            missingAssets.insert(animationAsset->Handle);
+                            if (auto animationAsset = AssetManager::GetAsset<AnimationAsset>(animationHandle);
+                                animationAsset && animationAsset->GetAnimation())
+                            {
+                                assetList.insert(animationAsset->Handle);
+
+                                // MeshSources are required also
+                                for (auto meshSource : {animationAsset->GetAnimationSource(),
+                                                        animationAsset->GetSkeletonSource()})
+                                {
+                                    if (meshSource && AssetManager::IsAssetHandleValid(meshSource))
+                                    {
+                                        assetList.insert(meshSource);
+                                        // Don't need materials for skeleton or animations
+                                        //InsertMeshMaterials(source, assetList);
+                                    }
+                                    else
+                                    {
+                                        missingAssets.insert(meshSource);
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                missingAssets.insert(animationHandle);
+                            }
                         }
                     }
-                }
-                else
-                {
-                    missingAssets.insert(ac.AnimationGraphHandle);
+                    else
+                    {
+                        missingAssets.insert(ac.AnimationGraphHandle);
+                    }
                 }
             }
         }

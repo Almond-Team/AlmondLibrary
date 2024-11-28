@@ -1,12 +1,10 @@
 ﻿#include "alpch.h"
-#include <acl/core/iallocator.h>
 #include "AssetPackSerializer.h"
-#include "Almond/Asset/AssetImporter.h"
 
+#include "Almond/Asset/AssetImporter.h"
 #include "Almond/Serialization/FileStream.h"
 
 #include <filesystem>
-#include <fstream>
 #include <ranges>
 #include <unordered_set>
 
@@ -83,6 +81,12 @@ namespace Almond
                     else
                     {
                         AL_CORE_ERROR("Failed to serialize asset with handle {}", assetHandle);
+
+                        // If you want this to be fatal, you need to throw here.
+                        // The exception will terminate the asset pack build.
+                        // There could be several missing assets though, so it probably is not helpful
+                        // for a single one of them to fail the build.
+                        //throw std::runtime_error(std::format("Failed to serialize asset with handle {}", assetHandle));
                     }
                 }
             }
@@ -96,7 +100,6 @@ namespace Almond
         serializer.WriteRaw<uint64_t>(file.Index.PackedAppBinaryOffset);
         serializer.WriteRaw<uint64_t>(file.Index.PackedAppBinarySize);
 
-        uint64_t begin = indexPos;
         serializer.WriteRaw<uint32_t>(static_cast<uint32_t>(file.Index.Scenes.size())); // Write scene map size
         for (auto& [sceneHandle, sceneInfo] : file.Index.Scenes)
         {
@@ -121,7 +124,7 @@ namespace Almond
             return false;
 
         stream.ReadRaw<AssetPackFile::FileHeader>(file.Header);
-        bool validHeader = memcmp(file.Header.HEADER, "HZAP", 4) == 0;
+        bool validHeader = memcmp(file.Header.HEADER, "ALAP", 4) == 0;
         AL_CORE_ASSERT(validHeader);
         if (!validHeader)
             return false;

@@ -260,5 +260,6 @@ namespace Almond
 		std::atomic<float> m_AssetPackBuildProgress = 0.0f;
 		std::string m_AssetPackBuildMessage;
 		bool m_BuildAllInProgress = false;
+	    bool m_AssetPackBuiltOK = false;
 	};
 };

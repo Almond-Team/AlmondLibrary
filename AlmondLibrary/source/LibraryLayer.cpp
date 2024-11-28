@@ -2595,22 +2595,36 @@ namespace Almond
                     auto result = m_AssetPackFuture.get();
                     const std::filesystem::path assetPackPath = Library::GetActiveAssetDirectory() / "AssetPack.aap";
                     m_AssetPackBuildMessage = std::format("Successfully built Asset Pack ({})", assetPackPath.string());
+                    m_AssetPackBuiltOK = true;
                     AL_CONSOLE_LOG_INFO(m_AssetPackBuildMessage);
                 }
-                catch (...)
+                catch (const std::exception& error)
                 {
+                    AL_CONSOLE_LOG_ERROR(error.what());
                     m_AssetPackBuildMessage = "Failed to build Asset Pack.";
+                    m_AssetPackBuiltOK = false;
                     AL_CONSOLE_LOG_ERROR(m_AssetPackBuildMessage);
                 }
+                
                 if (m_AssetPackThread.joinable())
+                {
                     m_AssetPackThread.join();
+                }
 
                 m_ConsolePanel->SetProgress(m_AssetPackBuildMessage, m_AssetPackBuildProgress);
+                m_ConsolePanel->ClearProgress();
                 m_AssetPackFuture = {};
 
                 if (m_BuildAllInProgress)
                 {
-                    AL_CONSOLE_LOG_INFO("Build All complete.");
+                    if (m_AssetPackBuiltOK)
+                    {
+                        AL_CONSOLE_LOG_INFO("Build All complete.");
+                    }
+                    else
+                    {
+                        AL_CONSOLE_LOG_ERROR("Build All failed.");
+                    }
                     m_BuildAllInProgress = false;
                 }
             }

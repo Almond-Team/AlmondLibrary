@@ -78,6 +78,12 @@ namespace Almond
         if (!AssetManager::IsAssetHandleValid(handle))
             return false;
 
+        if (auto asset = AssetManager::GetAsset<Asset>(handle); !asset)
+        {
+            AL_CORE_WARN("Failed to get asset with handle {0}", handle);
+            return false;
+        }
+
         AssetType type = AssetManager::GetAssetType(handle);
         if (!s_Serializers.contains(type))
         {
