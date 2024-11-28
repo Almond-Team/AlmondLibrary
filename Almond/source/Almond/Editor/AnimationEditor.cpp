@@ -38,7 +38,7 @@ namespace Almond
         // create a static mesh for each bone in the animation's skeleton
         auto skeletonSource = AssetManager::GetAsset<MeshSource>(m_AnimationAsset->GetSkeletonSource());
 
-        std::filesystem::path sourcePath = "Meshes/Source/Default/Octahedron.glb";
+        std::filesystem::path sourcePath = "Meshes/Default/Source/Octahedron.glb";
         std::filesystem::path targetPath = "Meshes/Default/Octahedron.almesh";
         auto meshHandle = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(targetPath);
         if (meshHandle == 0)

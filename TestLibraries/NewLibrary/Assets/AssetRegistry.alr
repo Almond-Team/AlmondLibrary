@@ -42,7 +42,7 @@ Assets:
     FilePath: Meshes/Source/HazelText.gltf
     Type: MeshSource
   - Handle: 764190760845490054
-    FilePath: Meshes/Source/Default/Cube.gltf
+    FilePath: Meshes/Default/Source/Cube.gltf
     Type: MeshSource
   - Handle: 857562190608691350
     FilePath: Audio/AudioDemo/random one-shots/Machine one-shot-10 - mono.wav
@@ -66,7 +66,7 @@ Assets:
     FilePath: Materials/GreenEmission.amaterial
     Type: Material
   - Handle: 1175348891944810378
-    FilePath: Meshes/Source/Default/octahedron.glb
+    FilePath: Meshes/Default/Source/octahedron.glb
     Type: MeshSource
   - Handle: 1339293093445584609
     FilePath: Audio/AudioDemo/random one-shots/st/Machine one-shot-06.wav
@@ -315,7 +315,7 @@ Assets:
     FilePath: Meshes/Source/Sponza/15295713303328085182.jpg
     Type: Texture
   - Handle: 6087919094517431490
-    FilePath: Meshes/Source/Default/Sphere.gltf
+    FilePath: Meshes/Default/Source/Sphere.gltf
     Type: MeshSource
   - Handle: 6090468609339042727
     FilePath: Materials/HazelText.amaterial
@@ -372,7 +372,7 @@ Assets:
     FilePath: Audio/test tone 110Hz -6dB - short.wav
     Type: Audio
   - Handle: 7324637778221490707
-    FilePath: Meshes/Source/Default/Plane.gltf
+    FilePath: Meshes/Default/Source/Plane.gltf
     Type: MeshSource
   - Handle: 7404906430998063428
     FilePath: Meshes/Source/mosin/E_bullet_3_spec.jpg
@@ -387,7 +387,7 @@ Assets:
     FilePath: Meshes/Source/Sponza/8503262930880235456.jpg
     Type: Texture
   - Handle: 7527720138506375287
-    FilePath: Meshes/Source/Default/Cone.gltf
+    FilePath: Meshes/Default/Source/Cone.gltf
     Type: MeshSource
   - Handle: 7602023799138165432
     FilePath: Meshes/Source/Sponza/14118779221266351425.jpg
@@ -510,7 +510,7 @@ Assets:
     FilePath: scenes/Debugging.ascene
     Type: Scene
   - Handle: 11190879308782347684
-    FilePath: Meshes/Source/Default/Capsule.gltf
+    FilePath: Meshes/Default/Source/Capsule.gltf
     Type: MeshSource
   - Handle: 11192841287651603092
     FilePath: Audio/AudioDemo/random one-shots/Machine one-shot-01 - mono.wav
@@ -567,7 +567,7 @@ Assets:
     FilePath: Sound Graphs/Descriptors Test.sound_graph
     Type: SoundGraphSound
   - Handle: 12081167142690250793
-    FilePath: Meshes/Source/Default/Torus.gltf
+    FilePath: Meshes/Default/Source/Torus.gltf
     Type: MeshSource
   - Handle: 12089417870887502986
     FilePath: Meshes/Source/Sponza/12501374198249454378.jpg
@@ -750,7 +750,7 @@ Assets:
     FilePath: Audio/AudioDemo/footsteps/footstep-03.wav
     Type: Audio
   - Handle: 16403606213343766999
-    FilePath: Meshes/Source/Default/Octahedron.glb
+    FilePath: Meshes/Default/Source/Octahedron.glb
     Type: MeshSource
   - Handle: 16406712956626846946
     FilePath: Meshes/Source/mosin/mat1_r.jpg
@@ -837,7 +837,7 @@ Assets:
     FilePath: Animation/mosin.askel
     Type: Skeleton
   - Handle: 18075972389904841956
-    FilePath: Meshes/Source/Default/Cylinder.gltf
+    FilePath: Meshes/Default/Source/Cylinder.gltf
     Type: MeshSource
   - Handle: 18209261166127008169
     FilePath: Meshes/Source/Sponza/7056944414013900257.jpg

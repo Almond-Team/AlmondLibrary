@@ -2152,7 +2152,7 @@ namespace Almond
         std::filesystem::create_directories(libraryPath / "Assets" / "Audio");
         std::filesystem::create_directories(libraryPath / "Assets" / "Materials");
         std::filesystem::create_directories(libraryPath / "Assets" / "Meshes" / "Default");
-        std::filesystem::create_directories(libraryPath / "Assets" / "Meshes" / "Source" / "Default");
+        std::filesystem::create_directories(libraryPath / "Assets" / "Meshes" / "Default" / "Source");
         std::filesystem::create_directories(libraryPath / "Assets" / "Scenes");
         std::filesystem::create_directories(libraryPath / "Assets" / "Textures");
 
@@ -2161,7 +2161,7 @@ namespace Almond
         {
             std::filesystem::path originalFilePath = std::filesystem::current_path() / "Resources" / "Meshes" /
                 "Default";
-            std::filesystem::path targetPath = libraryPath / "Assets" / "Meshes" / "Source" / "Default";
+            std::filesystem::path targetPath = libraryPath / "Assets" / "Meshes" / "Default" / "Source";
             AL_CORE_VERIFY(std::filesystem::exists(originalFilePath));
 
             for (const auto &dirEntry : std::filesystem::directory_iterator(originalFilePath))
