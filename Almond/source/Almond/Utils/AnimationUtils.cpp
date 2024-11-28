@@ -1,5 +1,6 @@
 ﻿#include "alpch.h"
 #include "AnimationUtils.h"
+#include "Almond/Scene/Scene.h"
 
 namespace Almond::Utils
 {
