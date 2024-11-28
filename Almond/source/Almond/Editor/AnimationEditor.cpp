@@ -5,11 +5,11 @@
 #include "Almond/Asset/AnimationAssetSerializer.h"
 #include "Almond/Core/Events/EditorEvents.h"
 #include "Almond/Debug/Profiler.h"
-#include "Almond/Editor/EditorApplicationSettings.h"
 #include "Almond/Editor/NodeGraphEditor/AnimationGraph/AnimationGraphAsset.h"
 #include "Almond/Editor/NodeGraphEditor/AnimationGraph/AnimationGraphNodeEditorModel.h"
 #include "Almond/Editor/SelectionManager.h"
 #include "Almond/ImGui/CustomTreeNode.h"
+#include "Almond/Renderer/MeshFactory.h"
 
 
 namespace Almond
@@ -38,41 +38,23 @@ namespace Almond
         // create a static mesh for each bone in the animation's skeleton
         auto skeletonSource = AssetManager::GetAsset<MeshSource>(m_AnimationAsset->GetSkeletonSource());
 
-        std::filesystem::path sourcePath = "Meshes/Default/Source/Octahedron.glb";
-        std::filesystem::path targetPath = "Meshes/Default/Octahedron.almesh";
-        auto meshHandle = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(targetPath);
-        if (meshHandle == 0)
+        if (!AssetManager::IsAssetHandleValid(m_BoneMeshHandle))
         {
-            if (std::filesystem::exists(Library::GetActiveAssetDirectory() / sourcePath))
-            {
-                AssetHandle assetHandle = Library::GetEditorAssetManager()->GetAssetHandleFromFilePath(sourcePath);
-                if (AssetManager::GetAsset<Asset>(assetHandle))
-                {
-                    if (auto mesh = Library::GetEditorAssetManager()->CreateOrReplaceAsset<StaticMesh>(
-                        targetPath, assetHandle, false); mesh)
-                    {
-                        meshHandle = mesh->Handle;
-                    }
-                }
-            }
-            else
-            {
-                AL_CONSOLE_LOG_WARN("Please import the default mesh source files to the following path: {0}",
-                                    Library::GetActiveAssetDirectory() / sourcePath);
-            }
+            m_BoneMeshHandle = MeshFactory::CreateOctahedron();
+            auto mesh = AssetManager::GetAsset<StaticMesh>(m_BoneMeshHandle);
+            mesh->GetMaterials()->SetMaterial(0, AssetManager::AddMemoryOnlyAsset(Ref<MaterialAsset>::Create()));
         }
 
-        if (skeletonSource && meshHandle)
+        if (skeletonSource)
         {
             if (auto *skeleton = skeletonSource->GetSkeleton(); skeleton)
             {
-                std::function<void(uint32_t, Entity)> createBone = [this, skeleton, meshHandle, &createBone
-                    ](uint32_t boneIndex, const Entity &parentEntity)
+                std::function<void(uint32_t, Entity)> createBone = [this, skeleton, &createBone](uint32_t boneIndex, const Entity &parentEntity)
                 {
                     Entity boneEntity = m_Scene->CreateChildEntity(parentEntity, skeleton->GetBoneName(boneIndex));
                     Entity meshEntity = m_Scene->CreateChildEntity(boneEntity);
                     m_BoneEntityMap[boneIndex] = meshEntity.GetUUID();
-                    meshEntity.AddComponent<StaticMeshComponent>(meshHandle);
+                    meshEntity.AddComponent<StaticMeshComponent>(m_BoneMeshHandle);
 
                     auto &transform = boneEntity.GetComponent<TransformComponent>();
                     transform.Translation = skeleton->GetBoneTranslations().at(boneIndex);

@@ -65,9 +65,6 @@ Assets:
   - Handle: 1162716615310863507
     FilePath: Materials/GreenEmission.amaterial
     Type: Material
-  - Handle: 1175348891944810378
-    FilePath: Meshes/Default/Source/octahedron.glb
-    Type: MeshSource
   - Handle: 1339293093445584609
     FilePath: Audio/AudioDemo/random one-shots/st/Machine one-shot-06.wav
     Type: Audio
@@ -749,9 +746,6 @@ Assets:
   - Handle: 16268335169957407051
     FilePath: Audio/AudioDemo/footsteps/footstep-03.wav
     Type: Audio
-  - Handle: 16403606213343766999
-    FilePath: Meshes/Default/Source/Octahedron.glb
-    Type: MeshSource
   - Handle: 16406712956626846946
     FilePath: Meshes/Source/mosin/mat1_r.jpg
     Type: Texture

@@ -51,6 +51,7 @@ namespace Almond
         AssetHandle m_AnimationGraphHandle = 0;
 
         AssetHandle m_SkeletonSource = 0;
+        AssetHandle m_BoneMeshHandle = 0;
         int m_RootBoneIndex = 0;
         int32_t m_FirstSelectedRow = -1;
         int32_t m_LastSelectedRow = -1;
