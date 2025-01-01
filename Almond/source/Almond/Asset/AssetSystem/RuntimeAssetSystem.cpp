@@ -115,13 +115,10 @@ namespace Almond {
 
 	bool RuntimeAssetSystem::RetrieveReadyAssets(std::vector<Ref<Asset>>& outAssetList)
 	{
-		if (m_LoadedAssets.empty())
-			return false;
-
-		std::scoped_lock<std::mutex> lock(m_LoadedAssetsMutex);
-		outAssetList = m_LoadedAssets;
-		m_LoadedAssets.clear();
-		return true;
+	    AL_CORE_ASSERT(outAssetList.empty(), "outAssetList should be empty prior to retrieval of ready assets");
+	    std::scoped_lock<std::mutex> lock(m_LoadedAssetsMutex);
+	    std::swap(outAssetList, m_LoadedAssets);
+	    return !outAssetList.empty();
 	}
 
 	void RuntimeAssetSystem::UpdateLoadedAssetList(const std::unordered_map<AssetHandle, Ref<Asset>>& loadedAssets)

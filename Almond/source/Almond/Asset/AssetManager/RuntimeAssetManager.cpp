@@ -68,6 +68,8 @@ namespace Almond {
 	AsyncAssetResult<Asset> RuntimeAssetManager::GetAssetAsync(AssetHandle assetHandle)
 	{
 #if ASYNC_ASSETS
+	    // must be main thread here (because m_LoadedAssets and m_PendingAssets are not thread-safe)
+	    AL_CORE_ASSERT(Application::IsMainThread(), "RuntimeAssetManager::GetAssetAsync() can be called from main thread only");
 		AL_PROFILE_FUNC();
 		AL_SCOPE_PERF("AssetManager::GetAsset");
 
@@ -208,7 +210,15 @@ namespace Almond {
 		for (const auto& asset : freshAssets)
 		{
 			m_LoadedAssets[asset->Handle] = asset;
-			AL_CORE_VERIFY(m_PendingAssets.contains(asset->Handle));
+		    // Note (0x): It's legit for a fresh asset to not be in the m_PendingAssets list.
+		    // e.g. a MeshSource that is loaded (async) indirectly because we went GetAssetAsync() on a mesh.
+		    // The mesh is in m_PendingAssets, but the MeshSource isn't.
+		    // This does mean that if we were to GetAssetAsnc() on the mesh, and then immediately follow that
+		    // up with a GetAssetAsync() on the mesh source (before the mesh has had a chance to load)
+		    // then we may end up loading the mesh source twice.
+		    // This won't actually matter (it's inefficient as opposed to fatal), and is quite
+		    // unlikely to actually happen anyway.
+		    //AL_CORE_VERIFY(m_PendingAssets.contains(asset->Handle));
 			m_PendingAssets.erase(asset->Handle);
 		}
 

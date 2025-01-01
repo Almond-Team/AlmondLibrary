@@ -114,20 +114,16 @@ namespace Almond {
 
 	bool EditorAssetSystem::RetrieveReadyAssets(std::vector<EditorAssetLoadResponse>& outAssetList)
 	{
-		std::vector<EditorAssetLoadResponse> loadedAssets;
-		{
-			std::scoped_lock lock(m_LoadedAssetsMutex);
-			std::swap(loadedAssets, m_LoadedAssets);
+	    AL_CORE_ASSERT(outAssetList.empty(), "outAssetList should be empty prior to retrieval of ready assets");
+	    std::scoped_lock lock(m_LoadedAssetsMutex);
+	    std::swap(outAssetList, m_LoadedAssets);
 
-			// Now that we've sync'd assets, any events that were dispatched from TryLoadData() are safe to be processed
-			Application::Get().SyncEvents();
-		}
+	    // Now that we've sync'd assets, any events that were dispatched from TryLoadData() are safe to be processed
+	    // This needs to be inside the m_LoadedAssetsMutex lock - we do not want any more evens to go into the queue before we've
+	    // marked all these ones as sync'd
+	    Application::Get().SyncEvents();
 
-		if (loadedAssets.empty())
-			return false;
-
-		outAssetList = loadedAssets;
-		return true;
+	    return !outAssetList.empty();
 	}
 
 	void EditorAssetSystem::UpdateLoadedAssetList(const std::unordered_map<AssetHandle, Ref<Asset>>& loadedAssets)
