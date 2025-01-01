@@ -190,16 +190,16 @@ namespace Almond
                 material.MaterialName = meshSourceMaterial->GetName();
                 material.ShaderName = meshSourceMaterial->GetShader()->GetName();
 
-                material.AlbedoColor = meshSourceMaterial->GetVector3("u_MaterialUniforms.AlbedoColor");
-                material.Emission = meshSourceMaterial->GetFloat("u_MaterialUniforms.Emission");
-                material.Metalness = meshSourceMaterial->GetFloat("u_MaterialUniforms.Metalness");
-                material.Roughness = meshSourceMaterial->GetFloat("u_MaterialUniforms.Roughness");
-                material.UseNormalMap = meshSourceMaterial->GetBool("u_MaterialUniforms.UseNormalMap");
+                material.AlbedoColor = ma->GetAlbedoColor();
+                material.Emission = ma->GetEmission();
+                material.Metalness = ma->GetMetalness();
+                material.Roughness = ma->GetRoughness();
+                material.UseNormalMap = ma->IsUsingNormalMap();
 
-                auto albedoTexture = meshSourceMaterial->GetTexture2D("u_AlbedoTexture");
-                auto normalTexture = meshSourceMaterial->GetTexture2D("u_NormalTexture");
-                auto metalnessTexture = meshSourceMaterial->GetTexture2D("u_MetalnessTexture");
-                auto roughnessTexture = meshSourceMaterial->GetTexture2D("u_RoughnessTexture");
+                auto albedoTexture = ma->GetAlbedoMap();
+                auto normalTexture = ma->GetNormalMap();
+                auto metalnessTexture = ma->GetMetalnessMap();
+                auto roughnessTexture = ma->GetRoughnessMap();
 
                 material.AlbedoTexture = albedoTexture ? albedoTexture->Handle : AssetHandle(0);
                 material.NormalTexture = normalTexture ? normalTexture->Handle : AssetHandle(0);

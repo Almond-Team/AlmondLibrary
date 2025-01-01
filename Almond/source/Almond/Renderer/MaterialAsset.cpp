@@ -112,6 +112,7 @@ namespace Almond
         {
             if (texture->Handle)
             {
+                // Return sRGB version of the albedo texture, which is at Handle-1  (see SetAlbedoMap())
                 texture = AssetManager::GetAsset<Texture2D>(texture->Handle - 1);
                 AL_CORE_ASSERT(texture);
             }
@@ -128,7 +129,12 @@ namespace Almond
             Ref<Texture2D> texture = AssetManager::GetAsset<Texture2D>(handle + 1);
             if (!texture)
             {
-                if (auto textureSRGB = AssetManager::GetAsset<Texture2D>(handle); textureSRGB)
+                auto textureSRGB = AssetManager::GetAsset<Texture2D>(handle);
+                // If this fires, you've passed the wrong handle.
+                // Probably somewhere you retrieved the handle directly from shader.
+                // You need to go through MaterialAsset::GetAlbedoMap()
+                AL_CORE_ASSERT(textureSRGB, "Could not find texture with handle {}", handle);
+                if (textureSRGB)
                 {
                     texture = Texture2D::CreateFromSRGB(textureSRGB);
                     texture->Handle = handle + 1;
