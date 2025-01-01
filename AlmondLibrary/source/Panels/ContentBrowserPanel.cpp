@@ -1452,8 +1452,10 @@ namespace Almond
         {
             uint64_t timestamp = m_ThumbnailCache->GetAssetTimestamp(thumbnail.Handle);
             Ref<Image2D> thumbnailImage = m_ThumbnailGenerator->GenerateThumbnail(thumbnail.Handle);
-            if (thumbnailImage)
-                m_ThumbnailCache->SetThumbnailImage(thumbnail.Handle, thumbnailImage, timestamp);
+            // we set thumbnail image even if it's nullptr (e.g. invalid asset)
+            // that way we at least store the timestamp and won't attempt to generate the thumbnail
+            // again until the asset timestamp changes
+            m_ThumbnailCache->SetThumbnailImage(thumbnail.Handle, thumbnailImage, timestamp);
         }
     }
 

@@ -192,7 +192,15 @@ namespace Almond
 
     uint64_t FileSystem::GetLastWriteTime(const std::filesystem::path& filepath)
     {
-        AL_CORE_ASSERT(FileSystem::Exists(filepath));
+        // It's reasonably common for asset files to be missing,
+        // so don't assert here, and don't TryOpenFileAndWait() on a non-existent file.
+        // Missing assets may result in filepath being just the asset directory (which does exist)
+        // hence check on filename.
+        if (filepath.filename().empty() || !FileSystem::Exists(filepath))
+        {
+            return 0;
+        }
+        //AL_CORE_ASSERT(FileSystem::Exists(filepath));
 
         if (TryOpenFileAndWait(filepath) == FileStatus::Success)
         {

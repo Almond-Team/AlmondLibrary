@@ -40,9 +40,8 @@ namespace Almond {
 
 	bool ThumbnailCache::HasThumbnail(const AssetHandle& assetHandle)
 	{
-		bool isInMemoryCache = m_ThumbnailImages.contains(assetHandle);
-		if (isInMemoryCache)
-			return true;
+	    if(const auto thumbnail = m_ThumbnailImages.find(assetHandle); thumbnail != m_ThumbnailImages.end() && thumbnail->second.Image != nullptr)
+	        return true;
 
 		std::filesystem::path filepath = Utils::GetThumbnailFilepath(assetHandle);
 		return FileSystem::Exists(filepath);
@@ -50,14 +49,10 @@ namespace Almond {
 
 	uint64_t ThumbnailCache::GetThumbnailTimestamp(const AssetHandle& assetHandle)
 	{
-		if (!HasThumbnail(assetHandle))
-			return 0;
-
 		if (m_ThumbnailImages.contains(assetHandle))
 			return m_ThumbnailImages.at(assetHandle).LastWriteTime;
-		else
-			return ReadTimestampFromDisk(assetHandle);
-	}
+        return ReadTimestampFromDisk(assetHandle);
+    }
 
 	uint64_t ThumbnailCache::GetAssetTimestamp(const AssetHandle& assetHandle)
 	{
@@ -92,7 +87,8 @@ namespace Almond {
 	void ThumbnailCache::SetThumbnailImage(const AssetHandle& assetHandle, const Ref<Image2D>& image, uint64_t timestamp)
 	{
 		m_ThumbnailImages[assetHandle] = { image, timestamp };
-		WriteThumbnailFile(assetHandle, image, timestamp);
+	    if(image)
+	        WriteThumbnailFile(assetHandle, image, timestamp);
 	}
 
 	void ThumbnailCache::Clear()
