@@ -821,20 +821,28 @@ namespace Almond
             }
             nodesToDelete.clear();
 
-            // If deleted node is a subgraph, must also remove all subgraphs of that subgraph
-            for (auto& [id, nodes] : GetAllNodes())
+            // If deleted node is a subgraph, must also remove all nested subgraphs of that subgraph
+            std::function<void(UUID)> gatherSubgraphs;
+            gatherSubgraphs = [this, &nodesToDelete, &gatherSubgraphs](UUID id) {
+                for (auto node : GetAllNodes().find(id)->second)
+                {
+                    if (GetAllNodes().find(node->ID) != GetAllNodes().end())
+                    {
+                        gatherSubgraphs(node->ID);
+                        nodesToDelete.insert(node->ID);
+                    }
+                }
+            };
+
+            for (auto& [id, _] : GetAllNodes())
             {
                 if (id && !FindInAllNodes(id))
                 {
-                    for (auto node : nodes)
-                    {
-                        // if node->ID is a subgraph, then we need to delete this subgraph also
-                        if (GetAllNodes().contains(node->ID))
-                            nodesToDelete.insert(node->ID);
-                    }
+                    gatherSubgraphs(id);
                     nodesToDelete.insert(id);
                 }
             }
+            
             for (auto id : nodesToDelete)
             {
                 // delete all nodes in subgraph
