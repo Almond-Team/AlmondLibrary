@@ -3221,10 +3221,10 @@ namespace Almond
         }
     }
 
-    std::unordered_set<AssetHandle> Scene::GetAssetList()
+    std::pair<std::unordered_set<AssetHandle>, std::unordered_set<AssetHandle>> Scene::GetAssetList()
     {
         std::unordered_set<AssetHandle> assetList;
-        std::unordered_set<AssetHandle> missingAssets; // TODO(Yan): debug only
+        std::unordered_set<AssetHandle> missingAssets;
 
         // MeshComponent
         {
@@ -3242,18 +3242,23 @@ namespace Almond
                         assetList.insert(mc.Mesh);
 
                         // MeshSource is required too
+
+                        // Note (0x): it's dubious to continue if mesh asset cannot be retrieved.
+                        //            the result will be that Hazelnut says its successfully built your asset pack,
+                        //            and you'll be none the wiser as to why when you play the game you can't see some characters
                         Ref<Mesh> mesh = AssetManager::GetAsset<Mesh>(mc.Mesh);
                         if (!mesh)
                             continue;
 
-                        if (auto meshSource = mesh->GetMeshSource(); AssetManager::IsAssetHandleValid(meshSource))
+                        auto meshSourceHandle = mesh->GetMeshSource();
+                        if (auto meshSource = AssetManager::GetAsset<MeshSource>(meshSourceHandle); meshSource)
                         {
-                            assetList.insert(meshSource);
-                            InsertMeshMaterials(meshSource, assetList);
+                            assetList.insert(meshSourceHandle);
+                            InsertMeshMaterials(meshSourceHandle, assetList);
                         }
                         else
                         {
-                            missingAssets.insert(meshSource);
+                            missingAssets.insert(meshSourceHandle);
                         }
                     }
                     else
@@ -3314,10 +3319,21 @@ namespace Almond
 
                         // MeshSource is required too
                         Ref<StaticMesh> mesh = AssetManager::GetAsset<StaticMesh>(mc.StaticMesh);
-                        if (auto meshSource = mesh->GetMeshSource(); AssetManager::IsAssetHandleValid(meshSource))
+                        
+                        // Note (0x): it's dubious to continue if mesh asset cannot be retrieved.
+                        //            the result will be that Hazelnut says its successfully built your asset pack,
+                        //            and you'll be none the wiser as to why when you play the game you can't see some objects
+                        if (!mesh)
+                            continue;
+                        auto meshSourceHandle = mesh->GetMeshSource();
+                        if (auto meshSource = AssetManager::GetAsset<MeshSource>(meshSourceHandle); meshSource)
                         {
-                            assetList.insert(meshSource);
-                            InsertMeshMaterials(meshSource, assetList);
+                            assetList.insert(meshSourceHandle);
+                            InsertMeshMaterials(meshSourceHandle, assetList);
+                        }
+                        else
+                        {
+                            missingAssets.insert(meshSourceHandle);
                         }
                     }
                     else
@@ -3550,6 +3566,6 @@ namespace Almond
         }
 
         //AL_CORE_WARN("{} assets ({} missing)", assetList.size(), missingAssets.size());
-        return assetList;
+        return { assetList, missingAssets };
     }
 }

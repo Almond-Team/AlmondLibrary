@@ -101,8 +101,15 @@ namespace Almond {
 		else
 			meshSource = rootNode["MeshSource"].as<uint64_t>();
 
-		if (!AssetManager::GetAsset<MeshSource>(meshSource))
-			return false; // TODO(Yan): feedback to the user
+	    // Don't return false here if the MeshSource is missing.
+	    // We have still loaded the asset, its just invalid.
+	    // This allows:
+	    //   - the thumbnail generator to generate a thumbnail for this mesh (it will be the "invalid" thumbnail,
+	    //     giving the user visual feedback that something is wrong)
+	    //   - asset pack builder to report missing mesh source (as opposed to just silently skipping this mesh)
+	    //
+	    //if (!AssetManager::GetAsset<MeshSource>(meshSource))
+	    //	return false; // TODO(Yan): feedback to the user
 
 		auto submeshIndices = rootNode["SubmeshIndices"].as<std::vector<uint32_t>>();
 		auto generateColliders = rootNode["GenerateColliders"].as<bool>(false);
@@ -260,6 +267,16 @@ namespace Almond {
 			meshSource = rootNode["MeshAsset"].as<uint64_t>();
 		else
 			meshSource = rootNode["MeshSource"].as<uint64_t>();
+
+	    // Don't return false here if the MeshSource is missing.
+	    // We have still loaded the asset, its just invalid.
+	    // This allows:
+	    //   - the thumbnail generator to generate a thumbnail for this mesh (it will be the "invalid" thumbnail,
+	    //     giving the user visual feedback that something is wrong)
+	    //   - asset pack builder to report missing mesh source (as opposed to just silently skipping this mesh)
+	    //
+	    //if (!AssetManager::GetAsset<MeshSource>(meshSource))
+	    //	return false; // TODO(Yan): feedback to the user
 
 		auto submeshIndices = rootNode["SubmeshIndices"].as<std::vector<uint32_t>>();
 		auto generateColliders = rootNode["GenerateColliders"].as<bool>(true);

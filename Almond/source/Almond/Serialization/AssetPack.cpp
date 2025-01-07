@@ -224,7 +224,7 @@ namespace Almond
             AL_CORE_TRACE("Deserializing Scene: {}", metadata.FilePath);
             if (serializer.Deserialize(Library::GetActiveAssetDirectory() / metadata.FilePath))
             {
-                std::unordered_set<AssetHandle> sceneAssetList = scene->GetAssetList();
+                auto [sceneAssetList, missingAssets] = scene->GetAssetList();
                 AL_CORE_TRACE("  Scene has {} used assets", sceneAssetList.size());
                 
                 sceneAssetList.insert(audioAssets.begin(), audioAssets.end());
@@ -236,6 +236,17 @@ namespace Almond
                 {
                     AssetPackFile::AssetInfo& assetInfo = sceneInfo.Assets[assetHandle];
                     assetInfo.Type = static_cast<uint16_t>(AssetManager::GetAssetType(assetHandle));
+                }
+
+                if (!missingAssets.empty())
+                {
+                    std::string warning = std::format("Scene \"{}\" has missing assets:\n", metadata.FilePath);
+                    for (AssetHandle missingAsset : missingAssets)
+                    {
+                        const auto missingMetadata = Library::GetEditorAssetManager()->GetMetadata(missingAsset);
+                        warning += std::format("  - {}: {}\n", missingAsset, missingMetadata.FilePath.empty() ? "<unknown>" : missingMetadata.FilePath);
+                    }
+                    AL_CONSOLE_LOG_WARN(warning);
                 }
 
                 fullAssetList.insert(sceneAssetList.begin(), sceneAssetList.end());

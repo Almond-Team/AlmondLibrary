@@ -237,7 +237,7 @@ namespace Almond
         uint32_t GetViewportHeight() const { return m_ViewportBottom - m_ViewportTop; }
         
         const EntityMap& GetEntityMap() const { return m_EntityIDMap; }
-        std::unordered_set<AssetHandle> GetAssetList();
+        std::pair<std::unordered_set<AssetHandle>, std::unordered_set<AssetHandle>> GetAssetList();
 
         const PerformanceTimers& GetPerformanceTimers() const { return m_PerformanceTimers; }
 
