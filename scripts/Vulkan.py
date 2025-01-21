@@ -6,10 +6,12 @@ from colorama import Back
 from colorama import Style
 
 import Utils
+import re
 
 VULKAN_SDK = os.environ.get('VULKAN_SDK')
-ALMOND_VULKAN_VERSION = '1.3.216.0'
-VULKAN_SDK_INSTALLER_URL = f'https://sdk.lunarg.com/sdk/download/{ALMOND_VULKAN_VERSION}/windows/VulkanSDK-{ALMOND_VULKAN_VERSION}-Installer.exe'
+ALMOND_REQUIRED_VULKAN_VERSION = '1.3'  # Any 1.3 or higher version is fine
+ALMOND_INSTALL_VULKAN_VERSION = '1.3.239.0'  # Specifically, install this one if no 1.3 version is present
+VULKAN_SDK_INSTALLER_URL = f'https://sdk.lunarg.com/sdk/download/{ALMOND_INSTALL_VULKAN_VERSION}/windows/VulkanSDK-{ALMOND_INSTALL_VULKAN_VERSION}-Installer.exe'
 VULKAN_SDK_LOCAL_PATH = 'Almond/vendor/VulkanSDK'
 VULKAN_SDK_EXE_PATH = f'{VULKAN_SDK_LOCAL_PATH}/VulkanSDK.exe'
 
@@ -33,6 +35,13 @@ def InstallVulkanPrompt():
     if install:
         InstallVulkanSDK()
         quit()
+        
+
+def ExtractVersion(path):
+    match = re.search(r'\d+\.\d+', path)
+    if match:
+        return match.group(0)
+    return None
 
 
 def CheckVulkanSDK():
@@ -41,13 +50,14 @@ def CheckVulkanSDK():
         InstallVulkanPrompt()
         return False
     else:
-        current_version = VULKAN_SDK_INSTALLER_URL.split('/')[-1]
-        if ALMOND_VULKAN_VERSION > current_version:
-            print(
-                f"VulkanSDK must be installed in the same path: '**\\VulkanSDK\\*version*' (for example: C:\\VulkanSDK\\{ALMOND_VULKAN_VERSION})")
-            print(f"Located Vulkan SDK at {VULKAN_SDK}")
-            print(
-                f"{Style.BRIGHT}{Back.RED}You don't have the correct Vulkan SDK version! (Almond requires {ALMOND_VULKAN_VERSION}){Style.RESET_ALL}")
+        print(f"Located Vulkan SDK at {VULKAN_SDK}")
+        version = ExtractVersion(VULKAN_SDK)
+        if version is None:
+            print(f"{Style.BRIGHT}{Back.RED}Could not determine Vulkan SDK version! (Hazel requires at least {ALMOND_REQUIRED_VULKAN_VERSION}){Style.RESET_ALL}")
+            InstallVulkanPrompt()
+            return False
+        elif float(version) < float(ALMOND_REQUIRED_VULKAN_VERSION):
+            print(f"{Style.BRIGHT}{Back.RED}You don't have the correct Vulkan SDK version! (Hazel requires at least {ALMOND_REQUIRED_VULKAN_VERSION}){Style.RESET_ALL}")
             InstallVulkanPrompt()
             return False
 
@@ -56,9 +66,9 @@ def CheckVulkanSDK():
 
 
 def CheckVulkanSDKDebugLibs():
-    shadercd_lib = Path(f"{VULKAN_SDK}/Lib/shaderc_sharedd.lib")
-    if not shadercd_lib.exists():
-        print(f"{Style.BRIGHT}{Back.YELLOW}Warning: No Vulkan SDK debug libs found. (Checked {shadercd_lib})")
+    shadercdLib = Path(f"{VULKAN_SDK}/Lib/shaderc_sharedd.lib")
+    if not shadercdLib.exists():
+        print(f"{Style.BRIGHT}{Back.YELLOW}Warning: No Vulkan SDK debug libs found. (Checked {shadercdLib})")
         print(f"{Back.RED}Debug builds are not possible.{Style.RESET_ALL}")
         print("Please install Vulkan SDK debug libs as shown in https://docs.hazelengine.com/GettingStarted#vulkan")
         return False
