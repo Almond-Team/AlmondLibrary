@@ -104,11 +104,40 @@ namespace Almond {
 
 	Ref<Asset> EditorAssetSystem::GetAsset(const AssetMetadata& request)
 	{
+	    // Check if asset is already loaded in the main asset manager
 		{
 			std::scoped_lock lock(m_AMLoadedAssetsMutex);
 			if (const auto it = m_AMLoadedAssets.find(request.Handle); it != m_AMLoadedAssets.end())
-				return it->second;
-		}
+            {
+                return it->second;
+            }
+        }
+
+	    // Check if asset has already been loaded but is pending sync back to asset manager.
+	    {
+		    std::scoped_lock lock(m_LoadedAssetsMutex);
+		    for (const auto& [metadata, asset] : m_LoadedAssets)
+		    {
+		        if (metadata.Handle == request.Handle)
+		        {
+		            return asset;
+		        }
+		    }
+	    }
+
+	    // Note (0x): There is a race condition here
+	    // Another thread could try to GetAsset() the same asset while we are still in the process of
+	    // loading it (i.e. _before_ it's put into m_LoadedAssets).
+	    // This is a problem because each thread will end up with its own independently reference counted
+	    // copy of the asset, and if that asset in turn has dependent in-memory assets, there will be 
+	    // multiple copies of those assets (with different handles).
+	    //
+	    // At the moment, I don't *think* there is ever a situation where two non-main thread threads
+	    // can try to GetAsset() at the same time.
+	    // Maybe it could happen if you were trying to update assets on-disk at the same time that you
+	    // are building an asset pack, and you have the content-browser open the same directory
+	    // of changed asset...!?
+	    
 		return TryLoadData(request);
 	}
 
