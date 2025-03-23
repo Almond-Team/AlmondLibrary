@@ -14,7 +14,11 @@ namespace Almond
     {
     public:
         /// `allow_ms' accepts `/Foo` in addition to `--foo`
+#ifdef AL_PLATFORM_WINDOWS
         CommandLineParser(int argc, char** argv, bool allow_ms = true);
+#else
+        CommandLineParser(int argc, char** argv, bool allow_ms = false);
+#endif
 
         std::vector<std::string_view> GetRawArgs();
         /// Gets the value passed to a named option

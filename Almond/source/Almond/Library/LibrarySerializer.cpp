@@ -399,18 +399,18 @@ namespace Almond
 			stream.ReadRaw<uint32_t>(physicsSettings.VelocitySolverIterations);
 			stream.ReadRaw<uint32_t>(physicsSettings.MaxBodies);
 
-			uint32_t physicsLayerCount = PhysicsLayerManager::GetLayerCount();
-			stream.ReadRaw<uint32_t>(physicsLayerCount);
-			if (physicsLayerCount > 1)
+		    uint32_t numExtraPhysicsLayers;
+		    stream.ReadRaw<uint32_t>(numExtraPhysicsLayers); // Does not include the Default layer
+		    if (numExtraPhysicsLayers > 0)
 			{
-				std::vector<std::string> layerNameStrings(physicsLayerCount);
-				for (uint32_t i = 0; i < physicsLayerCount; i++)
+		        std::vector<std::string> layerNameStrings(numExtraPhysicsLayers);
+		        for (uint32_t i = 0; i < numExtraPhysicsLayers; i++)
 				{
 					stream.ReadString(layerNameStrings[i]);
 					PhysicsLayerManager::AddLayer(layerNameStrings[i], false);
 				}
 
-				for (uint32_t i = 0; i < physicsLayerCount; i++)
+		        for (uint32_t i = 0; i < numExtraPhysicsLayers; i++)
 				{
 					PhysicsLayer& layerInfo = PhysicsLayerManager::GetLayer(layerNameStrings[i]);
 					stream.ReadRaw<bool>(layerInfo.CollidesWithSelf);
