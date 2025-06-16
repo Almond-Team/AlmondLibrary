@@ -116,6 +116,8 @@ namespace Almond::AnimationGraph
         DECLARE_PIN_TYPE(AG::ConditionalBlend::in_BasePose, AG::Types::EPinType::Pose),
         DECLARE_PIN_TYPE(AG::ConditionalBlend::in_BlendRootBone, AG::Types::EPinType::Bone),
         DECLARE_PIN_TYPE(AG::ConditionalBlend::out_Pose, AG::Types::EPinType::Pose),
+        DECLARE_PIN_TYPE(AG::LimbIK::in_Bone, AG::Types::EPinType::Bone),
+        DECLARE_PIN_TYPE(AG::LimbIK::out_Pose, AG::Types::EPinType::Pose),
         DECLARE_PIN_TYPE(AG::OneShot::in_BasePose, AG::Types::EPinType::Pose),
         DECLARE_PIN_TYPE(AG::OneShot::in_BlendRootBone, AG::Types::EPinType::Bone),
         DECLARE_PIN_TYPE(AG::OneShot::out_Pose, AG::Types::EPinType::Pose),
@@ -136,7 +138,6 @@ namespace Almond::AnimationGraph
     static const std::unordered_map<std::string, choc::value::Value> DefaultPinValues =
     {
         DECLARE_DEF_VALUE(AG::AimIK::in_Target, ValueFrom(AG::AimIK::DefaultTarget)),
-        DECLARE_DEF_VALUE(AG::AimIK::in_Weight, AG::AimIK::DefaultWeight),
         DECLARE_DEF_VALUE(AG::AimIK::in_Bone, ValueFrom(AG::Types::TBone{})),
         DECLARE_DEF_VALUE(AG::AimIK::in_AimOffset, ValueFrom(AG::AimIK::DefaultAimOffset)),
         DECLARE_DEF_VALUE(AG::AimIK::in_AimAxis, ValueFrom(AG::AimIK::DefaultAimAxis)),
@@ -159,6 +160,10 @@ namespace Almond::AnimationGraph
         DECLARE_DEF_VALUE(AG::ConditionalBlend::in_BlendRootBone, ValueFrom(AG::Types::TBone{})),
         DECLARE_DEF_VALUE(AG::ConditionalBlend::in_BlendInDuration, AG::ConditionalBlend::DefaultBlendInDuration),
         DECLARE_DEF_VALUE(AG::ConditionalBlend::in_BlendOutDuration, AG::ConditionalBlend::DefaultBlendOutDuration),
+
+        DECLARE_DEF_VALUE(AG::LimbIK::in_Target, ValueFrom(AG::LimbIK::DefaultTarget)),
+        DECLARE_DEF_VALUE(AG::LimbIK::in_Bone, ValueFrom(AG::Types::TBone{})),
+        DECLARE_DEF_VALUE(AG::LimbIK::in_ChainLength, AG::LimbIK::DefaultChainLength),
 
         DECLARE_DEF_VALUE(AG::OneShot::in_Weight, AG::OneShot::DefaultWeight),
         DECLARE_DEF_VALUE(AG::OneShot::in_BlendRootBone, ValueFrom(AG::Types::TBone{})),
@@ -332,6 +337,7 @@ const Almond::Nodes::Registry Almond::Nodes::Factory<AG::AnimationGraphNodeFacto
         ),
     NODE_CATEGORY(Inverse_Kinematics,
                   DECLARE_NODE_N(AG::AimIK, Colors::Pose, NodeType::Blueprint),
+                  DECLARE_NODE_N(AG::LimbIK, Colors::Pose, NodeType::Blueprint),
         ),
     NODE_CATEGORY(Logic,
                   DECLARE_NODE_N(AG::CheckEqual<float>, Colors::Bool, NodeType::Simple),

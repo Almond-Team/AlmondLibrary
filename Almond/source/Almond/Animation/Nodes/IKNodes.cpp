@@ -5,25 +5,53 @@
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/common.hpp>
-#include <glm/ext/quaternion_common.hpp>
-#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/norm.hpp>
 #include <glm/gtx/quaternion.hpp>
 
 namespace Almond::AnimationGraph
 {
-    // Aim IK translated from ozz::animation and related sample code
-    // https://guillaumeblanc.github.io/ozz-animation/
-
-    static glm::vec3 TransformVector(const glm::mat4& m, const glm::vec3& v)
+    static glm::vec3 TransformVector(const Transform &t, const glm::vec3 &v)
     {
-        return glm::vec3(m * glm::vec4(v, 0.0f));
+        return t.Rotation * (t.Scale * v);
     }
 
-
-    static glm::vec3 TransformPoint(const glm::mat4& m, const glm::vec3& v)
+    static glm::vec3 TransformPoint(const Transform &t, const glm::vec3 &v)
     {
-        return glm::vec3(m * glm::vec4(v, 1.0f));
+        return t.Rotation * (t.Scale * v) + t.Translation;
+    }
+
+    // Convert transform for specified bone from bone-space to model-spaceAdd commentMore actions
+    // Remember: boneTransform 0 is the root motion, which is not part of the skeleton.  Skeleton bones are 1..num bones.
+    static Transform GetModelSpaceBoneTransform(const uint32_t boneIndex, const Pose *pose, const Skeleton *skeleton)
+    {
+        AL_CORE_ASSERT(boneIndex < pose->NumBones - 1, "bone index out of range in GetModelSpaceBoneTransform()!");
+        const Transform *boneTransforms = pose->GetBoneTransforms();
+        Transform modelSpaceTransform = boneTransforms[boneIndex + 1];
+        uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(boneIndex);
+        while (parentBoneIndex != Skeleton::NullIndex)
+        {
+            modelSpaceTransform = boneTransforms[parentBoneIndex + 1] * modelSpaceTransform;
+            parentBoneIndex = skeleton->GetParentBoneIndex(parentBoneIndex);
+        }
+
+        return modelSpaceTransform;
+    }
+
+    // Convert pose to model-space matrices in a single pass
+    // Remember: boneTransform 0 is the root motion, which is not part of the skeleton.  Skeleton bones are 1..num bones.
+    static std::vector<Transform> GetModelSpaceBoneTransforms(const Pose *pose, const Skeleton *skeleton)
+    {
+        uint32_t N = pose->NumBones;
+        std::vector<Transform> modelSpaceTransforms(N - 1);
+        const Transform *boneTransforms = pose->GetBoneTransforms();
+        modelSpaceTransforms[0] = boneTransforms[1];
+        for (uint32_t i = 2; i < N; ++i)
+        {
+            uint32_t boneIndex = i - 1;
+            modelSpaceTransforms[boneIndex] = modelSpaceTransforms[skeleton->GetParentBoneIndex(boneIndex)] *
+                boneTransforms[i];
+        }
+        return modelSpaceTransforms;
     }
 
 
@@ -33,8 +61,8 @@ namespace Almond::AnimationGraph
     // line perpendicular to pivot-offset line, at the intersection with the sphere
     // defined by target position (centered on joint position). See geogebra
     // diagram: media/doc/src/ik_aim_offset.ggb
-    inline static bool ComputeOffsettedForward(glm::vec3 forward, glm::vec3 offset, glm::vec3 target,
-                                               glm::vec3* offsettedForward)
+    static bool ComputeOffsettedForward(glm::vec3 forward, glm::vec3 offset, glm::vec3 target,
+                                        glm::vec3 *offsettedForward)
     {
         // AO is projected offset vector onto the normalized forward vector.
         const float AOl = dot(forward, offset);
@@ -62,7 +90,7 @@ namespace Almond::AnimationGraph
     }
 
 
-    static glm::quat FromAxisAndCosAngle(const glm::vec3& axis, float cosAngle)
+    static glm::quat FromAxisAndCosAngle(const glm::vec3 &axis, float cosAngle)
     {
         const float halfCos2 = 0.5f * (1.0f + cosAngle);
         const float halfSin2 = 1.0f - halfCos2;
@@ -72,15 +100,15 @@ namespace Almond::AnimationGraph
     }
 
 
-    AimIK::AimIK(const char* dbgName, const UUID& id, uint32_t poseSize)
-    : NodeProcessor(dbgName, id)
-      , out_Pose(GetPoseValue(poseSize))
+    AimIK::AimIK(const char *dbgName, const UUID &id, uint32_t poseSize) :
+        NodeProcessor(dbgName, id)
+        , out_Pose(GetPoseValue(poseSize))
     {
         EndpointUtilities::RegisterEndpoints(this);
     }
 
 
-    void AimIK::Init(const Skeleton* skeleton)
+    void AimIK::Init(const Skeleton *skeleton)
     {
         EndpointUtilities::InitializeInputs(this);
 
@@ -92,35 +120,23 @@ namespace Almond::AnimationGraph
     {
         AL_PROFILE_FUNC();
 
-        auto result = static_cast<Pose*>(out_Pose.getRawData());
+        Pose *result = static_cast<Pose *>(out_Pose.getRawData());
 
         if (in_Pose)
         {
-            memcpy(result, in_Pose, sizeof(Pose) + sizeof(LocalTransform) * std::min(in_Pose->NumBones, result->NumBones));
+            memcpy(result, in_Pose, sizeof(Pose) + sizeof(Transform) * std::min(in_Pose->NumBones, result->NumBones));
         }
 
-        // Early out if weight is zero
-        if (*in_Weight <= 0.0f || !m_Skeleton)
+        if (*in_ChainLength <= 0 || !m_Skeleton)
         {
             return 0.0f;
         }
 
-        // Convert pose to model-space matrices
-        // Remember: boneTransform 0 is the root, which is not part of the skeleton.  Skeleton bones are 1..num bones.
-        uint32_t N = result->NumBones;
-        std::vector<glm::mat4> boneTransforms(N);
-        LocalTransform* resultBoneTransforms = result->GetBoneTransforms();
-        for (uint32_t i = 0; i < N; ++i)
-        {
-            LocalTransform& transform = resultBoneTransforms[i];
-            glm::mat4 boneTransform = i == 0? glm::identity<glm::mat4>() : glm::translate(glm::mat4(1.0f), transform.Translation)
-                * toMat4(transform.Rotation)
-                * scale(glm::mat4(1.0f), transform.Scale);
-            auto parentIndex = i == 0 ? Skeleton::NullIndex : m_Skeleton->GetParentBoneIndex(i - 1) + 1;
-            boneTransforms[i] = (parentIndex == Skeleton::NullIndex)
-                                    ? boneTransform
-                                    : boneTransforms[parentIndex] * boneTransform;
-        }
+        Transform *resultBoneTransforms = result->GetBoneTransforms();
+        std::vector<Transform> boneTransforms = GetModelSpaceBoneTransforms(result, m_Skeleton);
+
+        // Aim IK translated from ozz::animation and related sample code
+        // https://guillaumeblanc.github.io/ozz-animation/
 
         // The algorithm iteratively updates from the first joint (closer to the
         // head) to the last (the further ancestor, closer to the pelvis). Joints
@@ -146,10 +162,10 @@ namespace Almond::AnimationGraph
         glm::vec3 forward;
         glm::quat correction;
         int i = 0;
-        while ((i < *in_ChainLength) && (bone != 0))
+        while ((i < *in_ChainLength) && (bone != Skeleton::NullIndex))
         {
             // TODO: check for singular matrix
-            glm::mat4 invBoneTransform = inverse(boneTransforms[bone]);
+            Transform invBoneTransform = boneTransforms[bone].Inverse();
             glm::vec3 up = TransformVector(invBoneTransform, *in_PoleVector);
 
             // Setup offset and forward vector for the current joint being processed.
@@ -163,7 +179,7 @@ namespace Almond::AnimationGraph
             {
                 // Applies previous correction to "forward" and "offset", before bringing them to model-space
                 const glm::vec3 correctedForward = TransformVector(boneTransforms[prevBone], correction * forward);
-				const glm::vec3 correctedOffset = TransformPoint(boneTransforms[prevBone], correction * offset);
+                const glm::vec3 correctedOffset = TransformPoint(boneTransforms[prevBone], correction * offset);
 
                 // Brings "forward" and "offset" to bone-space
                 forward = TransformVector(invBoneTransform, correctedForward);
@@ -172,16 +188,16 @@ namespace Almond::AnimationGraph
 
             // Computes joint to target vector, in bone space.
             const glm::vec3 boneToTarget = TransformPoint(invBoneTransform, *in_Target);
-            const float boneToTargetLen2 = length2(boneToTarget);
+            const float boneToTargetLen2 = glm::length2(boneToTarget);
 
             // Recomputes forward vector to account for offset.
-            // If the offset is further than the target, it won't be reachable.
+            // If the offset is further than target, it won't be reachable.
             glm::vec3 offsettedForward;
             correction = glm::identity<glm::quat>();
             if (boneToTargetLen2 > 0.0000001 && ComputeOffsettedForward(forward, offset, boneToTarget,
                                                                         &offsettedForward))
             {
-                // Calculates boneToTargetRotation quaternion, which solves for offsetted_forward vector rotating onto the target.
+                // Calculates boneToTargetRotation quaternion which solves for offsetted_forward vector rotating onto the target.
                 const glm::quat boneToTargetRotation(offsettedForward, boneToTarget);
 
                 // Calculates rotate_plane quaternion which aligns joint up to the pole vector.
@@ -190,26 +206,25 @@ namespace Almond::AnimationGraph
                 // Compute (and normalize) reference and pole planes normals.
                 const glm::vec3 poleVector = TransformVector(invBoneTransform, {0.0f, 1.0f, 0.0f});
                 // TODO: should model-space pole vector be a parameter?
-                const glm::vec3 refBoneNormal = cross(poleVector, boneToTarget);
-                const glm::vec3 boneNormal = cross(correctedUp, boneToTarget);
-                const float refBoneNormalLen2 = length2(refBoneNormal);
-                const float boneNormalLen2 = length2(boneNormal);
+                const glm::vec3 refBoneNormal = glm::cross(poleVector, boneToTarget);
+                const glm::vec3 boneNormal = glm::cross(correctedUp, boneToTarget);
+                const float refBoneNormalLen2 = glm::length2(refBoneNormal);
+                const float boneNormalLen2 = glm::length2(boneNormal);
 
                 glm::vec3 planeRotationAxis;
                 glm::quat planeRotation;
                 // Computing rotation axis and plane requires valid normals.
                 if ((boneToTargetLen2 > 0.0000001) && (boneNormalLen2 > 0.0000001) && (refBoneNormalLen2 > 0.0000001))
                 {
-                    const glm::vec3 rsqrts = inversesqrt(glm::vec3{
-                        boneToTargetLen2, boneNormalLen2, refBoneNormalLen2
-                    });
+                    const glm::vec3 rsqrts = glm::inversesqrt(
+                        glm::vec3{boneToTargetLen2, boneNormalLen2, refBoneNormalLen2});
 
                     // Computes rotation axis, which is either boneToTarget or // -boneToTarget depending on rotation direction.
                     planeRotationAxis = rsqrts.x * boneToTarget;
 
                     // Computes angle cosine between the 2 normalized plane normals.
-                    const float planeRotationCosAngle = dot(boneNormal * rsqrts.y, refBoneNormal * rsqrts.z);
-                    const bool axisFlip = dot(refBoneNormal, correctedUp) < 0.0f;
+                    const float planeRotationCosAngle = glm::dot(boneNormal * rsqrts.y, refBoneNormal * rsqrts.z);
+                    const bool axisFlip = glm::dot(refBoneNormal, correctedUp) < 0.0f;
                     const glm::vec3 planeRotationAxisFlipped = axisFlip ? -planeRotationAxis : planeRotationAxis;
 
                     // Builds quaternion along rotation axis.
@@ -222,28 +237,155 @@ namespace Almond::AnimationGraph
                 }
 
                 correction = planeRotation * boneToTargetRotation;
-
-                // Weights output quaternion.
-
-                // Fix up quaternions so w is always positive, which is required for NLerp
-                // (with identity quaternion) to lerp the shortest path.
-                correction *= correction.w < 0.0f ? -1.0f : 1.0f;
-
-                float weight = glm::clamp(*in_Weight, 0.0f, 1.0f) * (
-                    (i == *in_ChainLength - 1) ? 1.0f : *in_ChainFactor);
-                if (weight < 1.0f)
-                {
-                    // NLerp start and mid joint rotations.
-                    correction = normalize(mix(glm::identity<glm::quat>(), correction, weight));
-                }
             }
 
             // apply correction to pose.
-            resultBoneTransforms[bone].Rotation = correction * resultBoneTransforms[bone].Rotation;
+            resultBoneTransforms[bone + 1].Rotation = correction * resultBoneTransforms[bone + 1].Rotation;
 
             prevBone = bone;
-            bone = m_Skeleton->GetParentBoneIndex(bone - 1) + 1;
+            bone = m_Skeleton->GetParentBoneIndex(bone);
             ++i;
+        }
+
+        return 0.0f;
+    }
+
+
+    LimbIK::LimbIK(const char *dbgName, UUID id, uint32_t poseSize) :
+        NodeProcessor(dbgName, id)
+        , out_Pose(GetPoseValue(poseSize))
+    {
+        EndpointUtilities::RegisterEndpoints(this);
+    }
+
+
+    void LimbIK::Init(const Skeleton *skeleton)
+    {
+        EndpointUtilities::InitializeInputs(this);
+        m_Skeleton = skeleton;
+    }
+
+
+    float LimbIK::Process(float timestep)
+    {
+        AL_PROFILE_FUNC();
+
+        Pose *result = static_cast<Pose *>(out_Pose.getRawData());
+
+        if (in_Pose)
+        {
+            memcpy(result, in_Pose, sizeof(Pose) + sizeof(Transform) * std::min(in_Pose->NumBones, result->NumBones));
+        }
+
+        if (*in_ChainLength <= 0 || !m_Skeleton)
+        {
+            return 0.0f;
+        }
+
+        Transform *resultBoneTransforms = result->GetBoneTransforms();
+        std::vector<Transform> modelSpaceBoneTransforms = GetModelSpaceBoneTransforms(result, m_Skeleton);
+
+        uint32_t boneIndex = *in_Bone;
+
+        if (boneIndex != m_PreviousBoneIndex)
+        {
+            // Chain length for the solver is all of the bones in the IK chain + 1 more for the tip of the end-effector bone.
+            m_ChainLength = *in_ChainLength + 1;
+
+            m_BoneIndices.resize(m_ChainLength);
+            m_BoneLengths.resize(m_ChainLength);
+            m_BoneTranslations.resize(m_ChainLength);
+            m_BoneIndices[m_ChainLength - 1] = boneIndex;
+            for (uint32_t i = m_ChainLength - 1; i > 0; --i)
+            {
+                m_BoneIndices[i - 1] = boneIndex;
+                m_BoneLengths[i] = m_Skeleton->GetBoneLength(boneIndex);
+                boneIndex = m_Skeleton->GetParentBoneIndex(boneIndex);
+            }
+            m_BoneLengths[0] = 0.0f;
+            m_PreviousBoneIndex = boneIndex;
+        }
+
+        for (uint32_t i = 0; i < m_ChainLength - 1; ++i)
+        {
+            m_BoneTranslations[i] = modelSpaceBoneTransforms[m_BoneIndices[i]].Translation;
+        }
+
+        // set final "bone" translation to the tip of the last bone.
+        glm::vec3 tipTranslation = TransformVector(modelSpaceBoneTransforms[m_BoneIndices[m_ChainLength - 1]],
+                                                   glm::vec3{0.0f, m_BoneLengths[m_ChainLength - 1], 0.0f});
+        m_BoneTranslations.back() = m_BoneTranslations[m_ChainLength - 2] + tipTranslation;
+
+        glm::vec3 basePosition = m_BoneTranslations[0];
+        glm::vec3 endPosition = m_BoneTranslations.back();
+
+        // Use FABRIK algorithm to move end effector to target (as far as possible)
+        for (uint32_t i = 0; i < m_MaxIterations; ++i)
+        {
+            if (glm::length2(m_BoneTranslations.back() - *in_Target) < m_ConvergenceThreshold)
+            {
+                break;
+            }
+
+            // Solve it backwards
+            m_BoneTranslations.back() = *in_Target;
+            for (uint32_t i = m_ChainLength - 1; i > 0; --i)
+            {
+                const glm::vec3 targetToBone = m_BoneTranslations[i - 1] - m_BoneTranslations[i];
+                const float targetToBoneLen = glm::length(targetToBone);
+                if (targetToBoneLen > m_ConvergenceThreshold)
+                {
+                    m_BoneTranslations[i - 1] = m_BoneTranslations[i] + (targetToBone / targetToBoneLen) * m_BoneLengths
+                        [i];
+                }
+                else
+                {
+                    m_BoneTranslations[i - 1] = m_BoneTranslations[i];
+                }
+            }
+
+            // Solve forwards
+            m_BoneTranslations[0] = basePosition;
+            for (uint32_t i = 1; i < m_ChainLength; ++i)
+            {
+                const glm::vec3 boneToTarget = m_BoneTranslations[i] - m_BoneTranslations[i - 1];
+                const float boneToTargetLen = glm::length(boneToTarget);
+                if (boneToTargetLen > m_ConvergenceThreshold)
+                {
+                    m_BoneTranslations[i] = m_BoneTranslations[i - 1] + (boneToTarget / boneToTargetLen) * m_BoneLengths
+                        [i];
+                }
+                else
+                {
+                    m_BoneTranslations[i] = m_BoneTranslations[i - 1];
+                }
+            }
+        }
+
+        uint32_t parentBoneIndex = m_Skeleton->GetParentBoneIndex(m_BoneIndices[0]);
+        Transform parentTransform = parentBoneIndex == Skeleton::NullIndex
+            ? Transform::Identity
+            : GetModelSpaceBoneTransform(parentBoneIndex, result, m_Skeleton);
+        uint32_t N = m_ChainLength - 1;
+        for (uint32_t i = 0; i < N; ++i)
+        {
+            uint32_t thisIndex = m_BoneIndices[i] + 1;
+            uint32_t nextIndex = m_BoneIndices[i + 1] + 1;
+            Transform thisTransform = parentTransform * resultBoneTransforms[thisIndex];
+            Transform nextTransform = thisTransform * ((nextIndex == thisIndex)
+                ? Transform{glm::vec3{0.0f, m_BoneLengths[m_ChainLength - 1], 0.0f}, glm::identity<glm::quat>(),
+                            glm::one<glm::vec3>()}
+                : resultBoneTransforms[nextIndex]);
+
+            auto invRotation = glm::conjugate(thisTransform.Rotation);
+            auto toNext = Utils::Animation::SafeNormalize(
+                invRotation * (nextTransform.Translation - thisTransform.Translation));
+            auto toTarget = Utils::Animation::SafeNormalize(
+                invRotation * (m_BoneTranslations[i + 1] - thisTransform.Translation));
+
+            resultBoneTransforms[thisIndex].Rotation *= glm::rotation(toNext, toTarget);
+
+            parentTransform *= resultBoneTransforms[thisIndex];
         }
 
         return 0.0f;

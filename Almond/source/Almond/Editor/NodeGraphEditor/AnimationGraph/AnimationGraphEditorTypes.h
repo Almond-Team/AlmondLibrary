@@ -84,7 +84,7 @@ namespace Almond::AnimationGraph
             0,
             TEnum{-1},
             0,
-            TBone{"root"},
+            TBone{},
         };
 
         template <typename TValueType>

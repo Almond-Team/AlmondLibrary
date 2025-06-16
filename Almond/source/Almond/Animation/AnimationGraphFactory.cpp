@@ -42,6 +42,7 @@ namespace Almond::AnimationGraph
 
         // Inverse Kinematics nodes
         NODE(AimIK),
+        NODE(LimbIK),
 
         // Logic nodes
         NODE(And),
