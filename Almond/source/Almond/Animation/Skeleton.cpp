@@ -14,6 +14,7 @@ namespace Almond
         m_BoneTranslations.reserve(size);
         m_BoneRotations.reserve(size);
         m_BoneScales.reserve(size);
+        m_BoneLengths.reserve(size);
     }
 
 
@@ -76,6 +77,44 @@ namespace Almond
         m_BoneTranslations = std::move(boneTranslations);
         m_BoneRotations = std::move(boneRotations);
         m_BoneScales = std::move(boneScales);
+
+        DeriveBoneLengths();
+    }
+
+    void Skeleton::DeriveBoneLengths()
+    {
+        uint32_t N = GetNumBones();
+        std::vector<glm::mat4> modelSpaceTransforms(N);
+        modelSpaceTransforms[0] = GetRestPoseTransform(0);
+        for (uint32_t i = 1; i < N; ++i)
+        {
+            modelSpaceTransforms[i] = modelSpaceTransforms[GetParentBoneIndex(i)] * GetRestPoseTransform(i);
+        }
+
+        m_BoneLengths.resize(N);
+        for (uint32_t i = 0; i < N; i++)
+        {
+            auto boneTransform = modelSpaceTransforms[i];
+            auto children = GetChildBoneIndexes(i);
+
+            float length = 0.25f;
+            if (children.empty())
+            {
+                // set leaf bone length to 1/2 scale of parent, if any
+                if (auto parent = GetParentBoneIndex(i); parent != Skeleton::NullIndex)
+                {
+                    length = GetBoneLength(parent) * 0.5f;
+                }
+            }
+            else
+            {
+                const glm::mat4 &firstChildBoneTransform = modelSpaceTransforms[children[0]];
+                glm::vec3 direction = firstChildBoneTransform[3] - boneTransform[3];
+                length = glm::length(direction);
+            }
+
+            m_BoneLengths[i] = length;
+        }
     }
 
 

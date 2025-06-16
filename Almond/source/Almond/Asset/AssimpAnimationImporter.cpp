@@ -756,6 +756,7 @@ namespace Almond
 
             auto skeleton = CreateScope<Skeleton>(static_cast<uint32_t>(m_Bones.size()));
             TraverseNode(m_Scene->mRootNode, skeleton.get());
+            skeleton->DeriveBoneLengths();
 
             return skeleton;
         }

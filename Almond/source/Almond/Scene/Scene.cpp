@@ -432,7 +432,8 @@ namespace Almond
 
         renderer->SetScene(this);
         renderer->BeginScene({
-            static_cast<Camera>(camera), cameraViewMatrix, camera.GetPerspectiveNearClip(), camera.GetPerspectiveFarClip(),
+            static_cast<Camera>(camera), cameraViewMatrix, camera.GetPerspectiveNearClip(),
+            camera.GetPerspectiveFarClip(),
             camera.GetRadPerspectiveVerticalFOV()
         });
 
@@ -1158,7 +1159,8 @@ namespace Almond
 
         renderer->SetScene(this);
         renderer->BeginScene({
-            static_cast<Camera>(editorCamera), editorCamera.GetViewMatrix(), editorCamera.GetNearClip(), editorCamera.GetFarClip(),
+            static_cast<Camera>(editorCamera), editorCamera.GetViewMatrix(), editorCamera.GetNearClip(),
+            editorCamera.GetFarClip(),
             editorCamera.GetVerticalFOV()
         });
 
@@ -1368,56 +1370,35 @@ namespace Almond
         }
     }
 
-bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, std::unordered_set<UUID> renderedEntities, UUID selectedEntityId)
-	{
-		if (renderedEntities.contains(entity.GetUUID()))
-			return true;
+    bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity,
+                                    std::unordered_set<UUID> renderedEntities, UUID selectedEntityId)
+    {
+        if (renderedEntities.contains(entity.GetUUID()))
+            return true;
 
-		bool rendered = false;
-		if (entity.HasComponent<SubmeshComponent>())
-		{
-			const auto& mc = entity.GetComponent<SubmeshComponent>();
-			if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
-			{
-				if (auto meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()); meshSource)
-				{
-					rendered = true;
-					const Skeleton* skeleton = meshSource->GetSkeleton();
-					AL_CORE_ASSERT(skeleton->GetNumBones() == mc.BoneEntityIds.size());
+        bool rendered = false;
+        if (entity.HasComponent<SubmeshComponent>())
+        {
+            const auto &mc = entity.GetComponent<SubmeshComponent>();
+            if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
+            {
+                if (auto meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()); meshSource)
+                {
+                    rendered = true;
+                    const Skeleton *skeleton = meshSource->GetSkeleton();
+                    AL_CORE_ASSERT(skeleton->GetNumBones() == mc.BoneEntityIds.size());
 
-					for (uint32_t i = 0; i < skeleton->GetNumBones(); i++)
-					{
-						if (auto boneEntity = TryGetEntityWithUUID(mc.BoneEntityIds[i]); boneEntity)
-						{
-							TransformComponent boneTransform = GetWorldSpaceTransform(boneEntity);
+                    for (uint32_t i = 0; i < skeleton->GetNumBones(); i++)
+                    {
+                        if (auto boneEntity = TryGetEntityWithUUID(mc.BoneEntityIds[i]); boneEntity)
+                        {
+                            TransformComponent boneTransform = GetWorldSpaceTransform(boneEntity);
 #if 1
-							// Render each bone using the "bone debug mesh"
-							auto childBones = skeleton->GetChildBoneIndexes(i);
-							if (childBones.empty())
-							{
-								// render leaf bone at same scale as parent bone, or at scale 1 if no parent
-								float scale = 1.0f;
-								uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(i);
-								if (parentBoneIndex != Skeleton::NullIndex)
-								{
-									Entity parentBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[parentBoneIndex]);
-									TransformComponent parentBoneTransform = GetWorldSpaceTransform(parentBoneEntity);
-									glm::vec3 direction = boneTransform.Translation - parentBoneTransform.Translation;
-									scale = glm::length(direction);
-									renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource, glm::scale(boneTransform.GetTransform(), { scale, scale, scale }), (boneEntity.GetUUID() == selectedEntityId));
-								}
-							}
-							else
-							{
-								Entity firstChildBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[childBones[0]]);
-								TransformComponent firstChildBoneTransform = GetWorldSpaceTransform(firstChildBoneEntity);
-								glm::vec3 direction = firstChildBoneTransform.Translation - boneTransform.Translation;
-								float scale = glm::length(direction);
-								if (scale > 0.0f)
-								{
-									renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource, glm::scale(boneTransform.GetTransform(), { scale, scale, scale }), (boneEntity.GetUUID() == selectedEntityId));
-								}
-							}
+                            // Render each bone using the "bone debug mesh"
+                            auto childBones = skeleton->GetChildBoneIndexes(i);
+                            renderer->SubmitAnimationDebugMesh(
+                                glm::scale(boneTransform.GetTransform(), glm::vec3{skeleton->GetBoneLength(i)}),
+                                (boneEntity.GetUUID() == selectedEntityId));
 #else
 							// Render bones as simple lines
 
@@ -1446,30 +1427,31 @@ bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, std:
 								//}
 							}
 #endif
-						}
-					}
-				}
-			}
-		}
+                        }
+                    }
+                }
+            }
+        }
 
-		for (UUID childId : entity.Children())
-		{
-			Entity childEntity = GetEntityWithUUID(childId);
-			rendered |= RenderSkeletonDebug(renderer, childEntity, renderedEntities, selectedEntityId);
-		}
+        for (UUID childId : entity.Children())
+        {
+            Entity childEntity = GetEntityWithUUID(childId);
+            rendered |= RenderSkeletonDebug(renderer, childEntity, renderedEntities, selectedEntityId);
+        }
 
-		if (rendered)
-			renderedEntities.insert(entity.GetUUID());
+        if (rendered)
+            renderedEntities.insert(entity.GetUUID());
 
-		return rendered;
-	}
-    
+        return rendered;
+    }
+
     void Scene::RenderPhysicsDebug(Ref<SceneRenderer> renderer, bool runtime)
     {
         if (!renderer->GetOptions().ShowPhysicsColliders)
             return;
 
-        auto submitBoxCollider = [this, &renderer](const Entity &entity, const Ref<Mesh> &mesh, const Ref<MeshSource> &meshSource)
+        auto submitBoxCollider = [this, &renderer](const Entity &entity, const Ref<Mesh> &mesh,
+                                                   const Ref<MeshSource> &meshSource)
         {
             glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
             const auto &collider = entity.GetComponent<BoxColliderComponent>();
@@ -1478,7 +1460,8 @@ bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, std:
             renderer->SubmitPhysicsStaticDebugMesh(mesh, meshSource, transform * colliderTransform);
         };
 
-        auto submitSphereCollider = [this, &renderer](const Entity &entity, const Ref<Mesh> &mesh, const Ref<MeshSource> &meshSource)
+        auto submitSphereCollider = [this, &renderer](const Entity &entity, const Ref<Mesh> &mesh,
+                                                      const Ref<MeshSource> &meshSource)
         {
             glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
             const auto &collider = entity.GetComponent<SphereColliderComponent>();
@@ -1487,7 +1470,8 @@ bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, std:
             renderer->SubmitPhysicsStaticDebugMesh(mesh, meshSource, transform * colliderTransform);
         };
 
-        auto submitCapsuleCollider = [this, &renderer](const Entity &entity, const Ref<Mesh> &mesh, const Ref<MeshSource> &meshSource)
+        auto submitCapsuleCollider = [this, &renderer](const Entity &entity, const Ref<Mesh> &mesh,
+                                                       const Ref<MeshSource> &meshSource)
         {
             glm::mat4 transform = GetWorldSpaceTransformMatrix(entity);
             const auto &collider = entity.GetComponent<CapsuleColliderComponent>();
@@ -3300,7 +3284,7 @@ bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, std:
 
                         // MeshSource is required too
                         Ref<StaticMesh> mesh = AssetManager::GetAsset<StaticMesh>(mc.StaticMesh);
-                        
+
                         // Note (0x): it's dubious to continue if mesh asset cannot be retrieved.
                         //            the result will be that Hazelnut says its successfully built your asset pack,
                         //            and you'll be none the wiser as to why when you play the game you can't see some objects
@@ -3547,6 +3531,6 @@ bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, std:
         }
 
         //AL_CORE_WARN("{} assets ({} missing)", assetList.size(), missingAssets.size());
-        return { assetList, missingAssets };
+        return {assetList, missingAssets};
     }
 }

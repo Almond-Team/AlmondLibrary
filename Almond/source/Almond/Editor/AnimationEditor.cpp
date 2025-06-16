@@ -49,7 +49,8 @@ namespace Almond
         {
             if (auto *skeleton = skeletonSource->GetSkeleton(); skeleton)
             {
-                std::function<void(uint32_t, Entity)> createBone = [this, skeleton, &createBone](uint32_t boneIndex, const Entity &parentEntity)
+                std::function<void(uint32_t, Entity)> createBone = [this, skeleton, &createBone
+                    ](uint32_t boneIndex, const Entity &parentEntity)
                 {
                     Entity boneEntity = m_Scene->CreateChildEntity(parentEntity, skeleton->GetBoneName(boneIndex));
                     Entity meshEntity = m_Scene->CreateChildEntity(boneEntity);
@@ -77,34 +78,7 @@ namespace Almond
                 {
                     if (Entity entity = m_Scene->TryGetEntityWithTag(skeleton->GetBoneName(i)))
                     {
-                        auto boneTransform = m_Scene->GetWorldSpaceTransform(entity);
-                        auto children = skeleton->GetChildBoneIndexes(i);
-
-                        float scale = 0.25;
-                        if (children.empty())
-                        {
-                            // render leaf bone at 1/2 scale of parent bone, if any
-                            if (auto parent = entity.GetParent(); parent)
-                            {
-                                if (auto meshEntity = m_Scene->TryGetEntityWithUUID(parent.Children().front());
-                                    meshEntity)
-                                {
-                                    scale = meshEntity.GetComponent<TransformComponent>().Scale.x * 0.5f;
-                                }
-                            }
-                        }
-                        else
-                        {
-                            if (auto firstChildBoneEntity = m_Scene->TryGetEntityWithTag(
-                                skeleton->GetBoneName(children.front())); firstChildBoneEntity)
-                            {
-                                TransformComponent firstChildBoneTransform = m_Scene->GetWorldSpaceTransform(
-                                    firstChildBoneEntity);
-                                glm::vec3 direction = firstChildBoneTransform.Translation - boneTransform.Translation;
-                                scale = glm::length(direction);
-                            }
-                        }
-
+                        float scale = skeleton->GetBoneLength(i);
                         if (scale < 0.0001f)
                         {
                             // remove mesh entity (bone entity still exists)
@@ -537,88 +511,89 @@ namespace Almond
     void AnimationEditor::DrawSkeletonPane(const Skeleton &skeleton)
     {
         AL_PROFILE_FUNC();
-        
+
         ImGui::SetNextWindowClass(&m_WindowClass);
-		if (ImGui::Begin("Skeleton", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollWithMouse))
-		{
-			//s_ActiveSelectionContext = m_SelectionContext;
-			//m_IsWindowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+        if (ImGui::Begin("Skeleton", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollWithMouse))
+        {
+            //s_ActiveSelectionContext = m_SelectionContext;
+            //m_IsWindowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
             constexpr float edgeOffset = 4.0f;
-			UI::ShiftCursorX(edgeOffset * 3.0f);
-			UI::ShiftCursorY(edgeOffset * 2.0f);
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - edgeOffset * 3.0f);
-			static std::string searchedString;
-			//if (s_ActivateSearchWidget)
-			//{
-			//	ImGui::SetKeyboardFocusHere();
-			//	s_ActivateSearchWidget = false;
-			//}
-			UI::Widgets::SearchWidget(searchedString);
-			ImGui::Spacing();
-			ImGui::Spacing();
-			// Bone list
-			//----------
-			UI::ScopedStyle cellPadding(ImGuiStyleVar_CellPadding, ImVec2(4.0f, 0.0f));
-			// Table
-			{
-				// Scrollable Table uses a child window internally
-				UI::ScopedColor tableBg(ImGuiCol_ChildBg, Colors::Theme::backgroundDark);
-				ImGuiTableFlags tableFlags = ImGuiTableFlags_NoPadInnerX
-					| ImGuiTableFlags_Resizable
-					| ImGuiTableFlags_Reorderable
-					| ImGuiTableFlags_ScrollY
-					/*| ImGuiTableFlags_RowBg *//*| ImGuiTableFlags_Sortable*/;
+            UI::ShiftCursorX(edgeOffset * 3.0f);
+            UI::ShiftCursorY(edgeOffset * 2.0f);
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - edgeOffset * 3.0f);
+            static std::string searchedString;
+            //if (s_ActivateSearchWidget)
+            //{
+            //	ImGui::SetKeyboardFocusHere();
+            //	s_ActivateSearchWidget = false;
+            //}
+            UI::Widgets::SearchWidget(searchedString);
+            ImGui::Spacing();
+            ImGui::Spacing();
+            // Bone list
+            //----------
+            UI::ScopedStyle cellPadding(ImGuiStyleVar_CellPadding, ImVec2(4.0f, 0.0f));
+            // Table
+            {
+                // Scrollable Table uses a child window internally
+                UI::ScopedColor tableBg(ImGuiCol_ChildBg, Colors::Theme::backgroundDark);
+                ImGuiTableFlags tableFlags = ImGuiTableFlags_NoPadInnerX
+                        | ImGuiTableFlags_Resizable
+                        | ImGuiTableFlags_Reorderable
+                        | ImGuiTableFlags_ScrollY
+                    /*| ImGuiTableFlags_RowBg *//*| ImGuiTableFlags_Sortable*/;
                 constexpr int numColumns = 3;
-				if (ImGui::BeginTable("##BoneHierarchy-Table", numColumns, tableFlags, ImVec2(ImGui::GetContentRegionAvail())))
-				{
-					ImGui::TableSetupColumn("Label");
-					ImGui::TableSetupColumn("Type");
-					ImGui::TableSetupColumn("Visibility");
-					// Headers
-					{
-						const ImU32 colActive = UI::ColorWithMultipliedValue(Colors::Theme::groupHeader, 1.2f);
-						UI::ScopedColorStack headerColours(
-							ImGuiCol_HeaderHovered, colActive,
-							ImGuiCol_HeaderActive, colActive
-						);
-						ImGui::TableSetupScrollFreeze(ImGui::TableGetColumnCount(), 1);
-						ImGui::TableNextRow(ImGuiTableRowFlags_Headers, 22.0f);
-						for (int column = 0; column < ImGui::TableGetColumnCount(); column++)
-						{
-							ImGui::TableSetColumnIndex(column);
-							const char* column_name = ImGui::TableGetColumnName(column);
-							UI::ScopedID columnID(column);
-							UI::ShiftCursor(edgeOffset * 3.0f, edgeOffset * 2.0f);
-							ImGui::TableHeader(column_name);
-							UI::ShiftCursor(-edgeOffset * 3.0f, -edgeOffset * 2.0f);
-						}
-						ImGui::SetCursorPosX(ImGui::GetCurrentTable()->OuterRect.Min.x);
-						UI::Draw::Underline(true, 0.0f, 5.0f);
-					}
-					// List
-					{
-						UI::ScopedColorStack entitySelection(
-							ImGuiCol_Header, IM_COL32_DISABLE,
-							ImGuiCol_HeaderHovered, IM_COL32_DISABLE,
-							ImGuiCol_HeaderActive, IM_COL32_DISABLE
-						);
-						DrawBoneNode(skeleton, 0, searchedString);
-					}
-					ImGui::TableNextRow();
-					ImGui::TableSetColumnIndex(0);
-					ImGui::Spacing();
-					ImGui::Dummy(ImVec2(0, 50.0f));
-					//if (ImGui::BeginPopupContextWindow(nullptr, ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
-					//{
-					//	DrawEntityCreateMenu({});
-					//	ImGui::EndPopup();
-					//}
-					ImGui::EndTable();
-				}
-			}
-			//s_WindowBounds = ImGui::GetCurrentWindow()->Rect();
-		}
-		ImGui::End();
+                if (ImGui::BeginTable("##BoneHierarchy-Table", numColumns, tableFlags,
+                                      ImVec2(ImGui::GetContentRegionAvail())))
+                {
+                    ImGui::TableSetupColumn("Label");
+                    ImGui::TableSetupColumn("Type");
+                    ImGui::TableSetupColumn("Visibility");
+                    // Headers
+                    {
+                        const ImU32 colActive = UI::ColorWithMultipliedValue(Colors::Theme::groupHeader, 1.2f);
+                        UI::ScopedColorStack headerColours(
+                            ImGuiCol_HeaderHovered, colActive,
+                            ImGuiCol_HeaderActive, colActive
+                            );
+                        ImGui::TableSetupScrollFreeze(ImGui::TableGetColumnCount(), 1);
+                        ImGui::TableNextRow(ImGuiTableRowFlags_Headers, 22.0f);
+                        for (int column = 0; column < ImGui::TableGetColumnCount(); column++)
+                        {
+                            ImGui::TableSetColumnIndex(column);
+                            const char *column_name = ImGui::TableGetColumnName(column);
+                            UI::ScopedID columnID(column);
+                            UI::ShiftCursor(edgeOffset * 3.0f, edgeOffset * 2.0f);
+                            ImGui::TableHeader(column_name);
+                            UI::ShiftCursor(-edgeOffset * 3.0f, -edgeOffset * 2.0f);
+                        }
+                        ImGui::SetCursorPosX(ImGui::GetCurrentTable()->OuterRect.Min.x);
+                        UI::Draw::Underline(true, 0.0f, 5.0f);
+                    }
+                    // List
+                    {
+                        UI::ScopedColorStack entitySelection(
+                            ImGuiCol_Header, IM_COL32_DISABLE,
+                            ImGuiCol_HeaderHovered, IM_COL32_DISABLE,
+                            ImGuiCol_HeaderActive, IM_COL32_DISABLE
+                            );
+                        DrawBoneNode(skeleton, 0, searchedString);
+                    }
+                    ImGui::TableNextRow();
+                    ImGui::TableSetColumnIndex(0);
+                    ImGui::Spacing();
+                    ImGui::Dummy(ImVec2(0, 50.0f));
+                    //if (ImGui::BeginPopupContextWindow(nullptr, ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
+                    //{
+                    //	DrawEntityCreateMenu({});
+                    //	ImGui::EndPopup();
+                    //}
+                    ImGui::EndTable();
+                }
+            }
+            //s_WindowBounds = ImGui::GetCurrentWindow()->Rect();
+        }
+        ImGui::End();
     }
 
     void AnimationEditor::DrawPropertiesPane(const Skeleton &skeleton)
