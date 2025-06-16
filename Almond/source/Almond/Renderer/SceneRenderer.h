@@ -25,8 +25,8 @@ namespace Almond
         bool ShowSelectedInWireframe = false;
 
         bool ShowAnimationDebug = false;
-        glm::vec4 BoneColor = { 0.325f, 0.909f, 0.996f, 1.0f };
-        glm::vec4 SelectedBoneColor = { 1.0f, 0.5f, 0.0f, 1.0f };
+        glm::vec4 BoneColor = {0.325f, 0.909f, 0.996f, 1.0f};
+        glm::vec4 SelectedBoneColor = {1.0f, 0.5f, 0.0f, 1.0f};
 
         enum class PhysicsColliderView
         {
@@ -36,8 +36,8 @@ namespace Almond
         bool ShowPhysicsColliders = false;
         PhysicsColliderView PhysicsColliderMode = PhysicsColliderView::SelectedEntity;
         bool ShowPhysicsCollidersOnTop = false;
-        glm::vec4 SimplePhysicsCollidersColor = { 0.2f, 1.0f, 0.2f, 1.0f };
-        glm::vec4 ComplexPhysicsCollidersColor = { 0.5f, 0.5f, 1.0f, 1.0f };
+        glm::vec4 SimplePhysicsCollidersColor = {0.2f, 1.0f, 0.2f, 1.0f};
+        glm::vec4 ComplexPhysicsCollidersColor = {0.5f, 0.5f, 1.0f, 1.0f};
 
         // General AO
         float AOShadowTolerance = 1.0f;
@@ -88,6 +88,28 @@ namespace Almond
         float DirtIntensity = 1.0f;
     };
 
+    struct CBGTAOData
+    {
+        glm::vec2 NDCToViewMul_x_PixelSize;
+        float EffectRadius = 0.5f;
+        float EffectFalloffRange = 0.62f;
+
+        float RadiusMultiplier = 1.46f;
+        float FinalValuePower = 2.2f;
+        float DenoiseBlurBeta = 1.2f;
+        bool HalfRes = false;
+        char Padding0[3]{0, 0, 0};
+
+        float SampleDistributionPower = 2.0f;
+        float ThinOccluderCompensation = 0.0f;
+        float DepthMIPSamplingOffset = 3.3f;
+        int NoiseIndex = 0;
+
+        glm::vec2 HZBUVFactor;
+        float ShadowTolerance;
+        float Padding;
+    };
+
     struct DOFSettings
     {
         bool Enabled = false;
@@ -120,8 +142,8 @@ namespace Almond
         };
 
     public:
-        SceneRenderer(const Ref<Scene>& scene,
-                      const SceneRendererSpecification& specification = SceneRendererSpecification());
+        SceneRenderer(const Ref<Scene> &scene,
+                      const SceneRendererSpecification &specification = SceneRendererSpecification());
         virtual ~SceneRenderer();
 
         void Init();
@@ -131,45 +153,46 @@ namespace Almond
         // Should only be called at initialization.
         void InitOptions();
 
-        void SetScene(const Ref<Scene>& scene);
+        void SetScene(const Ref<Scene> &scene);
 
         void SetViewportSize(uint32_t width, uint32_t height);
 
         void UpdateGTAOData();
 
-        void BeginScene(const SceneRendererCamera& camera);
+        void BeginScene(const SceneRendererCamera &camera);
         void EndScene();
 
-        static void InsertGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer, const std::string& label,
-                                        const glm::vec4& markerColor = {});
-        static void BeginGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer, const std::string& label,
-                                       const glm::vec4& markerColor = {});
-        static void EndGPUPerfMarker(const Ref<RenderCommandBuffer>& renderCommandBuffer);
+        static void InsertGPUPerfMarker(const Ref<RenderCommandBuffer> &renderCommandBuffer, const std::string &label,
+                                        const glm::vec4 &markerColor = {});
+        static void BeginGPUPerfMarker(const Ref<RenderCommandBuffer> &renderCommandBuffer, const std::string &label,
+                                       const glm::vec4 &markerColor = {});
+        static void EndGPUPerfMarker(const Ref<RenderCommandBuffer> &renderCommandBuffer);
 
         void SubmitMesh(Ref<Mesh> mesh, Ref<MeshSource> meshSource, uint32_t submeshIndex,
-                        Ref<MaterialTable> materialTable, const glm::mat4& transform = glm::mat4(1.0f),
-                        const std::vector<glm::mat4>& boneTransforms = {},
-                        const Ref<Material>& overrideMaterial = nullptr);
+                        Ref<MaterialTable> materialTable, const glm::mat4 &transform = glm::mat4(1.0f),
+                        const std::vector<glm::mat4> &boneTransforms = {},
+                        const Ref<Material> &overrideMaterial = nullptr);
         void SubmitStaticMesh(Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource, Ref<MaterialTable> materialTable,
-                              const glm::mat4& transform = glm::mat4(1.0f),
-                              const Ref<Material>& overrideMaterial = nullptr);
+                              const glm::mat4 &transform = glm::mat4(1.0f),
+                              const Ref<Material> &overrideMaterial = nullptr);
 
         void SubmitSelectedMesh(Ref<Mesh> mesh, Ref<MeshSource> meshSource, uint32_t submeshIndex,
-                                Ref<MaterialTable> materialTable, const glm::mat4& transform = glm::mat4(1.0f),
-                                const std::vector<glm::mat4>& boneTransforms = {},
-                                const Ref<Material>& overrideMaterial = nullptr);
+                                Ref<MaterialTable> materialTable, const glm::mat4 &transform = glm::mat4(1.0f),
+                                const std::vector<glm::mat4> &boneTransforms = {},
+                                const Ref<Material> &overrideMaterial = nullptr);
         void SubmitSelectedStaticMesh(Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource,
-                                      Ref<MaterialTable> materialTable, const glm::mat4& transform = glm::mat4(1.0f),
-                                      const Ref<Material>& overrideMaterial = nullptr);
+                                      Ref<MaterialTable> materialTable, const glm::mat4 &transform = glm::mat4(1.0f),
+                                      const Ref<Material> &overrideMaterial = nullptr);
 
         Ref<StaticMesh> GetBoneDebugMesh() { return m_BoneMesh; }
         Ref<MeshSource> GetBoneDebugMeshSource() { return m_BoneMeshSource; }
-        void SubmitAnimationDebugMesh(Ref<StaticMesh> mesh, Ref<MeshSource> meshSource, const glm::mat4& transform = glm::mat4(1.0f), const bool isSelected = false);
+        void SubmitAnimationDebugMesh(Ref<StaticMesh> mesh, Ref<MeshSource> meshSource,
+                                      const glm::mat4 &transform = glm::mat4(1.0f), const bool isSelected = false);
 
         void SubmitPhysicsDebugMesh(Ref<Mesh> mesh, Ref<MeshSource> meshSource, uint32_t submeshIndex,
-                                    const glm::mat4& transform = glm::mat4(1.0f), const bool isSimpleCollider = true);
+                                    const glm::mat4 &transform = glm::mat4(1.0f), const bool isSimpleCollider = true);
         void SubmitPhysicsStaticDebugMesh(Ref<StaticMesh> mesh, Ref<MeshSource> meshSource,
-                                          const glm::mat4& transform = glm::mat4(1.0f),
+                                          const glm::mat4 &transform = glm::mat4(1.0f),
                                           const bool isSimpleCollider = true);
 
         Ref<Pipeline> GetFinalPipeline();
@@ -183,8 +206,8 @@ namespace Almond
         Ref<Renderer2D> GetScreenSpaceRenderer2D() { return m_Renderer2DScreenSpace; }
         Ref<DebugRenderer> GetDebugRenderer() { return m_DebugRenderer; }
 
-        SceneRendererOptions& GetOptions();
-        const SceneRendererSpecification& GetSpecification() const { return m_Specification; }
+        SceneRendererOptions &GetOptions();
+        const SceneRendererSpecification &GetSpecification() const { return m_Specification; }
 
         void SetShadowSettings(float nearPlane, float farPlane, float lambda, float scaleShadowToOrigin = 0.0f)
         {
@@ -203,8 +226,8 @@ namespace Almond
             m_ShadowCascadeSplits[3] = d;
         }
 
-        BloomSettings& GetBloomSettings() { return m_BloomSettings; }
-        DOFSettings& GetDOFSettings() { return m_DOFSettings; }
+        BloomSettings &GetBloomSettings() { return m_BloomSettings; }
+        DOFSettings &GetDOFSettings() { return m_DOFSettings; }
 
         void SetLineWidth(float width);
 
@@ -216,9 +239,9 @@ namespace Almond
         float GetOpacity() const { return m_Opacity; }
         void SetOpacity(float opacity) { m_Opacity = opacity; }
 
-        const glm::mat4& GetScreenSpaceProjectionMatrix() const { return m_ScreenSpaceProjectionMatrix; }
+        const glm::mat4 &GetScreenSpaceProjectionMatrix() const { return m_ScreenSpaceProjectionMatrix; }
 
-        const Statistics& GetStatistics() const { return m_Statistics; }
+        const Statistics &GetStatistics() const { return m_Statistics; }
 
         bool IsReady() const { return m_ResourcesCreatedGPU; }
 
@@ -234,14 +257,14 @@ namespace Almond
             uint32_t SubmeshIndex;
             bool IsSelected;
 
-            MeshKey(const AssetHandle& meshHandle, const AssetHandle& materialHandle, uint32_t submeshIndex,
-                    bool isSelected)
-                : MeshHandle(meshHandle), MaterialHandle(materialHandle), SubmeshIndex(submeshIndex),
-                  IsSelected(isSelected)
+            MeshKey(const AssetHandle &meshHandle, const AssetHandle &materialHandle, uint32_t submeshIndex,
+                    bool isSelected) :
+                MeshHandle(meshHandle), MaterialHandle(materialHandle), SubmeshIndex(submeshIndex),
+                IsSelected(isSelected)
             {
             }
 
-            bool operator<(const MeshKey& other) const
+            bool operator<(const MeshKey &other) const
             {
                 if (MeshHandle < other.MeshHandle)
                     return true;
@@ -289,10 +312,12 @@ namespace Almond
             uint32_t InstanceCount = 0;
         };
 
-        void SubmitStaticDebugMesh(std::map<SceneRenderer::MeshKey, SceneRenderer::StaticDrawCommand>& drawList, Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource, const glm::mat4& transform, Ref<Material> material);
+        void SubmitStaticDebugMesh(std::map<SceneRenderer::MeshKey, SceneRenderer::StaticDrawCommand> &drawList,
+                                   Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource, const glm::mat4 &transform,
+                                   Ref<Material> material);
 
-        void CopyToBoneTransformStorage(const MeshKey& meshKey, const Ref<MeshSource>& meshSource,
-                                        const std::vector<glm::mat4>& boneTransforms);
+        void CopyToBoneTransformStorage(const MeshKey &meshKey, const Ref<MeshSource> &meshSource,
+                                        const std::vector<glm::mat4> &boneTransforms);
 
         void CreateBloomPassMaterials();
         void CreatePreConvolutionPassMaterials();
@@ -301,7 +326,7 @@ namespace Almond
 
         // Passes
         void ClearPass() const;
-        void ClearPass(const Ref<RenderPass>& renderPass, bool explicitClear = false) const;
+        void ClearPass(const Ref<RenderPass> &renderPass, bool explicitClear = false) const;
         void GTAOCompute();
 
         void AOComposite();
@@ -333,10 +358,10 @@ namespace Almond
             float SplitDepth;
         };
 
-        void CalculateCascades(CascadeData* cascades, const SceneRendererCamera& sceneCamera,
-                               const glm::vec3& lightDirection) const;
-        void CalculateCascadesManualSplit(CascadeData* cascades, const SceneRendererCamera& sceneCamera,
-                                          const glm::vec3& lightDirection) const;
+        void CalculateCascades(CascadeData *cascades, const SceneRendererCamera &sceneCamera,
+                               const glm::vec3 &lightDirection) const;
+        void CalculateCascadesManualSplit(CascadeData *cascades, const SceneRendererCamera &sceneCamera,
+                                          const glm::vec3 &lightDirection) const;
 
         void UpdateStatistics();
 
@@ -644,12 +669,12 @@ namespace Almond
         struct TransformBuffer
         {
             Ref<VertexBuffer> Buffer;
-            TransformVertexData* Data = nullptr;
+            TransformVertexData *Data = nullptr;
         };
 
         std::vector<TransformBuffer> m_SubmeshTransformBuffers;
         Ref<StorageBufferSet> m_SBSBoneTransforms;
-        glm::mat4* m_BoneTransformsData = nullptr;
+        glm::mat4 *m_BoneTransformsData = nullptr;
 
         std::vector<Ref<Framebuffer>> m_TempFramebuffers;
 
@@ -717,7 +742,7 @@ namespace Almond
 
         Ref<Image2D> m_ReadBackImage;
         Ref<Image2D> m_GeometryPassColorAttachmentImage;
-        glm::vec4* m_ReadBackBuffer = nullptr;
+        glm::vec4 *m_ReadBackBuffer = nullptr;
 
         float m_Opacity = 1.0f;
 

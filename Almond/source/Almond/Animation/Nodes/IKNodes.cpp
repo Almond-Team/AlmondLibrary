@@ -15,28 +15,6 @@ namespace Almond::AnimationGraph
     // Aim IK translated from ozz::animation and related sample code
     // https://guillaumeblanc.github.io/ozz-animation/
 
-
-    // Computes the transformation of a Quaternion and a vector _v.
-    // This is equivalent to carrying out the quaternion multiplications:
-    // _q.conjugate() * (*this) * _q
-    inline static glm::vec3 TransformVector(const glm::quat& q, const glm::vec3& v)
-    {
-        // http://www.neil.dantam.name/note/dantam-quaternion.pdf
-        // _v + 2.f * cross(_q.xyz, cross(_q.xyz, _v) + _q.w * _v);
-        const glm::vec3 a = {
-            q.y * v.z - q.z * v.y + v.x * q.w,
-            q.z * v.x - q.x * v.z + v.y * q.w,
-            q.x * v.y - q.y * v.x + v.z * q.w
-        };
-        const glm::vec3 b = {
-            q.y * a.z - q.z * a.y,
-            q.z * a.x - q.x * a.z,
-            q.x * a.y - q.y * a.x
-        };
-        return {v.x + b.x + b.x, v.y + b.y + b.y, v.z + b.z + b.z};
-    }
-
-
     static glm::vec3 TransformVector(const glm::mat4& m, const glm::vec3& v)
     {
         return glm::vec3(m * glm::vec4(v, 0.0f));
@@ -135,7 +113,7 @@ namespace Almond::AnimationGraph
         for (uint32_t i = 0; i < N; ++i)
         {
             LocalTransform& transform = resultBoneTransforms[i];
-            glm::mat4 boneTransform = translate(glm::mat4(1.0f), transform.Translation)
+            glm::mat4 boneTransform = i == 0? glm::identity<glm::mat4>() : glm::translate(glm::mat4(1.0f), transform.Translation)
                 * toMat4(transform.Rotation)
                 * scale(glm::mat4(1.0f), transform.Scale);
             auto parentIndex = i == 0 ? Skeleton::NullIndex : m_Skeleton->GetParentBoneIndex(i - 1) + 1;
@@ -184,10 +162,8 @@ namespace Almond::AnimationGraph
             else
             {
                 // Applies previous correction to "forward" and "offset", before bringing them to model-space
-                const glm::vec3 correctedForward = TransformVector(boneTransforms[prevBone],
-                                                                   TransformVector(correction, forward));
-                const glm::vec3 correctedOffset = TransformPoint(boneTransforms[prevBone],
-                                                                 TransformVector(correction, offset));
+                const glm::vec3 correctedForward = TransformVector(boneTransforms[prevBone], correction * forward);
+				const glm::vec3 correctedOffset = TransformPoint(boneTransforms[prevBone], correction * offset);
 
                 // Brings "forward" and "offset" to bone-space
                 forward = TransformVector(invBoneTransform, correctedForward);
@@ -199,17 +175,17 @@ namespace Almond::AnimationGraph
             const float boneToTargetLen2 = length2(boneToTarget);
 
             // Recomputes forward vector to account for offset.
-            // If the offset is further than target, it won't be reachable.
+            // If the offset is further than the target, it won't be reachable.
             glm::vec3 offsettedForward;
             correction = glm::identity<glm::quat>();
             if (boneToTargetLen2 > 0.0000001 && ComputeOffsettedForward(forward, offset, boneToTarget,
                                                                         &offsettedForward))
             {
-                // Calculates boneToTargetRotation quaternion which solves for offsetted_forward vector rotating onto the target.
+                // Calculates boneToTargetRotation quaternion, which solves for offsetted_forward vector rotating onto the target.
                 const glm::quat boneToTargetRotation(offsettedForward, boneToTarget);
 
                 // Calculates rotate_plane quaternion which aligns joint up to the pole vector.
-                const glm::vec3 correctedUp = TransformVector(boneToTargetRotation, up);
+                const glm::vec3 correctedUp = boneToTargetRotation * up;
 
                 // Compute (and normalize) reference and pole planes normals.
                 const glm::vec3 poleVector = TransformVector(invBoneTransform, {0.0f, 1.0f, 0.0f});

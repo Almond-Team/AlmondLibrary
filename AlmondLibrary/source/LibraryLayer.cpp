@@ -1770,6 +1770,15 @@ namespace Almond
                 OpenScene(m_LoadAutoSavePopupData.FilePath, false);
                 ImGui::CloseCurrentPopup();
             }
+
+            ImGui::SameLine();
+            if (ImGui::Button("No, and delete the auto-save file"))
+            {
+                FileSystem::DeleteFile(m_LoadAutoSavePopupData.FilePathAuto);
+
+                OpenScene(m_LoadAutoSavePopupData.FilePath, false);
+                ImGui::CloseCurrentPopup();
+            }
         }, 400);
     }
 

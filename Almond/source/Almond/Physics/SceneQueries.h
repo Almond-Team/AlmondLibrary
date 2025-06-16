@@ -22,7 +22,7 @@ namespace Almond
         }
     };
 
-    using ExcludedEntityMap = std::unordered_set<UUID>;
+    using ExcludedEntityMap = std::vector<UUID>;
 
     struct RayCastInfo
     {

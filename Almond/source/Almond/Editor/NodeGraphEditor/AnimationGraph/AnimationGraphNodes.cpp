@@ -297,7 +297,7 @@ namespace Almond::AnimationGraph
 
 //! To register a new node, see comments in AllNodes.h
 
-#define NODE_CATEGORY(category, nodeFactories, ...) { std::string { #category }, std::map<std::string, std::function<Node*()>>{ nodeFactories, __VA_ARGS__ }}
+#define NODE_CATEGORY(category, nodeFactories, ...) { choc::text::replace(#category, "_", " "), std::map<std::string, std::function<Node*()>>{ nodeFactories, __VA_ARGS__ }}
 #define DECLARE_NODE(category, name) {choc::text::replace(#name, "_", " "), category::name}
 #define DECLARE_ARGS(name, args) {#name, args}
 #define DECLARE_NODE_N(TNodeType, Color, Type) AG::CreateRegistryEntry<TNodeType>(#TNodeType, Color, Type)

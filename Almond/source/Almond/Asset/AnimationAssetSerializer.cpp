@@ -448,7 +448,7 @@ namespace Almond {
 			{
 				auto getVariableName = [&]()
 				{
-					AL_CORE_ASSERT(inputs.has_value() || outputs.has_value())
+					AL_CORE_ASSERT(inputs.has_value() || outputs.has_value());
 					std::string name;
 					if (outputs && !outputs->empty())
 						name = outputs->at(0).Name;

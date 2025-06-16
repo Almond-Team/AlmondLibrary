@@ -6,21 +6,24 @@ namespace Almond::Audio
 {
     class CommandID
     {
+    public:
         uint32_t ID;
 
+    private:
         friend struct std::hash<CommandID>;
         uint32_t GetID() const noexcept { return ID; };
 
     public:
-        CommandID() : CommandID("")
+        CommandID() :
+            CommandID("")
         {
         }
 
-        explicit CommandID(const char* str) { ID = Hash::CRC32(str); }
-        static CommandID FromString(const char* sourceString) { return CommandID(sourceString); }
+        explicit CommandID(const char *str) { ID = Hash::CRC32(str); }
+        static CommandID FromString(const char *sourceString) { return CommandID(sourceString); }
 
-        bool operator==(const CommandID& other) const { return ID == other.ID; }
-        bool operator!=(const CommandID& other) const { return !(*this == other); }
+        bool operator==(const CommandID &other) const { return ID == other.ID; }
+        bool operator!=(const CommandID &other) const { return !(*this == other); }
         operator uint32_t() const { return GetID(); }
 
         static CommandID FromUnsignedInt(uint32_t ID)
@@ -39,7 +42,7 @@ namespace Almond::Audio
 
 namespace std
 {
-    template <>
+    template<>
     struct hash<Almond::Audio::CommandID>
     {
         size_t operator()(const Almond::Audio::CommandID& comm) const noexcept

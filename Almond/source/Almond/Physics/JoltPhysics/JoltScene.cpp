@@ -37,7 +37,7 @@ namespace Almond
     class ObjectVsBroadPhaseLayerFilterImpl : public JPH::ObjectVsBroadPhaseLayerFilter
     {
     public:
-        bool ShouldCollide(JPH::ObjectLayer inLayer1, JPH::BroadPhaseLayer inLayer2) const override
+        virtual bool ShouldCollide(JPH::ObjectLayer inLayer1, JPH::BroadPhaseLayer inLayer2) const override
         {
             const auto& layerData1 = PhysicsLayerManager::GetLayer(inLayer1);
             const auto& layerData2 = PhysicsLayerManager::GetLayer(static_cast<uint8_t>(inLayer2));
@@ -52,7 +52,7 @@ namespace Almond
     class ObjectLayerPairFilterImpl : public JPH::ObjectLayerPairFilter
     {
     public:
-        bool ShouldCollide(JPH::ObjectLayer inObject1, JPH::ObjectLayer inObject2) const override
+        virtual bool ShouldCollide(JPH::ObjectLayer inObject1, JPH::ObjectLayer inObject2) const override
         {
             const auto& layerData1 = PhysicsLayerManager::GetLayer(inObject1);
             const auto& layerData2 = PhysicsLayerManager::GetLayer(inObject2);
