@@ -37,8 +37,6 @@ namespace Almond
         void EnsureEntryStates();
 
         // Find index of specified bone into pose Bone Transforms
-        // "root" always returns 0
-        // or returns an index in range 1 .. number of bones in skeleton
         // or returns Skeleton::NullIndex if the specified bone cannot be found (and is not "root")
         uint32_t FindBoneIndex(std::string_view boneName) const;
 

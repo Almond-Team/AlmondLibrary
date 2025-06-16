@@ -27,8 +27,8 @@ namespace Almond
         m_RootBoneIndex = m_AnimationAsset->RootBoneIndex();
         m_RootTranslationMask = m_AnimationAsset->GetRootTranslationMask();
         m_RootRotationMask = m_AnimationAsset->GetRootRotationMask();
-        m_ExtractRootMotion = m_AnimationAsset->ExtractRootMotion();
-        m_DiscardRootMotion = m_AnimationAsset->DiscardRootMotion();
+        m_IsExtractRootMotion = m_AnimationAsset->IsExtractRootMotion();
+        m_IsDiscardRootMotion = m_AnimationAsset->IsDiscardRootMotion();
 
         // create the scene
         m_Scene = Ref<Scene>::Create("AnimationEditor", true);
@@ -218,8 +218,8 @@ namespace Almond
             auto animationSource = m_AnimationAsset->GetAnimationSource();
             const auto &animationName = m_AnimationAsset->GetAnimationName();
             m_AnimationAsset = Library::GetEditorAssetManager()->CreateOrReplaceAsset<AnimationAsset>(
-                metaData.FilePath, animationSource, m_SkeletonSource, animationName, m_ExtractRootMotion,
-                m_RootBoneIndex, m_RootTranslationMask, m_RootRotationMask, m_DiscardRootMotion);
+                metaData.FilePath, animationSource, m_SkeletonSource, animationName, m_IsExtractRootMotion,
+                m_RootBoneIndex, m_RootTranslationMask, m_RootRotationMask, m_IsDiscardRootMotion);
         }
 
         if (m_Scene)
@@ -634,13 +634,13 @@ namespace Almond
             {
                 m_NeedsImport = true;
             }
-            if (UI::Property("Extract Motion", m_ExtractRootMotion,
+            if (UI::Property("Extract Motion", m_IsExtractRootMotion,
                              "If left unticked, the asset is used as-is without a root motion track.  If ticked, motion will be extracted per the following settings."))
             {
                 m_NeedsImport = true;
             }
             {
-                UI::ScopedDisable disable(!m_ExtractRootMotion);
+                UI::ScopedDisable disable(!m_IsExtractRootMotion);
                 if (UI::PropertyDropdown("From Bone", skeleton.GetBoneNames(), skeleton.GetNumBones(), &m_RootBoneIndex,
                                          "Which bone will motion be extracted from."))
                 {
@@ -662,10 +662,10 @@ namespace Almond
                     {0, "The extracted motion will be used as the asset's root motion track."},
                     {1,
                      "The extracted motion will be discarded.  This is useful to convert assets where the root bone moves to play 'in-place'."}};
-                int rootMotionChosenOption = m_DiscardRootMotion ? 1 : 0;
+                int rootMotionChosenOption = m_IsDiscardRootMotion ? 1 : 0;
                 if (UI::PropertyRadio("", rootMotionChosenOption, options, "", optionsHelp))
                 {
-                    m_DiscardRootMotion = (rootMotionChosenOption == 1);
+                    m_IsDiscardRootMotion = (rootMotionChosenOption == 1);
                     m_NeedsImport = true;
                 }
             }

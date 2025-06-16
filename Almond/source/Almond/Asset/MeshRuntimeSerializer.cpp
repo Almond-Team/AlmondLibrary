@@ -12,7 +12,7 @@
 
 namespace Almond
 {
-    namespace Utils
+    namespace Utils::Animation
     {
         acl::iallocator& GetAnimationAllocator();
     };
@@ -114,7 +114,7 @@ namespace Almond
         deserializer->ReadRaw(numTracks);
 
         deserializer->ReadRaw(compressedTracksSize);
-        void* buffer = Utils::GetAnimationAllocator().allocate(compressedTracksSize);
+        void* buffer = Utils::Animation::GetAnimationAllocator().allocate(compressedTracksSize);
         deserializer->ReadData(static_cast<char*>(buffer), compressedTracksSize);
 
         acl::error_result result;
@@ -123,7 +123,7 @@ namespace Almond
         if (!compressedTracks)
         {
             AL_CORE_ERROR("Failed to deserialize animation: {0}", result.c_str());
-            Utils::GetAnimationAllocator().deallocate(buffer, compressedTracksSize);
+            Utils::Animation::GetAnimationAllocator().deallocate(buffer, compressedTracksSize);
             return;
         }
 

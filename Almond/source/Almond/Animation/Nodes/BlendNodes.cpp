@@ -870,7 +870,7 @@ namespace Almond::AnimationGraph
         if (w < 0.0000001f)
         {
             memcpy(result, in_BasePose,
-                   sizeof(Pose) + sizeof(LocalTransform) * std::min(in_BasePose->NumBones, result->NumBones));
+                   sizeof(Pose) + sizeof(Transform) * std::min(in_BasePose->NumBones, result->NumBones));
         }
         else
         {
@@ -988,7 +988,7 @@ namespace Almond::AnimationGraph
         if (w < 0.0000001f)
         {
             memcpy(result, in_BasePose,
-                   sizeof(Pose) + sizeof(LocalTransform) * std::min(in_BasePose->NumBones, result->NumBones));
+                   sizeof(Pose) + sizeof(Transform) * std::min(in_BasePose->NumBones, result->NumBones));
         }
         else
         {

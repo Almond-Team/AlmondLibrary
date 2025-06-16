@@ -1459,7 +1459,7 @@ namespace Almond
     void AnimationGraphNodeEditorModel::EnsureEntryStates()
     {
         AnimationGraph::PathHelper helper(m_RootNodeId, m_CurrentPath);
-        for (auto& [id, nodes] : GetAllNodes())
+        for (const auto &id : GetAllNodes() | std::views::keys)
         {
             Node* rootNode = id == 0 ? nullptr : FindInAllNodes(id);
             AL_CORE_ASSERT(id == 0 || rootNode);
@@ -1475,15 +1475,12 @@ namespace Almond
 
     uint32_t AnimationGraphNodeEditorModel::FindBoneIndex(std::string_view boneName) const
     {
-        if (boneName == "root")
-            return 0;
-
         AssetHandle skeletonHandle = GetSkeletonHandle();
         if (auto skeletonAsset = AssetManager::GetAsset<SkeletonAsset>(skeletonHandle))
         {
             auto boneIndex = skeletonAsset->GetSkeleton().GetBoneIndex(boneName);
             if (boneIndex != Skeleton::NullIndex)
-                return boneIndex + 1;
+                return boneIndex;
         }
 
         return Skeleton::NullIndex;

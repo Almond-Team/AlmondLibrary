@@ -14,79 +14,83 @@ namespace Almond
     public:
         AnimationGraphEditor();
 
-        void SetAsset(const Ref<Asset>& asset) override;
+        virtual void SetAsset(const Ref<Asset> &asset) override;
 
         //static std::pair<AnimationGraph::Types::EPinType, StorageKind> GetPinTypeAndStorageKindForValue(const choc::value::Value& v);
 
     protected:
-        bool InitializeEditor() override;
-        void OnOpen() override;
-        void OnClose() override;
+        virtual bool InitializeEditor() override;
+        virtual void OnOpen() override;
+        virtual void OnClose() override;
 
-        void OnRenderOnCanvas(ImVec2 min, ImVec2 max) override;
-        void OnRender() override;
+        virtual void OnRenderOnCanvas(ImVec2 min, ImVec2 max) override;
+        virtual void OnRender() override;
 
-        void DrawNodes(PinPropertyContext& pinContext) override;
-        void DrawNode(Node* node, NodeBuilder& builder, PinPropertyContext& pinContext) override;
-        void DrawNodeForStateMachine(Node* node, NodeBuilder& builder, PinPropertyContext& pinContext);
-        void DrawStateNode(Node* node, NodeBuilder& builder, PinPropertyContext& pinContext);
-        void DrawNodeForBlendSpace(Node* node, NodeBuilder& builder, PinPropertyContext& pinContext);
+        virtual void DrawNodes(PinPropertyContext &pinContext) override;
+        virtual void DrawNode(Node *node, NodeBuilder &builder, PinPropertyContext &pinContext) override;
+        void DrawNodeForStateMachine(Node *node, NodeBuilder &builder, PinPropertyContext &pinContext);
+        void DrawStateNode(Node *node, NodeBuilder &builder, PinPropertyContext &pinContext);
+        void DrawNodeForBlendSpace(Node *node, NodeBuilder &builder, PinPropertyContext &pinContext);
         void DrawBlendSpaceTriangles();
 
 
-        void DrawGraphIO() override;
+        virtual void DrawGraphIO() override;
 
-        bool PropertyBone(Pin* pin, bool& openBonePopup);
-        bool DrawPinPropertyEdit(PinPropertyContext& context) override;
-        void DrawPinIcon(const Pin* pin, bool connected, int alpha) override;
+        bool PropertyBone(const Pin *pin, bool &openEnumPopup);
+        virtual bool DrawPinPropertyEdit(PinPropertyContext &context) override;
+        virtual void DrawPinIcon(const Pin *pin, bool connected, int alpha) override;
 
         // Track selection of custom-drawn transition nodes
         void SelectTransition(UUID id, bool append = false)
         {
-            if (append) m_SelectedTransitionNodes.emplace(id);
-            else m_SelectedTransitionNodes = {id};
-            static_cast<AnimationGraphNodeEditorModel*>(GetModel())->InvalidateSubGraphState();
+            if (append)
+                m_SelectedTransitionNodes.emplace(id);
+            else
+                m_SelectedTransitionNodes = {id};
+            static_cast<AnimationGraphNodeEditorModel *>(GetModel())->InvalidateSubGraphState();
         }
 
         void ClearSelectedTransitions() { m_SelectedTransitionNodes.clear(); }
         bool IsAnyTransitionSelected() const { return !m_SelectedTransitionNodes.empty(); }
 
-        bool IsTransitionSelected(const UUID& id) const
+        bool IsTransitionSelected(const UUID &id) const
         {
             return std::ranges::find(m_SelectedTransitionNodes, id) != m_SelectedTransitionNodes.end();
         }
 
-        Node* CreateTransition(UUID startNodeID, UUID endNodeID);
+        Node *CreateTransition(UUID startNodeID, UUID endNodeID);
 
         // Track selection of custom-drawn blend space vertices
         void SelectBlendSpaceVertex(UUID id, bool append = false)
         {
-            if (append) m_SelectedBlendSpaceVertices.emplace(id);
-            else m_SelectedBlendSpaceVertices = {id};
-            static_cast<AnimationGraphNodeEditorModel*>(GetModel())->InvalidateSubGraphState();
+            if (append)
+                m_SelectedBlendSpaceVertices.emplace(id);
+            else
+                m_SelectedBlendSpaceVertices = {id};
+            static_cast<AnimationGraphNodeEditorModel *>(GetModel())->InvalidateSubGraphState();
         }
 
         void ClearSelectedBlendSpaceVertices() { m_SelectedBlendSpaceVertices.clear(); }
         bool IsAnyBlendSpaceVertexSelected() const { return !m_SelectedBlendSpaceVertices.empty(); }
 
-        bool IsBlendSpaceVertexSelected(const UUID& id) const
+        bool IsBlendSpaceVertexSelected(const UUID &id) const
         {
             return std::ranges::find(m_SelectedBlendSpaceVertices, id) != m_SelectedBlendSpaceVertices.end();
         }
 
         void DeleteSelection();
         void CopySelection();
-        std::vector<UUID> PasteSelection(const std::vector<UUID>& selectedNodeIDs, ImVec2 position);
+        std::vector<UUID> PasteSelection(const std::vector<UUID> &selectedNodeIDs, ImVec2 position);
 
-        void CheckContextMenus() override;
-        void DrawNodeContextMenu(Node* node) override;
-        void DrawBackgroundContextMenu(bool& isNewNodePoppedUp, ImVec2& newNodePosition) override;
-        void DrawDeferredComboBoxes(PinPropertyContext& pinContext) override;
+        virtual void CheckContextMenus() override;
+        virtual void DrawNodeContextMenu(Node *node) override;
+        virtual void DrawBackgroundContextMenu(bool &isNewNodePoppedUp, ImVec2 &newNodePosition) override;
+        virtual void DrawDeferredComboBoxes(PinPropertyContext &pinContext) override;
 
     private:
         constexpr static float s_BlendSpaceVertexRadius = 5.0f;
 
-        ax::NodeEditor::EditorContext* m_SubGraph = nullptr; // lifetime controlled by imgui_node_editor
+        ax::NodeEditor::EditorContext *m_SubGraph = nullptr; // lifetime controlled by imgui_node_editor
         std::unordered_set<UUID> m_SelectedTransitionNodes;
         std::unordered_set<UUID> m_TransitionsToDelete;
 

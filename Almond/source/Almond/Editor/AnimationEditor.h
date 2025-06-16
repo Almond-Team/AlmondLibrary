@@ -57,8 +57,8 @@ namespace Almond
         int32_t m_LastSelectedRow = -1;
         glm::bvec3 m_RootTranslationMask = glm::bvec3(true);
         glm::bvec3 m_RootRotationMask = glm::bvec3(true);
-        bool m_ExtractRootMotion = false;
-        bool m_DiscardRootMotion = false;
+        bool m_IsExtractRootMotion = false;
+        bool m_IsDiscardRootMotion = false;
         bool m_ViewportMouseOver = false;
         bool m_ViewportFocused = false;
         bool m_NeedsImport = false;

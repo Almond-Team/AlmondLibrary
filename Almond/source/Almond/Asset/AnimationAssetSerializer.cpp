@@ -167,11 +167,11 @@ namespace Almond {
 				out << YAML::Key << "AnimationSource" << YAML::Value << animationAsset->GetAnimationSource();
 				out << YAML::Key << "SkeletonSource" << YAML::Value << animationAsset->GetSkeletonSource();
 				out << YAML::Key << "AnimationName" << YAML::Value << animationAsset->GetAnimationName();
-				out << YAML::Key << "ExtractRootMotion" << YAML::Value << animationAsset->ExtractRootMotion();
+				out << YAML::Key << "ExtractRootMotion" << YAML::Value << animationAsset->IsExtractRootMotion();
 				out << YAML::Key << "RootBoneIndex" << YAML::Value << animationAsset->RootBoneIndex();
 				out << YAML::Key << "RootTranslationMask" << YAML::Value << animationAsset->GetRootTranslationMask();
 				out << YAML::Key << "RootRotationMask" << YAML::Value << animationAsset->GetRootRotationMask();
-				out << YAML::Key << "DiscardRootMotion" << YAML::Value << animationAsset->DiscardRootMotion();
+				out << YAML::Key << "DiscardRootMotion" << YAML::Value << animationAsset->IsDiscardRootMotion();
 			}
 			out << YAML::EndMap;
 		}

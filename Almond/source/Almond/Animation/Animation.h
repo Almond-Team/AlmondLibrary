@@ -12,6 +12,10 @@ namespace Almond
 {
     class MeshSource;
 
+    namespace Utils::Animation {
+        glm::vec3 SafeNormalize(const glm::vec3 v);
+    }
+
     // Animation is a collection of keyed values for translation, rotation, and scale of a number of "tracks"
     // Typically one "track" = one bone of a skeleton.
     // (but later we may also want to animate other things, so a "track" isn't necessarily a bone)
@@ -66,16 +70,17 @@ namespace Almond
         AssetHandle GetSkeletonSource() const;  // mesh source
         const std::string &GetAnimationName() const;
 
-        // Extract motion from the specified bone.
-        bool ExtractRootMotion() const;
-        uint32_t RootBoneIndex() const;
-        const glm::bvec3 &GetRootTranslationMask() const;
-        const glm::bvec3& GetRootRotationMask() const;
-        // Discard the root motion after extracting it from specified bone.
-        // This converts an animation to "in place".
-        // If false, extracted root motion will be used to create the
-        // animation's root motion track.
-        bool DiscardRootMotion() const;
+        // Parameters controlling extraction of root motion from the specified bone.
+        bool IsExtractRootMotion() const; // true if we want to extract root motion from the specified bone
+        uint32_t RootBoneIndex() const; // the index of the bone to extract root motion from
+        const glm::bvec3& GetRootTranslationMask() const; // mask for translation, true = extract that component, false = do not
+        const glm::bvec3& GetRootRotationMask() const; // mask for rotation, true = extract that component, false = do not
+        
+        // IsDiscardRootMotion() indicates what should happen with extracted root motion (if any).
+        // True = discard extracted root motion. This converts an animation to "in place".
+        // False = use extracted root motion will be used to create the animation's root motion track.
+        // If IsExtractRootMotion() is false, then IsDiscardRootMotion() has no effect.
+        bool IsDiscardRootMotion() const;
 
         // Note: can return nullptr (e.g. if dependent assets (e.g. the skeleton source, or the animation source) are deleted _after_ this AnimationAsset has been created.
         const Animation *GetAnimation() const;
@@ -92,39 +97,68 @@ namespace Almond
         std::string m_AnimationName;
         // The name of the animation within the DCC file (more robust against changes to the DCC than storing the index)
         uint32_t m_RootBoneIndex;
-        bool m_ExtractRootMotion;
-        bool m_bDiscardRootMotion;
+        bool m_IsExtractRootMotion;
+        bool m_IsDiscardRootMotion;
     };
 
 
-    struct LocalTransform
+    // This kind of duplicates TransformComponent (see Components.h) and ideally we'd only have one or the other.Add commentMore actions
+    // However, TransformComponent has a bit more baggage because it needs to support Euler angle rotations.
+    // I don't want to drag that baggage around in the Animation code, hence this slightly smaller and simpler Transform struct.
+    //
+    // TODO: (0x): consider switching animation to use rtm::qvvf and remove this Transform struct
+    struct Transform
     {
         glm::vec3 Translation = glm::zero<glm::vec3>();
         glm::quat Rotation = glm::identity<glm::quat>();
         glm::vec3 Scale = glm::one<glm::vec3>();
 
-        static const LocalTransform Identity;
+        static const Transform Identity;
+
+        Transform Inverse() const
+        {
+            Transform result;
+            result.Rotation = glm::inverse(Rotation);
+            result.Scale = 1.0f / Scale;
+            result.Translation = result.Rotation * (result.Scale * -Translation);
+            return result;
+        }
+
+        Transform& operator*=(const Transform& rhs)
+        {
+            Translation += Rotation * (Scale * rhs.Translation);
+            Rotation *= rhs.Rotation;
+            Scale *= rhs.Scale;
+            return *this;
+        }
     };
+
+    inline Transform operator*(const Transform& lhs, const Transform& rhs)
+    {
+        return
+        {
+            lhs.Translation + lhs.Rotation * (lhs.Scale * rhs.Translation),
+            lhs.Rotation * rhs.Rotation,
+            lhs.Scale * rhs.Scale
+        };
+    }
 
 
     struct Pose
     {
-        LocalTransform RootMotion;
+        Transform RootMotion;
         float AnimationDuration = 0.0f;
         float AnimationTimePos = 0.0f;
         uint32_t NumBones = 0;
 
-        // HACK: Animation graph will allocate memory for the bone transforms immediately after the Pose object.
-        //       This gives us access to those transforms
+        // HACK: Animation graph will allocate enough memory for NumBones bone transforms immediately after each instance of struct Pose.Add commentMore actions
+        //       The following gives use access to the bone transforms.
         //
-        // Why don't we use something like a std::vector<LocalTransform> instead?
-        // Because we need Pose to be compatible with choc::value::Value, which does not support dynamically
-        // sized types like std::vector
-        [[nodiscard]] const LocalTransform *GetBoneTransforms() const
-        {
-            return reinterpret_cast<const LocalTransform *>(this + 1);
-        }
-
-        LocalTransform *GetBoneTransforms() { return reinterpret_cast<LocalTransform *>(this + 1); }
+        // Why don't we put a std::vector<Transform> data member here instead?
+        // Because we need struct Pose to be compatible with choc::value::Value, which does not support dynamically
+        // sized types like std::vector (and we can't use a statically sized std::array<Transform, NumBones> because we
+        // don't know NumBones at compile time).
+        const Transform* GetBoneTransforms() const { return reinterpret_cast<const Transform*>(this + 1); }
+        Transform* GetBoneTransforms() { return reinterpret_cast<Transform*>(this + 1); }
     };
 }

@@ -55,7 +55,7 @@ namespace Almond::AnimationGraph
             auto* poseBoneTransforms = pose->GetBoneTransforms();
             for (uint32_t i = 0; i < numBones; i++)
             {
-                poseBoneTransforms[i] = LocalTransform::Identity;
+                poseBoneTransforms[i] = Transform::Identity;
             }
             return value;
         };

@@ -1321,7 +1321,7 @@ namespace Almond
     }
 
 
-    bool AnimationGraphEditor::PropertyBone(Pin* pin, bool& openBonePopup)
+    bool AnimationGraphEditor::PropertyBone(const Pin* pin, bool& openEnumPopup)
     {
         bool modified = false;
 
@@ -1330,17 +1330,12 @@ namespace Almond
 
         s_SelectedBoneContext.BoneTokens.clear();
 
-        int i = 0;
-        s_SelectedBoneContext.BoneTokens.push_back({"root", i});
-        if (selectedBone == "root")
-            selectedBoneIndex = i;
-        ++i;
-
         auto* model = static_cast<AnimationGraphNodeEditorModel*>(GetModel());
         AssetHandle skeletonHandle = model->GetSkeletonHandle();
         if (auto skeletonAsset = AssetManager::GetAsset<SkeletonAsset>(skeletonHandle))
         {
             s_SelectedBoneContext.BoneTokens.reserve(skeletonAsset->GetSkeleton().GetBoneNames().size() + 1);
+            int i = 0;
             for (auto& boneName : skeletonAsset->GetSkeleton().GetBoneNames())
             {
                 s_SelectedBoneContext.BoneTokens.push_back({boneName, i});
@@ -1359,7 +1354,7 @@ namespace Almond
         ImGui::SetNextItemWidth(bestWidth + ImGui::GetFrameHeightWithSpacing());
         if (UI::FakeComboBoxButton("##fakeCombo", selectedBone.data()))
         {
-            openBonePopup = true;
+            openEnumPopup = true;
             s_SelectedBoneContext.PinID = pin->ID;
             s_SelectedBoneContext.SelectedBone = selectedBone;
         }

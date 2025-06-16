@@ -13,18 +13,18 @@ namespace Almond::AnimationGraph
 {
     namespace Animation
     {
-        static Node* Output()
+        static Node *Output()
         {
             const std::string nodeName = choc::text::replace(__func__, "_", " ");
-            auto* node = new Node(nodeName, ImColor(255, 128, 128));
+            auto *node = new Node(nodeName, ImColor(255, 128, 128));
             node->Inputs.push_back(Types::CreatePinForType(Types::EPinType::Pose, "Pose"));
             return node;
         }
 
-        static Node* Event()
+        static Node *Event()
         {
             const std::string nodeName = choc::text::replace(__func__, "_", " ");
-            auto* node = new Node(nodeName, ImColor(255, 128, 128));
+            auto *node = new Node(nodeName, ImColor(255, 128, 128));
             node->Inputs.push_back(Types::CreatePinForType(Types::EPinType::Flow, "Trigger"));
             node->Inputs.push_back(Types::CreatePinForType(Types::EPinType::String, "Event ID"));
             return node;
@@ -34,9 +34,9 @@ namespace Almond::AnimationGraph
 
     namespace Transition
     {
-        static Node* Output()
+        static Node *Output()
         {
-            auto* node = new Node("Output", ImColor(255, 128, 128));
+            auto *node = new Node("Output", ImColor(255, 128, 128));
             node->Inputs.push_back(Types::CreatePinForType(Types::EPinType::Bool, "Transition"));
             node->Inputs.push_back(Types::CreatePinForType(Types::EPinType::Bool, "Synchronize"));
             node->Inputs.push_back(Types::CreatePinForType(Types::EPinType::Float, "Duration"));
@@ -47,11 +47,11 @@ namespace Almond::AnimationGraph
 
     namespace Utility
     {
-        static Node* Comment()
+        static Node *Comment()
         {
             const std::string nodeName = choc::text::replace(__func__, "_", " ");
 
-            auto* node = new Types::Node(nodeName, ImColor(255, 255, 255, 20));
+            auto *node = new Types::Node(nodeName, ImColor(255, 255, 255, 20));
             node->Type = NodeType::Comment;
             node->Size = ImVec2(300, 200);
 
@@ -61,10 +61,10 @@ namespace Almond::AnimationGraph
 
 
     template <class TNodeType>
-    static Node* CreateNode(std::string_view name, const ImColor& color, NodeType type)
+    static Node *CreateNode(std::string_view name, const ImColor &color, NodeType type)
     {
         static_assert(DescribedNode<TNodeType>::value, "NodeProcessor type must be described.");
-        Node* node = Impl::CreateNodeForProcessor<TNodeType>();
+        Node *node = Impl::CreateNodeForProcessor<TNodeType>();
         node->Name = name;
         node->Description = name;
         node->Color = color;
@@ -74,7 +74,7 @@ namespace Almond::AnimationGraph
     }
 
 
-    Node* StateMachineNodeFactory::CreateTransitionNode()
+    Node *StateMachineNodeFactory::CreateTransitionNode()
     {
         return CreateNode<TransitionNode>("Transition", ImColor(), NodeType::Subroutine);
     }
@@ -82,7 +82,7 @@ namespace Almond::AnimationGraph
 
     template <class TNodeType>
     static std::pair<std::string, std::function<Node*()>> CreateRegistryEntry(
-        std::string_view typeName, const ImColor& colour, NodeType type, bool isAlias = false)
+        std::string_view typeName, const ImColor &colour, NodeType type, bool isAlias = false)
     {
         const std::string name = isAlias ? std::string(typeName) : Utils::CreateUserFriendlyTypeName(typeName);
         const auto constructor = [=] { return CreateNode<TNodeType>(name, colour, type); };
@@ -137,7 +137,7 @@ namespace Almond::AnimationGraph
     {
         DECLARE_DEF_VALUE(AG::AimIK::in_Target, ValueFrom(AG::AimIK::DefaultTarget)),
         DECLARE_DEF_VALUE(AG::AimIK::in_Weight, AG::AimIK::DefaultWeight),
-        DECLARE_DEF_VALUE(AG::AimIK::in_Bone, ValueFrom(AG::Types::TBone{"root"})),
+        DECLARE_DEF_VALUE(AG::AimIK::in_Bone, ValueFrom(AG::Types::TBone{})),
         DECLARE_DEF_VALUE(AG::AimIK::in_AimOffset, ValueFrom(AG::AimIK::DefaultAimOffset)),
         DECLARE_DEF_VALUE(AG::AimIK::in_AimAxis, ValueFrom(AG::AimIK::DefaultAimAxis)),
         DECLARE_DEF_VALUE(AG::AimIK::in_PoleVector, ValueFrom(AG::AimIK::DefaultPoleVector)),
@@ -156,16 +156,16 @@ namespace Almond::AnimationGraph
 
         DECLARE_DEF_VALUE(AG::ConditionalBlend::in_Condition, AG::ConditionalBlend::DefaultCondition),
         DECLARE_DEF_VALUE(AG::ConditionalBlend::in_Weight, AG::ConditionalBlend::DefaultWeight),
-        DECLARE_DEF_VALUE(AG::ConditionalBlend::in_BlendRootBone, ValueFrom(AG::Types::TBone{"root"})),
+        DECLARE_DEF_VALUE(AG::ConditionalBlend::in_BlendRootBone, ValueFrom(AG::Types::TBone{})),
         DECLARE_DEF_VALUE(AG::ConditionalBlend::in_BlendInDuration, AG::ConditionalBlend::DefaultBlendInDuration),
         DECLARE_DEF_VALUE(AG::ConditionalBlend::in_BlendOutDuration, AG::ConditionalBlend::DefaultBlendOutDuration),
 
         DECLARE_DEF_VALUE(AG::OneShot::in_Weight, AG::OneShot::DefaultWeight),
-        DECLARE_DEF_VALUE(AG::OneShot::in_BlendRootBone, ValueFrom(AG::Types::TBone{"root"})),
+        DECLARE_DEF_VALUE(AG::OneShot::in_BlendRootBone, ValueFrom(AG::Types::TBone{})),
         DECLARE_DEF_VALUE(AG::OneShot::in_BlendInDuration, AG::OneShot::DefaultBlendInDuration),
         DECLARE_DEF_VALUE(AG::OneShot::in_BlendOutDuration, AG::OneShot::DefaultBlendOutDuration),
 
-        DECLARE_DEF_VALUE(AG::PoseBlend::in_Bone, ValueFrom(AG::Types::TBone{"root"})),
+        DECLARE_DEF_VALUE(AG::PoseBlend::in_Bone, ValueFrom(AG::Types::TBone{})),
 
         DECLARE_DEF_VALUE(AG::QuickState::in_Animation, AG::QuickState::DefaultAnimation),
 
@@ -228,7 +228,7 @@ namespace Almond::AnimationGraph
     }
 
 
-    Node* AnimationGraphNodeFactory::SpawnGraphPropertyNode(const Ref<AnimationGraphAsset>& graph,
+    Node *AnimationGraphNodeFactory::SpawnGraphPropertyNode(const Ref<AnimationGraphAsset> &graph,
                                                             std::string_view propertyName, EPropertyType type,
                                                             std::optional<bool> isLocalVarGetter)
     {
@@ -238,13 +238,13 @@ namespace Almond::AnimationGraph
 
         const bool isLocalVariable = isLocalVarGetter.has_value() && (type == EPropertyType::LocalVariable);
 
-        const Utils::PropertySet* properties = (type == EPropertyType::Input)
-                                                   ? &graph->Inputs
-                                                   : (type == EPropertyType::Output)
-                                                   ? &graph->Outputs
-                                                   : (type == EPropertyType::LocalVariable)
-                                                   ? &graph->LocalVariables
-                                                   : nullptr;
+        const Utils::PropertySet *properties = (type == EPropertyType::Input)
+            ? &graph->Inputs
+            : (type == EPropertyType::Output)
+            ? &graph->Outputs
+            : (type == EPropertyType::LocalVariable)
+            ? &graph->LocalVariables
+            : nullptr;
 
         if (!properties)
             return nullptr;
@@ -269,13 +269,13 @@ namespace Almond::AnimationGraph
         const std::string propertyTypeString = Utils::SplitAtUpperCase(magic_enum::enum_name<EPropertyType>(type));
         const std::string nodeName(isLocalVariable ? propertyName : propertyTypeString);
 
-        Node* newNode = new Types::Node(nodeName, typeColour);
+        Node *newNode = new Types::Node(nodeName, typeColour);
         newNode->Category = propertyTypeString;
 
         if (isLocalVarGetter.has_value())
             newNode->Type = NodeType::Simple;
 
-        Pin* newPin = Types::CreatePinForType(pinType, propertyName);
+        Pin *newPin = Types::CreatePinForType(pinType, propertyName);
         newPin->Storage = storageKind;
         newPin->Value = value;
 
@@ -314,7 +314,7 @@ const Almond::Nodes::Registry Almond::Nodes::Factory<AG::AnimationGraphNodeFacto
                   DECLARE_NODE_N(AG::AnimationPlayer, ImColor(54, 207, 145), NodeType::Blueprint),
                   DECLARE_NODE_N(AG::SampleAnimation, ImColor(54, 207, 145), NodeType::Blueprint),
                   DECLARE_NODE_N(AG::StateMachine, ImColor(236, 158, 36), NodeType::Subroutine),
-    ),
+        ),
     NODE_CATEGORY(Array,
                   DECLARE_NODE_N(AG::Get<float>, Colors::Float, NodeType::Blueprint),
                   DECLARE_NODE_N(AG::Get<int>, Colors::Int, NodeType::Blueprint),
@@ -322,17 +322,17 @@ const Almond::Nodes::Registry Almond::Nodes::Factory<AG::AnimationGraphNodeFacto
                   ),
                   DECLARE_NODE_ALIAS(Alias::GetRandomAnimation, AG::GetRandom<int64_t>, Colors::AnimationAsset, NodeType
                       ::Blueprint),
-    ),
+        ),
     NODE_CATEGORY(Blend,
                   DECLARE_NODE_N(AG::BlendSpace, Colors::Pose, NodeType::Subroutine),
                   DECLARE_NODE_N(AG::ConditionalBlend, Colors::Pose, NodeType::Subroutine),
                   DECLARE_NODE_N(AG::OneShot, Colors::Pose, NodeType::Subroutine),
                   DECLARE_NODE_N(AG::PoseBlend, Colors::Pose, NodeType::Blueprint),
                   DECLARE_NODE_N(AG::RangedBlend, Colors::Pose, NodeType::Blueprint),
-    ),
+        ),
     NODE_CATEGORY(Inverse_Kinematics,
                   DECLARE_NODE_N(AG::AimIK, Colors::Pose, NodeType::Blueprint),
-    ),
+        ),
     NODE_CATEGORY(Logic,
                   DECLARE_NODE_N(AG::CheckEqual<float>, Colors::Bool, NodeType::Simple),
                   DECLARE_NODE_N(AG::CheckEqual<int>, Colors::Bool, NodeType::Simple),
@@ -349,7 +349,7 @@ const Almond::Nodes::Registry Almond::Nodes::Factory<AG::AnimationGraphNodeFacto
                   DECLARE_NODE_N(AG::And, Colors::Bool, NodeType::Simple),
                   DECLARE_NODE_N(AG::Or, Colors::Bool, NodeType::Simple),
                   DECLARE_NODE_N(AG::Not, Colors::Bool, NodeType::Simple),
-    ),
+        ),
     NODE_CATEGORY(Math,
                   DECLARE_NODE_N(AG::Add<float>, Colors::Float, NodeType::Simple),
                   DECLARE_NODE_N(AG::Add<int>, Colors::Int, NodeType::Simple),
@@ -370,13 +370,13 @@ const Almond::Nodes::Registry Almond::Nodes::Factory<AG::AnimationGraphNodeFacto
                   DECLARE_NODE_N(AG::Max<int>, Colors::Int, NodeType::Blueprint),
                   DECLARE_NODE_N(AG::Clamp<float>, Colors::Float, NodeType::Blueprint),
                   DECLARE_NODE_N(AG::Clamp<int>, Colors::Int, NodeType::Blueprint),
-    ),
+        ),
     NODE_CATEGORY(Trigger,
                   DECLARE_NODE_N(AG::BoolTrigger, Colors::Trigger, NodeType::Blueprint),
-    ),
+        ),
     NODE_CATEGORY(Utility,
                   DECLARE_NODE(AG::Utility, Comment),
-    )
+        )
 };
 
 
@@ -387,10 +387,10 @@ const Almond::Nodes::Registry Almond::Nodes::Factory<AG::StateMachineNodeFactory
                   DECLARE_NODE_N(AG::StateMachine, ImColor(236, 158, 36), NodeType::Subroutine),
                   DECLARE_NODE_N(AG::State, ImColor(143, 188, 143), NodeType::Subroutine),
                   DECLARE_NODE_N(AG::QuickState, ImColor(51, 150, 215), NodeType::Blueprint),
-    ),
+        ),
     NODE_CATEGORY(Utility,
                   DECLARE_NODE(AG::Utility, Comment),
-    )
+        )
 };
 
 
@@ -400,7 +400,7 @@ const Almond::Nodes::Registry Almond::Nodes::Factory<AG::TransitionGraphNodeFact
     NODE_CATEGORY(Array,
                   DECLARE_NODE_N(AG::Get<float>, Colors::Float, NodeType::Blueprint),
                   DECLARE_NODE_N(AG::Get<int>, Colors::Int, NodeType::Blueprint),
-    ),
+        ),
     NODE_CATEGORY(Logic,
                   DECLARE_NODE_N(AG::CheckEqual<float>, Colors::Bool, NodeType::Simple),
                   DECLARE_NODE_N(AG::CheckEqual<int>, Colors::Bool, NodeType::Simple),
@@ -417,7 +417,7 @@ const Almond::Nodes::Registry Almond::Nodes::Factory<AG::TransitionGraphNodeFact
                   DECLARE_NODE_N(AG::And, Colors::Bool, NodeType::Simple),
                   DECLARE_NODE_N(AG::Or, Colors::Bool, NodeType::Simple),
                   DECLARE_NODE_N(AG::Not, Colors::Bool, NodeType::Simple),
-    ),
+        ),
     NODE_CATEGORY(Math,
                   DECLARE_NODE_N(AG::Add<float>, Colors::Float, NodeType::Simple),
                   DECLARE_NODE_N(AG::Add<int>, Colors::Int, NodeType::Simple),
@@ -438,17 +438,17 @@ const Almond::Nodes::Registry Almond::Nodes::Factory<AG::TransitionGraphNodeFact
                   DECLARE_NODE_N(AG::Max<int>, Colors::Int, NodeType::Blueprint),
                   DECLARE_NODE_N(AG::Clamp<float>, Colors::Float, NodeType::Blueprint),
                   DECLARE_NODE_N(AG::Clamp<int>, Colors::Int, NodeType::Blueprint),
-    ),
+        ),
     NODE_CATEGORY(Transition,
                   DECLARE_NODE(AG::Transition, Output),
                   DECLARE_NODE(AG::Animation, Event),
-    ),
+        ),
     NODE_CATEGORY(Trigger,
                   DECLARE_NODE_N(AG::BoolTrigger, Colors::Trigger, NodeType::Blueprint),
-    ),
+        ),
     NODE_CATEGORY(Utility,
                   DECLARE_NODE(AG::Utility, Comment),
-    )
+        )
 };
 
 
@@ -457,7 +457,7 @@ const Almond::Nodes::Registry Almond::Nodes::Factory<AG::BlendSpaceNodeFactory>:
 {
     NODE_CATEGORY(BlendSpace,
                   DECLARE_NODE_N(AG::BlendSpaceVertex, ImColor(51, 150, 215), NodeType::Blueprint),
-    )
+        )
 };
 
 

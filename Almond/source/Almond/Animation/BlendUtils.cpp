@@ -11,21 +11,11 @@
 
 namespace Almond::Utils::Animation
 {
-    glm::vec3 SafeNormalize(const glm::vec3 v)
-    {
-        float length2 = glm::length2(v);
-        if (length2 > glm::epsilon<float>())
-        {
-            return glm::normalize(v);
-        }
-        return glm::zero<glm::vec3>();
-    }
-    
 	void BlendBoneTransforms(const Pose* pose0, const Pose* pose1, const float w, Pose* result)
 	{
-		const LocalTransform* pose0BoneTransforms = pose0->GetBoneTransforms();
-		const LocalTransform* pose1BoneTransforms = pose1->GetBoneTransforms();
-		LocalTransform* resultBoneTransforms = result->GetBoneTransforms();
+		const Transform* pose0BoneTransforms = pose0->GetBoneTransforms();
+		const Transform* pose1BoneTransforms = pose1->GetBoneTransforms();
+		Transform* resultBoneTransforms = result->GetBoneTransforms();
 
         // Note (0x): preserve magnitude of "heading" for root bone
         const float magnitude = glm::mix(glm::length(pose0BoneTransforms[0].Translation), glm::length(pose1BoneTransforms[0].Translation), w);
@@ -47,9 +37,9 @@ namespace Almond::Utils::Animation
 		uint32_t i = 0;
 		uint32_t N = std::min({ pose0->NumBones, pose1->NumBones, result->NumBones });
 
-		const LocalTransform* pose0BoneTransforms = pose0->GetBoneTransforms();
-		const LocalTransform* pose1BoneTransforms = pose1->GetBoneTransforms();
-		LocalTransform* resultBoneTransforms = result->GetBoneTransforms();
+		const Transform* pose0BoneTransforms = pose0->GetBoneTransforms();
+		const Transform* pose1BoneTransforms = pose1->GetBoneTransforms();
+		Transform* resultBoneTransforms = result->GetBoneTransforms();
 
 		if (blendRootBone == 0)
 		{
@@ -106,9 +96,9 @@ namespace Almond::Utils::Animation
 		uint32_t i = 0;
 		uint32_t N = std::min({ pose0->NumBones, pose1->NumBones, result->NumBones });
 
-		const LocalTransform* pose0BoneTransforms = pose0->GetBoneTransforms();
-		const LocalTransform* pose1BoneTransforms = pose1->GetBoneTransforms();
-		LocalTransform* resultBoneTransforms = result->GetBoneTransforms();
+		const Transform* pose0BoneTransforms = pose0->GetBoneTransforms();
+		const Transform* pose1BoneTransforms = pose1->GetBoneTransforms();
+		Transform* resultBoneTransforms = result->GetBoneTransforms();
 
 		if (blendRootBone == 0)
 		{
