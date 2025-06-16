@@ -1349,15 +1349,11 @@ namespace Almond
         if (SelectionManager::GetSelections(GetUUID()).empty())
             return;
 
-        Ref<StaticMesh> boneDebugMesh = renderer->GetBoneDebugMesh();
-        Ref<MeshSource> boneDebugMeshSource = renderer->GetBoneDebugMeshSource();
-
         for (UUID selectedEntityId : SelectionManager::GetSelections(GetUUID()))
         {
             const std::unordered_set<UUID> renderedEntities;
             Entity entity = GetEntityWithUUID(selectedEntityId);
-            bool rendered = RenderSkeletonDebug(renderer, entity, boneDebugMesh, boneDebugMeshSource, renderedEntities,
-                                                selectedEntityId);
+            bool rendered = RenderSkeletonDebug(renderer, entity, renderedEntities, selectedEntityId);
 
             // Step up scene entity hierarchy until we successfully render some animation debug
             // In this way we will render the whole skeleton if, for example, the selected entity is a bone
@@ -1367,122 +1363,107 @@ namespace Almond
                 if (!entity)
                     break;
 
-                rendered = RenderSkeletonDebug(renderer, entity, boneDebugMesh, boneDebugMeshSource, renderedEntities,
-                                               selectedEntityId);
+                rendered = RenderSkeletonDebug(renderer, entity, renderedEntities, selectedEntityId);
             }
         }
     }
 
-    bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, Ref<StaticMesh> boneDebugMesh,
-                                    Ref<MeshSource> boneDebugMeshSource, std::unordered_set<UUID> renderedEntities,
-                                    UUID selectedEntityId)
-    {
-        if (renderedEntities.contains(entity.GetUUID()))
-            return true;
+bool Scene::RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, std::unordered_set<UUID> renderedEntities, UUID selectedEntityId)
+	{
+		if (renderedEntities.contains(entity.GetUUID()))
+			return true;
 
-        bool rendered = false;
-        if (entity.HasComponent<SubmeshComponent>())
-        {
-            const auto &mc = entity.GetComponent<SubmeshComponent>();
-            if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
-            {
-                if (auto meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()); meshSource)
-                {
-                    rendered = true;
-                    const Skeleton *skeleton = meshSource->GetSkeleton();
-                    AL_CORE_ASSERT(skeleton->GetNumBones() == mc.BoneEntityIds.size());
+		bool rendered = false;
+		if (entity.HasComponent<SubmeshComponent>())
+		{
+			const auto& mc = entity.GetComponent<SubmeshComponent>();
+			if (auto mesh = AssetManager::GetAsset<Mesh>(mc.Mesh); mesh)
+			{
+				if (auto meshSource = AssetManager::GetAsset<MeshSource>(mesh->GetMeshSource()); meshSource)
+				{
+					rendered = true;
+					const Skeleton* skeleton = meshSource->GetSkeleton();
+					AL_CORE_ASSERT(skeleton->GetNumBones() == mc.BoneEntityIds.size());
 
-                    std::vector renderedBone(skeleton->GetNumBones(), false);
-                    for (uint32_t i = 0; i < skeleton->GetNumBones(); i++)
-                    {
-                        if (renderedBone[i])
-                            continue;
-
-                        Entity boneEntity = GetEntityWithUUID(mc.BoneEntityIds[i]);
-
-                        TransformComponent boneTransform = GetWorldSpaceTransform(boneEntity);
-
-#if 1
-                        // Render each bone using the "bone debug mesh"
-                        // (currently a sphere plus three lines representing the bone's transform
-                        auto childBones = skeleton->GetChildBoneIndexes(i);
-                        if (childBones.empty())
-                        {
-                            // render leaf bone at the same scale as parent bone, or at scale 1 if no parent
-                            float scale = 1.0f;
-                            uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(i);
-                            if (parentBoneIndex != Skeleton::NullIndex)
-                            {
-                                Entity parentBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[parentBoneIndex]);
-                                TransformComponent parentBoneTransform = GetWorldSpaceTransform(parentBoneEntity);
-                                glm::vec3 direction = boneTransform.Translation - parentBoneTransform.Translation;
-                                scale = glm::length(direction);
-                                renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource,
-                                                                   glm::scale(boneTransform.GetTransform(),
-                                                                              {scale, scale, scale}),
-                                                                   (boneEntity.GetUUID() == selectedEntityId));
-                            }
-                        }
-                        else
-                        {
-                            Entity firstChildBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[childBones[0]]);
-                            TransformComponent firstChildBoneTransform = GetWorldSpaceTransform(firstChildBoneEntity);
-                            glm::vec3 direction = firstChildBoneTransform.Translation - boneTransform.Translation;
-                            float scale = glm::length(direction);
-                            if (scale > 0.0f)
-                            {
-                                renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource,
-                                                                   glm::scale(boneTransform.GetTransform(),
-                                                                              {scale, scale, scale}),
-                                                                   (boneEntity.GetUUID() == selectedEntityId));
-                            }
-
-                            renderedBone[i] = true;
-                        }
-                    }
-#else
-					// Render bones as simple lines (note for this to work, you also need to hack DrawLine to use the "on top" variant of the shader)
-				    uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(i);
-					if (parentBoneIndex != Skeleton::NullIndex)
+					for (uint32_t i = 0; i < skeleton->GetNumBones(); i++)
 					{
-					    Entity parentBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[parentBoneIndex]);
-					    TransformComponent parentBoneTransform = GetWorldSpaceTransform(parentBoneEntity);
+						if (auto boneEntity = TryGetEntityWithUUID(mc.BoneEntityIds[i]); boneEntity)
+						{
+							TransformComponent boneTransform = GetWorldSpaceTransform(boneEntity);
+#if 1
+							// Render each bone using the "bone debug mesh"
+							auto childBones = skeleton->GetChildBoneIndexes(i);
+							if (childBones.empty())
+							{
+								// render leaf bone at same scale as parent bone, or at scale 1 if no parent
+								float scale = 1.0f;
+								uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(i);
+								if (parentBoneIndex != Skeleton::NullIndex)
+								{
+									Entity parentBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[parentBoneIndex]);
+									TransformComponent parentBoneTransform = GetWorldSpaceTransform(parentBoneEntity);
+									glm::vec3 direction = boneTransform.Translation - parentBoneTransform.Translation;
+									scale = glm::length(direction);
+									renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource, glm::scale(boneTransform.GetTransform(), { scale, scale, scale }), (boneEntity.GetUUID() == selectedEntityId));
+								}
+							}
+							else
+							{
+								Entity firstChildBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[childBones[0]]);
+								TransformComponent firstChildBoneTransform = GetWorldSpaceTransform(firstChildBoneEntity);
+								glm::vec3 direction = firstChildBoneTransform.Translation - boneTransform.Translation;
+								float scale = glm::length(direction);
+								if (scale > 0.0f)
+								{
+									renderer->SubmitAnimationDebugMesh(boneDebugMesh, boneDebugMeshSource, glm::scale(boneTransform.GetTransform(), { scale, scale, scale }), (boneEntity.GetUUID() == selectedEntityId));
+								}
+							}
+#else
+							// Render bones as simple lines
 
-					    renderer->GetDebugRenderer()->DrawLine(boneTransform.Translation, parentBoneTransform.Translation, glm::vec4{ 0.0f, 1.0f, 1.0f, 1.0f });
-					    //// apply inverse bind and draw blue line back to result
-					    //// can be used to visually check that the inverse bind matrices are correct.
-					    //const auto& boneInfo = meshSource->GetBoneInfo(i);
-					    //if (boneInfo.BoneIndex != Skeleton::NullIndex)
-					    //{
-					    //
-					    //	auto offset = boneTransform.GetTransform() * boneInfo.InverseBindPose;
-					    //	glm::vec3 translation;
-					    //	glm::quat rotation;
-					    //	glm::vec3 scale;
-					    //	Math::DecomposeTransform(offset, translation, rotation, scale);
-					    //
-					    //	renderer->GetDebugRenderer()->DrawLine(boneTransform.Translation, translation, glm::vec4{ 0.0f, 0.0f, 1.0f, 1.0f });
-					    //}
-					}
-					renderedBone[i] = true;
+							uint32_t parentBoneIndex = skeleton->GetParentBoneIndex(i);
+							if (parentBoneIndex != Skeleton::NullIndex)
+							{
+								Entity parentBoneEntity = GetEntityWithUUID(mc.BoneEntityIds[parentBoneIndex]);
+								TransformComponent parentBoneTransform = GetWorldSpaceTransform(parentBoneEntity);
+
+								renderer->GetDebugRenderer()->DrawLine(boneTransform.Translation, parentBoneTransform.Translation, glm::vec4{ 0.0f, 1.0f, 1.0f, 1.0f }, true);
+
+								//// apply inverse bind and draw blue line back to result
+								//// can be used to visually check that the inverse bind matrices are correct.
+
+								//const auto& boneInfo = meshSource->GetBoneInfo(i);
+								//if (boneInfo.BoneIndex != Skeleton::NullIndex)
+								//{
+								//
+								//	auto offset = boneTransform.GetTransform() * boneInfo.InverseBindPose;
+								//	glm::vec3 translation;
+								//	glm::quat rotation;
+								//	glm::vec3 scale;
+								//	Math::DecomposeTransform(offset, translation, rotation, scale);
+								//
+								//	renderer->GetDebugRenderer()->DrawLine(boneTransform.Translation, translation, glm::vec4{ 0.0f, 0.0f, 1.0f, 1.0f }, true);
+								//}
+							}
 #endif
-                }
-            }
-        }
+						}
+					}
+				}
+			}
+		}
 
-        for (UUID childId : entity.Children())
-        {
-            Entity childEntity = GetEntityWithUUID(childId);
-            rendered |= RenderSkeletonDebug(renderer, childEntity, boneDebugMesh, boneDebugMeshSource, renderedEntities,
-                                            selectedEntityId);
-        }
+		for (UUID childId : entity.Children())
+		{
+			Entity childEntity = GetEntityWithUUID(childId);
+			rendered |= RenderSkeletonDebug(renderer, childEntity, renderedEntities, selectedEntityId);
+		}
 
-        if (rendered)
-            renderedEntities.insert(entity.GetUUID());
+		if (rendered)
+			renderedEntities.insert(entity.GetUUID());
 
-        return rendered;
-    }
-
+		return rendered;
+	}
+    
     void Scene::RenderPhysicsDebug(Ref<SceneRenderer> renderer, bool runtime)
     {
         if (!renderer->GetOptions().ShowPhysicsColliders)

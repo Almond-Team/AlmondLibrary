@@ -288,7 +288,7 @@ namespace Almond
         void UpdateAnimation(Timestep ts, bool isRuntime,
                              AnimationGraph::AnimationGraph::HandleOutgoingEventFn* animationEventHandler);
 
-        bool RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, Ref<StaticMesh> boneDebugMesh, Ref<MeshSource> boneDebugMeshSource, std::unordered_set<UUID> renderedEntities, UUID selectedEntityId);
+        bool RenderSkeletonDebug(Ref<SceneRenderer> renderer, Entity entity, std::unordered_set<UUID> renderedEntities, UUID selectedEntityId);
 
         UUID m_SceneID;
         std::size_t m_LastSerializeHash = 0; // used by auto-save to determine if scene has changed

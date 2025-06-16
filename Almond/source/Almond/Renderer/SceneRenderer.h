@@ -186,8 +186,7 @@ namespace Almond
 
         Ref<StaticMesh> GetBoneDebugMesh() { return m_BoneMesh; }
         Ref<MeshSource> GetBoneDebugMeshSource() { return m_BoneMeshSource; }
-        void SubmitAnimationDebugMesh(Ref<StaticMesh> mesh, Ref<MeshSource> meshSource,
-                                      const glm::mat4 &transform = glm::mat4(1.0f), const bool isSelected = false);
+        void SubmitAnimationDebugMesh(const glm::mat4& transform = glm::mat4(1.0f), const bool isSelected = false);
 
         void SubmitPhysicsDebugMesh(Ref<Mesh> mesh, Ref<MeshSource> meshSource, uint32_t submeshIndex,
                                     const glm::mat4 &transform = glm::mat4(1.0f), const bool isSimpleCollider = true);

@@ -2145,12 +2145,14 @@ namespace Almond
         }
     }
 
-    void SceneRenderer::SubmitAnimationDebugMesh(Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource,
-                                                 const glm::mat4& transform, const bool isSelected)
+    void SceneRenderer::SubmitAnimationDebugMesh(const glm::mat4& transform, const bool isSelected)
     {
-        SubmitStaticDebugMesh(m_AnimationDebugDrawList, staticMesh, meshSource, transform,
-                              isSelected ? m_SelectedBoneMaterial : m_BoneMaterial);
-        GetDebugRenderer()->DrawTransform(transform);
+        SubmitStaticDebugMesh(m_AnimationDebugDrawList, m_BoneMesh, m_BoneMeshSource, transform, isSelected ? m_SelectedBoneMaterial : m_BoneMaterial);
+
+        // draw a line, 1 uint along y-axis  (the transform has been set such that this line will go to the next bone)
+        const glm::vec3 p0 = transform[3];
+        const glm::vec3 p1 = transform * glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
+        GetDebugRenderer()->DrawLine(p0, p1, { 0.0f, 1.0f, 0.0f, 1.0f }, true);
     }
 
     void SceneRenderer::SubmitPhysicsStaticDebugMesh(Ref<StaticMesh> staticMesh, Ref<MeshSource> meshSource,

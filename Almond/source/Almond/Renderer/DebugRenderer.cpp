@@ -3,27 +3,27 @@
 
 namespace Almond
 {
-    void DebugRenderer::DrawLine(const glm::vec3& p0, const glm::vec3& p1, const glm::vec4& color)
+    void DebugRenderer::DrawLine(const glm::vec3& p0, const glm::vec3& p1, const glm::vec4& color, bool onTop)
     {
-        m_RenderQueue.emplace_back([p0, p1, color](Ref<Renderer2D> renderer)
+        m_RenderQueue.emplace_back([p0, p1, color, onTop](Ref<Renderer2D> renderer)
         {
-            renderer->DrawLine(p0, p1, color);
+            renderer->DrawLine(p0, p1, color, onTop);
         });
     }
 
-    void DebugRenderer::DrawCircle(const glm::vec3& centre, const glm::vec3& rotation, float radius, const glm::vec4& color)
+    void DebugRenderer::DrawCircle(const glm::vec3& centre, const glm::vec3& rotation, float radius, const glm::vec4& color, bool onTop)
     {
-        m_RenderQueue.emplace_back([centre, rotation, radius, color](Ref<Renderer2D> renderer)
+        m_RenderQueue.emplace_back([centre, rotation, radius, color, onTop](Ref<Renderer2D> renderer)
         {
-            renderer->DrawCircle(centre, rotation, radius, color);
+            renderer->DrawCircle(centre, rotation, radius, color, onTop);
         });
     }
 
-    void DebugRenderer::DrawTransform(const glm::mat4& transform, float scale)
+    void DebugRenderer::DrawTransform(const glm::mat4& transform, float scale, bool onTop)
     {
-        m_RenderQueue.emplace_back([transform, scale](Ref<Renderer2D> renderer)
+        m_RenderQueue.emplace_back([transform, scale, onTop](Ref<Renderer2D> renderer)
         {
-            renderer->DrawTransform(transform, scale);
+            renderer->DrawTransform(transform, scale, onTop);
         });
     }
 

@@ -15,12 +15,12 @@ namespace Almond
     public:
         using RenderQueue = std::vector<std::function<void(Ref<Renderer2D>)>>;
         DebugRenderer() = default;
-        ~DebugRenderer() override = default;
+        virtual ~DebugRenderer() override = default;
 
-        void DrawLine(const glm::vec3& p0, const glm::vec3& p1, const glm::vec4& color = glm::vec4(1.0f));
-        void DrawCircle(const glm::vec3& centre, const glm::vec3& rotation, float radius, const glm::vec4& color = glm::vec4(1.0f));
+        void DrawLine(const glm::vec3& p0, const glm::vec3& p1, const glm::vec4& color = glm::vec4(1.0f), bool onTop = false);
+        void DrawCircle(const glm::vec3& centre, const glm::vec3& rotation, float radius, const glm::vec4& color = glm::vec4(1.0f), bool onTop = false);
         
-        void DrawTransform(const glm::mat4& transform, float scale = 1.0f);
+        void DrawTransform(const glm::mat4& transform, float scale = 1.0f, bool onTop = false);
         void DrawQuadBillboard(const glm::vec3& translation, const glm::vec2& size,
                                const glm::vec4& color = glm::vec4(1.0f));
 
