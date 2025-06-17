@@ -92,6 +92,9 @@ namespace Almond::AnimationGraph
 
     static glm::quat FromAxisAndCosAngle(const glm::vec3 &axis, float cosAngle)
     {
+        AL_CORE_ASSERT(glm::length2(axis) > 0.00001f, "Axis is too small in FromAxisAndCosAngle()");
+        AL_CORE_ASSERT(cosAngle >= -1.0f && cosAngle <= 1.0f, "cosAngle out of range in FromAxisAndCosAngle()");
+
         const float halfCos2 = 0.5f * (1.0f + cosAngle);
         const float halfSin2 = 1.0f - halfCos2;
         const glm::vec2 halfSinCos2(halfSin2, halfCos2);
@@ -213,21 +216,22 @@ namespace Almond::AnimationGraph
 
                 glm::vec3 planeRotationAxis;
                 glm::quat planeRotation;
-                // Computing rotation axis and plane requires valid normals.
+                // Computing rotation axis and plane require valid normals.
                 if ((boneToTargetLen2 > 0.0000001) && (boneNormalLen2 > 0.0000001) && (refBoneNormalLen2 > 0.0000001))
                 {
                     const glm::vec3 rsqrts = glm::inversesqrt(
                         glm::vec3{boneToTargetLen2, boneNormalLen2, refBoneNormalLen2});
 
-                    // Computes rotation axis, which is either boneToTarget or // -boneToTarget depending on rotation direction.
+                    // Computes rotation axis, which is either boneToTarget or // -boneToTarget depending on a rotation direction.
                     planeRotationAxis = rsqrts.x * boneToTarget;
 
                     // Computes angle cosine between the 2 normalized plane normals.
-                    const float planeRotationCosAngle = glm::dot(boneNormal * rsqrts.y, refBoneNormal * rsqrts.z);
+                    const float planeRotationCosAngle = glm::clamp(
+                        glm::dot(boneNormal * rsqrts.y, refBoneNormal * rsqrts.z), -1.0f, 1.0f);
                     const bool axisFlip = glm::dot(refBoneNormal, correctedUp) < 0.0f;
                     const glm::vec3 planeRotationAxisFlipped = axisFlip ? -planeRotationAxis : planeRotationAxis;
 
-                    // Builds quaternion along rotation axis.
+                    // Builds quaternion along the rotation axis.
                     planeRotation = FromAxisAndCosAngle(planeRotationAxisFlipped, planeRotationCosAngle);
                 }
                 else
@@ -237,6 +241,17 @@ namespace Almond::AnimationGraph
                 }
 
                 correction = planeRotation * boneToTargetRotation;
+
+                // Fix up quaternions so w is always positive, which is required for NLerp
+                // (with identity quaternion) to lerp the shortest path.
+                correction *= correction.w < 0.0f ? -1.0f : 1.0f;
+
+                float weight = (i == *in_ChainLength - 1) ? 1.0f : *in_ChainFactor;
+                if (weight < 1.0f)
+                {
+                    // NLerp start and mid joint rotations.
+                    correction = glm::normalize(glm::mix(glm::identity<glm::quat>(), correction, weight));
+                }
             }
 
             // apply correction to pose.
